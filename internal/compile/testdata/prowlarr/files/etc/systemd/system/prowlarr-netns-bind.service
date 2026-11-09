@@ -1,0 +1,24 @@
+[Unit]
+Description=prowlarr netns bind mount
+After=network-prowlarr-mullvad.service
+After=dhcp-prowlarr-mullvad.service
+BindsTo=network-prowlarr-mullvad.service
+Wants=dhcp-prowlarr-mullvad.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2008/netns-prowlarr.pid); \
+  touch /run/user/2008/netns-prowlarr; \
+  mountpoint -q /run/user/2008/netns-prowlarr || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2008/netns-prowlarr; \
+  touch /run/user/2008/netns-prowlarr.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2008/netns-prowlarr.ready; \
+  umount /run/user/2008/netns-prowlarr; \
+'
+
+[Install]
+WantedBy=multi-user.target

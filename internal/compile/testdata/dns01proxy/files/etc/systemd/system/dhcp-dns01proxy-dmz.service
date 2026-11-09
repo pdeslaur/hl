@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for dns01proxy dns01proxy dmz
+After=network-dns01proxy-dmz.service
+BindsTo=network-dns01proxy-dmz.service
+PartOf=network-dns01proxy-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2000/netns-dns01proxy.pid); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-dns01proxy.pid -lf /var/lib/dhcp/dhclient-dns01proxy.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat /run/user/2000/netns-dns01proxy.pid); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

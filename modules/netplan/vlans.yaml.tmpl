@@ -1,0 +1,7 @@
+network:
+  version: 2
+  vlans:{{range .VLANs}}
+    {{.Link}}.{{.ID}}:
+      id: {{.ID}}
+      link: {{.Link}}{{if .MTU}}
+      mtu: {{.MTU}}{{end}}{{end}}

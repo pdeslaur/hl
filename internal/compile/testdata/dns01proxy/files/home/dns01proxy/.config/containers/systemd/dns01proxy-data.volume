@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=dns01proxy-data
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=beeper-discord-data
+
+[Install]
+WantedBy=default.target

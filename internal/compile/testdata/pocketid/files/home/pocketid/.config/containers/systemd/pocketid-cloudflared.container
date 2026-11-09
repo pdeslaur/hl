@@ -1,0 +1,18 @@
+[Container]
+Image=docker.io/cloudflare/cloudflared:latest
+AutoUpdate=registry
+ContainerName=pocketid-cloudflared
+DropCapability=ALL
+Environment=TZ=America/Los_Angeles
+Exec=tunnel --no-autoupdate run
+Group=10001
+NoNewPrivileges=true
+Pod=pocketid.pod
+Secret=POCKET_ID_TUNNEL_TOKEN,type=env,target=TUNNEL_TOKEN
+User=10001
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

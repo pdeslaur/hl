@@ -1,0 +1,7 @@
+[Unit]
+Description=matrixrtc network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/user/2022/netns-matrixrtc.ready ]; do sleep 0.5; done'

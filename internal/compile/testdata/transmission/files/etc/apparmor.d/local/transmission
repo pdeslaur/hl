@@ -1,0 +1,12 @@
+# Allow transmission-daemon running in a container to use /config
+/config/ rw,
+/config/** rwk,
+
+/data/Downloads/ rw,
+/data/Downloads/** rwk,
+
+/inter/ rw,
+/inter/** rwk,
+
+# Allow container runtime (crun) to send signals for stop/restart
+signal (receive) set=(term, kill) peer=crun,

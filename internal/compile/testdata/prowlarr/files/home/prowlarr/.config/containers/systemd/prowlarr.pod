@@ -1,0 +1,10 @@
+[Unit]
+Requires=prowlarr-network-ready.service
+After=prowlarr-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2008/netns-prowlarr
+PodName=prowlarr
+
+[Install]
+WantedBy=default.target

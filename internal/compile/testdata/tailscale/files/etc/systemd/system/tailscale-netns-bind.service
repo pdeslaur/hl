@@ -1,0 +1,24 @@
+[Unit]
+Description=tailscale netns bind mount
+After=network-tailscale-dmz.service
+After=dhcp-tailscale-dmz.service
+BindsTo=network-tailscale-dmz.service
+Wants=dhcp-tailscale-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2021/netns-tailscale.pid); \
+  touch /run/user/2021/netns-tailscale; \
+  mountpoint -q /run/user/2021/netns-tailscale || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2021/netns-tailscale; \
+  touch /run/user/2021/netns-tailscale.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2021/netns-tailscale.ready; \
+  umount /run/user/2021/netns-tailscale; \
+'
+
+[Install]
+WantedBy=multi-user.target

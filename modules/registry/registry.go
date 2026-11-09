@@ -1,0 +1,29 @@
+// Package registry lists every module hl knows, by the id an instance names
+// in its `module` field. Each id matches the `module` value of the module's
+// CUE definition.
+package registry
+
+import (
+	"github.com/pdeslaur/home-infra/hl/modules"
+	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
+	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
+	"github.com/pdeslaur/home-infra/hl/modules/lego"
+	"github.com/pdeslaur/home-infra/hl/modules/netns"
+	"github.com/pdeslaur/home-infra/hl/modules/netplan"
+	"github.com/pdeslaur/home-infra/hl/modules/nfs"
+	"github.com/pdeslaur/home-infra/hl/modules/restic"
+	"github.com/pdeslaur/home-infra/hl/modules/service"
+)
+
+// Modules is every module hl knows.
+var Modules = modules.Table{
+	"lego":             func() modules.Module { return new(lego.Lego) },
+	"cockpit.tls":      func() modules.Module { return new(cockpit.TLS) },
+	"jetkvm.tls":       func() modules.Module { return new(jetkvm.TLS) },
+	"jetkvm.blockHTTP": func() modules.Module { return new(jetkvm.BlockHTTP) },
+	"netplan":          func() modules.Module { return new(netplan.Netplan) },
+	"netns":            func() modules.Module { return new(netns.Netns) },
+	"nfs":              func() modules.Module { return new(nfs.NFS) },
+	"restic":           func() modules.Module { return new(restic.Restic) },
+	"service":          func() modules.Module { return new(service.Service) },
+}

@@ -1,0 +1,10 @@
+[Unit]
+Requires=transmission-network-ready.service
+After=transmission-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2014/netns-transmission
+PodName=transmission
+
+[Install]
+WantedBy=default.target

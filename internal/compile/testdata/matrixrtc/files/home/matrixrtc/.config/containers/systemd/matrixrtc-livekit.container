@@ -1,0 +1,18 @@
+[Container]
+Image=docker.io/livekit/livekit-server:latest
+AutoUpdate=registry
+ContainerName=matrixrtc-livekit
+DropCapability=ALL
+Exec=--config /etc/livekit.yaml
+Group=10001
+NoNewPrivileges=true
+Pod=matrixrtc.pod
+Secret=LIVEKIT_KEYS,type=env
+User=10001
+Volume=/home/matrixrtc/.config/livekit.yaml:/etc/livekit.yaml:ro,z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

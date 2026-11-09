@@ -1,0 +1,68 @@
+package service
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/modules"
+)
+
+func renderService(t *testing.T, s *Service) error {
+	t.Helper()
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}}
+	mb := modules.NewBuilder(b, s.Name, map[string]string{})
+	if err := s.Render(h, mb); err != nil {
+		return err
+	}
+	return mb.Err()
+}
+
+func TestReferencesAreChecked(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*Service)
+		want string
+	}{{
+		name: "unknown dependency",
+		edit: func(s *Service) { s.Containers["app"] = Container{Image: "x.io/a", After: []string{"vpn"}} },
+		want: `depends on "vpn"`,
+	}, {
+		name: "itself",
+		edit: func(s *Service) { s.Containers["app"] = Container{Image: "x.io/a", Requires: []string{"app"}} },
+		want: `depends on "app"`,
+	}, {
+		name: "unknown secret",
+		edit: func(s *Service) {
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"TOKEN,type=env"}}
+		},
+		want: `uses secret "TOKEN"`,
+	}, {
+		name: "unknown noBackup volume",
+		edit: func(s *Service) { s.NoBackup = []string{"cache"} },
+		want: `noBackup names "cache"`,
+	}, {
+		name: "routes with auth",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id"},
+				Routes: []Route{{Port: 81, Paths: []string{"/api*"}}}}
+		},
+		want: "routes would bypass auth",
+	}, {
+		name: "bcrypt without derive",
+		edit: func(s *Service) {
+			s.Files = map[string]File{"config": {Parts: []SecretPart{{Op: "KEY", Bcrypt: true}}}}
+		},
+		want: "derive is unset",
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Link: "eth0"},
+				Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+			tc.edit(s)
+			if err := renderService(t, s); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=scrypted scrypted network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2011/netns-scrypted.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

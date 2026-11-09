@@ -1,0 +1,285 @@
+{
+  "host": "rasp02",
+  "scope": "reverseproxy",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "reverseproxy",
+      "uid": 2009,
+      "gid": 2009,
+      "home": "/home/reverseproxy",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/reverseproxy/.config",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/reverseproxy/.config/containers",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/reverseproxy/.config/containers/systemd",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/netns-reverseproxy.service",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/systemd/user/netns-reverseproxy.service"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/reverseproxy-network-ready.path",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/systemd/user/reverseproxy-network-ready.path"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/reverseproxy-network-ready.service",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/systemd/user/reverseproxy-network-ready.service"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/podman.socket",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/podman.service",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-reverseproxy-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-reverseproxy-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-reverseproxy-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-reverseproxy-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-reverseproxy-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-reverseproxy-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/reverseproxy-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/reverseproxy-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/reverseproxy-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/reverseproxy-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/reverseproxy-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/reverseproxy-backup.timer"
+    },
+    {
+      "path": "/home/reverseproxy/.config/Caddyfile",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "unit": "reverseproxy-pod.service",
+      "contents": "files/home/reverseproxy/.config/Caddyfile"
+    },
+    {
+      "path": "/home/reverseproxy/.config/authenticated_origin_pull_ca.pem",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "unit": "reverseproxy-pod.service",
+      "contents": "files/home/reverseproxy/.config/authenticated_origin_pull_ca.pem"
+    },
+    {
+      "path": "/home/reverseproxy/.config/containers/systemd/reverseproxy-data.volume",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "unit": "reverseproxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/containers/systemd/reverseproxy-data.volume"
+    },
+    {
+      "path": "/home/reverseproxy/.config/containers/systemd/reverseproxy.pod",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "unit": "reverseproxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/containers/systemd/reverseproxy.pod"
+    },
+    {
+      "path": "/home/reverseproxy/.config/containers/systemd/reverseproxy-app.container",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "unit": "reverseproxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/containers/systemd/reverseproxy-app.container"
+    },
+    {
+      "path": "/home/reverseproxy/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "reverseproxy:reverseproxy",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "contents": "files/home/reverseproxy/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "name": "netns-reverseproxy.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "name": "reverseproxy-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-reverseproxy-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-reverseproxy-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "reverseproxy-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "reverseproxy-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "name": "reverseproxy-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "reverseproxy"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

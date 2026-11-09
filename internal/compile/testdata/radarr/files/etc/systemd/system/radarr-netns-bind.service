@@ -1,0 +1,24 @@
+[Unit]
+Description=radarr netns bind mount
+After=network-radarr-mullvad.service
+After=dhcp-radarr-mullvad.service
+BindsTo=network-radarr-mullvad.service
+Wants=dhcp-radarr-mullvad.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2010/netns-radarr.pid); \
+  touch /run/user/2010/netns-radarr; \
+  mountpoint -q /run/user/2010/netns-radarr || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2010/netns-radarr; \
+  touch /run/user/2010/netns-radarr.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2010/netns-radarr.ready; \
+  umount /run/user/2010/netns-radarr; \
+'
+
+[Install]
+WantedBy=multi-user.target

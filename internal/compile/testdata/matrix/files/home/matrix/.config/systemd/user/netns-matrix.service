@@ -1,0 +1,10 @@
+[Unit]
+Description=matrix matrix network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2004/netns-matrix.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

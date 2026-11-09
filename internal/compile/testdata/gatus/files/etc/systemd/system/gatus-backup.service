@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for gatus
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=gatus
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/gatus"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag gatus \
+  --exclude-if-present .nobackup \
+  /home/gatus/.local/share/containers/storage/volumes/ \
+  /home/gatus/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag gatus \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=gatus-backup

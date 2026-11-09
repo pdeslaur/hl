@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=nzbget2-inter
+
+[Install]
+WantedBy=default.target

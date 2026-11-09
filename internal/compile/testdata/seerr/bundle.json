@@ -1,0 +1,300 @@
+{
+  "host": "rasp01",
+  "scope": "seerr",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "seerr",
+      "uid": 2003,
+      "gid": 2003,
+      "home": "/home/seerr",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/seerr/.config",
+      "owner": "seerr:seerr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/seerr/.config/systemd",
+      "owner": "seerr:seerr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user",
+      "owner": "seerr:seerr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/seerr/.config/containers",
+      "owner": "seerr:seerr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/seerr/.config/containers/systemd",
+      "owner": "seerr:seerr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "seerr:seerr",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/seerr/.config/systemd/user/netns-seerr.service",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/systemd/user/netns-seerr.service"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user/seerr-network-ready.path",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/systemd/user/seerr-network-ready.path"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user/seerr-network-ready.service",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/systemd/user/seerr-network-ready.service"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user/podman.socket",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user/podman.service",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-seerr-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-seerr-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-seerr-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-seerr-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-seerr-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-seerr-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/seerr-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/seerr-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/seerr-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/seerr-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/seerr-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/seerr-backup.timer"
+    },
+    {
+      "path": "/home/seerr/.config/containers/systemd/seerr-config.volume",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "seerr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/containers/systemd/seerr-config.volume"
+    },
+    {
+      "path": "/home/seerr/.config/containers/systemd/seerr.pod",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "seerr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/containers/systemd/seerr.pod"
+    },
+    {
+      "path": "/home/seerr/.config/containers/systemd/seerr-app.container",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "seerr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/containers/systemd/seerr-app.container"
+    },
+    {
+      "path": "/home/seerr/.config/Caddyfile.proxy",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "seerr-pod.service",
+      "contents": "files/home/seerr/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/seerr/.config/containers/systemd/seerr-caddy.volume",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "seerr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/containers/systemd/seerr-caddy.volume"
+    },
+    {
+      "path": "/home/seerr/.config/containers/systemd/seerr-proxy.container",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "seerr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/containers/systemd/seerr-proxy.container"
+    },
+    {
+      "path": "/home/seerr/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "seerr:seerr",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "contents": "files/home/seerr/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "name": "netns-seerr.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "name": "seerr-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-seerr-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-seerr-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "seerr-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "seerr-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "name": "seerr-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "seerr"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

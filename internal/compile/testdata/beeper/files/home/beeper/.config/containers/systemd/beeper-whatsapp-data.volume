@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=beeper-whatsapp-data
+
+[Install]
+WantedBy=default.target

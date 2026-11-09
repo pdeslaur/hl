@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for jellyfin jellyfin internal
+After=network-jellyfin-internal.service
+BindsTo=network-jellyfin-internal.service
+PartOf=network-jellyfin-internal.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2002/netns-jellyfin.pid); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-jellyfin.pid -lf /var/lib/dhcp/dhclient-jellyfin.leases eth0; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat /run/user/2002/netns-jellyfin.pid); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

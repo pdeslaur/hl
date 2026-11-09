@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for nzbget1
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=nzbget1
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/nzbget1"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag nzbget1 \
+  --exclude-if-present .nobackup \
+  /home/nzbget1/.local/share/containers/storage/volumes/ \
+  /home/nzbget1/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag nzbget1 \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=nzbget1-backup

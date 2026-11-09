@@ -1,0 +1,10 @@
+[Unit]
+Requires=matrix-network-ready.service
+After=matrix-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2004/netns-matrix
+PodName=matrix
+
+[Install]
+WantedBy=default.target

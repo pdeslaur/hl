@@ -1,0 +1,7 @@
+[Unit]
+Description={{.Name}} network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f {{.Ready}} ]; do sleep 0.5; done'

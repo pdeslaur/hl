@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=transmission-inter
+
+[Install]
+WantedBy=default.target

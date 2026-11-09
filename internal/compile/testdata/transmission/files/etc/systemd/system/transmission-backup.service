@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for transmission
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=transmission
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/transmission"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag transmission \
+  --exclude-if-present .nobackup \
+  /home/transmission/.local/share/containers/storage/volumes/ \
+  /home/transmission/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag transmission \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=transmission-backup

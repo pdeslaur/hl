@@ -1,0 +1,43 @@
+http://reverseproxy.philde.net:8080 {
+  respond /healthz 200
+  respond 404
+}
+
+(mtls) {
+  tls {
+    client_auth {
+      mode require_and_verify
+      trust_pool file {
+        pem_file /etc/caddy/authenticated_origin_pull_ca.pem
+      }
+    }
+  }
+}
+
+homeassistant.philde.net {
+  reverse_proxy https://homeassistant.philde.net
+  import mtls
+}
+
+rainier.philde.net {
+  reverse_proxy https://rainier.philde.net
+  import mtls
+}
+
+matrix.philde.net {
+  reverse_proxy https://matrix.philde.net {
+    # Increase timeouts for long-polling sync requests
+    transport http {
+        read_timeout 300s
+        write_timeout 300s
+        dial_timeout 10s
+        response_header_timeout 300s
+    }
+  }
+  # import mtls
+}
+
+www.oatmeal.dog oatmeal.dog {
+  reverse_proxy https://oatmeal.philde.net
+  import mtls
+}

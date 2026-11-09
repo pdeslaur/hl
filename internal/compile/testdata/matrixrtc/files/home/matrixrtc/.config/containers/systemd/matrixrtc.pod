@@ -1,0 +1,10 @@
+[Unit]
+Requires=matrixrtc-network-ready.service
+After=matrixrtc-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2022/netns-matrixrtc
+PodName=matrixrtc
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,15 @@
+[Container]
+Image=ghcr.io/beeper/bridge-manager:latest
+AutoUpdate=registry
+ContainerName=beeper-telegram
+Exec=sh-telegram
+NoNewPrivileges=true
+Pod=beeper.pod
+Secret=MATRIX_ACCESS_TOKEN,type=env
+Volume=beeper-telegram-data.volume:/data:z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

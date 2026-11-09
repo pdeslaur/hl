@@ -1,0 +1,551 @@
+package deploy
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/secrets"
+	"github.com/pdeslaur/home-infra/hl/internal/transport"
+)
+
+// agentBinary is hl-agent built for this machine, outside the repo.
+var agentBinary agentbin.Binary
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "hl-agent-test-*")
+	if err != nil {
+		panic(err)
+	}
+	exe := filepath.Join(dir, "hl-agent")
+	cmd := exec.Command("go", "build", "-o", exe, "../../cmd/hl-agent")
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		os.RemoveAll(dir)
+		panic(err)
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		panic(err)
+	}
+	h := sha256.Sum256(data)
+	agentBinary = agentbin.Binary{Data: data, SHA256: hex.EncodeToString(h[:])}
+	os.RemoveAll(dir)
+	os.Exit(m.Run())
+}
+
+type fakeSecrets struct {
+	values map[string]string
+	calls  int
+}
+
+func (f *fakeSecrets) ResolveAll(_ context.Context, refs []string) (map[string]string, error) {
+	f.calls++
+	out := map[string]string{}
+	for _, r := range refs {
+		v, ok := f.values[r]
+		if !ok {
+			return nil, fmt.Errorf("no secret %s", r)
+		}
+		out[r] = v
+	}
+	return out, nil
+}
+
+// countingConn records the commands run and the bytes sent to each.
+type countingConn struct {
+	transport.Local
+	cmds  []string
+	stdin []int64
+}
+
+func (c *countingConn) Run(ctx context.Context, cmd string, stdin io.Reader, stdout, stderr io.Writer) error {
+	var n int64
+	if stdin != nil {
+		cr := &countReader{r: stdin}
+		defer func() { n = cr.n; c.stdin = append(c.stdin, n) }()
+		stdin = cr
+	} else {
+		c.stdin = append(c.stdin, 0)
+	}
+	c.cmds = append(c.cmds, cmd)
+	return c.Local.Run(ctx, cmd, stdin, stdout, stderr)
+}
+
+type countReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func tarball(t *testing.T, name, data string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(data)), Typeflag: tar.TypeReg})
+	tw.Write([]byte(data))
+	tw.Close()
+	gz.Close()
+	return buf.Bytes()
+}
+
+type harness struct {
+	t    *testing.T
+	root string
+	d    *Deployer
+	b    *bundle.Bundle
+	conn *countingConn
+	sec  *fakeSecrets
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	root := t.TempDir()
+	archive := tarball(t, "tool", "tool binary")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
+	t.Cleanup(srv.Close)
+	h := sha256.Sum256(archive)
+
+	owner := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+	script := func(name string) []bundle.Part {
+		return []bundle.Part{bundle.Text(fmt.Sprintf("#!/bin/sh\necho \"%s $1\" >> %s/units.log\n", name, root))}
+	}
+	initd := bundle.Manager{Init: bundle.InitD}
+	sec := &fakeSecrets{values: map[string]string{"KEY": "test-key"}}
+	return &harness{
+		t:    t,
+		root: root,
+		sec:  sec,
+		conn: &countingConn{},
+		d: &Deployer{
+			Secrets:  sec,
+			HTTP:     srv.Client(),
+			CacheDir: t.TempDir(),
+			Agent:    func(string) (agentbin.Binary, error) { return agentBinary, nil },
+			Root:     root,
+		},
+		b: &bundle.Bundle{
+			Host:     "test",
+			Platform: bundle.Platform{Arch: "test", StateDir: "/state", Init: bundle.InitD},
+			Dirs:     []bundle.Dir{{Path: "/opt/tool/bin", Owner: owner, Mode: 0o700}},
+			Files: []bundle.File{
+				{Path: "/opt/tool/bin/tool", Owner: owner, Mode: 0o755, Unit: "S99tool",
+					Artifact: &bundle.Artifact{URL: srv.URL + "/tool.tar.gz", SHA256: hex.EncodeToString(h[:]), Extract: "tool"}},
+				{Path: "/opt/tool/tool.env", Owner: owner, Mode: 0o600, Unit: "S99tool", Parts: []bundle.Part{
+					bundle.Text("PASSWORD="), {Secret: &bundle.Secret{Ref: "KEY", Derive: "kvm01"}}, bundle.Text("\n"),
+				}},
+				{Path: "/opt/tool/tool.conf", Owner: owner, Mode: 0o644, Unit: "S99tool", Parts: []bundle.Part{bundle.Text("a=1\nb=2\n")}},
+				{Path: "/etc/init.d/S99tool", Owner: owner, Mode: 0o755, Unit: "S99tool", Parts: script("S99tool")},
+				{Path: "/etc/init.d/S15firewall", Owner: owner, Mode: 0o755, Unit: "S15firewall", Parts: script("S15firewall")},
+			},
+			Units: []bundle.Unit{
+				{Manager: initd, Name: "S99tool", OnChange: bundle.Restart},
+				{Manager: initd, Name: "S15firewall", OnChange: bundle.Start},
+			},
+		},
+	}
+}
+
+func (h *harness) session() (*Session, *Materialized) {
+	h.t.Helper()
+	ctx := context.Background()
+	ms, err := h.d.Materialize(ctx, []*bundle.Bundle{h.b})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	m := ms[0]
+	s, err := h.d.Connect(ctx, h.conn, h.b.Host, h.b.Platform)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return s, m
+}
+
+func (h *harness) plan() *bundle.Report {
+	h.t.Helper()
+	s, m := h.session()
+	reps, err := s.Plan(context.Background(), []*Materialized{m})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return reps[0]
+}
+
+func (h *harness) apply() *bundle.Report {
+	h.t.Helper()
+	s, m := h.session()
+	ms := []*Materialized{m}
+	obs, err := s.Observe(context.Background(), ms)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	reps, err := s.Apply(context.Background(), ms, obs)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return reps[0]
+}
+
+func (h *harness) read(p string) string {
+	h.t.Helper()
+	b, err := os.ReadFile(filepath.Join(h.root, p))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (h *harness) units() string {
+	b, _ := os.ReadFile(filepath.Join(h.root, "units.log"))
+	os.Remove(filepath.Join(h.root, "units.log"))
+	return strings.TrimSpace(string(b))
+}
+
+func writes(r *bundle.Report) int {
+	n := 0
+	for _, c := range r.Changes {
+		if c.Writes() {
+			n++
+		}
+	}
+	return n
+}
+
+func TestPlanApplyPlan(t *testing.T) {
+	h := newHarness(t)
+
+	rep := h.plan()
+	if !rep.DryRun || writes(rep) != 6 {
+		t.Fatalf("first plan = %+v, want 6 writes", rep.Changes)
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "opt")); !os.IsNotExist(err) {
+		t.Fatalf("plan wrote files: %v", err)
+	}
+	if u := h.units(); u != "" {
+		t.Fatalf("plan ran units: %s", u)
+	}
+
+	rep = h.apply()
+	if writes(rep) != 6 {
+		t.Errorf("first apply = %+v, want 6 writes", rep.Changes)
+	}
+	if got := h.read("/opt/tool/bin/tool"); got != "tool binary" {
+		t.Errorf("tool = %q", got)
+	}
+	if got, want := h.read("/opt/tool/tool.env"), "PASSWORD="+secrets.Derive("test-key", "kvm01")+"\n"; got != want {
+		t.Errorf("tool.env = %q, want %q", got, want)
+	}
+	if got, want := h.units(), "S99tool restart\nS15firewall start"; got != want {
+		t.Errorf("units = %q, want %q", got, want)
+	}
+
+	rep = h.plan()
+	if writes(rep) != 0 || len(rep.Changes) != 0 {
+		t.Errorf("plan after apply = %+v, want no changes", rep.Changes)
+	}
+
+	h.conn.cmds, h.conn.stdin = nil, nil
+	rep = h.apply()
+	if writes(rep) != 0 {
+		t.Errorf("second apply = %+v, want no writes", rep.Changes)
+	}
+	if got, want := h.units(), "S99tool start\nS15firewall start"; got != want {
+		t.Errorf("units = %q, want %q", got, want)
+	}
+	// check, manifest, apply: no agent upload, and no blobs in the apply.
+	if len(h.conn.cmds) != 3 {
+		t.Fatalf("ran %d commands, want 3: %q", len(h.conn.cmds), h.conn.cmds)
+	}
+	if n := h.conn.stdin[2]; n > 4096 {
+		t.Errorf("second apply sent %d bytes, want only the resolved bundle", n)
+	}
+}
+
+func TestAgentInstalledOnce(t *testing.T) {
+	h := newHarness(t)
+	h.plan()
+	h.plan()
+	installs := 0
+	for _, c := range h.conn.cmds {
+		if strings.Contains(c, "cat >") {
+			installs++
+		}
+	}
+	if installs != 1 {
+		t.Errorf("installed the agent %d times, want 1", installs)
+	}
+	bins, _ := filepath.Glob(filepath.Join(h.root, "state", "bin", "hl-agent-*"))
+	if len(bins) != 1 || filepath.Base(bins[0]) != "hl-agent-"+agentBinary.SHA256 {
+		t.Errorf("agent binaries = %v", bins)
+	}
+}
+
+func TestOldAgentsAreRemoved(t *testing.T) {
+	h := newHarness(t)
+	old := filepath.Join(h.root, "state", "bin", "hl-agent-0000")
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.plan()
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("old agent still there: %v", err)
+	}
+}
+
+func TestFirmwareWipeIsRestored(t *testing.T) {
+	h := newHarness(t)
+	h.apply()
+	h.units()
+	if err := os.Remove(filepath.Join(h.root, "/etc/init.d/S99tool")); err != nil {
+		t.Fatal(err)
+	}
+
+	rep := h.plan()
+	if len(rep.Changes) != 1 || rep.Changes[0].Kind != bundle.Restore || rep.Changes[0].Path != "/etc/init.d/S99tool" {
+		t.Fatalf("plan = %+v, want a restore of S99tool", rep.Changes)
+	}
+	h.apply()
+	if got, want := h.units(), "S99tool restart\nS15firewall start"; got != want {
+		t.Errorf("units = %q, want %q", got, want)
+	}
+}
+
+func TestPrintShowsDiff(t *testing.T) {
+	h := newHarness(t)
+	h.apply()
+	if err := os.WriteFile(filepath.Join(h.root, "/opt/tool/tool.conf"), []byte("a=1\nb=3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.root, "/opt/tool/tool.env"), []byte("PASSWORD=hunter2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s, m := h.session()
+	reps, err := s.Plan(context.Background(), []*Materialized{m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	Print(&out, "test", m, reps[0])
+	got := out.String()
+	for _, want := range []string{
+		"test: 2 changes, 1 unit actions planned",
+		"~ update  /opt/tool/tool.conf  (content, modified on host)",
+		"- b=3",
+		"+ b=2",
+		"↻ restart S99tool",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "hunter2") || strings.Contains(got, "PASSWORD=") {
+		t.Errorf("output reveals a sensitive file:\n%s", got)
+	}
+}
+
+func TestSecretsResolvedOnce(t *testing.T) {
+	h := newHarness(t)
+	h.b.Files = append(h.b.Files, bundle.File{Path: "/opt/tool/other.env", Owner: h.b.Files[0].Owner, Mode: 0o600,
+		Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: "KEY"}}}})
+	if _, err := h.d.Materialize(context.Background(), []*bundle.Bundle{h.b}); err != nil {
+		t.Fatal(err)
+	}
+	if h.sec.calls != 1 {
+		t.Errorf("ResolveAll called %d times, want 1", h.sec.calls)
+	}
+}
+
+func TestDiff(t *testing.T) {
+	got := Diff("1\n2\n3\n4\n5\n6\n7\n8\n", "1\n2\n3\n4\nfive\n6\n7\n8\n")
+	want := "  3\n  4\n- 5\n+ five\n  6\n  7\n"
+	if got != want {
+		t.Errorf("Diff:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestSudoWrapsWholeCommand(t *testing.T) {
+	s := &Session{
+		exe:    "'/var/lib/hl/bin/hl-agent-x'",
+		flags:  []string{"--state", "'/var/lib/hl'"},
+		asRoot: func(cmd string) string { return "sudo -n sh -c " + transport.Quote(cmd) },
+	}
+	got := s.command("apply", "--dry-run")
+	want := `sudo -n sh -c ''\''/var/lib/hl/bin/hl-agent-x'\'' apply --state '\''/var/lib/hl'\'' --dry-run'`
+	if got != want {
+		t.Errorf("command:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A host layer and a service go in one manifest and one apply exchange, and
+// each gets its own report.
+func TestOneExchangePerHost(t *testing.T) {
+	h := newHarness(t)
+	owner := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+	svc := &bundle.Bundle{
+		Host:     h.b.Host,
+		Scope:    "svc",
+		Platform: h.b.Platform,
+		Files: []bundle.File{
+			{Path: "/opt/svc/svc.conf", Owner: owner, Mode: 0o644, Unit: "S50svc", Parts: []bundle.Part{bundle.Text("svc=1\n")}},
+			{Path: "/etc/init.d/S50svc", Owner: owner, Mode: 0o755, Unit: "S50svc", Parts: []bundle.Part{
+				bundle.Text(fmt.Sprintf("#!/bin/sh\necho \"S50svc $1\" >> %s/units.log\n", h.root)),
+			}},
+		},
+		Units: []bundle.Unit{{Manager: bundle.Manager{Init: bundle.InitD}, Name: "S50svc", OnChange: bundle.Restart}},
+	}
+	h.b.Scope = bundle.ScopeHost
+
+	ctx := context.Background()
+	ms, err := h.d.Materialize(ctx, []*bundle.Bundle{h.b, svc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := h.d.Connect(ctx, h.conn, h.b.Host, h.b.Platform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.conn.cmds, h.conn.stdin = nil, nil
+
+	obs, err := s.Observe(ctx, ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reps, err := s.Apply(ctx, ms, obs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.conn.cmds) != 2 {
+		t.Fatalf("ran %d commands, want manifest and apply: %q", len(h.conn.cmds), h.conn.cmds)
+	}
+	if len(reps) != 2 || reps[0].Scope != bundle.ScopeHost || reps[1].Scope != "svc" {
+		t.Fatalf("reports = %+v, want host then svc", reps)
+	}
+	if writes(reps[0]) != 6 || writes(reps[1]) != 2 {
+		t.Errorf("writes = %d and %d, want 6 and 2", writes(reps[0]), writes(reps[1]))
+	}
+	// The host layer's units run before the service's.
+	if got, want := h.units(), "S99tool restart\nS15firewall start\nS50svc restart"; got != want {
+		t.Errorf("units = %q, want %q", got, want)
+	}
+	if got := h.read("/opt/svc/svc.conf"); got != "svc=1\n" {
+		t.Errorf("svc.conf = %q", got)
+	}
+
+	h.conn.cmds = nil
+	reps, err = s.Plan(ctx, ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.conn.cmds) != 1 || len(reps[0].Changes)+len(reps[1].Changes) != 0 {
+		t.Errorf("plan after apply ran %q and reported %+v, want one exchange and no changes", h.conn.cmds, reps)
+	}
+}
+
+func TestRenderBcrypt(t *testing.T) {
+	parts := []bundle.Part{
+		bundle.Text("password = \""), {Secret: &bundle.Secret{Ref: "KEY", Derive: "anki", Bcrypt: true}}, bundle.Text("\"\n"),
+	}
+	got, err := render(parts, map[string]string{"KEY": "test-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "password = \"" + secrets.Bcrypt("test-key", "anki") + "\"\n"; string(got) != want {
+		t.Errorf("render = %q, want %q", got, want)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	h := newHarness(t)
+	h.b.Scope = bundle.ScopeHost
+	h.apply()
+	// The firewall's rules are gone: its status fails.
+	if err := os.WriteFile(filepath.Join(h.root, "/etc/init.d/S15firewall"), []byte("#!/bin/sh\n[ \"$1\" != status ]\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	s, _ := h.session()
+	statuses, err := s.Status(context.Background(), []string{bundle.ScopeHost, "svc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	for _, st := range statuses {
+		PrintStatus(&out, "test", st, false)
+	}
+	want := "test: 1 of 2 units not active\n" +
+		"  ✗ S15firewall                          inactive\n" +
+		"svc on test: never applied\n"
+	if out.String() != want {
+		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
+func TestPrintStatusAll(t *testing.T) {
+	user := bundle.Manager{Init: bundle.Systemd, User: "svc"}
+	st := &bundle.Status{Scope: "svc", Applied: time.Unix(1, 0), Units: []bundle.UnitStatus{
+		{Name: "svc-pod.service", Manager: user, Active: "active", Sub: "running"},
+		{Name: "app.service", Manager: user, Active: "failed", Sub: "failed", Undeclared: true},
+	}, Errors: []string{"systemd manager of svc: boom"}}
+	var out bytes.Buffer
+	PrintStatus(&out, "rasp01", st, true)
+	want := "svc on rasp01: 1 of 2 units not active\n" +
+		"  ✓ svc-pod.service                      active (running)\n" +
+		"  ✗ app.service                          failed\n" +
+		"  ! systemd manager of svc: boom\n"
+	if out.String() != want {
+		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
+// A manifest written before scopes recorded their apply time has units for a
+// scope it has no time for.
+func TestPrintStatusWithoutApplyTime(t *testing.T) {
+	initd := bundle.Manager{Init: bundle.InitD}
+	st := &bundle.Status{Scope: bundle.ScopeHost, Units: []bundle.UnitStatus{{Name: "S99tool", Manager: initd, Active: "active"}}}
+	var out bytes.Buffer
+	PrintStatus(&out, "kvm01", st, false)
+	if want := "kvm01: 1 units active\n"; out.String() != want {
+		t.Errorf("output = %q, want %q", out.String(), want)
+	}
+}
+
+func TestRestart(t *testing.T) {
+	h := newHarness(t)
+	h.b.Scope = bundle.ScopeHost
+	h.b.Units[0].Main = true
+	h.apply()
+	h.units()
+
+	s, _ := h.session()
+	if err := s.Restart(context.Background(), []string{bundle.ScopeHost}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.units(); got != "S99tool restart" {
+		t.Errorf("units = %q, want S99tool restart", got)
+	}
+}

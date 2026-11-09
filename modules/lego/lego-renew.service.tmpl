@@ -1,0 +1,8 @@
+[Unit]
+Description=Obtain or renew the certificate of {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{.Home}}/renew

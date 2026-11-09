@@ -1,0 +1,8 @@
+[Unit]
+Description=seerr network namespace ready
+
+[Path]
+PathExists=/run/user/2003/netns-seerr.ready
+
+[Install]
+WantedBy=default.target

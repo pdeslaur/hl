@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for nzbget2 nzbget2 mullvad
+After=network-nzbget2-mullvad.service
+BindsTo=network-nzbget2-mullvad.service
+PartOf=network-nzbget2-mullvad.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2006/netns-nzbget2.pid); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-nzbget2.pid -lf /var/lib/dhcp/dhclient-nzbget2.leases eth20; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat /run/user/2006/netns-nzbget2.pid); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

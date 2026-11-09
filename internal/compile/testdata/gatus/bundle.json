@@ -1,0 +1,380 @@
+{
+  "host": "rasp02",
+  "scope": "gatus",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "gatus",
+      "uid": 2015,
+      "gid": 2015,
+      "home": "/home/gatus",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/gatus/.config",
+      "owner": "gatus:gatus",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/gatus/.config/systemd",
+      "owner": "gatus:gatus",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user",
+      "owner": "gatus:gatus",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/gatus/.config/containers",
+      "owner": "gatus:gatus",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd",
+      "owner": "gatus:gatus",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "gatus:gatus",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/gatus/.config/systemd/user/netns-gatus.service",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/systemd/user/netns-gatus.service"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user/gatus-network-ready.path",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/systemd/user/gatus-network-ready.path"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user/gatus-network-ready.service",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/systemd/user/gatus-network-ready.service"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user/podman.socket",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user/podman.service",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-gatus-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-gatus-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-gatus-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-gatus-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-gatus-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-gatus-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/gatus-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/gatus-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/gatus-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/gatus-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/gatus-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/gatus-backup.timer"
+    },
+    {
+      "path": "/home/gatus/.config/config.yaml",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "contents": "files/home/gatus/.config/config.yaml"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd/gatus-data.volume",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/containers/systemd/gatus-data.volume"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd/gatus.pod",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/containers/systemd/gatus.pod"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd/gatus-app.container",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/containers/systemd/gatus-app.container"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd/gatus-cloudflared.container",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/containers/systemd/gatus-cloudflared.container"
+    },
+    {
+      "path": "/home/gatus/.config/Caddyfile.proxy",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "contents": "files/home/gatus/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd/gatus-caddy.volume",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/containers/systemd/gatus-caddy.volume"
+    },
+    {
+      "path": "/home/gatus/.config/containers/systemd/gatus-proxy.container",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "gatus-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/containers/systemd/gatus-proxy.container"
+    },
+    {
+      "path": "/home/gatus/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "gatus:gatus",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "contents": "files/home/gatus/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "gatus",
+      "name": "BEEPER_MATRIX_ACCESS_TOKEN",
+      "unit": "gatus-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Beeper/MATRIX_ACCESS_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "gatus",
+      "name": "GATUS_MATRIX_TOKEN",
+      "unit": "gatus-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Gatus/GATUS_MATRIX_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "gatus",
+      "name": "GATUS_OIDC_CLIENT_SECRET",
+      "unit": "gatus-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Gatus/GATUS_OIDC_CLIENT_SECRET"
+          }
+        }
+      ]
+    },
+    {
+      "user": "gatus",
+      "name": "SMTP_PASSWORD",
+      "unit": "gatus-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Gatus/SMTP_PASSWORD"
+          }
+        }
+      ]
+    },
+    {
+      "user": "gatus",
+      "name": "TUNNEL_TOKEN",
+      "unit": "gatus-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Gatus/TUNNEL_TOKEN"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "name": "netns-gatus.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "name": "gatus-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-gatus-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-gatus-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "gatus-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "gatus-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "name": "gatus-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "gatus"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

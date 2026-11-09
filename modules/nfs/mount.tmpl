@@ -1,0 +1,13 @@
+[Unit]
+Description={{.Description}}
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What={{.What}}
+Where={{.Where}}
+Type=nfs
+Options={{.Options}}
+
+[Install]
+WantedBy=multi-user.target

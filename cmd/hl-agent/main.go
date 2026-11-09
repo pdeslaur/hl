@@ -1,0 +1,148 @@
+// Command hl-agent runs on a host as root and applies what hl sends it.
+//
+//	hl-agent manifest --state DIR   stdin: JSON list of paths; stdout: bundle.Observed
+//	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of bundle.Report
+//	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of bundle.Status
+//	hl-agent restart --state DIR    stdin: JSON list of scopes
+//
+// Logs go to stderr as JSON lines, which hl relays.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/chainguard-dev/clog"
+
+	"github.com/pdeslaur/home-infra/hl/internal/agent"
+	"github.com/pdeslaur/home-infra/hl/internal/agent/initd"
+	"github.com/pdeslaur/home-infra/hl/internal/agent/systemd"
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+)
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	ctx = clog.WithLogger(ctx, clog.New(slog.NewJSONHandler(os.Stderr, nil)))
+
+	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		clog.FromContext(ctx).Error("hl-agent failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func usage() error {
+	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart --state DIR [--root DIR] [--dry-run]")
+}
+
+func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	if len(args) == 0 {
+		return usage()
+	}
+	cmd := args[0]
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	state := fs.String("state", "", "state directory, e.g. /userdata/hl")
+	root := fs.String("root", "/", "prefix for every path")
+	dryRun := fs.Bool("dry-run", false, "report changes without applying them")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *state == "" {
+		return usage()
+	}
+
+	self, err := selfSHA256()
+	if err != nil {
+		return err
+	}
+	a := &agent.Agent{
+		Root:     *root,
+		StateDir: *state,
+		Drivers: map[bundle.Init]agent.Driver{
+			bundle.InitD:   initd.Driver{Root: *root},
+			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: output},
+		},
+		System: agent.OS{},
+		SHA256: self,
+	}
+
+	switch cmd {
+	case "manifest":
+		var paths []string
+		if err := json.NewDecoder(stdin).Decode(&paths); err != nil && err != io.EOF {
+			return fmt.Errorf("decoding paths: %w", err)
+		}
+		obs, err := a.Observe(ctx, paths)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(obs)
+
+	case "status":
+		var scopes []string
+		if err := json.NewDecoder(stdin).Decode(&scopes); err != nil {
+			return fmt.Errorf("decoding scopes: %w", err)
+		}
+		statuses, err := a.Status(ctx, scopes)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(statuses)
+
+	case "restart":
+		var scopes []string
+		if err := json.NewDecoder(stdin).Decode(&scopes); err != nil {
+			return fmt.Errorf("decoding scopes: %w", err)
+		}
+		return a.Restart(ctx, scopes)
+
+	case "apply":
+		bundles, blobs, err := bundle.ReadApply(stdin)
+		if err != nil {
+			return err
+		}
+		reps, applyErr := a.Reconcile(ctx, bundles, blobs, *dryRun)
+		if err := blobs.Drain(); err != nil && applyErr == nil {
+			applyErr = err
+		}
+		if reps != nil {
+			if err := json.NewEncoder(stdout).Encode(reps); err != nil {
+				return err
+			}
+		}
+		return applyErr
+
+	default:
+		return usage()
+	}
+}
+
+func selfSHA256() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(exe)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func output(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return agent.OS{}.Command(ctx, nil, name, args...)
+}

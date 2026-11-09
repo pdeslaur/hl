@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for {{.Name}} {{.Name}} {{.Network}}
+After={{.NetworkService}}
+BindsTo={{.NetworkService}}
+PartOf={{.NetworkService}}
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat {{.PIDFile}}); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf {{.DHCPScript}} -pf /run/dhclient-{{.Name}}.pid -lf /var/lib/dhcp/dhclient-{{.Name}}.leases {{.Iface}}; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat {{.PIDFile}}); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

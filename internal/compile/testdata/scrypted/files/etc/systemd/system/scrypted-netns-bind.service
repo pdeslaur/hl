@@ -1,0 +1,24 @@
+[Unit]
+Description=scrypted netns bind mount
+After=network-scrypted-internal.service
+After=dhcp-scrypted-internal.service
+BindsTo=network-scrypted-internal.service
+Wants=dhcp-scrypted-internal.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2011/netns-scrypted.pid); \
+  touch /run/user/2011/netns-scrypted; \
+  mountpoint -q /run/user/2011/netns-scrypted || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2011/netns-scrypted; \
+  touch /run/user/2011/netns-scrypted.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2011/netns-scrypted.ready; \
+  umount /run/user/2011/netns-scrypted; \
+'
+
+[Install]
+WantedBy=multi-user.target

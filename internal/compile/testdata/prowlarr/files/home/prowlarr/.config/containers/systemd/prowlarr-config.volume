@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=prowlarr-config
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,8 @@
+[Unit]
+Description=radarr network namespace ready
+
+[Path]
+PathExists=/run/user/2010/netns-radarr.ready
+
+[Install]
+WantedBy=default.target

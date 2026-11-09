@@ -1,0 +1,18 @@
+[Container]
+Image=docker.io/cloudflare/cloudflared:latest
+AutoUpdate=registry
+ContainerName=matrixrtc-cloudflared
+DropCapability=ALL
+Environment=TZ=America/Los_Angeles
+Exec=tunnel --no-autoupdate run
+Group=10001
+NoNewPrivileges=true
+Pod=matrixrtc.pod
+Secret=TUNNEL_TOKEN,type=env
+User=10001
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

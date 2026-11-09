@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for radarr
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=radarr
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/radarr"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag radarr \
+  --exclude-if-present .nobackup \
+  /home/radarr/.local/share/containers/storage/volumes/ \
+  /home/radarr/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag radarr \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=radarr-backup

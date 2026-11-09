@@ -1,0 +1,7 @@
+[Unit]
+Description=seerr network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/user/2003/netns-seerr.ready ]; do sleep 0.5; done'

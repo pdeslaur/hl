@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for transmission transmission mullvad
+After=network-transmission-mullvad.service
+BindsTo=network-transmission-mullvad.service
+PartOf=network-transmission-mullvad.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2014/netns-transmission.pid); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-transmission.pid -lf /var/lib/dhcp/dhclient-transmission.leases eth20; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat /run/user/2014/netns-transmission.pid); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

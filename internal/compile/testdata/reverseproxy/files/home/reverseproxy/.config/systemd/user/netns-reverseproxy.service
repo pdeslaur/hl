@@ -1,0 +1,10 @@
+[Unit]
+Description=reverseproxy reverseproxy network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2009/netns-reverseproxy.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

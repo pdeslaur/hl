@@ -1,0 +1,19 @@
+#!/bin/bash
+case "$reason" in
+  BOUND|RENEW|REBIND|REBOOT)
+    if [ -n "$old_ip_address" ] && [ "$old_ip_address" != "$new_ip_address" ]; then
+      ip -4 addr flush dev "$interface"
+    fi
+    ip -4 addr replace "$new_ip_address/$new_subnet_mask" \
+      ${new_broadcast_address:+broadcast "$new_broadcast_address"} \
+      dev "$interface" \
+      valid_lft "$new_dhcp_lease_time" preferred_lft "$new_dhcp_lease_time"
+    if [ -n "$new_routers" ]; then
+      ip -4 route replace default via "${new_routers%% *}" dev "$interface"
+    fi
+    ;;
+  EXPIRE|FAIL|RELEASE|STOP)
+    ip -4 addr flush dev "$interface"
+    ;;
+esac
+exit 0

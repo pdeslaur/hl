@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for matrix matrix dmz
+After=network-matrix-dmz.service
+BindsTo=network-matrix-dmz.service
+PartOf=network-matrix-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2004/netns-matrix.pid); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-matrix.pid -lf /var/lib/dhcp/dhclient-matrix.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat /run/user/2004/netns-matrix.pid); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

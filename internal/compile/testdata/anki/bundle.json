@@ -1,0 +1,337 @@
+{
+  "host": "rasp02",
+  "scope": "anki",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "anki",
+      "uid": 2017,
+      "gid": 2017,
+      "home": "/home/anki",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/anki/.config",
+      "owner": "anki:anki",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/anki/.config/systemd",
+      "owner": "anki:anki",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user",
+      "owner": "anki:anki",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/anki/.config/containers",
+      "owner": "anki:anki",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd",
+      "owner": "anki:anki",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "anki:anki",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/anki/.config/systemd/user/netns-anki.service",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/systemd/user/netns-anki.service"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user/anki-network-ready.path",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/systemd/user/anki-network-ready.path"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user/anki-network-ready.service",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/systemd/user/anki-network-ready.service"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user/podman.socket",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user/podman.service",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-anki-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-anki-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-anki-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-anki-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-anki-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-anki-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/anki-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/anki-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/anki-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/anki-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/anki-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/anki-backup.timer"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd/anki-data.volume",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/containers/systemd/anki-data.volume"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd/anki.pod",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/containers/systemd/anki.pod"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd/anki-app.container",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/containers/systemd/anki-app.container"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd/anki-cloudflared.container",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/containers/systemd/anki-cloudflared.container"
+    },
+    {
+      "path": "/home/anki/.config/Caddyfile.proxy",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "contents": "files/home/anki/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd/anki-caddy.volume",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/containers/systemd/anki-caddy.volume"
+    },
+    {
+      "path": "/home/anki/.config/containers/systemd/anki-proxy.container",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "anki-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/containers/systemd/anki-proxy.container"
+    },
+    {
+      "path": "/home/anki/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "anki:anki",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "contents": "files/home/anki/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "anki",
+      "name": "SYNC_USER1",
+      "unit": "anki-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Anki/SYNC_USER1"
+          }
+        }
+      ]
+    },
+    {
+      "user": "anki",
+      "name": "TUNNEL_TOKEN",
+      "unit": "anki-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Anki/TUNNEL_TOKEN"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "name": "netns-anki.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "name": "anki-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-anki-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-anki-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "anki-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "anki-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "name": "anki-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "anki"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

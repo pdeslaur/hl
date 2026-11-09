@@ -1,0 +1,10 @@
+[Unit]
+Requires=dns01proxy-network-ready.service
+After=dns01proxy-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2000/netns-dns01proxy
+PodName=dns01proxy
+
+[Install]
+WantedBy=default.target

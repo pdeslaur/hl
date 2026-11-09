@@ -1,0 +1,10 @@
+[Unit]
+Requires=pocketid-network-ready.service
+After=pocketid-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2016/netns-pocketid
+PodName=pocketid
+
+[Install]
+WantedBy=default.target

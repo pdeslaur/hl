@@ -1,0 +1,10 @@
+[Unit]
+Description=gatus gatus network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2015/netns-gatus.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

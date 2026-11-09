@@ -1,0 +1,28 @@
+#!/bin/sh
+# Daily certificate renewal, see /userdata/lego.
+PIDFILE=/var/run/lego-renew.pid
+
+running() {
+    [ -f $PIDFILE ] && kill -0 "$(cat $PIDFILE)" 2>/dev/null
+}
+
+case "$1" in
+start)
+    if ! running; then
+        nohup /userdata/lego/renew-loop > /dev/null 2>&1 < /dev/null &
+    fi
+    ;;
+stop)
+    if running; then
+        kill "$(cat $PIDFILE)"
+    fi
+    rm -f $PIDFILE
+    ;;
+restart)
+    "$0" stop
+    "$0" start
+    ;;
+status)
+    running
+    ;;
+esac

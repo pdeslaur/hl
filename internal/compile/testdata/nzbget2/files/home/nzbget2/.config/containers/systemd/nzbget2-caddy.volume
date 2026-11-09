@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=nzbget2-caddy
+
+[Install]
+WantedBy=default.target

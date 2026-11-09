@@ -1,0 +1,10 @@
+[Unit]
+Requires=homebox-network-ready.service
+After=homebox-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2019/netns-homebox
+PodName=homebox
+
+[Install]
+WantedBy=default.target

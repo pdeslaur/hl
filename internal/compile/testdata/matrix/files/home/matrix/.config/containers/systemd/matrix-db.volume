@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=matrix-db
+
+[Install]
+WantedBy=default.target

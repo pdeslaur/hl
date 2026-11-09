@@ -1,0 +1,124 @@
+// Package spec loads the homelab CUE spec and decodes it into Go structs.
+package spec
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
+	"cuelang.org/go/cue/errors"
+	"cuelang.org/go/cue/inject/embed"
+	"cuelang.org/go/cue/load"
+	"github.com/chainguard-dev/clog"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+)
+
+// Spec is the fully-defaulted, validated spec.
+type Spec struct {
+	Hosts    map[string]Host    `json:"hosts"`
+	Networks map[string]Network `json:"networks"`
+	// Services holds each service's options, decoded by its module.
+	Services map[string]json.RawMessage `json:"services"`
+}
+
+// Host is a machine hl manages.
+type Host struct {
+	Platform bundle.Platform `json:"platform"`
+	SSH      SSH             `json:"ssh"`
+	Cert     Cert            `json:"cert"`
+	Services []string        `json:"services"`
+	// Modules holds module instances by name, decoded by package modules.
+	Modules map[string]json.RawMessage `json:"modules"`
+}
+
+// SSH says how to reach a host.
+type SSH struct {
+	Host string `json:"host"`
+	// User is empty to connect as the local user.
+	User string `json:"user,omitempty"`
+}
+
+// Cert lists the domains of the certificate a host obtains for its own UI.
+type Cert struct {
+	Domains []string `json:"domains"`
+}
+
+// Network is a macvlan network. VLAN is 0 for the untagged LAN.
+type Network struct {
+	VLAN int    `json:"vlan,omitempty"`
+	MTU  int    `json:"mtu,omitempty"`
+	Link string `json:"link"`
+}
+
+// HostNames returns the hosts' names, sorted.
+func (s *Spec) HostNames() []string {
+	names := make([]string, 0, len(s.Hosts))
+	for n := range s.Hosts {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// Load loads the CUE package in dir, validates it, including the hidden
+// fields that hold fleet-wide checks, and decodes it. Fields the Go structs
+// don't know are an error, so the schema and the structs can't drift apart.
+func Load(ctx context.Context, dir string) (*Spec, error) {
+	insts := load.Instances([]string{"."}, &load.Config{Dir: dir})
+	if len(insts) != 1 {
+		return nil, fmt.Errorf("loading %s: expected one CUE instance, got %d", dir, len(insts))
+	}
+	if err := insts[0].Err; err != nil {
+		return nil, fmt.Errorf("loading %s: %s", dir, errors.Details(err, nil))
+	}
+
+	// Files marked @extern(embed) may embed others, such as a service's config.
+	v := cuecontext.New(cuecontext.WithInjection(embed.New())).BuildInstance(insts[0])
+	if err := v.Err(); err != nil {
+		return nil, fmt.Errorf("evaluating %s: %s", dir, errors.Details(err, nil))
+	}
+	if err := validate(v); err != nil {
+		return nil, fmt.Errorf("validating %s: %s", dir, errors.Details(err, nil))
+	}
+
+	raw, err := v.MarshalJSON()
+	if err != nil {
+		return nil, fmt.Errorf("encoding %s: %s", dir, errors.Details(err, nil))
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var s Spec
+	if err := dec.Decode(&s); err != nil {
+		return nil, fmt.Errorf("decoding %s: %w", dir, err)
+	}
+	clog.FromContext(ctx).Debug("loaded spec", "dir", dir, "hosts", len(s.Hosts))
+	return &s, nil
+}
+
+// validate checks that v is concrete, including its top-level hidden fields.
+// Value.Validate doesn't descend into a package's hidden fields, so each
+// top-level field is validated on its own.
+func validate(v cue.Value) error {
+	if err := v.Validate(cue.Concrete(true)); err != nil {
+		return err
+	}
+	it, err := v.Fields(cue.Hidden(true))
+	if err != nil {
+		return err
+	}
+	var errs errors.Error
+	for it.Next() {
+		if err := it.Value().Validate(cue.Concrete(true)); err != nil {
+			errs = errors.Append(errs, errors.Promote(err, ""))
+		}
+	}
+	if errs == nil {
+		return nil
+	}
+	return errs
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=transmission netns bind mount
+After=network-transmission-mullvad.service
+After=dhcp-transmission-mullvad.service
+BindsTo=network-transmission-mullvad.service
+Wants=dhcp-transmission-mullvad.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2014/netns-transmission.pid); \
+  touch /run/user/2014/netns-transmission; \
+  mountpoint -q /run/user/2014/netns-transmission || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2014/netns-transmission; \
+  touch /run/user/2014/netns-transmission.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2014/netns-transmission.ready; \
+  umount /run/user/2014/netns-transmission; \
+'
+
+[Install]
+WantedBy=multi-user.target

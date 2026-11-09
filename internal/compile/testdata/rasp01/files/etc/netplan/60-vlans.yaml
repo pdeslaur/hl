@@ -1,0 +1,10 @@
+network:
+  version: 2
+  vlans:
+    eth0.10:
+      id: 10
+      link: eth0
+    eth0.20:
+      id: 20
+      link: eth0
+      mtu: 1384

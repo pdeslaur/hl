@@ -1,0 +1,346 @@
+{
+  "host": "rasp01",
+  "scope": "spacebot",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "spacebot",
+      "uid": 2013,
+      "gid": 2013,
+      "home": "/home/spacebot",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/spacebot/.config",
+      "owner": "spacebot:spacebot",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd",
+      "owner": "spacebot:spacebot",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user",
+      "owner": "spacebot:spacebot",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/spacebot/.config/containers",
+      "owner": "spacebot:spacebot",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/spacebot/.config/containers/systemd",
+      "owner": "spacebot:spacebot",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "spacebot:spacebot",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/spacebot/.config/systemd/user/netns-spacebot.service",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/systemd/user/netns-spacebot.service"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user/spacebot-network-ready.path",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/systemd/user/spacebot-network-ready.path"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user/spacebot-network-ready.service",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/systemd/user/spacebot-network-ready.service"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user/podman.socket",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user/podman.service",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-spacebot-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-spacebot-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-spacebot-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-spacebot-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-spacebot-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-spacebot-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/spacebot-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spacebot-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/spacebot-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spacebot-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/spacebot-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spacebot-backup.timer"
+    },
+    {
+      "path": "/home/spacebot/.config/config.toml",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "spacebot-pod.service",
+      "contents": "files/home/spacebot/.config/config.toml"
+    },
+    {
+      "path": "/home/spacebot/.config/containers/systemd/spacebot.pod",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "spacebot-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/containers/systemd/spacebot.pod"
+    },
+    {
+      "path": "/home/spacebot/.config/containers/systemd/spacebot-app.container",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "spacebot-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/containers/systemd/spacebot-app.container"
+    },
+    {
+      "path": "/home/spacebot/.config/Caddyfile.proxy",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "spacebot-pod.service",
+      "contents": "files/home/spacebot/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/spacebot/.config/containers/systemd/spacebot-caddy.volume",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "spacebot-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/containers/systemd/spacebot-caddy.volume"
+    },
+    {
+      "path": "/home/spacebot/.config/containers/systemd/spacebot-proxy.container",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "spacebot-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/containers/systemd/spacebot-proxy.container"
+    },
+    {
+      "path": "/home/spacebot/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "spacebot:spacebot",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "contents": "files/home/spacebot/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "spacebot",
+      "name": "DISCORD_BOT_TOKEN",
+      "unit": "spacebot-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Spacebot/DISCORD_BOT_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "spacebot",
+      "name": "GITHUB_TOKEN",
+      "unit": "spacebot-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Spacebot/GITHUB_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "spacebot",
+      "name": "OPENROUTER_API_KEY",
+      "unit": "spacebot-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Spacebot/OPENROUTER_API_KEY"
+          }
+        }
+      ]
+    },
+    {
+      "user": "spacebot",
+      "name": "spacebot-caddy-oidc",
+      "unit": "spacebot-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Spacebot/OIDC_CLIENT_SECRET"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "name": "netns-spacebot.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "name": "spacebot-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-spacebot-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-spacebot-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "spacebot-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "spacebot-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "name": "spacebot-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spacebot"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

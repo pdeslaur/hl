@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=prowlarr-caddy
+
+[Install]
+WantedBy=default.target

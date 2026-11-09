@@ -1,0 +1,10 @@
+[Unit]
+Requires=sonarr-network-ready.service
+After=sonarr-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2012/netns-sonarr
+PodName=sonarr
+
+[Install]
+WantedBy=default.target

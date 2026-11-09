@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for dns01proxy
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=dns01proxy
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/dns01proxy"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag dns01proxy \
+  --exclude-if-present .nobackup \
+  /home/dns01proxy/.local/share/containers/storage/volumes/ \
+  /home/dns01proxy/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag dns01proxy \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=dns01proxy-backup

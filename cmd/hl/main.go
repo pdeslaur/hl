@@ -1,0 +1,59 @@
+// Command hl deploys the homelab described in homelab/.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/chainguard-dev/clog"
+	"github.com/sethvargo/go-envconfig"
+	"github.com/spf13/cobra"
+)
+
+type config struct {
+	// OPAccount is the 1Password account name shown in the app's sidebar.
+	OPAccount string `env:"OP_ACCOUNT, default=philippe@deslauriers.me"`
+	// SSHAuthSock is the SSH agent used when ~/.ssh/config sets no IdentityAgent.
+	SSHAuthSock string `env:"SSH_AUTH_SOCK"`
+	// Spec is the directory of the CUE spec.
+	Spec string `env:"HL_SPEC, default=homelab"`
+	// Cache holds downloaded artifacts.
+	Cache string `env:"HL_CACHE, default=.cache"`
+}
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	var cfg config
+	envconfig.MustProcess(ctx, &cfg)
+
+	var verbose bool
+	root := &cobra.Command{
+		Use:           "hl",
+		Short:         "Deploy the homelab described in homelab/",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			level := slog.LevelInfo
+			if verbose {
+				level = slog.LevelDebug
+			}
+			log := clog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+			cmd.SetContext(clog.WithLogger(cmd.Context(), log))
+		},
+	}
+	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "log debug messages")
+
+	host := &cobra.Command{Use: "host", Short: "Manage a host's own layer"}
+	host.AddCommand(hostAddCmd(&cfg), hostApplyCmd(&cfg))
+	root.AddCommand(checkCmd(&cfg), planCmd(&cfg), applyCmd(&cfg), statusCmd(&cfg), host, serviceCmd(&cfg))
+
+	if err := root.ExecuteContext(ctx); err != nil {
+		clog.FromContext(ctx).Error(err.Error())
+		os.Exit(1)
+	}
+}

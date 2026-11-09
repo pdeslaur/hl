@@ -1,0 +1,314 @@
+{
+  "host": "rasp01",
+  "scope": "scrypted",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "scrypted",
+      "uid": 2011,
+      "gid": 2011,
+      "home": "/home/scrypted",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/scrypted/.config",
+      "owner": "scrypted:scrypted",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd",
+      "owner": "scrypted:scrypted",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user",
+      "owner": "scrypted:scrypted",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/scrypted/.config/containers",
+      "owner": "scrypted:scrypted",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/scrypted/.config/containers/systemd",
+      "owner": "scrypted:scrypted",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "scrypted:scrypted",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/scrypted/.config/systemd/user/netns-scrypted.service",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/systemd/user/netns-scrypted.service"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user/scrypted-network-ready.path",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/systemd/user/scrypted-network-ready.path"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user/scrypted-network-ready.service",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/systemd/user/scrypted-network-ready.service"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user/podman.socket",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user/podman.service",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-scrypted-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-scrypted-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-scrypted-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-scrypted-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-scrypted-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-scrypted-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/scrypted-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/scrypted-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/scrypted-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/scrypted-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/scrypted-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/scrypted-backup.timer"
+    },
+    {
+      "path": "/home/scrypted/.config/containers/systemd/scrypted-data.volume",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "scrypted-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/containers/systemd/scrypted-data.volume"
+    },
+    {
+      "path": "/home/scrypted/.config/containers/systemd/scrypted.pod",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "scrypted-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/containers/systemd/scrypted.pod"
+    },
+    {
+      "path": "/home/scrypted/.config/containers/systemd/scrypted-app.container",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "scrypted-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/containers/systemd/scrypted-app.container"
+    },
+    {
+      "path": "/home/scrypted/.config/Caddyfile.proxy",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "scrypted-pod.service",
+      "contents": "files/home/scrypted/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/scrypted/.config/containers/systemd/scrypted-caddy.volume",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "scrypted-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/containers/systemd/scrypted-caddy.volume"
+    },
+    {
+      "path": "/home/scrypted/.config/containers/systemd/scrypted-proxy.container",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "scrypted-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/containers/systemd/scrypted-proxy.container"
+    },
+    {
+      "path": "/home/scrypted/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "scrypted:scrypted",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "contents": "files/home/scrypted/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "scrypted",
+      "name": "scrypted-caddy-oidc",
+      "unit": "scrypted-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Scrypted/OIDC_CLIENT_SECRET"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "name": "netns-scrypted.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "name": "scrypted-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-scrypted-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-scrypted-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "scrypted-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "scrypted-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "name": "scrypted-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "scrypted"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

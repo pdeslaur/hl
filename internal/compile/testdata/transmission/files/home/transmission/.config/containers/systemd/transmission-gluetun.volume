@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=transmission-gluetun
+
+[Install]
+WantedBy=default.target

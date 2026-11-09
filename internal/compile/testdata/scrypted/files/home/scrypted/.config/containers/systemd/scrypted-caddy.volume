@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=scrypted-caddy
+
+[Install]
+WantedBy=default.target

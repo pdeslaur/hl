@@ -1,0 +1,24 @@
+[Unit]
+Description=homeassistant netns bind mount
+After=network-homeassistant-internal.service
+After=dhcp-homeassistant-internal.service
+BindsTo=network-homeassistant-internal.service
+Wants=dhcp-homeassistant-internal.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2001/netns-homeassistant.pid); \
+  touch /run/user/2001/netns-homeassistant; \
+  mountpoint -q /run/user/2001/netns-homeassistant || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2001/netns-homeassistant; \
+  touch /run/user/2001/netns-homeassistant.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2001/netns-homeassistant.ready; \
+  umount /run/user/2001/netns-homeassistant; \
+'
+
+[Install]
+WantedBy=multi-user.target

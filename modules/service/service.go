@@ -1,0 +1,690 @@
+// Package service renders a service: its user, network namespace, pod,
+// containers, Caddy sidecar, backups and auto-updates. Its options are
+// #Service in service.cue.
+package service
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"text/template"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/modules"
+	"github.com/pdeslaur/home-infra/hl/modules/netns"
+)
+
+//go:embed *.tmpl
+var files embed.FS
+
+var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+
+// Service mirrors #Service.
+type Service struct {
+	Name       string                  `json:"name"`
+	UID        int                     `json:"uid"`
+	Network    string                  `json:"network"`
+	Net        Network                 `json:"net"`
+	HTTPS      *HTTPS                  `json:"https,omitempty"`
+	Files      map[string]File         `json:"files"`
+	Secrets    map[string]PodmanSecret `json:"secrets"`
+	NoBackup   []string                `json:"noBackup"`
+	AppArmor   *AppArmor               `json:"apparmor,omitempty"`
+	Containers map[string]Container    `json:"containers"`
+}
+
+// Network mirrors schema.#Network.
+type Network struct {
+	VLAN int    `json:"vlan,omitempty"`
+	MTU  int    `json:"mtu,omitempty"`
+	Link string `json:"link"`
+}
+
+// HTTPS mirrors #HTTPS.
+type HTTPS struct {
+	Port       int      `json:"port"`
+	Domains    []string `json:"domains"`
+	DNS01Proxy struct {
+		URL string         `json:"url"`
+		Key modules.Secret `json:"key"`
+	} `json:"dns01proxy"`
+	Routes []Route `json:"routes"`
+	Auth   *Auth   `json:"auth,omitempty"`
+}
+
+// Route mirrors #HTTPS.routes.
+type Route struct {
+	Port  int      `json:"port"`
+	Paths []string `json:"paths"`
+}
+
+// PodmanSecret mirrors #PodmanSecret: a 1Password field, or parts joining
+// fields and text.
+type PodmanSecret struct {
+	Op    string       `json:"op,omitempty"`
+	Parts []SecretPart `json:"parts,omitempty"`
+}
+
+// SecretPart mirrors #SecretPart: text, or a 1Password field, possibly
+// derived.
+type SecretPart struct {
+	Text   string `json:"text,omitempty"`
+	Op     string `json:"op,omitempty"`
+	Derive string `json:"derive,omitempty"`
+	Bcrypt bool   `json:"bcrypt,omitempty"`
+}
+
+func (s PodmanSecret) parts() ([]bundle.Part, error) {
+	if s.Parts == nil {
+		return []bundle.Part{{Secret: &bundle.Secret{Ref: s.Op}}}, nil
+	}
+	return bundleParts(s.Parts)
+}
+
+// File mirrors an entry of #Service.files: text, or parts joining text and
+// secrets.
+type File struct {
+	Text  string
+	Parts []SecretPart
+}
+
+// UnmarshalJSON decodes a string, or an object holding parts.
+func (f *File) UnmarshalJSON(b []byte) error {
+	if err := json.Unmarshal(b, &f.Text); err == nil {
+		return nil
+	}
+	var v struct {
+		Parts []SecretPart `json:"parts"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	f.Parts = v.Parts
+	return nil
+}
+
+func (f File) parts() ([]bundle.Part, error) {
+	if f.Parts == nil {
+		return []bundle.Part{bundle.Text(f.Text)}, nil
+	}
+	return bundleParts(f.Parts)
+}
+
+func bundleParts(ps []SecretPart) ([]bundle.Part, error) {
+	var parts []bundle.Part
+	for _, p := range ps {
+		switch {
+		case p.Op == "":
+			parts = append(parts, bundle.Text(p.Text))
+		case p.Bcrypt && p.Derive == "":
+			return nil, fmt.Errorf("secret %s: bcrypt hashes a derived password, but derive is unset", p.Op)
+		default:
+			parts = append(parts, bundle.Part{Secret: &bundle.Secret{Ref: p.Op, Derive: p.Derive, Bcrypt: p.Bcrypt}})
+		}
+	}
+	return parts, nil
+}
+
+// AppArmor mirrors #Service.apparmor.
+type AppArmor struct {
+	Profile string `json:"profile"`
+	Local   string `json:"local"`
+}
+
+// Health mirrors #Container.health.
+type Health struct {
+	Cmd         string `json:"cmd"`
+	Interval    string `json:"interval,omitempty"`
+	Timeout     string `json:"timeout,omitempty"`
+	StartPeriod string `json:"startPeriod,omitempty"`
+	Retries     int    `json:"retries,omitempty"`
+}
+
+// Auth mirrors #Auth.
+type Auth struct {
+	Issuer        string                    `json:"issuer"`
+	ClientID      string                    `json:"clientID"`
+	ClientSecret  modules.Secret            `json:"clientSecret"`
+	BypassPaths   []string                  `json:"bypassPaths"`
+	BypassQuery   Ordered                   `json:"bypassQuery"`
+	BypassHeaders map[string]modules.Secret `json:"bypassHeaders"`
+	SetHeaders    map[string]modules.Secret `json:"setHeaders"`
+	CookieDomain  string                    `json:"cookieDomain,omitempty"`
+}
+
+// Container mirrors #Container.
+type Container struct {
+	Image      string `json:"image"`
+	Entrypoint string `json:"entrypoint,omitempty"`
+	Exec       string `json:"exec,omitempty"`
+	User       string `json:"user"`
+	Group      string `json:"group"`
+	Caps       struct {
+		Drop []string `json:"drop"`
+		Add  []string `json:"add"`
+	} `json:"caps"`
+	NoNewPrivileges bool     `json:"noNewPrivileges"`
+	AutoUpdate      string   `json:"autoUpdate"`
+	Env             Ordered  `json:"env"`
+	Mounts          []string `json:"mounts"`
+	Devices         []string `json:"devices"`
+	Secrets         []string `json:"secrets"`
+	Sysctls         []string `json:"sysctls"`
+	Health          *Health  `json:"health,omitempty"`
+	Notify          string   `json:"notify,omitempty"`
+	Requires        []string `json:"requires"`
+	BindsTo         []string `json:"bindsTo"`
+	Upholds         []string `json:"upholds"`
+	After           []string `json:"after"`
+	StartTimeout    string   `json:"startTimeout,omitempty"`
+	Relabel         bool     `json:"relabel"`
+	Volumes         Ordered  `json:"volumes"`
+}
+
+// paths are the names and locations derived from the service's name and uid.
+type paths struct {
+	Name, Host                   string
+	UID                          int
+	Home, Config                 string
+	SystemdDir, QuadletDir       string
+	PIDFile, Mount, Ready        string
+	Network, Iface, Parent, MAC  string
+	NetworkService, DHCPService  string
+	DHCPScript                   string
+	ReadyService, ReadyPath, Pod string
+}
+
+func (s *Service) paths(host string) paths {
+	run := fmt.Sprintf("/run/user/%d/netns-%s", s.UID, s.Name)
+	p := paths{
+		Name:           s.Name,
+		Host:           host,
+		UID:            s.UID,
+		Home:           "/home/" + s.Name,
+		Config:         "/home/" + s.Name + "/.config",
+		SystemdDir:     "/home/" + s.Name + "/.config/systemd/user",
+		QuadletDir:     "/home/" + s.Name + "/.config/containers/systemd",
+		PIDFile:        run + ".pid",
+		Mount:          run,
+		Ready:          run + ".ready",
+		Network:        s.Network,
+		Iface:          "eth0",
+		Parent:         s.Net.Link,
+		MAC:            fmt.Sprintf("b2:3f:d8:00:%02d:%02d", s.UID/100, s.UID%100),
+		NetworkService: fmt.Sprintf("network-%s-%s.service", s.Name, s.Network),
+		DHCPService:    fmt.Sprintf("dhcp-%s-%s.service", s.Name, s.Network),
+		DHCPScript:     netns.DHCPScript,
+		ReadyService:   s.Name + "-network-ready.service",
+		ReadyPath:      s.Name + "-network-ready.path",
+		Pod:            s.Name + "-pod.service",
+	}
+	if s.Net.VLAN != 0 {
+		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
+		p.Parent = fmt.Sprintf("%s.%d", s.Net.Link, s.Net.VLAN)
+	}
+	return p
+}
+
+// Render adds everything the service needs on the host.
+//
+// Units start in this order: the user's netns holder, the system units
+// moving a macvlan into it and running DHCP, then the pod, which waits for
+// the namespace to be ready. A change to a quadlet file or the Caddyfile
+// restarts the pod; a change to the network or DHCP unit restarts that unit,
+// which re-creates the macvlan inside the same namespace.
+func (s *Service) Render(h modules.Host, b *modules.Builder) error {
+	if h.Platform.Init != bundle.Systemd {
+		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
+	}
+	p := s.paths(h.Name)
+	r := renderer{b: b, p: p, owner: s.Name + ":" + s.Name}
+	userMgr := bundle.Manager{Init: bundle.Systemd, User: s.Name}
+	systemMgr := bundle.Manager{Init: bundle.Systemd}
+
+	// dhclient configures the service's network; restic backs it up.
+	b.Package("podman", "isc-dhcp-client", "restic")
+	b.User(bundle.User{Name: s.Name, UID: s.UID, GID: s.UID, Home: p.Home, Shell: "/bin/bash", Linger: true})
+	for _, d := range []string{
+		p.Config,
+		p.Config + "/systemd",
+		p.SystemdDir,
+		p.Config + "/containers",
+		p.QuadletDir,
+		p.SystemdDir + "/podman-auto-update.timer.d",
+	} {
+		b.Dir(bundle.Dir{Path: d, Owner: r.owner, Mode: 0o755})
+	}
+
+	// The network namespace, held by the user's manager.
+	r.template(p.SystemdDir+"/netns-"+s.Name+".service", "netns.service.tmpl", "", &userMgr)
+	r.template(p.SystemdDir+"/"+p.ReadyPath, "network-ready.path.tmpl", "", &userMgr)
+	r.template(p.SystemdDir+"/"+p.ReadyService, "network-ready.service.tmpl", "", &userMgr)
+
+	// Mask podman's API: nothing uses it, and Debian starts it at boot both
+	// directly and through its socket, which sometimes fails. An empty unit
+	// file is masked.
+	for _, u := range []string{"podman.socket", "podman.service"} {
+		r.file(p.SystemdDir+"/"+u, r.owner, "", "", &userMgr)
+	}
+
+	// Its macvlan and DHCP client, run by the system manager.
+	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
+	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
+	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
+	r.system("/etc/systemd/system/"+s.Name+"-backup.service", "backup.service.tmpl", "", &systemMgr)
+	r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
+
+	// Files for the containers, then the pod and its containers.
+	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
+		parts, err := s.Files[name].parts()
+		if err != nil {
+			return fmt.Errorf("%s: file %s: %w", s.Name, name, err)
+		}
+		r.file(p.Config+"/"+name, r.owner, "", p.Pod, nil, parts...)
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Secrets)) {
+		parts, err := s.Secrets[name].parts()
+		if err != nil {
+			return fmt.Errorf("%s: secret %s: %w", s.Name, name, err)
+		}
+		b.Secret(bundle.PodmanSecret{User: s.Name, Name: name, Unit: p.Pod, Parts: parts})
+	}
+	if a := s.AppArmor; a != nil {
+		b.File(bundle.File{
+			Path: "/etc/apparmor.d/local/" + a.Profile, Owner: "root:root", Mode: 0o644, Unit: p.Pod,
+			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/" + a.Profile},
+			Parts:   []bundle.Part{bundle.Text(a.Local)},
+		})
+	}
+	if err := s.renderPod(&r, &userMgr); err != nil {
+		return err
+	}
+
+	r.template(p.SystemdDir+"/podman-auto-update.timer.d/schedule.conf", "auto-update.conf.tmpl", "podman-auto-update.timer", &userMgr)
+	if r.err != nil {
+		return r.err
+	}
+
+	units := []bundle.Unit{
+		{Manager: userMgr, Name: "netns-" + s.Name + ".service", OnChange: bundle.Start, Enable: true},
+		{Manager: userMgr, Name: p.ReadyPath, OnChange: bundle.Start, Enable: true},
+		{Manager: systemMgr, Name: p.NetworkService, OnChange: bundle.Restart, Enable: true},
+		{Manager: systemMgr, Name: p.DHCPService, OnChange: bundle.Restart, Enable: true},
+		// Fails until the holder and DHCP are up; the ready path waits for it.
+		{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true},
+		{Manager: systemMgr, Name: s.Name + "-backup.timer", OnChange: bundle.Start, Enable: true},
+		// Quadlet generates the pod's unit; its [Install] section enables it.
+		{Manager: userMgr, Name: p.Pod, OnChange: bundle.Restart, Main: true},
+		{Manager: userMgr, Name: "podman-auto-update.timer", OnChange: bundle.Restart, Enable: true},
+	}
+	for _, u := range units {
+		b.Unit(u)
+	}
+	return nil
+}
+
+func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
+	p := r.p
+	quadlet := func(file string, u unit) {
+		r.file(p.QuadletDir+"/"+file, r.owner, u.String(), p.Pod, userMgr)
+	}
+
+	// Named volumes, in the order the containers first mount them.
+	var volumes []string
+	seen := map[string]bool{}
+	names := make([]string, 0, len(s.Containers))
+	for n := range s.Containers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		for _, v := range s.Containers[n].Volumes {
+			source, _ := strings.CutSuffix(v.Value, ":ro")
+			if named(source) && !seen[source] {
+				seen[source] = true
+				volumes = append(volumes, source)
+			}
+		}
+	}
+	for _, v := range volumes {
+		quadlet(s.Name+"-"+v+".volume", volumeUnit(s.Name+"-"+v))
+	}
+	if err := s.renderNoBackup(r, volumes); err != nil {
+		return err
+	}
+
+	quadlet(s.Name+".pod", unit{
+		unit:     []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}},
+		section:  "Pod",
+		main:     []kv{{"Network", "ns:" + p.Mount}, {"PodName", s.Name}},
+		wantedBy: "default.target",
+	})
+
+	for _, n := range names {
+		c := s.Containers[n]
+		if err := s.checkContainer(n, c); err != nil {
+			return err
+		}
+		var vols []string
+		for _, v := range c.Volumes {
+			source, ro := strings.CutSuffix(v.Value, ":ro")
+			var opts []string
+			if ro {
+				opts = append(opts, "ro")
+			}
+			if c.Relabel {
+				opts = append(opts, "z")
+			}
+			line := s.volumeSource(p, source) + ":" + v.Key
+			if len(opts) > 0 {
+				line += ":" + strings.Join(opts, ",")
+			}
+			vols = append(vols, line)
+		}
+		var env []string
+		for _, e := range c.Env {
+			env = append(env, e.Key+"="+e.Value)
+		}
+		spec := containerSpec{
+			image:           c.Image,
+			addCapability:   c.Caps.Add,
+			addDevice:       c.Devices,
+			autoUpdate:      c.AutoUpdate,
+			containerName:   s.Name + "-" + n,
+			dropCapability:  c.Caps.Drop,
+			entrypoint:      c.Entrypoint,
+			environment:     env,
+			exec:            c.Exec,
+			group:           c.Group,
+			health:          c.Health,
+			mount:           c.Mounts,
+			noNewPrivileges: c.NoNewPrivileges,
+			notify:          c.Notify,
+			pod:             s.Name + ".pod",
+			secret:          c.Secrets,
+			sysctl:          c.Sysctls,
+			user:            c.User,
+			volume:          vols,
+		}
+		u := containerUnit(spec)
+		units := func(key string, containers []string) {
+			for _, d := range containers {
+				u.unit = append(u.unit, kv{key, s.Name + "-" + d + ".service"})
+			}
+		}
+		units("Requires", c.Requires)
+		units("BindsTo", c.BindsTo)
+		units("Upholds", c.Upholds)
+		units("After", c.After)
+		if c.StartTimeout != "" {
+			u.service = append(u.service, kv{"TimeoutStartSec", c.StartTimeout})
+		}
+		quadlet(fmt.Sprintf("%s-%s.container", s.Name, n), u)
+	}
+
+	if s.HTTPS != nil {
+		r.caddy(s.HTTPS)
+		var secrets []string
+		if a := s.HTTPS.Auth; a != nil {
+			oidc := s.Name + "-caddy-oidc"
+			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.ClientSecret.Op}}}})
+			secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
+		}
+		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
+		quadlet(s.Name+"-proxy.container", containerUnit(containerSpec{
+			image:          "ghcr.io/pdeslaur/oci-caddy:latest",
+			addCapability:  []string{"NET_BIND_SERVICE"},
+			autoUpdate:     "registry",
+			containerName:  s.Name + "-proxy",
+			dropCapability: []string{"ALL"},
+			environment:    []string{"XDG_DATA_HOME=/data"},
+			exec:           "--config /etc/caddy/Caddyfile.proxy",
+			group:          "10001",
+			pod:            s.Name + ".pod",
+			pull:           "always",
+			secret:         secrets,
+			user:           "10001",
+			volume: []string{
+				p.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
+				s.Name + "-caddy.volume:/data:z",
+			},
+		}))
+	}
+	return nil
+}
+
+// named reports whether a volume source is a named volume of the service.
+func named(source string) bool {
+	return !strings.HasPrefix(source, "/") && !strings.HasPrefix(source, "~/")
+}
+
+// volumeSource returns what a Volume= line mounts for source.
+func (s *Service) volumeSource(p paths, source string) string {
+	switch {
+	case strings.HasPrefix(source, "~/"):
+		return p.Home + source[1:]
+	case named(source):
+		return s.Name + "-" + source + ".volume"
+	}
+	return source
+}
+
+func volumeUnit(name string) unit {
+	return unit{section: "Volume", main: []kv{{"VolumeName", name}}, wantedBy: "default.target"}
+}
+
+// containerSpec holds the [Container] keys hl sets, rendered in the order
+// podman-systemd.unit(5) documents them.
+type containerSpec struct {
+	image, autoUpdate, containerName, entrypoint, exec, group string
+	notify, pod, pull, user                                   string
+	addCapability, addDevice, dropCapability, environment     []string
+	mount, secret, sysctl, volume                             []string
+	health                                                    *Health
+	noNewPrivileges                                           bool
+}
+
+func containerUnit(c containerSpec) unit {
+	var l lines
+	l.add("Image", c.image)
+	l.add("AddCapability", c.addCapability...)
+	l.add("AddDevice", c.addDevice...)
+	if c.autoUpdate != "off" {
+		l.add("AutoUpdate", c.autoUpdate)
+	}
+	l.add("ContainerName", c.containerName)
+	l.add("DropCapability", c.dropCapability...)
+	l.add("Entrypoint", c.entrypoint)
+	l.add("Environment", c.environment...)
+	l.add("Exec", c.exec)
+	l.add("Group", c.group)
+	if h := c.health; h != nil {
+		l.add("HealthCmd", h.Cmd)
+		l.add("HealthInterval", h.Interval)
+		if h.Retries > 0 {
+			l.add("HealthRetries", strconv.Itoa(h.Retries))
+		}
+		l.add("HealthStartPeriod", h.StartPeriod)
+		l.add("HealthTimeout", h.Timeout)
+	}
+	l.add("Mount", c.mount...)
+	if c.noNewPrivileges {
+		l.add("NoNewPrivileges", "true")
+	}
+	l.add("Notify", c.notify)
+	l.add("Pod", c.pod)
+	l.add("Pull", c.pull)
+	l.add("Secret", c.secret...)
+	l.add("Sysctl", c.sysctl...)
+	l.add("User", c.user)
+	l.add("Volume", c.volume...)
+	return unit{
+		section:  "Container",
+		main:     l,
+		service:  []kv{{"Restart", "always"}},
+		wantedBy: "default.target",
+	}
+}
+
+// renderer adds files, keeping the first error.
+type renderer struct {
+	b     *modules.Builder
+	p     paths
+	owner string
+	err   error
+}
+
+func (r *renderer) file(path, owner, text, unit string, reloads *bundle.Manager, parts ...bundle.Part) {
+	if len(parts) == 0 {
+		parts = []bundle.Part{bundle.Text(text)}
+	}
+	r.b.File(bundle.File{Path: path, Owner: owner, Mode: 0o644, Unit: unit, Reloads: reloads, Parts: parts})
+}
+
+func (r *renderer) template(path, name, unit string, reloads *bundle.Manager) {
+	r.templateAs(path, name, r.owner, unit, reloads)
+}
+
+func (r *renderer) system(path, name, unit string, reloads *bundle.Manager) {
+	r.templateAs(path, name, "root:root", unit, reloads)
+}
+
+func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Manager) {
+	text, err := modules.Render(tmpl, name, r.p)
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return
+	}
+	r.file(path, owner, text, unit, reloads)
+}
+
+// secretParts renders text with secrets: mark stands for a secret while
+// rendering, and parts splits the result around the marks.
+type secretParts struct{ secrets []bundle.Secret }
+
+func (s *secretParts) mark(sec bundle.Secret) string {
+	s.secrets = append(s.secrets, sec)
+	return fmt.Sprintf("\x00%d\x00", len(s.secrets)-1)
+}
+
+func (s *secretParts) parts(text string) []bundle.Part {
+	var parts []bundle.Part
+	for i, chunk := range strings.Split(text, "\x00") {
+		if i%2 == 0 {
+			parts = append(parts, bundle.Text(chunk))
+			continue
+		}
+		n, _ := strconv.Atoi(chunk)
+		parts = append(parts, bundle.Part{Secret: &s.secrets[n]})
+	}
+	return parts
+}
+
+// caddyAuth is #Auth as the Caddyfile writes it.
+type caddyAuth struct {
+	Issuer, ClientID, CookieDomain string
+	BypassPaths, BypassQuery       string
+	BypassHeaders, SetHeaders      []caddyHeader
+	Bypass                         bool
+}
+
+// caddyHeader is a header whose value is a secret's mark.
+type caddyHeader struct{ Name, Value string }
+
+func (r *renderer) caddy(h *HTTPS) {
+	var sp secretParts
+	headers := func(m map[string]modules.Secret) []caddyHeader {
+		var hs []caddyHeader
+		for _, name := range slices.Sorted(maps.Keys(m)) {
+			hs = append(hs, caddyHeader{name, sp.mark(bundle.Secret{Ref: m[name].Op})})
+		}
+		return hs
+	}
+	var auth *caddyAuth
+	if a := h.Auth; a != nil {
+		auth = &caddyAuth{
+			Issuer:        a.Issuer,
+			ClientID:      a.ClientID,
+			CookieDomain:  a.CookieDomain,
+			BypassPaths:   strings.Join(a.BypassPaths, " "),
+			BypassHeaders: headers(a.BypassHeaders),
+			SetHeaders:    headers(a.SetHeaders),
+		}
+		var query []string
+		for _, q := range a.BypassQuery {
+			query = append(query, q.Key+"="+q.Value)
+		}
+		auth.BypassQuery = strings.Join(query, " ")
+		auth.Bypass = auth.BypassPaths != "" || auth.BypassQuery != "" || len(auth.BypassHeaders) > 0
+	}
+	if auth != nil && len(h.Routes) > 0 {
+		if r.err == nil {
+			r.err = fmt.Errorf("%s: https.routes would bypass auth", r.p.Name)
+		}
+		return
+	}
+	type route struct {
+		Port  int
+		Paths string
+	}
+	var routes []route
+	for _, rt := range h.Routes {
+		routes = append(routes, route{rt.Port, strings.Join(rt.Paths, " ")})
+	}
+	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
+		"Auth":          auth,
+		"Domains":       strings.Join(h.Domains, ", "),
+		"Port":          h.Port,
+		"Routes":        routes,
+		"Name":          r.p.Name,
+		"DNS01ProxyURL": h.DNS01Proxy.URL,
+		"Password":      sp.mark(bundle.Secret{Ref: h.DNS01Proxy.Key.Op, Derive: r.p.Name}),
+	})
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return
+	}
+	r.file(r.p.Config+"/Caddyfile.proxy", r.owner, "", r.p.Pod, nil, sp.parts(text)...)
+}
+
+// checkContainer checks that a container's references name containers and
+// secrets of the service.
+func (s *Service) checkContainer(name string, c Container) error {
+	for _, deps := range [][]string{c.Requires, c.BindsTo, c.Upholds, c.After} {
+		for _, d := range deps {
+			if _, ok := s.Containers[d]; !ok || d == name {
+				return fmt.Errorf("container %s depends on %q, which is not another container of %s", name, d, s.Name)
+			}
+		}
+	}
+	for _, line := range c.Secrets {
+		secret, _, _ := strings.Cut(line, ",")
+		if _, ok := s.Secrets[secret]; !ok {
+			return fmt.Errorf("container %s uses secret %q, which is not in %s's secrets", name, secret, s.Name)
+		}
+	}
+	return nil
+}
+
+// renderNoBackup marks named volumes for restic to skip with a .nobackup
+// file in their directory, which podman then reuses.
+func (s *Service) renderNoBackup(r *renderer, volumes []string) error {
+	for _, v := range s.NoBackup {
+		if !slices.Contains(volumes, v) {
+			return fmt.Errorf("noBackup names %q, which no container of %s mounts", v, s.Name)
+		}
+		dir := r.p.Home + "/.local/share/containers/storage/volumes/" + s.Name + "-" + v
+		r.b.Dir(bundle.Dir{Path: dir, Owner: r.owner, Mode: 0o700})
+		r.file(dir+"/.nobackup", r.owner, "", "", nil, bundle.Text(""))
+	}
+	return nil
+}

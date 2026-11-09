@@ -1,0 +1,10 @@
+[Unit]
+Requires=spacebot-network-ready.service
+After=spacebot-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2013/netns-spacebot
+PodName=spacebot
+
+[Install]
+WantedBy=default.target

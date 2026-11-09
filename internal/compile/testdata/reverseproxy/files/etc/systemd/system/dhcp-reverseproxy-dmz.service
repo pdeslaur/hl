@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCP client for reverseproxy reverseproxy dmz
+After=network-reverseproxy-dmz.service
+BindsTo=network-reverseproxy-dmz.service
+PartOf=network-reverseproxy-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2009/netns-reverseproxy.pid); \
+  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-reverseproxy.pid -lf /var/lib/dhcp/dhclient-reverseproxy.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  pid=$$(cat /run/user/2009/netns-reverseproxy.pid); \
+  timeout 30 bash -c \
+    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

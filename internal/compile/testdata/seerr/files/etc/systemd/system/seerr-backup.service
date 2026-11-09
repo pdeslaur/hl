@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for seerr
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=seerr
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/seerr"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag seerr \
+  --exclude-if-present .nobackup \
+  /home/seerr/.local/share/containers/storage/volumes/ \
+  /home/seerr/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag seerr \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=seerr-backup

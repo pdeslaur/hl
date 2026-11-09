@@ -1,0 +1,27 @@
+[Unit]
+Description=Configure {{.Name}} {{.Name}} {{.Network}}
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f {{.PIDFile}} ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat {{.PIDFile}}); \
+  nsenter -t $${pid} -u -n -- ip link del {{.Iface}} 2>/dev/null || true; \
+  ip link add {{.Iface}} link {{.Parent}} netns $${pid} type macvlan mode bridge; \
+  nsenter -t $${pid} -u -n -- ip link set {{.Iface}} address {{.MAC}}; \
+  nsenter -t $${pid} -u -n -- hostname {{.Name}}; \
+  nsenter -t $${pid} -u -n -- ip link set lo up; \
+  nsenter -t $${pid} -u -n -- ip link set {{.Iface}} up; \
+'
+ExecStop=-/bin/bash -ec '\
+  pid=$$(cat {{.PIDFile}} 2>/dev/null || true); \
+  [ -n "$${pid}" ] && nsenter -t $${pid} -u -n -- ip link del {{.Iface}} 2>/dev/null || true; \
+'
+
+[Install]
+WantedBy=multi-user.target

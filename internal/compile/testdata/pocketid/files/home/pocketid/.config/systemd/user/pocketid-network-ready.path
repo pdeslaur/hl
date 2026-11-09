@@ -1,0 +1,8 @@
+[Unit]
+Description=pocketid network namespace ready
+
+[Path]
+PathExists=/run/user/2016/netns-pocketid.ready
+
+[Install]
+WantedBy=default.target

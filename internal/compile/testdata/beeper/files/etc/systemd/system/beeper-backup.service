@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for beeper
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=beeper
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/beeper"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag beeper \
+  --exclude-if-present .nobackup \
+  /home/beeper/.local/share/containers/storage/volumes/ \
+  /home/beeper/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag beeper \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=beeper-backup

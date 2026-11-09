@@ -1,0 +1,8 @@
+[Unit]
+Description=matrixrtc network namespace ready
+
+[Path]
+PathExists=/run/user/2022/netns-matrixrtc.ready
+
+[Install]
+WantedBy=default.target

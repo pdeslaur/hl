@@ -1,0 +1,10 @@
+[Unit]
+Requires=nzbget2-network-ready.service
+After=nzbget2-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2006/netns-nzbget2
+PodName=nzbget2
+
+[Install]
+WantedBy=default.target

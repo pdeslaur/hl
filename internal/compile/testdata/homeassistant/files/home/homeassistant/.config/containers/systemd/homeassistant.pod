@@ -1,0 +1,10 @@
+[Unit]
+Requires=homeassistant-network-ready.service
+After=homeassistant-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2001/netns-homeassistant
+PodName=homeassistant
+
+[Install]
+WantedBy=default.target

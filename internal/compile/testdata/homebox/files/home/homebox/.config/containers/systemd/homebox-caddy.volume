@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=homebox-caddy
+
+[Install]
+WantedBy=default.target

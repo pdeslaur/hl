@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=beeper-linkedin-data
+
+[Install]
+WantedBy=default.target

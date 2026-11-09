@@ -1,0 +1,18 @@
+[Container]
+Image=ghcr.io/pdeslaur/oci-caddy:latest
+AutoUpdate=registry
+ContainerName=oatmeal-app
+DropCapability=ALL
+Exec=--config /etc/caddy/Caddyfile
+Group=10001
+NoNewPrivileges=true
+Pod=oatmeal.pod
+User=10001
+Volume=/home/oatmeal/.config/Caddyfile:/etc/caddy/Caddyfile:ro,z
+Volume=/home/oatmeal/.config/index.html:/srv/index.html:ro,z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

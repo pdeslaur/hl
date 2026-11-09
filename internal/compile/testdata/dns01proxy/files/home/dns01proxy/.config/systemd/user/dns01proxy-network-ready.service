@@ -1,0 +1,7 @@
+[Unit]
+Description=dns01proxy network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/user/2000/netns-dns01proxy.ready ]; do sleep 0.5; done'

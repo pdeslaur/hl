@@ -1,0 +1,10 @@
+[Unit]
+Description=spacebot spacebot network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2013/netns-spacebot.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

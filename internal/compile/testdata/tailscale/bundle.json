@@ -1,0 +1,285 @@
+{
+  "host": "rasp02",
+  "scope": "tailscale",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "tailscale",
+      "uid": 2021,
+      "gid": 2021,
+      "home": "/home/tailscale",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/tailscale/.config",
+      "owner": "tailscale:tailscale",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd",
+      "owner": "tailscale:tailscale",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user",
+      "owner": "tailscale:tailscale",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/tailscale/.config/containers",
+      "owner": "tailscale:tailscale",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/tailscale/.config/containers/systemd",
+      "owner": "tailscale:tailscale",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "tailscale:tailscale",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/tailscale/.config/systemd/user/netns-tailscale.service",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/systemd/user/netns-tailscale.service"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user/tailscale-network-ready.path",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/systemd/user/tailscale-network-ready.path"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user/tailscale-network-ready.service",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/systemd/user/tailscale-network-ready.service"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user/podman.socket",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user/podman.service",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-tailscale-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-tailscale-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-tailscale-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-tailscale-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-tailscale-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-tailscale-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/tailscale-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/tailscale-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/tailscale-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/tailscale-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/tailscale-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/tailscale-backup.timer"
+    },
+    {
+      "path": "/home/tailscale/.config/containers/systemd/tailscale-state.volume",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "unit": "tailscale-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/containers/systemd/tailscale-state.volume"
+    },
+    {
+      "path": "/home/tailscale/.config/containers/systemd/tailscale.pod",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "unit": "tailscale-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/containers/systemd/tailscale.pod"
+    },
+    {
+      "path": "/home/tailscale/.config/containers/systemd/tailscale-app.container",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "unit": "tailscale-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/containers/systemd/tailscale-app.container"
+    },
+    {
+      "path": "/home/tailscale/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "tailscale:tailscale",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "contents": "files/home/tailscale/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "tailscale",
+      "name": "AUTHKEY",
+      "unit": "tailscale-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Tailscale/AUTHKEY"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "name": "netns-tailscale.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "name": "tailscale-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-tailscale-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-tailscale-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "tailscale-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "tailscale-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "name": "tailscale-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "tailscale"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

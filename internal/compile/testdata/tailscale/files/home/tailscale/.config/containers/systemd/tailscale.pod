@@ -1,0 +1,10 @@
+[Unit]
+Requires=tailscale-network-ready.service
+After=tailscale-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2021/netns-tailscale
+PodName=tailscale
+
+[Install]
+WantedBy=default.target

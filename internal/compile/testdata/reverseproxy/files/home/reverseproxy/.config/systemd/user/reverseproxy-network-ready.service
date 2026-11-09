@@ -1,0 +1,7 @@
+[Unit]
+Description=reverseproxy network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/user/2009/netns-reverseproxy.ready ]; do sleep 0.5; done'

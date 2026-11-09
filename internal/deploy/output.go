@@ -1,0 +1,197 @@
+package deploy
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+)
+
+var symbols = map[bundle.ChangeKind]string{
+	bundle.Create:  "+",
+	bundle.Update:  "~",
+	bundle.Restore: "+",
+	bundle.Adopt:   "=",
+	bundle.Remove:  "-",
+}
+
+// Print writes a human-readable report. Starting a unit that is already
+// running is not shown: only restarts and stops are.
+func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report) {
+	var writes, adopts, actions int
+	var body strings.Builder
+	for _, c := range rep.Changes {
+		if c.Writes() {
+			writes++
+		} else {
+			adopts++
+		}
+		line := fmt.Sprintf("  %s %-7s %s", symbols[c.Kind], c.Kind, c.Path)
+		if c.Reason != "" {
+			line += "  (" + c.Reason + ")"
+		}
+		body.WriteString(line)
+		body.WriteString("\n")
+		if c.Kind == bundle.Update && c.Old != nil && m != nil {
+			if text, ok := m.text[c.Path]; ok {
+				body.WriteString(indent(Diff(string(c.Old), string(text)), "      "))
+			}
+		}
+	}
+	for _, a := range rep.Actions {
+		if a.Verb == "start" {
+			continue
+		}
+		actions++
+		fmt.Fprintf(&body, "  ↻ %-7s %s\n", a.Verb, a.Unit)
+	}
+
+	verb := "applied"
+	if rep.DryRun {
+		verb = "planned"
+	}
+	switch {
+	case writes == 0 && actions == 0:
+		fmt.Fprintf(w, "%s: no changes", host)
+	default:
+		fmt.Fprintf(w, "%s: %d changes, %d unit actions %s", host, writes, actions, verb)
+	}
+	if adopts > 0 {
+		fmt.Fprintf(w, " (%d files adopted)", adopts)
+	}
+	fmt.Fprintln(w)
+	io.WriteString(w, body.String())
+}
+
+func indent(s, prefix string) string {
+	if s == "" {
+		return ""
+	}
+	lines := strings.SplitAfter(s, "\n")
+	var b strings.Builder
+	for _, l := range lines {
+		if l != "" {
+			b.WriteString(prefix)
+			b.WriteString(l)
+		}
+	}
+	return b.String()
+}
+
+// Diff returns a line diff of a and b: removed lines start with "-", added
+// lines with "+", and up to two unchanged lines of context surround each
+// change.
+func Diff(a, b string) string {
+	x, y := lines(a), lines(b)
+	// lcs[i][j] is the length of the longest common subsequence of x[i:] and y[j:].
+	lcs := make([][]int, len(x)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(y)+1)
+	}
+	for i, v := range slices.Backward(x) {
+		for j := len(y) - 1; j >= 0; j-- {
+			if v == y[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+
+	type op struct {
+		kind byte // ' ', '-' or '+'
+		text string
+	}
+	var ops []op
+	i, j := 0, 0
+	for i < len(x) || j < len(y) {
+		switch {
+		case i < len(x) && j < len(y) && x[i] == y[j]:
+			ops = append(ops, op{' ', x[i]})
+			i++
+			j++
+		case i < len(x) && (j == len(y) || lcs[i+1][j] >= lcs[i][j+1]):
+			ops = append(ops, op{'-', x[i]})
+			i++
+		default:
+			ops = append(ops, op{'+', y[j]})
+			j++
+		}
+	}
+
+	const around = 2
+	near := make([]bool, len(ops))
+	for k, o := range ops {
+		if o.kind == ' ' {
+			continue
+		}
+		for n := max(0, k-around); n <= min(len(ops)-1, k+around); n++ {
+			near[n] = true
+		}
+	}
+	var out strings.Builder
+	gap := false
+	for k, o := range ops {
+		if !near[k] {
+			gap = true
+			continue
+		}
+		if gap && out.Len() > 0 {
+			out.WriteString("…\n")
+		}
+		gap = false
+		fmt.Fprintf(&out, "%c %s\n", o.kind, o.text)
+	}
+	return out.String()
+}
+
+func lines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}
+
+// PrintStatus writes one line for a scope's status, then a line for each unit
+// that isn't active, or for every unit with all.
+func PrintStatus(w io.Writer, host string, st *bundle.Status, all bool) {
+	name := host
+	if st.Scope != bundle.ScopeHost {
+		name = st.Scope + " on " + host
+	}
+	var down int
+	for _, u := range st.Units {
+		if !u.OK() {
+			down++
+		}
+	}
+	switch {
+	// Manifests written before scopes recorded their apply time have units
+	// but no time.
+	case st.Applied.IsZero() && len(st.Units) == 0 && len(st.Errors) == 0:
+		fmt.Fprintf(w, "%s: never applied\n", name)
+	case down > 0:
+		fmt.Fprintf(w, "%s: %d of %d units not active\n", name, down, len(st.Units))
+	default:
+		fmt.Fprintf(w, "%s: %d units active\n", name, len(st.Units))
+	}
+	for _, u := range st.Units {
+		if u.OK() && !all {
+			continue
+		}
+		mark := "✓"
+		if !u.OK() {
+			mark = "✗"
+		}
+		state := u.Active
+		if u.Sub != "" && u.Sub != u.Active {
+			state += " (" + u.Sub + ")"
+		}
+		fmt.Fprintf(w, "  %s %-36s %s\n", mark, u.Name, state)
+	}
+	for _, e := range st.Errors {
+		fmt.Fprintf(w, "  ! %s\n", e)
+	}
+}

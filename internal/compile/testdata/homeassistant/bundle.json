@@ -1,0 +1,332 @@
+{
+  "host": "rasp02",
+  "scope": "homeassistant",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "homeassistant",
+      "uid": 2001,
+      "gid": 2001,
+      "home": "/home/homeassistant",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/homeassistant/.config",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/homeassistant/.config/systemd/user/netns-homeassistant.service",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/systemd/user/netns-homeassistant.service"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user/homeassistant-network-ready.path",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/systemd/user/homeassistant-network-ready.path"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user/homeassistant-network-ready.service",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/systemd/user/homeassistant-network-ready.service"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user/podman.socket",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user/podman.service",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-homeassistant-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-homeassistant-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-homeassistant-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-homeassistant-internal.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-homeassistant-internal.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-homeassistant-internal.service"
+    },
+    {
+      "path": "/etc/systemd/system/homeassistant-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homeassistant-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/homeassistant-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homeassistant-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/homeassistant-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homeassistant-backup.timer"
+    },
+    {
+      "path": "/home/homeassistant/.config/configuration.yaml",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "contents": "files/home/homeassistant/.config/configuration.yaml"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd/homeassistant-config.volume",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/containers/systemd/homeassistant-config.volume"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd/homeassistant.pod",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/containers/systemd/homeassistant.pod"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd/homeassistant-app.container",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/containers/systemd/homeassistant-app.container"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd/homeassistant-cloudflared.container",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/containers/systemd/homeassistant-cloudflared.container"
+    },
+    {
+      "path": "/home/homeassistant/.config/Caddyfile.proxy",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "contents": "files/home/homeassistant/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd/homeassistant-caddy.volume",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/containers/systemd/homeassistant-caddy.volume"
+    },
+    {
+      "path": "/home/homeassistant/.config/containers/systemd/homeassistant-proxy.container",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "homeassistant-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/containers/systemd/homeassistant-proxy.container"
+    },
+    {
+      "path": "/home/homeassistant/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "homeassistant:homeassistant",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "contents": "files/home/homeassistant/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "homeassistant",
+      "name": "TUNNEL_TOKEN",
+      "unit": "homeassistant-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "HomeAssistant/TUNNEL_TOKEN"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "name": "netns-homeassistant.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "name": "homeassistant-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-homeassistant-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-homeassistant-internal.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "homeassistant-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "homeassistant-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "name": "homeassistant-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homeassistant"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

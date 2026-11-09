@@ -1,0 +1,315 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"slices"
+	"sort"
+	"sync"
+
+	"github.com/chainguard-dev/clog"
+	"github.com/spf13/cobra"
+
+	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/compile"
+	"github.com/pdeslaur/home-infra/hl/internal/deploy"
+	"github.com/pdeslaur/home-infra/hl/internal/secrets"
+	"github.com/pdeslaur/home-infra/hl/internal/spec"
+	"github.com/pdeslaur/home-infra/hl/internal/transport"
+)
+
+func checkCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "check",
+		Short: "Load and validate the spec and compile every host and service, without network access",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := spec.Load(cmd.Context(), cfg.Spec)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			for _, name := range s.HostNames() {
+				b, err := compile.Host(s, name)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "%s: %d files, %d units\n", name, len(b.Files), len(b.Units))
+			}
+			for _, name := range serviceNames(s) {
+				b, err := compile.Service(s, name)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "%s on %s: %d files, %d units\n", name, b.Host, len(b.Files), len(b.Units))
+			}
+			return nil
+		},
+	}
+}
+
+func planCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "plan [host|service...]",
+		Short: "Show what applying would change, without changing anything",
+		Long: `Show what applying would change, without changing anything.
+
+A host plans its own layer and every service on it; a service plans only
+itself. Without arguments, every host is planned. The agent is installed or
+upgraded first, since it isn't managed state.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			if len(args) == 0 {
+				args = s.HostNames()
+			}
+			targets, err := resolve(s, args, true)
+			if err != nil {
+				return err
+			}
+			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+				reps, err := sess.Plan(ctx, ms)
+				printReports(out, ms, reps)
+				return err
+			})
+		},
+	}
+}
+
+func applyCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "apply [service...]",
+		Short: "Apply services; never touches a host's own layer",
+		Long: `Apply services, every one of them by default. A host's own layer
+(hl host apply) is never applied here, so a service deploy can't change a
+host's networking.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			if len(args) == 0 {
+				args = serviceNames(s)
+			}
+			for _, a := range args {
+				if _, ok := s.Services[a]; !ok {
+					return fmt.Errorf("%q is not a service in the spec", a)
+				}
+			}
+			targets, err := resolve(s, args, false)
+			if err != nil {
+				return err
+			}
+			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+				obs, err := sess.Observe(ctx, ms)
+				if err != nil {
+					return err
+				}
+				reps, err := sess.Apply(ctx, ms, obs)
+				printReports(out, ms, reps)
+				return err
+			})
+		},
+	}
+}
+
+func hostAddCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "add <host>",
+		Short: "First apply of the layer of a host hl has never managed",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return applyHost(cmd.Context(), cfg, args[0], true)
+		},
+	}
+}
+
+func hostApplyCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "apply <host>",
+		Short: "Apply the host's own layer",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return applyHost(cmd.Context(), cfg, args[0], false)
+		},
+	}
+}
+
+func applyHost(ctx context.Context, cfg *config, name string, add bool) error {
+	s, err := spec.Load(ctx, cfg.Spec)
+	if err != nil {
+		return err
+	}
+	if _, ok := s.Hosts[name]; !ok {
+		return fmt.Errorf("%q is not a host in the spec", name)
+	}
+	b, err := compile.Host(s, name)
+	if err != nil {
+		return err
+	}
+	targets := map[string][]*bundle.Bundle{name: {b}}
+	return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+		obs, err := sess.Observe(ctx, ms)
+		if err != nil {
+			return err
+		}
+		var applied bool
+		if obs.Manifest != nil {
+			_, applied = obs.Manifest.Scopes[bundle.ScopeHost]
+		}
+		switch {
+		case add && applied:
+			return fmt.Errorf("%s's layer was already applied: use hl host apply", name)
+		case !add && !applied:
+			return fmt.Errorf("%s's layer has never been applied: use hl host add", name)
+		}
+
+		reps, err := sess.Apply(ctx, ms, obs)
+		printReports(out, ms, reps)
+		return err
+	})
+}
+
+// resolve compiles the bundles named by args, grouped by host. A host name
+// stands for its layer, and with withServices for its services too.
+func resolve(s *spec.Spec, args []string, withServices bool) (map[string][]*bundle.Bundle, error) {
+	targets := map[string][]*bundle.Bundle{}
+	seen := map[string]bool{}
+	addService := func(name string) error {
+		if seen[name] {
+			return nil
+		}
+		seen[name] = true
+		b, err := compile.Service(s, name)
+		if err != nil {
+			return err
+		}
+		targets[b.Host] = append(targets[b.Host], b)
+		return nil
+	}
+	for _, a := range args {
+		switch {
+		case s.Hosts[a].Platform.Arch != "":
+			b, err := compile.Host(s, a)
+			if err != nil {
+				return nil, err
+			}
+			targets[a] = append(targets[a], b)
+			if withServices {
+				for _, svc := range s.Hosts[a].Services {
+					if err := addService(svc); err != nil {
+						return nil, err
+					}
+				}
+			}
+		case s.Services[a] != nil:
+			if err := addService(a); err != nil {
+				return nil, err
+			}
+		default:
+			return nil, fmt.Errorf("%q is neither a host nor a service in the spec", a)
+		}
+	}
+	return targets, nil
+}
+
+// forEachHost connects to each host concurrently, installs the agent, and
+// calls f once with all of its bundles, so a host costs the same number of
+// exchanges however many services it runs. Output is printed host by host.
+func forEachHost(ctx context.Context, cfg *config, s *spec.Spec, targets map[string][]*bundle.Bundle,
+	f func(*deploy.Session, []*deploy.Materialized, io.Writer) error) error {
+	d := deployer(cfg)
+	return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
+		ms, err := d.Materialize(ctx, targets[h])
+		if err != nil {
+			return err
+		}
+		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+			return f(sess, ms, out)
+		})
+	})
+}
+
+// eachHost calls f for each host concurrently, then prints what each call
+// wrote, host by host.
+func eachHost(ctx context.Context, hosts []string, f func(host string, out io.Writer) error) error {
+	outs := make([]bytes.Buffer, len(hosts))
+	errs := make([]error, len(hosts))
+	var wg sync.WaitGroup
+	for i, h := range hosts {
+		wg.Go(func() { errs[i] = f(h, &outs[i]) })
+	}
+	wg.Wait()
+
+	var failed int
+	for i, h := range hosts {
+		os.Stdout.Write(outs[i].Bytes())
+		if errs[i] != nil {
+			clog.FromContext(ctx).Error("failed", "host", h, "error", errs[i])
+			failed++
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("failed on %d of %d hosts", failed, len(hosts))
+	}
+	return nil
+}
+
+// withSession connects to host, installs the agent, and calls f.
+func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, host string,
+	f func(*deploy.Session) error) error {
+	h := s.Hosts[host]
+	conn, err := transport.Dial(ctx, h.SSH.Host, h.SSH.User, cfg.SSHAuthSock)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	sess, err := d.Connect(ctx, conn, host, h.Platform)
+	if err != nil {
+		return err
+	}
+	return f(sess)
+}
+
+// printReports prints each bundle's report; reps is empty when the agent
+// failed before reporting.
+func printReports(out io.Writer, ms []*deploy.Materialized, reps []*bundle.Report) {
+	for i, rep := range reps {
+		deploy.Print(out, label(ms[i].Resolved), ms[i], rep)
+	}
+}
+
+func label(r *bundle.Resolved) string {
+	if r.Scope == bundle.ScopeHost {
+		return r.Host
+	}
+	return r.Scope + " on " + r.Host
+}
+
+func serviceNames(s *spec.Spec) []string {
+	names := make([]string, 0, len(s.Services))
+	for n := range s.Services {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func deployer(cfg *config) *deploy.Deployer {
+	return &deploy.Deployer{
+		Secrets:  secrets.OnePassword{Account: cfg.OPAccount},
+		HTTP:     http.DefaultClient,
+		CacheDir: cfg.Cache,
+		Agent:    agentbin.For,
+	}
+}

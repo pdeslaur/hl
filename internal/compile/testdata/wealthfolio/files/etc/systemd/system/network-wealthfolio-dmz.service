@@ -1,0 +1,27 @@
+[Unit]
+Description=Configure wealthfolio wealthfolio dmz
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2020/netns-wealthfolio.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2020/netns-wealthfolio.pid); \
+  nsenter -t $${pid} -u -n -- ip link del eth10 2>/dev/null || true; \
+  ip link add eth10 link eth0.10 netns $${pid} type macvlan mode bridge; \
+  nsenter -t $${pid} -u -n -- ip link set eth10 address b2:3f:d8:00:20:20; \
+  nsenter -t $${pid} -u -n -- hostname wealthfolio; \
+  nsenter -t $${pid} -u -n -- ip link set lo up; \
+  nsenter -t $${pid} -u -n -- ip link set eth10 up; \
+'
+ExecStop=-/bin/bash -ec '\
+  pid=$$(cat /run/user/2020/netns-wealthfolio.pid 2>/dev/null || true); \
+  [ -n "$${pid}" ] && nsenter -t $${pid} -u -n -- ip link del eth10 2>/dev/null || true; \
+'
+
+[Install]
+WantedBy=multi-user.target

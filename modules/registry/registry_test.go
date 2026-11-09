@@ -1,0 +1,245 @@
+package registry
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
+	"cuelang.org/go/cue/load"
+)
+
+// definitions loads every CUE definition under modules that names a
+// module, keyed by that module id.
+func definitions(t *testing.T) map[string]cue.Value {
+	t.Helper()
+	entries, err := os.ReadDir("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := cuecontext.New()
+	defs := map[string]cue.Value{}
+	for _, e := range entries {
+		dir := filepath.Join("..", e.Name())
+		cueFiles, _ := filepath.Glob(filepath.Join(dir, "*.cue"))
+		if !e.IsDir() || len(cueFiles) == 0 {
+			continue
+		}
+		insts := load.Instances([]string{"."}, &load.Config{Dir: dir})
+		if err := insts[0].Err; err != nil {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		v := ctx.BuildInstance(insts[0])
+		if err := v.Err(); err != nil {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		it, err := v.Fields(cue.Definitions(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for it.Next() {
+			id, err := it.Value().LookupPath(cue.ParsePath("module")).String()
+			if err != nil {
+				continue // not a module definition
+			}
+			if _, dup := defs[id]; dup {
+				t.Errorf("module %q is defined twice in CUE", id)
+			}
+			defs[id] = it.Value()
+		}
+	}
+	return defs
+}
+
+func TestEveryModuleHasADefinition(t *testing.T) {
+	defs := definitions(t)
+	for _, id := range Modules.IDs() {
+		if _, ok := defs[id]; !ok {
+			t.Errorf("module %q has no CUE definition with module: %q", id, id)
+		}
+	}
+	for id := range defs {
+		if _, ok := Modules[id]; !ok {
+			t.Errorf("CUE defines module %q, which is not in the registry", id)
+		}
+	}
+}
+
+// TestOptionsMatch checks each module's Go struct against its CUE definition
+// in both directions. Decoding catches a CUE option Go doesn't know only once
+// an instance sets it, and never catches a Go field CUE lacks: that field
+// would silently stay empty.
+func TestOptionsMatch(t *testing.T) {
+	defs := definitions(t)
+	for _, id := range Modules.IDs() {
+		def, ok := defs[id]
+		if !ok {
+			continue
+		}
+		t.Run(id, func(t *testing.T) {
+			typ := reflect.TypeOf(Modules[id]()).Elem()
+			for _, problem := range compare("", def, typ, map[string]bool{"module": true}) {
+				t.Error(problem)
+			}
+		})
+	}
+}
+
+// compare returns the differences between a CUE value and a Go type.
+func compare(path string, v cue.Value, typ reflect.Type, skip map[string]bool) []string {
+	for typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	kind := v.IncompleteKind()
+	// A type with its own decoding (e.g. an object kept in key order) is
+	// checked by decoding the spec, not here; only a CUE struct fits it.
+	if reflect.PointerTo(typ).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+		if kind&cue.StructKind == 0 {
+			return []string{fmt.Sprintf("%s: Go %s decodes an object, CUE %s", label(path), typ, kind)}
+		}
+		return nil
+	}
+	want := map[reflect.Kind]cue.Kind{
+		reflect.String: cue.StringKind,
+		reflect.Bool:   cue.BoolKind,
+		reflect.Int:    cue.IntKind,
+		reflect.Slice:  cue.ListKind,
+		reflect.Struct: cue.StructKind,
+		reflect.Map:    cue.StructKind,
+	}[typ.Kind()]
+	if want == 0 || kind&want == 0 {
+		return []string{fmt.Sprintf("%s: Go %s, CUE %s", label(path), typ, kind)}
+	}
+
+	switch typ.Kind() {
+	case reflect.Slice:
+		return compare(path+"[]", element(v, cue.AnyIndex), typ.Elem(), nil)
+	case reflect.Map:
+		return compare(path+"[*]", element(v, cue.AnyString), typ.Elem(), nil)
+	case reflect.Struct:
+		return compareStruct(path, v, typ, skip)
+	}
+	return nil
+}
+
+func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]bool) []string {
+	goFields := map[string]reflect.Type{}
+	for f := range typ.Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "-" || !f.IsExported() {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		goFields[name] = f.Type
+	}
+
+	// A disjunction of structs, e.g. a secret's op or its parts, decodes into
+	// one Go struct holding the fields of every disjunct.
+	disjuncts := []cue.Value{v}
+	if op, args := cue.Dereference(v).Expr(); op == cue.OrOp {
+		disjuncts = args
+	}
+	cueFields := map[string]cue.Value{}
+	for _, d := range disjuncts {
+		it, err := d.Fields(cue.Optional(true))
+		if err != nil {
+			return []string{fmt.Sprintf("%s: %v", label(path), err)}
+		}
+		for it.Next() {
+			cueFields[it.Selector().Unquoted()] = it.Value()
+		}
+	}
+
+	var problems []string
+	for name, ft := range goFields {
+		cv, ok := cueFields[name]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("%s: in Go, not in CUE", path+"."+name))
+			continue
+		}
+		problems = append(problems, compare(path+"."+name, cv, ft, nil)...)
+	}
+	for name := range cueFields {
+		if _, ok := goFields[name]; !ok && !skip[name] {
+			problems = append(problems, fmt.Sprintf("%s: in CUE, not in Go", path+"."+name))
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+func label(path string) string {
+	if path == "" {
+		return "options"
+	}
+	return path
+}
+
+// The comparison itself must catch drift in both directions.
+func TestCompareFindsDrift(t *testing.T) {
+	v := cuecontext.New().CompileString(`{
+		module: "x"
+		name:   string
+		port?:  int
+		extra:  string
+		nested: {a: string}
+		items: [string]: {b: string}
+		keyed: [=~"^k"]: int
+	}`)
+	type opts struct {
+		Name    string             `json:"name"`
+		Port    string             `json:"port"`
+		Missing bool               `json:"missing"`
+		Nested  struct{ B string } `json:"nested"`
+		Items   map[string]struct {
+			C string `json:"c"`
+		} `json:"items"`
+		Keyed map[string]string `json:"keyed"`
+	}
+	got := compare("", v, reflect.TypeFor[opts](), map[string]bool{"module": true})
+	want := []string{
+		".extra: in CUE, not in Go",
+		".items[*].b: in CUE, not in Go",
+		".items[*].c: in Go, not in CUE",
+		".keyed[*]: Go string, CUE int",
+		".missing: in Go, not in CUE",
+		".nested.B: in Go, not in CUE",
+		".nested.a: in CUE, not in Go",
+		".port: Go string, CUE int",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("compare:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// element returns the type of v's elements. In a disjunction with a default,
+// such as *[] | [...string], the default may have no elements, so each branch
+// is tried. A struct whose keys must match a regular expression has no value
+// for any string, so its pattern constraint is used.
+func element(v cue.Value, sel cue.Selector) cue.Value {
+	if e := v.LookupPath(cue.MakePath(sel)); e.Exists() && e.Err() == nil {
+		return e
+	}
+	_, branches := v.Expr()
+	for _, b := range branches {
+		if e := b.LookupPath(cue.MakePath(sel)); e.Exists() && e.Err() == nil {
+			return e
+		}
+	}
+	if it, err := v.Fields(cue.Patterns(true)); err == nil {
+		for it.Next() {
+			if it.Selector().ConstraintType()&cue.PatternConstraint != 0 {
+				return it.Value()
+			}
+		}
+	}
+	return v.LookupPath(cue.MakePath(sel))
+}

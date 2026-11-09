@@ -1,0 +1,321 @@
+{
+  "host": "rasp01",
+  "scope": "prowlarr",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "prowlarr",
+      "uid": 2008,
+      "gid": 2008,
+      "home": "/home/prowlarr",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/prowlarr/.config",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers/systemd",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/prowlarr/.config/systemd/user/netns-prowlarr.service",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/systemd/user/netns-prowlarr.service"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user/prowlarr-network-ready.path",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/systemd/user/prowlarr-network-ready.path"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user/prowlarr-network-ready.service",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/systemd/user/prowlarr-network-ready.service"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user/podman.socket",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user/podman.service",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-prowlarr-mullvad.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-prowlarr-mullvad.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-prowlarr-mullvad.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-prowlarr-mullvad.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-prowlarr-mullvad.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-prowlarr-mullvad.service"
+    },
+    {
+      "path": "/etc/systemd/system/prowlarr-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/prowlarr-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/prowlarr-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/prowlarr-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/prowlarr-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/prowlarr-backup.timer"
+    },
+    {
+      "path": "/home/prowlarr/.config/config.xml",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "contents": "files/home/prowlarr/.config/config.xml"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers/systemd/prowlarr-config.volume",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/containers/systemd/prowlarr-config.volume"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers/systemd/prowlarr.pod",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/containers/systemd/prowlarr.pod"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers/systemd/prowlarr-app.container",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/containers/systemd/prowlarr-app.container"
+    },
+    {
+      "path": "/home/prowlarr/.config/Caddyfile.proxy",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "contents": "files/home/prowlarr/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers/systemd/prowlarr-caddy.volume",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/containers/systemd/prowlarr-caddy.volume"
+    },
+    {
+      "path": "/home/prowlarr/.config/containers/systemd/prowlarr-proxy.container",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "prowlarr-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/containers/systemd/prowlarr-proxy.container"
+    },
+    {
+      "path": "/home/prowlarr/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "prowlarr:prowlarr",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "contents": "files/home/prowlarr/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "prowlarr",
+      "name": "prowlarr-caddy-oidc",
+      "unit": "prowlarr-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Prowlarr/OIDC_CLIENT_SECRET"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "name": "netns-prowlarr.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "name": "prowlarr-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-prowlarr-mullvad.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-prowlarr-mullvad.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "prowlarr-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "prowlarr-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "name": "prowlarr-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "prowlarr"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

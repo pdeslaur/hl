@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for jellyfin
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=jellyfin
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/jellyfin"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag jellyfin \
+  --exclude-if-present .nobackup \
+  /home/jellyfin/.local/share/containers/storage/volumes/ \
+  /home/jellyfin/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp02 \
+  --tag jellyfin \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=jellyfin-backup

@@ -1,0 +1,24 @@
+[Unit]
+Description=matrix netns bind mount
+After=network-matrix-dmz.service
+After=dhcp-matrix-dmz.service
+BindsTo=network-matrix-dmz.service
+Wants=dhcp-matrix-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2004/netns-matrix.pid); \
+  touch /run/user/2004/netns-matrix; \
+  mountpoint -q /run/user/2004/netns-matrix || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2004/netns-matrix; \
+  touch /run/user/2004/netns-matrix.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2004/netns-matrix.ready; \
+  umount /run/user/2004/netns-matrix; \
+'
+
+[Install]
+WantedBy=multi-user.target

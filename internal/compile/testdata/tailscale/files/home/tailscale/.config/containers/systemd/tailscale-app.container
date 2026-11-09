@@ -1,0 +1,22 @@
+[Container]
+Image=docker.io/tailscale/tailscale:latest
+AddCapability=NET_ADMIN
+AddCapability=NET_RAW
+AddDevice=/dev/net/tun
+AutoUpdate=registry
+ContainerName=tailscale-app
+Environment=TS_STATE_DIR=/var/lib/tailscale
+Environment=TS_HOSTNAME=exit-node
+Environment="TS_EXTRA_ARGS=--advertise-exit-node --accept-dns=false"
+NoNewPrivileges=true
+Pod=tailscale.pod
+Secret=AUTHKEY,type=env,target=TS_AUTHKEY
+Sysctl=net.ipv4.ip_forward=1
+Sysctl=net.ipv6.conf.all.forwarding=1
+Volume=tailscale-state.volume:/var/lib/tailscale:z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

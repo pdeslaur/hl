@@ -1,0 +1,393 @@
+// Package deploy drives one host: it resolves a bundle's secrets and
+// artifacts, installs the agent, and runs it to plan or apply.
+package deploy
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/chainguard-dev/clog"
+
+	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
+	"github.com/pdeslaur/home-infra/hl/internal/artifact"
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/secrets"
+	"github.com/pdeslaur/home-infra/hl/internal/transport"
+)
+
+// Deployer plans and applies bundles.
+type Deployer struct {
+	Secrets  secrets.Resolver
+	HTTP     *http.Client
+	CacheDir string
+	// Agent returns the agent binary for a GOARCH.
+	Agent func(arch string) (agentbin.Binary, error)
+	// Root is passed to the agent as --root and prefixes its state directory.
+	// Empty on real hosts.
+	Root string
+}
+
+// Materialized is a bundle with its secrets and artifacts resolved.
+type Materialized struct {
+	Resolved *bundle.Resolved
+	blobs    map[string]bundle.Blob
+	// text holds the contents of files that aren't sensitive or artifacts,
+	// for diffs.
+	text map[string][]byte
+}
+
+// Materialize resolves the secrets of every bundle with one call and fetches
+// their artifacts.
+func (d *Deployer) Materialize(ctx context.Context, bundles []*bundle.Bundle) ([]*Materialized, error) {
+	values, err := d.resolveSecrets(ctx, bundles)
+	if err != nil {
+		return nil, err
+	}
+	ms := make([]*Materialized, len(bundles))
+	for i, b := range bundles {
+		if ms[i], err = d.materialize(ctx, b, values); err != nil {
+			return nil, err
+		}
+	}
+	return ms, nil
+}
+
+func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map[string]string) (*Materialized, error) {
+
+	m := &Materialized{
+		Resolved: &bundle.Resolved{
+			Host:     b.Host,
+			Scope:    b.Scope,
+			Platform: b.Platform,
+			Packages: b.Packages,
+			Users:    b.Users,
+			Dirs:     b.Dirs,
+			Units:    b.Units,
+		},
+		blobs: map[string]bundle.Blob{},
+		text:  map[string][]byte{},
+	}
+	for _, f := range b.Files {
+		rf := bundle.ResolvedFile{Path: f.Path, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Trigger: f.Trigger, Sensitive: f.Sensitive()}
+		var blob bundle.Blob
+		if f.Artifact != nil {
+			local, err := artifact.Fetch(ctx, d.HTTP, d.CacheDir, *f.Artifact)
+			if err != nil {
+				return nil, err
+			}
+			if blob, err = fileBlob(local); err != nil {
+				return nil, err
+			}
+		} else {
+			data, err := render(f.Parts, values)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", f.Path, err)
+			}
+			blob = bytesBlob(data)
+			if !rf.Sensitive {
+				m.text[f.Path] = data
+			}
+		}
+		rf.SHA256, rf.Size = blob.SHA256, blob.Size
+		m.blobs[blob.SHA256] = blob
+		m.Resolved.Files = append(m.Resolved.Files, rf)
+	}
+	for _, ps := range b.Secrets {
+		data, err := render(ps.Parts, values)
+		if err != nil {
+			return nil, fmt.Errorf("podman secret %s: %w", ps.Name, err)
+		}
+		blob := bytesBlob(data)
+		m.blobs[blob.SHA256] = blob
+		m.Resolved.Secrets = append(m.Resolved.Secrets, bundle.ResolvedSecret{
+			User: ps.User, Name: ps.Name, Unit: ps.Unit, SHA256: blob.SHA256, Size: blob.Size,
+		})
+	}
+	return m, nil
+}
+
+func (d *Deployer) resolveSecrets(ctx context.Context, bundles []*bundle.Bundle) (map[string]string, error) {
+	seen := map[string]bool{}
+	var refs []string
+	add := func(parts []bundle.Part) {
+		for _, p := range parts {
+			if p.Secret != nil && !seen[p.Secret.Ref] {
+				seen[p.Secret.Ref] = true
+				refs = append(refs, p.Secret.Ref)
+			}
+		}
+	}
+	for _, b := range bundles {
+		for _, f := range b.Files {
+			add(f.Parts)
+		}
+		for _, ps := range b.Secrets {
+			add(ps.Parts)
+		}
+	}
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	clog.FromContext(ctx).Debug("resolving secrets", "count", len(refs))
+	return d.Secrets.ResolveAll(ctx, refs)
+}
+
+func render(parts []bundle.Part, values map[string]string) ([]byte, error) {
+	// Each bcrypt hash takes about a second, and a config may hold dozens.
+	out := make([]string, len(parts))
+	var wg sync.WaitGroup
+	for i, p := range parts {
+		if p.Secret == nil {
+			out[i] = p.Text
+			continue
+		}
+		v, ok := values[p.Secret.Ref]
+		if !ok {
+			return nil, fmt.Errorf("secret %s was not resolved", p.Secret.Ref)
+		}
+		switch {
+		case p.Secret.Bcrypt:
+			wg.Go(func() { out[i] = secrets.Bcrypt(v, p.Secret.Derive) })
+		case p.Secret.Derive != "":
+			out[i] = secrets.Derive(v, p.Secret.Derive)
+		default:
+			out[i] = v
+		}
+	}
+	wg.Wait()
+	return []byte(strings.Join(out, "")), nil
+}
+
+func bytesBlob(data []byte) bundle.Blob {
+	h := sha256.Sum256(data)
+	return bundle.Blob{
+		SHA256: hex.EncodeToString(h[:]),
+		Size:   int64(len(data)),
+		Open:   func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil },
+	}
+}
+
+func fileBlob(p string) (bundle.Blob, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return bundle.Blob{}, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return bundle.Blob{}, err
+	}
+	return bundle.Blob{
+		SHA256: hex.EncodeToString(h.Sum(nil)),
+		Size:   n,
+		Open:   func() (io.ReadCloser, error) { return os.Open(p) },
+	}, nil
+}
+
+// unames maps GOARCH to what `uname -m` prints for it.
+var unames = map[string][]string{
+	"arm":   {"armv7l"},
+	"arm64": {"aarch64"},
+}
+
+// Session is an agent installed on a connected host.
+type Session struct {
+	d      *Deployer
+	conn   transport.Conn
+	host   string
+	exe    string   // quoted path of the agent
+	flags  []string // flags every agent command takes
+	asRoot func(string) string
+}
+
+// command returns the shell command running an agent subcommand as root.
+func (s *Session) command(sub string, extra ...string) string {
+	args := append([]string{s.exe, sub}, s.flags...)
+	return s.asRoot(strings.Join(append(args, extra...), " "))
+}
+
+// Connect installs or upgrades the agent on the host behind conn. This is
+// always the first exchange: the agent isn't managed state, so plan installs
+// it too.
+func (d *Deployer) Connect(ctx context.Context, conn transport.Conn, host string, p bundle.Platform) (*Session, error) {
+	bin, err := d.Agent(p.Arch)
+	if err != nil {
+		return nil, err
+	}
+	root := d.Root
+	if root == "" {
+		root = "/"
+	}
+	dir := path.Join(root, p.StateDir, "bin")
+	exe := path.Join(dir, "hl-agent-"+bin.SHA256)
+	log := clog.FromContext(ctx).With("host", host)
+
+	asRoot := func(cmd string) string {
+		if p.Sudo {
+			return "sudo -n sh -c " + transport.Quote(cmd)
+		}
+		return cmd
+	}
+
+	var out bytes.Buffer
+	// The state directory is only readable by root.
+	check := asRoot(fmt.Sprintf("uname -m; if [ -x %s ]; then echo installed; fi", transport.Quote(exe)))
+	if err := conn.Run(ctx, check, nil, &out, relay(ctx, host)); err != nil {
+		return nil, fmt.Errorf("%s: checking the agent: %w", host, err)
+	}
+	lines := strings.Fields(out.String())
+	// Under a Root, the agent is a local build for tests, not the host's.
+	if d.Root == "" {
+		if len(lines) == 0 || !slices.Contains(unames[p.Arch], lines[0]) {
+			return nil, fmt.Errorf("%s: machine is %q, want %v for %s", host, strings.Join(lines, " "), unames[p.Arch], p.Arch)
+		}
+	}
+
+	if !slices.Contains(lines, "installed") {
+		log.Info("installing agent", "sha256", bin.SHA256[:12], "bytes", len(bin.Data))
+		q := transport.Quote
+		install := fmt.Sprintf(`set -e
+mkdir -p %[1]s
+cat > %[2]s.tmp
+chmod 755 %[2]s.tmp
+mv %[2]s.tmp %[2]s
+for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(exe))
+		if err := conn.Run(ctx, asRoot(install), bytes.NewReader(bin.Data), io.Discard, relay(ctx, host)); err != nil {
+			return nil, fmt.Errorf("%s: installing the agent: %w", host, err)
+		}
+	}
+
+	flags := []string{"--state", transport.Quote(p.StateDir)}
+	if d.Root != "" {
+		flags = append(flags, "--root", transport.Quote(d.Root))
+	}
+	return &Session{d: d, conn: conn, host: host, exe: transport.Quote(exe), flags: flags, asRoot: asRoot}, nil
+}
+
+// Observe runs `hl-agent manifest` once for the paths of every bundle.
+func (s *Session) Observe(ctx context.Context, ms []*Materialized) (*bundle.Observed, error) {
+	paths := []string{}
+	for _, m := range ms {
+		for _, f := range m.Resolved.Files {
+			paths = append(paths, f.Path)
+		}
+	}
+	in, err := json.Marshal(paths)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err := s.conn.Run(ctx, s.command("manifest"), bytes.NewReader(in), &out, relay(ctx, s.host)); err != nil {
+		return nil, fmt.Errorf("%s: hl-agent manifest: %w", s.host, err)
+	}
+	var obs bundle.Observed
+	if err := json.Unmarshal(out.Bytes(), &obs); err != nil {
+		return nil, fmt.Errorf("%s: decoding the manifest: %w", s.host, err)
+	}
+	return &obs, nil
+}
+
+// Plan reports what Apply would change, without changing anything, with one
+// exchange for every bundle.
+func (s *Session) Plan(ctx context.Context, ms []*Materialized) ([]*bundle.Report, error) {
+	return s.apply(ctx, ms, nil, true)
+}
+
+// Apply applies every bundle in one exchange, sending only the files whose
+// contents differ from obs, which Observe returned for the same bundles.
+func (s *Session) Apply(ctx context.Context, ms []*Materialized, obs *bundle.Observed) ([]*bundle.Report, error) {
+	var blobs []bundle.Blob
+	sent := map[string]bool{}
+	for _, m := range ms {
+		for _, f := range m.Resolved.Files {
+			if obs.Files[f.Path].SHA256 == f.SHA256 || sent[f.SHA256] {
+				continue
+			}
+			sent[f.SHA256] = true
+			blobs = append(blobs, m.blobs[f.SHA256])
+		}
+		// The manifest exchange doesn't observe podman secrets, which are small:
+		// their values are always sent.
+		for _, ps := range m.Resolved.Secrets {
+			if !sent[ps.SHA256] {
+				sent[ps.SHA256] = true
+				blobs = append(blobs, m.blobs[ps.SHA256])
+			}
+		}
+	}
+	return s.apply(ctx, ms, blobs, false)
+}
+
+func (s *Session) apply(ctx context.Context, ms []*Materialized, blobs []bundle.Blob, dryRun bool) ([]*bundle.Report, error) {
+	cmd := s.command("apply")
+	if dryRun {
+		cmd = s.command("apply", "--dry-run")
+	}
+	bundles := make([]*bundle.Resolved, len(ms))
+	for i, m := range ms {
+		bundles[i] = m.Resolved
+	}
+	pr, pw := io.Pipe()
+	go func() { pw.CloseWithError(bundle.WriteApply(pw, bundles, blobs)) }()
+	defer pr.Close()
+
+	var out bytes.Buffer
+	runErr := s.conn.Run(ctx, cmd, pr, &out, relay(ctx, s.host))
+	var reps []*bundle.Report
+	if out.Len() > 0 {
+		if err := json.Unmarshal(out.Bytes(), &reps); err != nil {
+			return nil, fmt.Errorf("%s: decoding the reports: %w", s.host, err)
+		}
+		if len(reps) != len(ms) {
+			return nil, fmt.Errorf("%s: %d reports for %d bundles", s.host, len(reps), len(ms))
+		}
+	}
+	if runErr != nil {
+		return reps, fmt.Errorf("%s: hl-agent apply: %w", s.host, runErr)
+	}
+	return reps, nil
+}
+
+// Status reports the state of the units each scope last applied.
+func (s *Session) Status(ctx context.Context, scopes []string) ([]*bundle.Status, error) {
+	in, err := json.Marshal(scopes)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err := s.conn.Run(ctx, s.command("status"), bytes.NewReader(in), &out, relay(ctx, s.host)); err != nil {
+		return nil, fmt.Errorf("%s: hl-agent status: %w", s.host, err)
+	}
+	var statuses []*bundle.Status
+	if err := json.Unmarshal(out.Bytes(), &statuses); err != nil {
+		return nil, fmt.Errorf("%s: decoding the status: %w", s.host, err)
+	}
+	if len(statuses) != len(scopes) {
+		return nil, fmt.Errorf("%s: %d statuses for %d scopes", s.host, len(statuses), len(scopes))
+	}
+	return statuses, nil
+}
+
+// Restart restarts the main units each scope last applied.
+func (s *Session) Restart(ctx context.Context, scopes []string) error {
+	in, err := json.Marshal(scopes)
+	if err != nil {
+		return err
+	}
+	if err := s.conn.Run(ctx, s.command("restart"), bytes.NewReader(in), io.Discard, relay(ctx, s.host)); err != nil {
+		return fmt.Errorf("%s: hl-agent restart: %w", s.host, err)
+	}
+	return nil
+}

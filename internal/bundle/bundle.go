@@ -1,0 +1,198 @@
+// Package bundle holds the types shared by hl and hl-agent: the compiled
+// Bundle, its resolved form sent to the agent, the manifest the agent keeps,
+// and the agent's report. It depends only on the standard library so the
+// agent stays small.
+package bundle
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"strconv"
+)
+
+// Init is a host's init system.
+type Init string
+
+const (
+	InitD   Init = "initd"
+	Systemd Init = "systemd"
+)
+
+// InitDDir holds BusyBox init scripts. A script's presence enables it:
+// init runs every S* script at boot.
+const InitDDir = "/etc/init.d"
+
+// Platform is what the agent needs to know about a host.
+type Platform struct {
+	// Arch is the GOARCH of the agent binary: "arm" (v7) or "arm64".
+	Arch string `json:"arch"`
+	// StateDir holds the agent binary, its lock and the manifest.
+	StateDir string `json:"stateDir"`
+	Init     Init   `json:"init"`
+	// Sudo runs the agent through sudo, for hosts reached as a regular user.
+	Sudo bool `json:"sudo,omitempty"`
+}
+
+// Bundle is everything hl installs on one host, with secrets and downloaded
+// files as references. The compiler produces it without any I/O.
+type Bundle struct {
+	Host string `json:"host"`
+	// Scope is ScopeHost for the host layer, or a service's name.
+	Scope    string   `json:"scope"`
+	Platform Platform `json:"platform"`
+	// Packages are Debian packages the agent installs with apt-get when
+	// missing, and never removes.
+	Packages []string       `json:"packages,omitempty"`
+	Users    []User         `json:"users,omitempty"`
+	Dirs     []Dir          `json:"dirs"`
+	Files    []File         `json:"files"`
+	Secrets  []PodmanSecret `json:"secrets,omitempty"`
+	Units    []Unit         `json:"units"`
+}
+
+// PodmanSecret is a secret in a user's podman store, which containers mount or
+// read as an environment variable. The user must be one of the bundle's. A
+// changed value restarts Unit, since containers read it when they start.
+type PodmanSecret struct {
+	User string `json:"user"`
+	Name string `json:"name"`
+	Unit string `json:"unit,omitempty"`
+	// Parts make up the value, as they do a file's contents.
+	Parts []Part `json:"parts"`
+}
+
+// User is a Linux user with a group of the same name. The agent creates it
+// when missing and never removes it.
+type User struct {
+	Name  string `json:"name"`
+	UID   int    `json:"uid"`
+	GID   int    `json:"gid"`
+	Home  string `json:"home"`
+	Shell string `json:"shell"`
+	// Linger starts the user's systemd manager at boot.
+	Linger bool `json:"linger,omitempty"`
+}
+
+// Dir is a directory with a fixed owner and mode. Missing parents are created
+// with mode 0755.
+type Dir struct {
+	Path string `json:"path"`
+	// Owner is "user:group".
+	Owner string `json:"owner"`
+	Mode  Mode   `json:"mode"`
+}
+
+// File is a file whose contents come from Parts or from an Artifact.
+type File struct {
+	Path  string `json:"path"`
+	Owner string `json:"owner"`
+	Mode  Mode   `json:"mode"`
+	// Unit is acted on when the file changes; "" for none.
+	Unit string `json:"unit,omitempty"`
+	// Reloads is the systemd manager to daemon-reload when the file changes:
+	// unit files, drop-ins and quadlet files.
+	Reloads *Manager `json:"reloads,omitempty"`
+	// Trigger is a command the agent runs as root, once, after the file's
+	// contents change: e.g. apparmor_parser -r for a profile.
+	Trigger  []string  `json:"trigger,omitempty"`
+	Parts    []Part    `json:"parts,omitempty"`
+	Artifact *Artifact `json:"artifact,omitempty"`
+}
+
+// Sensitive reports whether the file's contents include a secret.
+func (f File) Sensitive() bool {
+	for _, p := range f.Parts {
+		if p.Secret != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// Part is literal text or a secret.
+type Part struct {
+	Text   string  `json:"text,omitempty"`
+	Secret *Secret `json:"secret,omitempty"`
+}
+
+// Text returns a Part holding s.
+func Text(s string) Part { return Part{Text: s} }
+
+// Secret is a 1Password secret.
+type Secret struct {
+	// Ref is relative to the HomeInfra item, e.g. "DNS01_PROXY_KEY".
+	Ref string `json:"ref"`
+	// Derive, when set, replaces the secret with hex(HMAC-SHA256(secret, Derive)).
+	Derive string `json:"derive,omitempty"`
+	// Bcrypt, with Derive, replaces the derived password with its bcrypt hash,
+	// salted so that it stays the same; see secrets.Bcrypt.
+	Bcrypt bool `json:"bcrypt,omitempty"`
+}
+
+// Artifact is a file downloaded when hl runs.
+type Artifact struct {
+	URL string `json:"url"`
+	// SHA256 is the checksum of what URL serves.
+	SHA256 string `json:"sha256"`
+	// Extract is the path of the file inside a .tar.gz, or "" to use the
+	// download as-is.
+	Extract string `json:"extract,omitempty"`
+}
+
+// Manager runs units: BusyBox init, the systemd system manager, or a service
+// user's systemd manager.
+type Manager struct {
+	Init Init `json:"init"`
+	// User is "" for the system manager.
+	User string `json:"user,omitempty"`
+}
+
+// OnChange is what happens to a unit when one of its files changed.
+type OnChange string
+
+const (
+	Restart OnChange = "restart"
+	// Start suits units whose start is idempotent and re-applies everything.
+	Start OnChange = "start"
+)
+
+// Unit is started on every apply, and restarted or started again when its
+// files changed.
+type Unit struct {
+	Manager Manager `json:"manager"`
+	// Name includes the type suffix for systemd, e.g. "seerr-pod.service".
+	Name     string   `json:"name"`
+	OnChange OnChange `json:"onChange"`
+	// Enable enables the unit at boot. Quadlet-generated units can't be
+	// enabled; their [Install] section does it. Init scripts are enabled by
+	// existing.
+	Enable bool `json:"enable,omitempty"`
+	// IgnoreFailure logs a failure to start the unit instead of failing.
+	IgnoreFailure bool `json:"ignoreFailure,omitempty"`
+	// Main marks what restarting the scope restarts, e.g. a service's pod.
+	Main bool `json:"main,omitempty"`
+}
+
+// Mode is a permission mode that reads as octal in JSON.
+type Mode fs.FileMode
+
+// Perm returns m as an fs.FileMode.
+func (m Mode) Perm() fs.FileMode { return fs.FileMode(m).Perm() }
+
+func (m Mode) String() string { return fmt.Sprintf("%04o", uint32(m.Perm())) }
+
+func (m Mode) MarshalJSON() ([]byte, error) { return json.Marshal(m.String()) }
+
+func (m *Mode) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	v, err := strconv.ParseUint(s, 8, 32)
+	if err != nil {
+		return fmt.Errorf("mode %q: %w", s, err)
+	}
+	*m = Mode(v)
+	return nil
+}

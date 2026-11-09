@@ -1,0 +1,21 @@
+[Container]
+Image=ghcr.io/pdeslaur/oci-caddy:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=transmission-proxy
+DropCapability=ALL
+Environment=XDG_DATA_HOME=/data
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=transmission.pod
+Pull=always
+Secret=transmission-caddy-oidc,type=env,target=CADDY_OIDC_CLIENT_SECRET
+User=10001
+Volume=/home/transmission/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=transmission-caddy.volume:/data:z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

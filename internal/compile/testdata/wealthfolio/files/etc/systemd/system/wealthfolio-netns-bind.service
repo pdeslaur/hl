@@ -1,0 +1,24 @@
+[Unit]
+Description=wealthfolio netns bind mount
+After=network-wealthfolio-dmz.service
+After=dhcp-wealthfolio-dmz.service
+BindsTo=network-wealthfolio-dmz.service
+Wants=dhcp-wealthfolio-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2020/netns-wealthfolio.pid); \
+  touch /run/user/2020/netns-wealthfolio; \
+  mountpoint -q /run/user/2020/netns-wealthfolio || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2020/netns-wealthfolio; \
+  touch /run/user/2020/netns-wealthfolio.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2020/netns-wealthfolio.ready; \
+  umount /run/user/2020/netns-wealthfolio; \
+'
+
+[Install]
+WantedBy=multi-user.target

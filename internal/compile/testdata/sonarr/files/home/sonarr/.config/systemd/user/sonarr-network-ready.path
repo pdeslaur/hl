@@ -1,0 +1,8 @@
+[Unit]
+Description=sonarr network namespace ready
+
+[Path]
+PathExists=/run/user/2012/netns-sonarr.ready
+
+[Install]
+WantedBy=default.target

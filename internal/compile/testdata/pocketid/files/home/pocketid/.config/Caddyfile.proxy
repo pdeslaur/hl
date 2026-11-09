@@ -1,0 +1,66 @@
+id.philde.net {
+    reverse_proxy localhost:1411
+    handle_errors {
+        header Content-Type "text/html; charset=utf-8"
+        respond `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{http.error.status_code} {http.error.status_text}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 4rem;
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 25px 50px rgba(0,0,0,.5);
+    }
+    .code {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #f87171;
+      margin: 0 0 .5rem;
+    }
+    .text {
+      font-size: 1.25rem;
+      color: #94a3b8;
+      margin: 0 0 1.5rem;
+    }
+    .detail {
+      font-size: .875rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="code">{http.error.status_code}</div>
+    <div class="text">{http.error.status_text}</div>
+    <div class="detail">The service is temporarily unavailable.</div>
+  </div>
+</body>
+</html>` {http.error.status_code}
+    }
+    tls {
+        dns acmeproxy https://dns01proxy.philde.net {
+            username pocketid
+            password «op:DNS01_PROXY_KEY hmac:pocketid»
+        }
+        resolvers 1.1.1.1
+        propagation_delay 2m
+        propagation_timeout 60m
+    }
+}

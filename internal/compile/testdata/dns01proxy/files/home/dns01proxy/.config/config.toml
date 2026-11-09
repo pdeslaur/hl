@@ -1,0 +1,121 @@
+hostnames = ["dns01proxy.philde.net"]
+listen = [":443"]
+
+[dns.provider]
+name = "cloudflare"
+api_token = "{env.CF_API_TOKEN}"
+
+[[accounts]]
+user_id = "anki"
+password = "«op:DNS01_PROXY_KEY hmac:anki bcrypt»"
+allow_domains = ["anki.philde.net"]
+
+[[accounts]]
+user_id = "gatus"
+password = "«op:DNS01_PROXY_KEY hmac:gatus bcrypt»"
+allow_domains = ["status.philde.net"]
+
+[[accounts]]
+user_id = "homeassistant"
+password = "«op:DNS01_PROXY_KEY hmac:homeassistant bcrypt»"
+allow_domains = ["homeassistant.philde.net"]
+
+[[accounts]]
+user_id = "homebox"
+password = "«op:DNS01_PROXY_KEY hmac:homebox bcrypt»"
+allow_domains = ["homebox.philde.net"]
+
+[[accounts]]
+user_id = "jellyfin"
+password = "«op:DNS01_PROXY_KEY hmac:jellyfin bcrypt»"
+allow_domains = ["jellyfin.philde.net", "rainier.philde.net"]
+
+[[accounts]]
+user_id = "kvm01"
+password = "«op:DNS01_PROXY_KEY hmac:kvm01 bcrypt»"
+allow_domains = ["kvm01.philde.net"]
+
+[[accounts]]
+user_id = "kvm02"
+password = "«op:DNS01_PROXY_KEY hmac:kvm02 bcrypt»"
+allow_domains = ["kvm02.philde.net"]
+
+[[accounts]]
+user_id = "matrix"
+password = "«op:DNS01_PROXY_KEY hmac:matrix bcrypt»"
+allow_domains = ["matrix.philde.net"]
+
+[[accounts]]
+user_id = "matrixrtc"
+password = "«op:DNS01_PROXY_KEY hmac:matrixrtc bcrypt»"
+allow_domains = ["matrix-rtc.philde.net"]
+
+[[accounts]]
+user_id = "nzbget1"
+password = "«op:DNS01_PROXY_KEY hmac:nzbget1 bcrypt»"
+allow_domains = ["1.nzbget.philde.net"]
+
+[[accounts]]
+user_id = "nzbget2"
+password = "«op:DNS01_PROXY_KEY hmac:nzbget2 bcrypt»"
+allow_domains = ["2.nzbget.philde.net"]
+
+[[accounts]]
+user_id = "oatmeal"
+password = "«op:DNS01_PROXY_KEY hmac:oatmeal bcrypt»"
+allow_domains = ["www.oatmeal.dog", "oatmeal.dog", "oatmeal.philde.net"]
+
+[[accounts]]
+user_id = "pocketid"
+password = "«op:DNS01_PROXY_KEY hmac:pocketid bcrypt»"
+allow_domains = ["id.philde.net"]
+
+[[accounts]]
+user_id = "prowlarr"
+password = "«op:DNS01_PROXY_KEY hmac:prowlarr bcrypt»"
+allow_domains = ["prowlarr.philde.net"]
+
+[[accounts]]
+user_id = "radarr"
+password = "«op:DNS01_PROXY_KEY hmac:radarr bcrypt»"
+allow_domains = ["radarr.philde.net"]
+
+[[accounts]]
+user_id = "rasp01"
+password = "«op:DNS01_PROXY_KEY hmac:rasp01 bcrypt»"
+allow_domains = ["rasp01.philde.net"]
+
+[[accounts]]
+user_id = "rasp02"
+password = "«op:DNS01_PROXY_KEY hmac:rasp02 bcrypt»"
+allow_domains = ["rasp02.philde.net"]
+
+[[accounts]]
+user_id = "scrypted"
+password = "«op:DNS01_PROXY_KEY hmac:scrypted bcrypt»"
+allow_domains = ["scrypted.philde.net"]
+
+[[accounts]]
+user_id = "seerr"
+password = "«op:DNS01_PROXY_KEY hmac:seerr bcrypt»"
+allow_domains = ["seerr.philde.net"]
+
+[[accounts]]
+user_id = "sonarr"
+password = "«op:DNS01_PROXY_KEY hmac:sonarr bcrypt»"
+allow_domains = ["sonarr.philde.net"]
+
+[[accounts]]
+user_id = "spacebot"
+password = "«op:DNS01_PROXY_KEY hmac:spacebot bcrypt»"
+allow_domains = ["spacebot.philde.net"]
+
+[[accounts]]
+user_id = "transmission"
+password = "«op:DNS01_PROXY_KEY hmac:transmission bcrypt»"
+allow_domains = ["transmission.philde.net"]
+
+[[accounts]]
+user_id = "wealthfolio"
+password = "«op:DNS01_PROXY_KEY hmac:wealthfolio bcrypt»"
+allow_domains = ["wealthfolio.philde.net"]

@@ -1,0 +1,272 @@
+package bundle
+
+import (
+	"archive/tar"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+// Scope of the host layer. Service scopes are named after the service.
+const ScopeHost = "host"
+
+// Resolved is a bundle with every file reduced to its hash. It's what the
+// agent receives; contents travel separately as blobs keyed by hash.
+type Resolved struct {
+	Host string `json:"host"`
+	// Scope bounds removals: only manifest entries of this scope that are no
+	// longer in the bundle are removed.
+	Scope    string           `json:"scope"`
+	Platform Platform         `json:"platform"`
+	Packages []string         `json:"packages,omitempty"`
+	Users    []User           `json:"users,omitempty"`
+	Dirs     []Dir            `json:"dirs"`
+	Files    []ResolvedFile   `json:"files"`
+	Secrets  []ResolvedSecret `json:"secrets,omitempty"`
+	Units    []Unit           `json:"units"`
+}
+
+// ResolvedFile is a file of a Resolved bundle.
+type ResolvedFile struct {
+	Path      string   `json:"path"`
+	Owner     string   `json:"owner"`
+	Mode      Mode     `json:"mode"`
+	Unit      string   `json:"unit,omitempty"`
+	Reloads   *Manager `json:"reloads,omitempty"`
+	Trigger   []string `json:"trigger,omitempty"`
+	SHA256    string   `json:"sha256"`
+	Size      int64    `json:"size"`
+	Sensitive bool     `json:"sensitive,omitempty"`
+}
+
+// ResolvedSecret is a PodmanSecret whose value travels as a blob.
+type ResolvedSecret struct {
+	User   string `json:"user"`
+	Name   string `json:"name"`
+	Unit   string `json:"unit,omitempty"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// Manifest is what the agent applied last, kept in its state directory.
+type Manifest struct {
+	Version     int       `json:"version"`
+	AgentSHA256 string    `json:"agentSHA256,omitempty"`
+	Applied     time.Time `json:"applied"`
+	// Scopes holds when each scope was last applied.
+	Scopes map[string]time.Time    `json:"scopes,omitempty"`
+	Files  map[string]ManifestFile `json:"files"`
+	Units  []ManifestUnit          `json:"units"`
+}
+
+// ManifestVersion is the current Manifest.Version.
+const ManifestVersion = 1
+
+// ManifestFile is a file the agent wrote or adopted.
+type ManifestFile struct {
+	SHA256  string   `json:"sha256"`
+	Owner   string   `json:"owner"`
+	Mode    Mode     `json:"mode"`
+	Unit    string   `json:"unit,omitempty"`
+	Reloads *Manager `json:"reloads,omitempty"`
+	Scope   string   `json:"scope"`
+}
+
+// ManifestUnit is a unit the agent started.
+type ManifestUnit struct {
+	Unit
+	Scope string `json:"scope"`
+}
+
+// FileState is a path as found on disk.
+type FileState struct {
+	Exists bool   `json:"exists"`
+	SHA256 string `json:"sha256,omitempty"`
+	Owner  string `json:"owner,omitempty"`
+	Mode   Mode   `json:"mode,omitempty"`
+}
+
+// Observed is the output of `hl-agent manifest`.
+type Observed struct {
+	// Manifest is nil before the first apply.
+	Manifest *Manifest `json:"manifest"`
+	// Files covers the manifest's paths and the requested ones.
+	Files map[string]FileState `json:"files"`
+}
+
+// ChangeKind classifies a Change.
+type ChangeKind string
+
+const (
+	// Create writes a file or directory that doesn't exist.
+	Create ChangeKind = "create"
+	// Update rewrites a file, or fixes its owner or mode.
+	Update ChangeKind = "update"
+	// Restore rewrites a file the manifest lists but that is missing, e.g.
+	// after a JetKVM firmware update.
+	Restore ChangeKind = "restore"
+	// Adopt records a file that already matches without writing it.
+	Adopt ChangeKind = "adopt"
+	// Remove deletes a file of the bundle's scope that left the bundle.
+	Remove ChangeKind = "remove"
+)
+
+// Change is one difference between the bundle and the host.
+type Change struct {
+	Kind   ChangeKind `json:"kind"`
+	Path   string     `json:"path"`
+	Reason string     `json:"reason,omitempty"`
+	// Old holds the previous contents of a changed text file that isn't
+	// sensitive and is small, so hl can show a diff.
+	Old []byte `json:"old,omitempty"`
+}
+
+// Writes reports whether the change modifies the host.
+func (c Change) Writes() bool { return c.Kind != Adopt }
+
+// Action is a unit command the agent runs or would run.
+type Action struct {
+	Unit string `json:"unit"`
+	// Verb is "start", "restart" or "stop"; or "run" for a file's trigger,
+	// whose command line is in Unit.
+	Verb string `json:"verb"`
+}
+
+// Report is what `hl-agent apply` did or would do to one bundle; it prints a
+// JSON list of them, in the order the bundles were sent.
+type Report struct {
+	Scope   string   `json:"scope"`
+	DryRun  bool     `json:"dryRun"`
+	Changes []Change `json:"changes"`
+	Actions []Action `json:"actions"`
+}
+
+// Blob is the contents of one or more files, keyed by its sha256.
+type Blob struct {
+	SHA256 string
+	Size   int64
+	Open   func() (io.ReadCloser, error)
+}
+
+const (
+	bundlesName = "bundles.json"
+	blobPrefix  = "blobs/"
+)
+
+// WriteApply writes the stdin of `hl-agent apply`: the resolved bundles of
+// one host, in the order they apply, then the blobs of all of them.
+func WriteApply(w io.Writer, bundles []*Resolved, blobs []Blob) error {
+	tw := tar.NewWriter(w)
+	b, err := json.Marshal(bundles)
+	if err != nil {
+		return err
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: bundlesName, Mode: 0o600, Size: int64(len(b))}); err != nil {
+		return err
+	}
+	if _, err := tw.Write(b); err != nil {
+		return err
+	}
+	for _, blob := range blobs {
+		if err := writeBlob(tw, blob); err != nil {
+			return fmt.Errorf("blob %s: %w", blob.SHA256, err)
+		}
+	}
+	return tw.Close()
+}
+
+func writeBlob(tw *tar.Writer, blob Blob) error {
+	rc, err := blob.Open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	if err := tw.WriteHeader(&tar.Header{Name: blobPrefix + blob.SHA256, Mode: 0o600, Size: blob.Size}); err != nil {
+		return err
+	}
+	_, err = io.Copy(tw, rc)
+	return err
+}
+
+// ApplyReader reads the stdin of `hl-agent apply`.
+type ApplyReader struct {
+	tr *tar.Reader
+}
+
+// ReadApply reads the resolved bundles at the start of r. The blobs follow
+// and are read with Next.
+func ReadApply(r io.Reader) ([]*Resolved, *ApplyReader, error) {
+	tr := tar.NewReader(r)
+	hdr, err := tr.Next()
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading %s: %w", bundlesName, err)
+	}
+	if hdr.Name != bundlesName {
+		return nil, nil, fmt.Errorf("first entry is %q, want %s", hdr.Name, bundlesName)
+	}
+	var bundles []*Resolved
+	if err := json.NewDecoder(tr).Decode(&bundles); err != nil {
+		return nil, nil, fmt.Errorf("decoding %s: %w", bundlesName, err)
+	}
+	return bundles, &ApplyReader{tr: tr}, nil
+}
+
+// Next returns the next blob's hash and contents, or io.EOF after the last.
+func (a *ApplyReader) Next() (string, io.Reader, error) {
+	hdr, err := a.tr.Next()
+	if err != nil {
+		return "", nil, err
+	}
+	sha, ok := strings.CutPrefix(hdr.Name, blobPrefix)
+	if !ok || sha == "" {
+		return "", nil, fmt.Errorf("unexpected entry %q", hdr.Name)
+	}
+	return sha, a.tr, nil
+}
+
+// Drain reads any remaining blobs so the sender isn't left blocked.
+func (a *ApplyReader) Drain() error {
+	for {
+		_, r, err := a.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(io.Discard, r); err != nil {
+			return err
+		}
+	}
+}
+
+// Status is the state of the units a scope last applied, as `hl-agent status`
+// prints it, in the order the scopes were requested.
+type Status struct {
+	Scope string `json:"scope"`
+	// Applied is when the scope was last applied, zero if never.
+	Applied time.Time    `json:"applied"`
+	Units   []UnitStatus `json:"units,omitempty"`
+	// Errors holds managers' failures to report their units' state.
+	Errors []string `json:"errors,omitempty"`
+}
+
+// UnitStatus is a unit's state as its manager reports it.
+type UnitStatus struct {
+	Name    string  `json:"name"`
+	Manager Manager `json:"manager"`
+	// Active is systemd's ActiveState, e.g. "active" or "failed". An init
+	// script is "active" when its status exits 0, "inactive" otherwise.
+	Active string `json:"active"`
+	// Sub is systemd's SubState, e.g. "running" or "exited".
+	Sub string `json:"sub,omitempty"`
+	// Undeclared marks a failed unit the scope doesn't declare, found in a
+	// user manager the scope owns, e.g. a container unit quadlet generated.
+	Undeclared bool `json:"undeclared,omitempty"`
+}
+
+// OK reports whether the unit is active.
+func (u UnitStatus) OK() bool { return u.Active == "active" }

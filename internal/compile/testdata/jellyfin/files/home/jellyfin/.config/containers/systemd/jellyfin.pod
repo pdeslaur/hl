@@ -1,0 +1,10 @@
+[Unit]
+Requires=jellyfin-network-ready.service
+After=jellyfin-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2002/netns-jellyfin
+PodName=jellyfin
+
+[Install]
+WantedBy=default.target

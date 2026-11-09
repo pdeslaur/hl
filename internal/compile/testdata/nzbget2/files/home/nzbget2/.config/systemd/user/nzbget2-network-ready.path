@@ -1,0 +1,8 @@
+[Unit]
+Description=nzbget2 network namespace ready
+
+[Path]
+PathExists=/run/user/2006/netns-nzbget2.ready
+
+[Install]
+WantedBy=default.target

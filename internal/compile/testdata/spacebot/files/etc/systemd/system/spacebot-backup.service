@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for spacebot
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=spacebot
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/spacebot"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag spacebot \
+  --exclude-if-present .nobackup \
+  /home/spacebot/.local/share/containers/storage/volumes/ \
+  /home/spacebot/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host rasp01 \
+  --tag spacebot \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=spacebot-backup

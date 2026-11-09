@@ -1,0 +1,30 @@
+#!/bin/sh
+# jetkvm_app serves the UI over plain HTTP on port 80 even with HTTPS enabled.
+# Reject it from the network; loopback stays open for the device itself.
+# Declaring then deleting the table makes reapplying replace the rules.
+
+# nf_tables ships as modules, some only in /oem/usr/ko, outside modprobe's path.
+load() {
+    [ -d /sys/module/$1 ] || modprobe $1 2>/dev/null || insmod /oem/usr/ko/$1.ko
+}
+
+case "$1" in
+start)
+    for m in nfnetlink nf_tables nf_reject_ipv4 nf_reject_ipv6 nft_reject nft_reject_inet; do
+        load $m || exit 1
+    done
+    nft -f - <<EOF
+table inet block_http
+delete table inet block_http
+table inet block_http {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname != "lo" tcp dport 80 reject with tcp reset
+    }
+}
+EOF
+    ;;
+status)
+    nft list table inet block_http > /dev/null 2>&1
+    ;;
+esac

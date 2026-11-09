@@ -1,0 +1,133 @@
+package service
+
+import "github.com/pdeslaur/home-infra/hl/schema"
+
+// #Service runs containers in a pod as the service's own user. The pod lives
+// in a network namespace with its own macvlan interface on the service's
+// network, an optional Caddy sidecar terminates TLS, restic backs up its
+// volumes and ~/.config nightly, and podman auto-updates its images.
+#Service: {
+	module: "service"
+	// The service's key in services; also its user and group.
+	name: string
+	// Also the gid, and the MAC: uid 2004 → b2:3f:d8:00:20:04.
+	uid: int & >=1000 & <=9999
+	// Name of the network, and its definition.
+	network: string
+	net:     schema.#Network
+	https?:  #HTTPS
+	// Files in ~/.config by name, e.g. an app's config for a container to
+	// mount as "~/.config/<name>": text, or parts joining text and secrets
+	// like a podman secret's. A change restarts the pod.
+	files: [=~"^[A-Za-z0-9._-]+$"]: string | {parts: [#SecretPart, ...#SecretPart]}
+	// Podman secrets of the service's user by name, for containers to list in
+	// their secrets. A change restarts the pod.
+	secrets: [=~"^[A-Za-z0-9_-]+$"]: #PodmanSecret
+	// Named volumes restic skips, such as downloads in progress.
+	noBackup: *[] | [...=~"^[a-z0-9-]+$"]
+	// Rules added to a host AppArmor profile through /etc/apparmor.d/local/,
+	// reloaded with apparmor_parser when they change.
+	apparmor?: {
+		profile: =~"^[a-z0-9_.-]+$"
+		local:   string
+	}
+	containers: [string]: #Container
+}
+
+// #PodmanSecret is a 1Password field, or a value joining fields and text,
+// e.g. parts: [{op: "X/KEY"}, {text: ": "}, {op: "X/SECRET"}].
+#PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]}
+#SecretPart: {text: string} | {
+	schema.#Secret
+	// Replaces the field with hex(HMAC-SHA256(field, derive)), as dns01proxy
+	// passwords are derived.
+	derive?: string
+	// With derive, replaces the derived password with its bcrypt hash, as
+	// dns01proxy's config holds it.
+	bcrypt?: true
+}
+
+// #HTTPS adds a Caddy sidecar obtaining certificates for domains through
+// dns01proxy and proxying them to port on localhost.
+#HTTPS: {
+	port: int & >0 & <65536
+	domains: [string, ...string]
+	// The sidecar's account is the service's name; its password is
+	// HMAC(key, name).
+	dns01proxy: {
+		url: string
+		key: schema.#Secret
+	}
+	// Paths the sidecar sends to other ports of the pod rather than port, in
+	// order. Not with auth, which they would bypass.
+	routes: *[] | [...{
+		port: int & >0 & <65536
+		paths: [string, ...string]
+	}]
+	auth?: #Auth
+}
+
+// #Auth puts the service behind PocketID SSO. Each service registers its own
+// OIDC client; the sidecar reads the client secret from a podman secret.
+#Auth: {
+	issuer:       string
+	clientID:     string
+	clientSecret: schema.#Secret
+	// Paths that skip auth, e.g. "/api/v3/*".
+	bypassPaths: *[] | [...string]
+	// Query parameters that skip auth when they have these values.
+	bypassQuery: [string]: string
+	// Headers that skip auth when they have these values.
+	bypassHeaders: [string]: schema.#Secret
+	// Headers set on authenticated requests before they reach the service.
+	setHeaders: [string]: schema.#Secret
+	// Shares the session cookie with sibling domains, e.g. nzbget.philde.net.
+	cookieDomain?: string
+}
+
+#Container: {
+	// Fully qualified, so auto-updates know the registry.
+	image: =~"^[a-z0-9.-]+\\.[a-z]+/"
+	entrypoint?: string
+	exec?:       string
+	user:        *"10001" | string
+	group: *"10001" | string
+	caps: {
+		drop: *["ALL"] | [...string]
+		add: *[] | [...string]
+	}
+	noNewPrivileges: *true | bool
+	autoUpdate:      *"registry" | "local" | "off"
+	env: [string]: string
+	// Extra mounts, as podman run --mount takes them.
+	mounts: *[] | [...string]
+	devices: *[] | [...string]
+	// Secret= lines, e.g. "TOKEN,type=env"; TOKEN must be one of the service's
+	// secrets.
+	secrets: *[] | [...string]
+	// Kernel parameters for the pod's namespaces, e.g. "net.ipv4.ip_forward=1".
+	sysctls: *[] | [...string]
+	health?: {
+		cmd:          string
+		interval?:    string
+		timeout?:     string
+		startPeriod?: string
+		retries?:     int & >0
+	}
+	// When systemd considers the container started; "healthy" waits for the
+	// health check.
+	notify?: "true" | "false" | "healthy"
+	// Other containers of the service, by name.
+	requires: *[] | [...string]
+	bindsTo:  *[] | [...string]
+	upholds:  *[] | [...string]
+	after:    *[] | [...string]
+	// systemd's TimeoutStartSec, e.g. "5min".
+	startTimeout?: string
+	// Mount target → a named volume of the service, a path on the host, or a
+	// path under the service's home as "~/…"; ":ro" mounts it read-only.
+	// Volume lines end in :z, asking podman to relabel them for SELinux; false
+	// leaves the option off.
+	relabel: *true | bool
+	volumes: [=~"^/"]: =~"^[a-z0-9-]+(:ro)?$" | =~"^/" | =~"^~/"
+}

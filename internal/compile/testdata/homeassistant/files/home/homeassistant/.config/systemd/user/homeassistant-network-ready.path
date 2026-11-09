@@ -1,0 +1,8 @@
+[Unit]
+Description=homeassistant network namespace ready
+
+[Path]
+PathExists=/run/user/2001/netns-homeassistant.ready
+
+[Install]
+WantedBy=default.target

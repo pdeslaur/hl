@@ -1,0 +1,160 @@
+// Package modules is how hl is extended. A module is a Go package that renders
+// part of a host's bundle; its options are defined in CUE next to it. The spec
+// composes modules by listing instances under a host's `modules`, and the
+// instance's `module` field names the Go module that renders it.
+//
+// modules/registry lists every module hl knows.
+package modules
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sort"
+	"text/template"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+)
+
+// Module renders one instance. Its fields are the instance's options, decoded
+// from the spec with unknown fields rejected.
+type Module interface {
+	Render(h Host, b *Builder) error
+}
+
+// Host is what a module knows about the host it renders for.
+type Host struct {
+	Name     string
+	Platform bundle.Platform
+}
+
+// Secret is a 1Password secret, as schema.#Secret.
+type Secret struct {
+	Op string `json:"op"`
+}
+
+// Table maps the id an instance names in its `module` field to a
+// constructor of the module.
+type Table map[string]func() Module
+
+// IDs returns the table's module ids, sorted.
+func (t Table) IDs() []string {
+	ids := make([]string, 0, len(t))
+	for id := range t {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// Decode returns the module an instance names, with its options set.
+func (t Table) Decode(raw json.RawMessage) (Module, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	var id string
+	if err := json.Unmarshal(fields["module"], &id); err != nil {
+		return nil, fmt.Errorf("no module id: %w", err)
+	}
+	new, ok := t[id]
+	if !ok {
+		return nil, fmt.Errorf("unknown module %q (known: %v)", id, t.IDs())
+	}
+	delete(fields, "module")
+	opts, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+
+	m := new()
+	dec := json.NewDecoder(bytes.NewReader(opts))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(m); err != nil {
+		return nil, fmt.Errorf("module %s: %w", id, err)
+	}
+	return m, nil
+}
+
+// Builder collects what one module instance adds to a bundle.
+type Builder struct {
+	b        *bundle.Bundle
+	instance string
+	owners   map[string]string // path → instance that added it
+	err      error
+}
+
+// NewBuilder returns a builder adding to b on behalf of instance. owners is
+// shared by every instance of the host, to catch two writing the same path.
+func NewBuilder(b *bundle.Bundle, instance string, owners map[string]string) *Builder {
+	return &Builder{b: b, instance: instance, owners: owners}
+}
+
+// Err reports the first conflict the builder found.
+func (b *Builder) Err() error { return b.err }
+
+func (b *Builder) claim(path string) bool {
+	if other, ok := b.owners[path]; ok {
+		if b.err == nil {
+			b.err = fmt.Errorf("%s is added by both %s and %s", path, other, b.instance)
+		}
+		return false
+	}
+	b.owners[path] = b.instance
+	return true
+}
+
+// Package adds Debian packages the instance needs. Instances and bundles may
+// share them.
+func (b *Builder) Package(names ...string) {
+	for _, n := range names {
+		if !slices.Contains(b.b.Packages, n) {
+			b.b.Packages = append(b.b.Packages, n)
+		}
+	}
+}
+
+// User adds a user.
+func (b *Builder) User(u bundle.User) {
+	if b.claim("user:" + u.Name) {
+		b.b.Users = append(b.b.Users, u)
+	}
+}
+
+// Dir adds a directory.
+func (b *Builder) Dir(d bundle.Dir) {
+	if b.claim(d.Path) {
+		b.b.Dirs = append(b.b.Dirs, d)
+	}
+}
+
+// File adds a file.
+func (b *Builder) File(f bundle.File) {
+	if b.claim(f.Path) {
+		b.b.Files = append(b.b.Files, f)
+	}
+}
+
+// Secret adds a podman secret.
+func (b *Builder) Secret(s bundle.PodmanSecret) {
+	if b.claim("secret:" + s.User + "/" + s.Name) {
+		b.b.Secrets = append(b.b.Secrets, s)
+	}
+}
+
+// Unit adds a unit.
+func (b *Builder) Unit(u bundle.Unit) {
+	if b.claim("unit:" + u.Name) {
+		b.b.Units = append(b.b.Units, u)
+	}
+}
+
+// Render executes the named template of t.
+func Render(t *template.Template, name string, data any) (string, error) {
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, name, data); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}

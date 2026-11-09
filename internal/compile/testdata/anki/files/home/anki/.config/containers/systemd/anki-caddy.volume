@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=anki-caddy
+
+[Install]
+WantedBy=default.target

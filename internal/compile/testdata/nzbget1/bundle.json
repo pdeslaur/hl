@@ -1,0 +1,343 @@
+{
+  "host": "rasp01",
+  "scope": "nzbget1",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "nzbget1",
+      "uid": 2005,
+      "gid": 2005,
+      "home": "/home/nzbget1",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/nzbget1/.config",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/nzbget1/.local/share/containers/storage/volumes/nzbget1-inter",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0700"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/nzbget1/.config/systemd/user/netns-nzbget1.service",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/systemd/user/netns-nzbget1.service"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user/nzbget1-network-ready.path",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/systemd/user/nzbget1-network-ready.path"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user/nzbget1-network-ready.service",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/systemd/user/nzbget1-network-ready.service"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user/podman.socket",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user/podman.service",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-nzbget1-mullvad.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-nzbget1-mullvad.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-nzbget1-mullvad.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-nzbget1-mullvad.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-nzbget1-mullvad.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-nzbget1-mullvad.service"
+    },
+    {
+      "path": "/etc/systemd/system/nzbget1-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nzbget1-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/nzbget1-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nzbget1-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/nzbget1-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nzbget1-backup.timer"
+    },
+    {
+      "path": "/home/nzbget1/.config/nzbget.conf",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "contents": "files/home/nzbget1/.config/nzbget.conf"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd/nzbget1-config.volume",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/containers/systemd/nzbget1-config.volume"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd/nzbget1-inter.volume",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/containers/systemd/nzbget1-inter.volume"
+    },
+    {
+      "path": "/home/nzbget1/.local/share/containers/storage/volumes/nzbget1-inter/.nobackup",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "contents": "files/home/nzbget1/.local/share/containers/storage/volumes/nzbget1-inter/.nobackup"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd/nzbget1.pod",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/containers/systemd/nzbget1.pod"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd/nzbget1-app.container",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/containers/systemd/nzbget1-app.container"
+    },
+    {
+      "path": "/home/nzbget1/.config/Caddyfile.proxy",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "contents": "files/home/nzbget1/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd/nzbget1-caddy.volume",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/containers/systemd/nzbget1-caddy.volume"
+    },
+    {
+      "path": "/home/nzbget1/.config/containers/systemd/nzbget1-proxy.container",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "nzbget1-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/containers/systemd/nzbget1-proxy.container"
+    },
+    {
+      "path": "/home/nzbget1/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "nzbget1:nzbget1",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "contents": "files/home/nzbget1/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "nzbget1",
+      "name": "nzbget1-caddy-oidc",
+      "unit": "nzbget1-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Nzbget/OIDC_CLIENT_SECRET"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "name": "netns-nzbget1.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "name": "nzbget1-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-nzbget1-mullvad.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-nzbget1-mullvad.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "nzbget1-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "nzbget1-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "name": "nzbget1-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "nzbget1"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

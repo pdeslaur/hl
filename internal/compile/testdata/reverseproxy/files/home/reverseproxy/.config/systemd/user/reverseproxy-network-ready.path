@@ -1,0 +1,8 @@
+[Unit]
+Description=reverseproxy network namespace ready
+
+[Path]
+PathExists=/run/user/2009/netns-reverseproxy.ready
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=beeper-telegram-data
+
+[Install]
+WantedBy=default.target

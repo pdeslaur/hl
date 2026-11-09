@@ -1,0 +1,8 @@
+[Unit]
+Description=spacebot network namespace ready
+
+[Path]
+PathExists=/run/user/2013/netns-spacebot.ready
+
+[Install]
+WantedBy=default.target

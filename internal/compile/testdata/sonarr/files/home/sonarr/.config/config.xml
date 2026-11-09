@@ -1,0 +1,19 @@
+<Config>
+  <BindAddress>localhost</BindAddress>
+  <AllowedHosts>sonarr.philde.net</AllowedHosts>
+  <TrustedNetworks>127.0.0.1, ::1</TrustedNetworks>
+  <Port>8989</Port>
+  <SslPort>9898</SslPort>
+  <EnableSsl>False</EnableSsl>
+  <LaunchBrowser>True</LaunchBrowser>
+  <ApiKey>e01cee9951f0449e93a48c2cbd7a043a</ApiKey>
+  <AuthenticationMethod>External</AuthenticationMethod>
+  <AuthenticationRequired>Enabled</AuthenticationRequired>
+  <Branch>main</Branch>
+  <LogLevel>debug</LogLevel>
+  <SslCertPath></SslCertPath>
+  <SslCertPassword></SslCertPassword>
+  <UrlBase></UrlBase>
+  <InstanceName>Sonarr</InstanceName>
+  <UpdateMechanism>Docker</UpdateMechanism>
+</Config>

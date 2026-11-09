@@ -1,0 +1,13 @@
+port: 7880
+# Signaling is only reachable through the Caddy sidecar.
+bind_addresses:
+  - "127.0.0.1"
+rtc:
+  # Media ports are port-forwarded from the WAN to this service's DMZ address.
+  tcp_port: 7881
+  port_range_start: 50100
+  port_range_end: 50200
+  use_external_ip: true
+  enable_loopback_candidate: false
+logging:
+  level: info

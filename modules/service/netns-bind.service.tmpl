@@ -1,0 +1,24 @@
+[Unit]
+Description={{.Name}} netns bind mount
+After={{.NetworkService}}
+After={{.DHCPService}}
+BindsTo={{.NetworkService}}
+Wants={{.DHCPService}}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat {{.PIDFile}}); \
+  touch {{.Mount}}; \
+  mountpoint -q {{.Mount}} || \
+    mount --bind /proc/$${pid}/ns/net {{.Mount}}; \
+  touch {{.Ready}}; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f {{.Ready}}; \
+  umount {{.Mount}}; \
+'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=dns01proxy dns01proxy network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2000/netns-dns01proxy.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

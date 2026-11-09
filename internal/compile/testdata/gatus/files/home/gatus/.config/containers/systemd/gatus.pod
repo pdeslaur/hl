@@ -1,0 +1,10 @@
+[Unit]
+Requires=gatus-network-ready.service
+After=gatus-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2015/netns-gatus
+PodName=gatus
+
+[Install]
+WantedBy=default.target

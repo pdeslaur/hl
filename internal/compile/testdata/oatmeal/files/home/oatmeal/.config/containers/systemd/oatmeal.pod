@@ -1,0 +1,10 @@
+[Unit]
+Requires=oatmeal-network-ready.service
+After=oatmeal-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2007/netns-oatmeal
+PodName=oatmeal
+
+[Install]
+WantedBy=default.target

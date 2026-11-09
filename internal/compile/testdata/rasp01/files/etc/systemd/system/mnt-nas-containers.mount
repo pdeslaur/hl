@@ -1,0 +1,13 @@
+[Unit]
+Description=NAS containers share
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What=nas.philde.net:/var/nfs/shared/containers
+Where=/mnt/nas/containers
+Type=nfs
+Options=soft,timeo=30,_netdev
+
+[Install]
+WantedBy=multi-user.target

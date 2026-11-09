@@ -1,0 +1,902 @@
+// Package agent reconciles a resolved bundle against a host's filesystem and
+// init system. It runs on the host as root.
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/chainguard-dev/clog"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+)
+
+// maxDiff bounds the size of the old contents returned for a diff.
+const maxDiff = 64 << 10
+
+// Driver runs unit commands ("enable", "start", "restart" or "stop"),
+// reloads a manager after its unit files changed, and reports units' state.
+type Driver interface {
+	Run(ctx context.Context, u bundle.Unit, verb string) error
+	Reload(ctx context.Context, m bundle.Manager) error
+	Status(ctx context.Context, m bundle.Manager, units []string) ([]bundle.UnitStatus, error)
+}
+
+// System looks up and changes what lives outside the filesystem.
+type System interface {
+	// LookupUser returns a user's ids, or ok false if it doesn't exist.
+	LookupUser(name string) (uid, gid int, ok bool, err error)
+	// Run runs a command, failing on a non-zero exit.
+	Run(ctx context.Context, name string, args ...string) error
+	// Command runs a command with stdin, if not nil, and returns its stdout,
+	// failing on a non-zero exit.
+	Command(ctx context.Context, stdin io.Reader, name string, args ...string) ([]byte, error)
+}
+
+// Blobs yields file contents keyed by sha256, then io.EOF.
+type Blobs interface {
+	Next() (sha string, r io.Reader, err error)
+}
+
+// Agent reconciles bundles on one host.
+type Agent struct {
+	// Root prefixes every path: "/" on a host, a temp dir in tests.
+	Root string
+	// StateDir holds the lock and the manifest, as a path on the host.
+	StateDir string
+	Drivers  map[bundle.Init]Driver
+	System   System
+	// SHA256 of the running agent binary, recorded in the manifest.
+	SHA256 string
+}
+
+func (a *Agent) path(p string) string { return filepath.Join(a.Root, p) }
+
+func (a *Agent) manifestPath() string { return a.path(filepath.Join(a.StateDir, "manifest.json")) }
+
+// lock takes an exclusive lock on the state directory, so two applies can't
+// interleave.
+func (a *Agent) lock() (func(), error) {
+	dir := a.path(a.StateDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("another hl-agent holds %s: %w", f.Name(), err)
+	}
+	return func() { f.Close() }, nil
+}
+
+// Manifest returns the last applied manifest, or nil before the first apply.
+func (a *Agent) Manifest() (*bundle.Manifest, error) {
+	b, err := os.ReadFile(a.manifestPath())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var m bundle.Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("%s: %w", a.manifestPath(), err)
+	}
+	if m.Version != bundle.ManifestVersion {
+		return nil, fmt.Errorf("%s: version %d, want %d", a.manifestPath(), m.Version, bundle.ManifestVersion)
+	}
+	return &m, nil
+}
+
+func (a *Agent) writeManifest(m *bundle.Manifest) error {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := a.manifestPath() + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, a.manifestPath())
+}
+
+// Observe returns the manifest and the state on disk of its paths and paths.
+func (a *Agent) Observe(ctx context.Context, paths []string) (*bundle.Observed, error) {
+	m, err := a.Manifest()
+	if err != nil {
+		return nil, err
+	}
+	all := append([]string(nil), paths...)
+	if m != nil {
+		for p := range m.Files {
+			all = append(all, p)
+		}
+	}
+	obs := &bundle.Observed{Manifest: m, Files: map[string]bundle.FileState{}}
+	for _, p := range all {
+		if _, ok := obs.Files[p]; ok {
+			continue
+		}
+		st, err := a.stat(p)
+		if err != nil {
+			return nil, err
+		}
+		obs.Files[p] = st.FileState
+	}
+	return obs, nil
+}
+
+// diskState is a path as found on disk, with numeric ownership.
+type diskState struct {
+	bundle.FileState
+	uid, gid int
+}
+
+func (a *Agent) stat(p string) (diskState, error) {
+	fi, err := os.Lstat(a.path(p))
+	if errors.Is(err, fs.ErrNotExist) {
+		return diskState{}, nil
+	}
+	if err != nil {
+		return diskState{}, err
+	}
+	st := diskState{FileState: bundle.FileState{Exists: true, Mode: bundle.Mode(fi.Mode().Perm())}}
+	if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
+		st.uid, st.gid = int(sys.Uid), int(sys.Gid)
+		st.Owner = ownerName(st.uid, st.gid)
+	}
+	if fi.Mode().IsRegular() {
+		st.SHA256, err = hashFile(a.path(p))
+		if err != nil {
+			return diskState{}, err
+		}
+	}
+	return st, nil
+}
+
+func hashFile(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// fileOp is what an apply does to one file of the bundle.
+type fileOp struct {
+	file  bundle.ResolvedFile
+	uid   int
+	gid   int
+	write bool // contents differ: write from a blob
+	attrs bool // only owner or mode differ
+}
+
+type dirOp struct {
+	dir      bundle.Dir
+	uid, gid int
+	create   bool
+}
+
+// userOp is what an apply does for one user.
+type userOp struct {
+	user   bundle.User
+	create bool
+	linger bool
+}
+
+type plan struct {
+	report   bundle.Report
+	packages []string
+	users    []userOp
+	dirs     []dirOp
+	files    []fileOp
+	removals []string
+	stops    []bundle.Unit
+	reloads  []bundle.Manager
+	actions  []bundle.Unit
+	verbs    []string
+	secrets  []secretOp
+	triggers [][]string
+}
+
+// plan compares one bundle with the host. claimed holds what every bundle of
+// the exchange declares, so a file or unit moving to another scope isn't
+// removed by the scope it left.
+func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manifest, claimed claims) (*plan, error) {
+	p := &plan{report: bundle.Report{Scope: res.Scope}}
+	change := func(c bundle.Change) { p.report.Changes = append(p.report.Changes, c) }
+
+	for _, u := range res.Users {
+		op := userOp{user: u}
+		uid, gid, ok, err := a.System.LookupUser(u.Name)
+		switch {
+		case err != nil:
+			return nil, fmt.Errorf("user %s: %w", u.Name, err)
+		case !ok:
+			op.create = true
+			change(bundle.Change{Kind: bundle.Create, Path: "user " + u.Name, Reason: fmt.Sprintf("uid %d", u.UID)})
+		case uid != u.UID || gid != u.GID:
+			return nil, fmt.Errorf("user %s exists with uid %d and gid %d, want %d and %d", u.Name, uid, gid, u.UID, u.GID)
+		}
+		if u.Linger {
+			if _, err := os.Stat(a.path(filepath.Join(lingerDir, u.Name))); errors.Is(err, fs.ErrNotExist) {
+				op.linger = true
+				if !op.create {
+					change(bundle.Change{Kind: bundle.Update, Path: "user " + u.Name, Reason: "enable lingering"})
+				}
+			}
+		}
+		if op.create || op.linger {
+			p.users = append(p.users, op)
+		}
+	}
+
+	owners := ownerLookup(res.Users)
+	for _, d := range res.Dirs {
+		uid, gid, err := owners(d.Owner)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", d.Path, err)
+		}
+		st, err := a.stat(d.Path)
+		if err != nil {
+			return nil, err
+		}
+		op := dirOp{dir: d, uid: uid, gid: gid}
+		switch {
+		case !st.Exists:
+			op.create = true
+			change(bundle.Change{Kind: bundle.Create, Path: d.Path, Reason: "directory"})
+		case st.Mode.Perm() != d.Mode.Perm() || st.uid != uid || st.gid != gid:
+			change(bundle.Change{Kind: bundle.Update, Path: d.Path, Reason: attrsReason(st, d.Owner, uid, gid, d.Mode)})
+		default:
+			continue
+		}
+		p.dirs = append(p.dirs, op)
+	}
+
+	changedUnits := map[string]bool{}
+	reloads := map[bundle.Manager]bool{}
+	for _, f := range res.Files {
+		uid, gid, err := owners(f.Owner)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Path, err)
+		}
+		st, err := a.stat(f.Path)
+		if err != nil {
+			return nil, err
+		}
+		prev, managed := bundle.ManifestFile{}, false
+		if m != nil {
+			prev, managed = m.Files[f.Path]
+		}
+
+		op := fileOp{file: f, uid: uid, gid: gid}
+		c := bundle.Change{Path: f.Path}
+		switch {
+		case !st.Exists && managed:
+			op.write, c.Kind, c.Reason = true, bundle.Restore, "missing"
+		case !st.Exists:
+			op.write, c.Kind = true, bundle.Create
+		case st.SHA256 != f.SHA256:
+			op.write, c.Kind, c.Reason = true, bundle.Update, "content"
+			if managed && st.SHA256 != prev.SHA256 {
+				c.Reason = "content, modified on host"
+			}
+			if !f.Sensitive {
+				c.Old = a.readSmallText(f.Path)
+			}
+		case st.Mode.Perm() != f.Mode.Perm() || st.uid != uid || st.gid != gid:
+			op.attrs, c.Kind, c.Reason = true, bundle.Update, attrsReason(st, f.Owner, uid, gid, f.Mode)
+		case !managed || !sameEntry(prev, manifestFile(f, res.Scope)):
+			c.Kind = bundle.Adopt
+		default:
+			continue
+		}
+		change(c)
+		if op.write || op.attrs {
+			p.files = append(p.files, op)
+			if f.Unit != "" {
+				changedUnits[f.Unit] = true
+			}
+		}
+		if op.write && f.Reloads != nil {
+			reloads[*f.Reloads] = true
+		}
+		if op.write && len(f.Trigger) > 0 && !slices.ContainsFunc(p.triggers, func(t []string) bool { return slices.Equal(t, f.Trigger) }) {
+			p.triggers = append(p.triggers, f.Trigger)
+		}
+	}
+
+	created := map[string]bool{}
+	for _, op := range p.users {
+		created[op.user.Name] = op.create
+	}
+	for _, s := range res.Secrets {
+		op, write, err := a.planSecret(ctx, res, s, created[s.User])
+		if err != nil {
+			return nil, err
+		}
+		if write == "" {
+			continue
+		}
+		change(bundle.Change{Kind: write, Path: "podman secret " + s.User + "/" + s.Name})
+		p.secrets = append(p.secrets, op)
+		if s.Unit != "" {
+			changedUnits[s.Unit] = true
+		}
+	}
+
+	if m != nil {
+		for _, u := range m.Units {
+			if u.Scope == res.Scope && !claimed.units[unitKey(u.Unit)] {
+				p.stops = append(p.stops, u.Unit)
+				p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: "stop"})
+			}
+		}
+		var gone []string
+		for path, mf := range m.Files {
+			if mf.Scope == res.Scope && !claimed.files[path] {
+				gone = append(gone, path)
+			}
+		}
+		sort.Strings(gone)
+		for _, path := range gone {
+			p.removals = append(p.removals, path)
+			change(bundle.Change{Kind: bundle.Remove, Path: path})
+			if r := m.Files[path].Reloads; r != nil {
+				reloads[*r] = true
+			}
+		}
+	}
+
+	for mgr := range reloads {
+		p.reloads = append(p.reloads, mgr)
+	}
+	sort.Slice(p.reloads, func(i, j int) bool { return p.reloads[i].User < p.reloads[j].User })
+
+	for _, t := range p.triggers {
+		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: strings.Join(t, " "), Verb: "run"})
+	}
+	for _, u := range res.Units {
+		verb := "start"
+		if changedUnits[u.Name] && u.OnChange == bundle.Restart {
+			verb = "restart"
+		}
+		p.actions = append(p.actions, u)
+		p.verbs = append(p.verbs, verb)
+		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: verb})
+	}
+	return p, nil
+}
+
+func manifestFile(f bundle.ResolvedFile, scope string) bundle.ManifestFile {
+	return bundle.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope}
+}
+
+// sameEntry compares manifest entries by value.
+func sameEntry(a, b bundle.ManifestFile) bool {
+	ra, rb := a.Reloads, b.Reloads
+	a.Reloads, b.Reloads = nil, nil
+	return a == b && (ra == nil) == (rb == nil) && (ra == nil || *ra == *rb)
+}
+
+// ownerLookup resolves "user:group" to ids, using the bundle's users first:
+// they may not exist yet during a dry run.
+func ownerLookup(users []bundle.User) func(string) (int, int, error) {
+	return func(owner string) (int, int, error) {
+		u, g, _ := strings.Cut(owner, ":")
+		for _, bu := range users {
+			if bu.Name == u && bu.Name == g {
+				return bu.UID, bu.GID, nil
+			}
+		}
+		return lookupOwner(owner)
+	}
+}
+
+func attrsReason(st diskState, owner string, uid, gid int, mode bundle.Mode) string {
+	var r string
+	if st.Mode.Perm() != mode.Perm() {
+		r = fmt.Sprintf("mode %s → %s", st.Mode, mode)
+	}
+	if uid != st.uid || gid != st.gid {
+		if r != "" {
+			r += ", "
+		}
+		r += fmt.Sprintf("owner %s → %s", st.Owner, owner)
+	}
+	return r
+}
+
+// readSmallText returns a file's contents if it's small text, for a diff.
+func (a *Agent) readSmallText(p string) []byte {
+	fi, err := os.Stat(a.path(p))
+	if err != nil || fi.Size() > maxDiff {
+		return nil
+	}
+	b, err := os.ReadFile(a.path(p))
+	if err != nil || bytes.IndexByte(b, 0) >= 0 {
+		return nil
+	}
+	return b
+}
+
+// claims is what the bundles of one exchange declare.
+type claims struct {
+	files map[string]bool
+	units map[string]bool
+}
+
+// unitKey identifies a unit across managers: every service's user manager
+// runs its own podman-auto-update.timer.
+func unitKey(u bundle.Unit) string {
+	return fmt.Sprintf("%s/%s/%s", u.Manager.Init, u.Manager.User, u.Name)
+}
+
+// claim checks that no two bundles share a scope, a user or a path, and
+// returns what they declare.
+func claim(bundles []*bundle.Resolved) (claims, error) {
+	c := claims{files: map[string]bool{}, units: map[string]bool{}}
+	scopes := map[string]bool{}
+	users := map[string]string{}
+	paths := map[string]string{}
+	for _, res := range bundles {
+		if scopes[res.Scope] {
+			return c, fmt.Errorf("scope %s is sent twice", res.Scope)
+		}
+		scopes[res.Scope] = true
+		for _, u := range res.Users {
+			if other, ok := users[u.Name]; ok {
+				return c, fmt.Errorf("user %s is in both %s and %s", u.Name, other, res.Scope)
+			}
+			users[u.Name] = res.Scope
+		}
+		for _, f := range res.Files {
+			if other, ok := paths[f.Path]; ok {
+				return c, fmt.Errorf("%s is in both %s and %s", f.Path, other, res.Scope)
+			}
+			paths[f.Path] = res.Scope
+			c.files[f.Path] = true
+		}
+		for _, u := range res.Units {
+			c.units[unitKey(u)] = true
+		}
+	}
+	return c, nil
+}
+
+// Reconcile brings the host in line with bundles, in one pass under one
+// lock, and returns a report per bundle. Every bundle is planned before
+// anything changes; files are written for all of them, each manager is
+// reloaded once, then the host layer's units run, then every service's
+// concurrently. With dryRun, it only reports what it would do and reads no
+// blobs.
+func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs Blobs, dryRun bool) ([]*bundle.Report, error) {
+	c, err := claim(bundles)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := a.lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	m, err := a.Manifest()
+	if err != nil {
+		return nil, err
+	}
+	plans := make([]*plan, len(bundles))
+	reports := make([]*bundle.Report, len(bundles))
+	for i, res := range bundles {
+		p, err := a.plan(ctx, res, m, c)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", res.Scope, err)
+		}
+		p.report.DryRun = dryRun
+		plans[i], reports[i] = p, &p.report
+	}
+	if err := a.planPackages(ctx, bundles, plans); err != nil {
+		return nil, fmt.Errorf("packages: %w", err)
+	}
+	if dryRun {
+		return reports, nil
+	}
+	log := clog.FromContext(ctx)
+
+	// Packages come first: units and triggers may run their programs.
+	var packages []string
+	for _, p := range plans {
+		packages = append(packages, p.packages...)
+	}
+	if err := a.installPackages(ctx, packages); err != nil {
+		return nil, fmt.Errorf("packages: %w", err)
+	}
+
+	var files []fileOp
+	var secretSHAs []string
+	for _, p := range plans {
+		for _, op := range p.secrets {
+			secretSHAs = append(secretSHAs, op.secret.SHA256)
+		}
+		for _, op := range p.users {
+			if err := a.applyUser(ctx, op); err != nil {
+				return nil, fmt.Errorf("user %s: %w", op.user.Name, err)
+			}
+		}
+		for _, d := range p.dirs {
+			if err := a.applyDir(d); err != nil {
+				return nil, fmt.Errorf("%s: %w", d.dir.Path, err)
+			}
+		}
+		files = append(files, p.files...)
+	}
+
+	// Blobs arrive in one stream for every bundle: nothing is replaced unless
+	// all of them arrived.
+	values, err := a.stage(files, secretSHAs, blobs)
+	if err != nil {
+		return nil, err
+	}
+	for _, op := range files {
+		target := a.path(op.file.Path)
+		src := target
+		if op.write {
+			src = target + tmpSuffix
+		}
+		if err := os.Chmod(src, op.file.Mode.Perm()); err != nil {
+			return nil, err
+		}
+		if err := os.Lchown(src, op.uid, op.gid); err != nil {
+			return nil, err
+		}
+		if op.write {
+			if err := os.Rename(src, target); err != nil {
+				return nil, err
+			}
+		}
+		log.Info("wrote", "path", op.file.Path)
+	}
+
+	var errs []error
+	reloads := map[bundle.Manager]bool{}
+	for _, p := range plans {
+		for _, u := range p.stops {
+			if err := a.run(ctx, u, "stop"); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		for _, path := range p.removals {
+			if err := os.Remove(a.path(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+				continue
+			}
+			log.Info("removed", "path", path)
+		}
+		for _, op := range p.secrets {
+			if err := a.applySecret(ctx, op, values[op.secret.SHA256]); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		for _, mgr := range p.reloads {
+			reloads[mgr] = true
+		}
+	}
+
+	// The manifest records the files before units run, so a failing unit
+	// doesn't leave written files unaccounted for.
+	if err := a.writeManifest(a.nextManifest(m, bundles)); err != nil {
+		return nil, err
+	}
+
+	mgrs := make([]bundle.Manager, 0, len(reloads))
+	for mgr := range reloads {
+		mgrs = append(mgrs, mgr)
+	}
+	sort.Slice(mgrs, func(i, j int) bool {
+		if mgrs[i].Init != mgrs[j].Init {
+			return mgrs[i].Init < mgrs[j].Init
+		}
+		return mgrs[i].User < mgrs[j].User
+	})
+	for _, mgr := range mgrs {
+		d, err := a.driver(mgr.Init)
+		if err == nil {
+			err = d.Reload(ctx, mgr)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("reloading %s manager %q: %w", mgr.Init, mgr.User, err))
+		}
+	}
+
+	// Triggers run once the files they follow are in place, before units.
+	for _, p := range plans {
+		for _, t := range p.triggers {
+			if err := a.System.Run(ctx, t[0], t[1:]...); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	// The host layer's units run first, so they're up before any service's.
+	// Services don't depend on each other: their units run concurrently, each
+	// service's in order.
+	unitErrs := make([]error, len(plans))
+	for i, p := range plans {
+		if p.report.Scope == bundle.ScopeHost {
+			unitErrs[i] = a.runUnits(ctx, p)
+		}
+	}
+	var wg sync.WaitGroup
+	for i, p := range plans {
+		if p.report.Scope != bundle.ScopeHost {
+			wg.Go(func() { unitErrs[i] = a.runUnits(ctx, p) })
+		}
+	}
+	wg.Wait()
+	return reports, errors.Join(append(errs, unitErrs...)...)
+}
+
+// runUnits runs the plan's unit actions in order.
+func (a *Agent) runUnits(ctx context.Context, p *plan) error {
+	var errs []error
+	for i, u := range p.actions {
+		err := a.run(ctx, u, p.verbs[i])
+		if err != nil && u.IgnoreFailure {
+			clog.FromContext(ctx).Warn("ignoring failure", "unit", u.Name, "error", err)
+			continue
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *Agent) driver(i bundle.Init) (Driver, error) {
+	d, ok := a.Drivers[i]
+	if !ok {
+		return nil, fmt.Errorf("no driver for %s", i)
+	}
+	return d, nil
+}
+
+// run enables the unit if it asks for it, then runs verb.
+func (a *Agent) run(ctx context.Context, u bundle.Unit, verb string) error {
+	d, err := a.driver(u.Manager.Init)
+	if err != nil {
+		return fmt.Errorf("%s: %w", u.Name, err)
+	}
+	if u.Enable && verb != "stop" {
+		if err := d.Run(ctx, u, "enable"); err != nil {
+			return fmt.Errorf("%s enable: %w", u.Name, err)
+		}
+	}
+	if err := d.Run(ctx, u, verb); err != nil {
+		return fmt.Errorf("%s %s: %w", u.Name, verb, err)
+	}
+	return nil
+}
+
+// nextManifest replaces the entries of each bundle's scope with the bundle's
+// and keeps every other scope's.
+func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) *bundle.Manifest {
+	m := &bundle.Manifest{
+		Version:     bundle.ManifestVersion,
+		AgentSHA256: a.SHA256,
+		Applied:     time.Now().UTC(),
+		Files:       map[string]bundle.ManifestFile{},
+		Scopes:      map[string]time.Time{},
+	}
+	sent := map[string]bool{}
+	for _, res := range bundles {
+		sent[res.Scope] = true
+	}
+	if prev != nil {
+		maps.Copy(m.Scopes, prev.Scopes)
+		for p, f := range prev.Files {
+			if !sent[f.Scope] {
+				m.Files[p] = f
+			}
+		}
+		for _, u := range prev.Units {
+			if !sent[u.Scope] {
+				m.Units = append(m.Units, u)
+			}
+		}
+	}
+	for _, res := range bundles {
+		for _, f := range res.Files {
+			m.Files[f.Path] = manifestFile(f, res.Scope)
+		}
+		for _, u := range res.Units {
+			m.Units = append(m.Units, bundle.ManifestUnit{Unit: u, Scope: res.Scope})
+		}
+		m.Scopes[res.Scope] = m.Applied
+	}
+	return m
+}
+
+// applyDir creates or fixes a directory. Missing parents are created 0755 with
+// the directory's owner, so a service's ~/.local/share/containers doesn't end
+// up owned by root.
+func (a *Agent) applyDir(d dirOp) error {
+	p := a.path(d.dir.Path)
+	if d.create {
+		if err := mkdirAllAs(filepath.Dir(p), d.uid, d.gid); err != nil {
+			return err
+		}
+		if err := os.Mkdir(p, d.dir.Mode.Perm()); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	if err := os.Chmod(p, d.dir.Mode.Perm()); err != nil {
+		return err
+	}
+	return os.Lchown(p, d.uid, d.gid)
+}
+
+// mkdirAllAs is os.MkdirAll, giving the directories it creates to uid and gid.
+func mkdirAllAs(p string, uid, gid int) error {
+	if _, err := os.Stat(p); err == nil {
+		return nil
+	}
+	if err := mkdirAllAs(filepath.Dir(p), uid, gid); err != nil {
+		return err
+	}
+	if err := os.Mkdir(p, 0o755); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		return err
+	}
+	return os.Lchown(p, uid, gid)
+}
+
+const tmpSuffix = ".hl-tmp"
+
+// maxSecret bounds the size of a podman secret's value, which is held in
+// memory.
+const maxSecret = 1 << 20
+
+// stage writes every blob the files need to a temp file next to its target,
+// checking its hash, so nothing is replaced unless every file arrived. It
+// returns the values of the podman secrets named by secrets.
+func (a *Agent) stage(ops []fileOp, secrets []string, blobs Blobs) (values map[string][]byte, err error) {
+	want := map[string][]string{}
+	for _, op := range ops {
+		if op.write {
+			want[op.file.SHA256] = append(want[op.file.SHA256], a.path(op.file.Path))
+		}
+	}
+	values = map[string][]byte{}
+	wantValue := map[string]bool{}
+	for _, sha := range secrets {
+		wantValue[sha] = true
+	}
+	var staged []string
+	defer func() {
+		if err != nil {
+			for _, p := range staged {
+				os.Remove(p)
+			}
+		}
+	}()
+
+	for len(want)+len(wantValue) > 0 {
+		sha, r, err := blobs.Next()
+		if errors.Is(err, io.EOF) {
+			var missing []string
+			for s := range want {
+				missing = append(missing, s)
+			}
+			for s := range wantValue {
+				if _, ok := want[s]; !ok {
+					missing = append(missing, s)
+				}
+			}
+			sort.Strings(missing)
+			return nil, fmt.Errorf("missing blobs %v", missing)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if wantValue[sha] {
+			delete(wantValue, sha)
+			b, err := io.ReadAll(io.LimitReader(r, maxSecret+1))
+			if err != nil {
+				return nil, err
+			}
+			h := sha256.Sum256(b)
+			if len(b) > maxSecret || hex.EncodeToString(h[:]) != sha {
+				return nil, fmt.Errorf("podman secret: received a value that isn't %s", sha)
+			}
+			values[sha] = b
+			r = bytes.NewReader(b)
+		}
+		targets, ok := want[sha]
+		if !ok {
+			continue
+		}
+		delete(want, sha)
+
+		first := targets[0] + tmpSuffix
+		staged = append(staged, first)
+		if err := writeChecked(first, r, sha); err != nil {
+			return nil, fmt.Errorf("%s: %w", targets[0], err)
+		}
+		for _, t := range targets[1:] {
+			staged = append(staged, t+tmpSuffix)
+			if err := copyFile(first, t+tmpSuffix); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return values, nil
+}
+
+func writeChecked(dest string, r io.Reader, sha string) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(f, h), r)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != sha {
+		return fmt.Errorf("received sha256 %s, want %s", got, sha)
+	}
+	return nil
+}
+
+func copyFile(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}

@@ -1,0 +1,10 @@
+[Unit]
+Requires=radarr-network-ready.service
+After=radarr-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2010/netns-radarr
+PodName=radarr
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=spacebot-caddy
+
+[Install]
+WantedBy=default.target

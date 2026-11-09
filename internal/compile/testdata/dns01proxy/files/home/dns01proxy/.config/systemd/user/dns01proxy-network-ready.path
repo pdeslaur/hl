@@ -1,0 +1,8 @@
+[Unit]
+Description=dns01proxy network namespace ready
+
+[Path]
+PathExists=/run/user/2000/netns-dns01proxy.ready
+
+[Install]
+WantedBy=default.target

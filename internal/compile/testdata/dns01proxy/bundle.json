@@ -1,0 +1,292 @@
+{
+  "host": "rasp01",
+  "scope": "dns01proxy",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "dns01proxy",
+      "uid": 2000,
+      "gid": 2000,
+      "home": "/home/dns01proxy",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/dns01proxy/.config",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers/systemd",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/netns-dns01proxy.service",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/netns-dns01proxy.service"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.path",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.path"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.service",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.service"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/podman.socket",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/podman.service",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-dns01proxy-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-dns01proxy-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-dns01proxy-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-dns01proxy-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-dns01proxy-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-dns01proxy-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dns01proxy-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dns01proxy-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/dns01proxy-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dns01proxy-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/dns01proxy-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dns01proxy-backup.timer"
+    },
+    {
+      "path": "/home/dns01proxy/.config/config.toml",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-pod.service",
+      "contents": "files/home/dns01proxy/.config/config.toml"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy.pod",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy.pod"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-app.container",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy-app.container"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "dns01proxy",
+      "name": "CF_API_TOKEN",
+      "unit": "dns01proxy-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "CLOUDFLARE_API_TOKEN"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "name": "netns-dns01proxy.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "name": "dns01proxy-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-dns01proxy-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-dns01proxy-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dns01proxy-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dns01proxy-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "name": "dns01proxy-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=oatmeal oatmeal network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2007/netns-oatmeal.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

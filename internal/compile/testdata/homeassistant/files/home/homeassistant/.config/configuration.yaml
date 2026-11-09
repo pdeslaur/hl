@@ -1,0 +1,30 @@
+# Loads default set of integrations. Do not remove.
+default_config:
+
+http:
+  server_host: localhost
+  server_port: 8123
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+
+matrix:
+  homeserver: https://matrix.philde.net
+  username: "@homeassistant:matrix.philde.net"
+  password: tJYzoRURGH7rqoZePTky
+  rooms:
+    - "#home:matrix.philde.net"
+
+notify:
+  - name: matrix_notify
+    platform: matrix
+    default_room: "#home:matrix.philde.net"
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml

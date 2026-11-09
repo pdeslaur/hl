@@ -1,0 +1,19 @@
+<Config>
+  <BindAddress>localhost</BindAddress>
+  <AllowedHosts>prowlarr.philde.net</AllowedHosts>
+  <TrustedNetworks>127.0.0.1, ::1</TrustedNetworks>
+  <Port>9696</Port>
+  <SslPort>6969</SslPort>
+  <EnableSsl>False</EnableSsl>
+  <LaunchBrowser>True</LaunchBrowser>
+  <ApiKey>b067f198769a4926ba3aaeee9d80144d</ApiKey>
+  <AuthenticationMethod>External</AuthenticationMethod>
+  <AuthenticationRequired>Enabled</AuthenticationRequired>
+  <Branch>master</Branch>
+  <LogLevel>debug</LogLevel>
+  <SslCertPath></SslCertPath>
+  <SslCertPassword></SslCertPassword>
+  <UrlBase></UrlBase>
+  <InstanceName>Prowlarr</InstanceName>
+  <UpdateMechanism>Docker</UpdateMechanism>
+</Config>

@@ -1,0 +1,8 @@
+[Unit]
+Description=Obtain or renew the certificate of rasp01.philde.net
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/lego/renew
