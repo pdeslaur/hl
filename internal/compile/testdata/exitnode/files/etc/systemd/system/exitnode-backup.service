@@ -2,12 +2,16 @@
 Description=Restic backup for exitnode
 After=network-online.target mnt-nas-backups.mount
 Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@exitnode.service
+OnFailure=restic-failed@exitnode.service
 
 [Service]
 Type=oneshot
 User=exitnode
 EnvironmentFile=/etc/restic-env
 Environment="XDG_CACHE_HOME=/tmp/exitnode"
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi02 \
@@ -15,11 +19,14 @@ ExecStart=podman unshare restic backup \
   --exclude-if-present .nobackup \
   /home/exitnode/.local/share/containers/storage/volumes/ \
   /home/exitnode/.config
+# The host given restic's prune option prunes the repository.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --host pi02 \
   --tag exitnode \
   --keep-daily 7 \
-  --keep-weekly 4 \
-  --prune
+  --keep-weekly 4
+# Stopped rather than holding the repository's lock indefinitely, as on a
+# hung NFS mount.
+TimeoutStartSec=3h
 SyslogIdentifier=exitnode-backup

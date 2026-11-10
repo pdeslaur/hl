@@ -302,11 +302,11 @@ downloads stay `bundle.Artifact` references.
 | `lego` | lego release, ISRG roots, dns01proxy credentials and renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily (restarted on change) |
 | `jetkvm.tls` | deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `jetkvm.blockHTTP` | init script rejecting port 80 from the network (started again on change) |
-| `service` | a whole service from `#Service`: user and linger, `~/.config` directories, netns holder and ready path/service (user manager), network, DHCP, netns bind and backup units (system manager), `.pod`, `.container` and `.volume` units, data files in `~/.config` (text, or parts joining text and secrets), podman secrets (a 1Password field, or parts joining fields and text; a part may be a derived password or its bcrypt hash), `.nobackup` markers for volumes restic skips, an AppArmor local profile (reloaded by a file trigger), Caddy sidecar with optional SSO or routes to other ports (its OIDC client secret as a podman secret; header bypasses and injected headers as secret parts of the Caddyfile), container health checks and dependencies, auto-update drop-in, podman's API socket and service masked by empty unit files |
+| `service` | a whole service from `#Service`: user and linger, `~/.config` directories, netns holder and ready path/service (user manager), network, DHCP, netns bind and backup units (system manager), `.pod`, `.container` and `.volume` units, data files in `~/.config` (text, or parts joining text and secrets), podman secrets (a 1Password field, or parts joining fields and text; a part may be a derived password or its bcrypt hash), `.nobackup` markers for volumes restic skips, an AppArmor local profile (reloaded by a file trigger), Caddy sidecar with optional SSO or routes to other ports (its OIDC client secret as a podman secret; header bypasses and injected headers as secret parts of the Caddyfile), container health checks and dependencies, auto-update drop-in, `Pull=newer` for registry images, podman's API socket and service masked by empty unit files |
 | `netplan` | `/etc/netplan/60-vlans.yaml` with a VLAN per tagged network, `netplan apply` as its trigger |
 | `netns` | `/usr/local/sbin/netns-dhclient-script`, which `service`'s DHCP units run, and its AppArmor override (`apparmor_parser -r` trigger); `isc-dhcp-client` |
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use); `nfs-common` |
-| `restic` | `/etc/restic-env` (repository and its password), a trigger starting the repository's mount, then running `restic init` when the repository has no config; `restic` |
+| `restic` | `/etc/restic-env` (repository and its password, and where runs report), a trigger starting the repository's mount, then running `restic init` when the repository has no config; `restic-succeeded@` and `restic-failed@` units the backups run on success or failure, pushing the result to a Gatus external endpoint when `report` is set; with `prune`, a nightly `restic-prune.timer` (one host per repository: backups only forget); `restic`, and `curl` with `report` |
 | `cockpit.tls` | lego deploy hook copying the certificate into `/etc/cockpit/ws-certs.d` and restarting Cockpit if it runs |
 
 The host modules replaced pyinfra's `deploys/` one for one, as small modules like
@@ -738,7 +738,9 @@ through the desktop app, which needs cgo: `hl` is built natively, not cross-comp
 
 Logging uses `log/slog` via `clog`. Configuration uses `envconfig.MustProcess`:
 `OP_ACCOUNT` (defaults to our account), `SSH_AUTH_SOCK`, `HL_SPEC` (default
-`homelab`) and `HL_CACHE` (default `.cache`).
+`homelab`, relative to the working directory; set it to the spec's absolute path
+to run `hl` from anywhere) and `HL_CACHE` (default `hl` in the user's cache
+directory).
 
 Building and installing:
 

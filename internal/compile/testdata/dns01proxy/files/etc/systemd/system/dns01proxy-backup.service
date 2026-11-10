@@ -2,12 +2,16 @@
 Description=Restic backup for dns01proxy
 After=network-online.target mnt-nas-backups.mount
 Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@dns01proxy.service
+OnFailure=restic-failed@dns01proxy.service
 
 [Service]
 Type=oneshot
 User=dns01proxy
 EnvironmentFile=/etc/restic-env
 Environment="XDG_CACHE_HOME=/tmp/dns01proxy"
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi01 \
@@ -15,11 +19,14 @@ ExecStart=podman unshare restic backup \
   --exclude-if-present .nobackup \
   /home/dns01proxy/.local/share/containers/storage/volumes/ \
   /home/dns01proxy/.config
+# The host given restic's prune option prunes the repository.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --host pi01 \
   --tag dns01proxy \
   --keep-daily 7 \
-  --keep-weekly 4 \
-  --prune
+  --keep-weekly 4
+# Stopped rather than holding the repository's lock indefinitely, as on a
+# hung NFS mount.
+TimeoutStartSec=3h
 SyslogIdentifier=dns01proxy-backup

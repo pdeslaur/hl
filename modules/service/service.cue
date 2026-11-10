@@ -39,6 +39,7 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 #PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]}
 #SecretPart: {text: string} | {
 	schema.#Secret
+
 	// Replaces the field with hex(HMAC-SHA256(field, derive)), as dns01proxy
 	// passwords are derived.
 	derive?: string
@@ -87,17 +88,19 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 
 #Container: {
 	// Fully qualified, so auto-updates know the registry.
-	image: =~"^[a-z0-9.-]+\\.[a-z]+/"
+	image:       =~"^[a-z0-9.-]+\\.[a-z]+/"
 	entrypoint?: string
 	exec?:       string
 	user:        *"10001" | string
-	group: *"10001" | string
+	group:       *"10001" | string
 	caps: {
 		drop: *["ALL"] | [...string]
 		add: *[] | [...string]
 	}
 	noNewPrivileges: *true | bool
-	autoUpdate:      *"registry" | "local" | "off"
+	// "registry" also pulls a newer image, if there is one, each time the
+	// container starts.
+	autoUpdate: *"registry" | "local" | "off"
 	env: [string]: string
 	// Extra mounts, as podman run --mount takes them.
 	mounts: *[] | [...string]
@@ -117,11 +120,19 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	// When systemd considers the container started; "healthy" waits for the
 	// health check.
 	notify?: "true" | "false" | "healthy"
+	// Runs to completion once each time the pod starts, such as a database
+	// migration, rather than being restarted. Containers needing it done
+	// list it in requires and after.
+	oneshot: *false | bool
+	if oneshot {
+		notify?: _|_
+	}
+
 	// Other containers of the service, by name.
 	requires: *[] | [...string]
-	bindsTo:  *[] | [...string]
-	upholds:  *[] | [...string]
-	after:    *[] | [...string]
+	bindsTo: *[] | [...string]
+	upholds: *[] | [...string]
+	after: *[] | [...string]
 	// systemd's TimeoutStartSec, e.g. "5min".
 	startTimeout?: string
 	// Mount target → a named volume of the service, a path on the host, or a

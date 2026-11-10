@@ -15,6 +15,7 @@ HealthStartPeriod=10s
 HealthTimeout=5s
 Notify=healthy
 Pod=media.pod
+Pull=newer
 Secret=WIREGUARD_KEY,type=env
 Volume=media-vpn.volume:/state
 

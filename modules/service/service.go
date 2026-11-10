@@ -177,6 +177,7 @@ type Container struct {
 	Sysctls         []string `json:"sysctls"`
 	Health          *Health  `json:"health,omitempty"`
 	Notify          string   `json:"notify,omitempty"`
+	Oneshot         bool     `json:"oneshot"`
 	Requires        []string `json:"requires"`
 	BindsTo         []string `json:"bindsTo"`
 	Upholds         []string `json:"upholds"`
@@ -388,7 +389,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 		var env []string
 		for _, e := range c.Env {
-			env = append(env, e.Key+"="+e.Value)
+			env = append(env, quoteEnv(e.Key+"="+e.Value))
 		}
 		spec := containerSpec{
 			image:           c.Image,
@@ -405,6 +406,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			mount:           c.Mounts,
 			noNewPrivileges: c.NoNewPrivileges,
 			notify:          c.Notify,
+			oneshot:         c.Oneshot,
 			pod:             s.Name + ".pod",
 			secret:          c.Secrets,
 			sysctl:          c.Sysctls,
@@ -446,7 +448,6 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			exec:           "--config /etc/caddy/Caddyfile.proxy",
 			group:          "10001",
 			pod:            s.Name + ".pod",
-			pull:           "always",
 			secret:         secrets,
 			user:           "10001",
 			volume: []string{
@@ -482,11 +483,12 @@ func volumeUnit(name string) unit {
 // podman-systemd.unit(5) documents them.
 type containerSpec struct {
 	image, autoUpdate, containerName, entrypoint, exec, group string
-	notify, pod, pull, user                                   string
+	notify, pod, user                                         string
 	addCapability, addDevice, dropCapability, environment     []string
 	mount, secret, sysctl, volume                             []string
 	health                                                    *Health
 	noNewPrivileges                                           bool
+	oneshot                                                   bool
 }
 
 func containerUnit(c containerSpec) unit {
@@ -518,15 +520,25 @@ func containerUnit(c containerSpec) unit {
 	}
 	l.add("Notify", c.notify)
 	l.add("Pod", c.pod)
-	l.add("Pull", c.pull)
+	// A registry image is pulled when the container starts if the registry has a
+	// newer one, rather than waiting for the auto-update timer; podman starts
+	// the local image when the registry can't be reached.
+	if c.autoUpdate == "registry" {
+		l.add("Pull", "newer")
+	}
 	l.add("Secret", c.secret...)
 	l.add("Sysctl", c.sysctl...)
 	l.add("User", c.user)
 	l.add("Volume", c.volume...)
+	service := []kv{{"Restart", "always"}}
+	if c.oneshot {
+		// Done once it exits successfully, until the pod stops.
+		service = []kv{{"Type", "oneshot"}, {"RemainAfterExit", "yes"}}
+	}
 	return unit{
 		section:  "Container",
 		main:     l,
-		service:  []kv{{"Restart", "always"}},
+		service:  service,
 		wantedBy: "default.target",
 	}
 }

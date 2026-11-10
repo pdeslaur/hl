@@ -1,0 +1,7 @@
+[Unit]
+Description=Report a failed restic run of %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/restic-env
+ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=false"

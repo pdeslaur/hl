@@ -7,6 +7,7 @@ AutoUpdate=registry
 ContainerName=exitnode-node
 NoNewPrivileges=true
 Pod=exitnode.pod
+Pull=newer
 Secret=AUTHKEY,type=env,target=NODE_AUTHKEY
 Sysctl=net.ipv4.ip_forward=1
 Sysctl=net.ipv6.conf.all.forwarding=1

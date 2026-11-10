@@ -7,6 +7,7 @@ Exec=caddy run --config /etc/caddy/Caddyfile
 Group=10001
 NoNewPrivileges=true
 Pod=site.pod
+Pull=newer
 User=10001
 Volume=/home/site/.config/Caddyfile:/etc/caddy/Caddyfile:ro,z
 Volume=/home/site/.config/index.html:/srv/index.html:ro,z

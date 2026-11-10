@@ -8,6 +8,7 @@ Exec=run --config /etc/dns01proxy/config.toml
 Group=10001
 NoNewPrivileges=true
 Pod=dns01proxy.pod
+Pull=newer
 Secret=API_TOKEN,type=env
 User=10001
 Volume=dns01proxy-data.volume:/data:z

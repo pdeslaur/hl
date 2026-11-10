@@ -20,14 +20,14 @@ func (u unit) String() string {
 	var lines []string
 	if len(u.unit) > 0 {
 		lines = append(lines, "[Unit]")
-		lines = append(lines, render(u.unit, false)...)
+		lines = append(lines, render(u.unit)...)
 		lines = append(lines, "")
 	}
 	lines = append(lines, "["+u.section+"]")
-	lines = append(lines, render(u.main, true)...)
+	lines = append(lines, render(u.main)...)
 	if len(u.service) > 0 {
 		lines = append(lines, "", "[Service]")
-		lines = append(lines, render(u.service, false)...)
+		lines = append(lines, render(u.service)...)
 	}
 	if u.wantedBy != "" {
 		lines = append(lines, "", "[Install]", "WantedBy="+u.wantedBy)
@@ -35,23 +35,18 @@ func (u unit) String() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func render(kvs []kv, quote bool) []string {
+func render(kvs []kv) []string {
 	out := make([]string, 0, len(kvs))
 	for _, l := range kvs {
-		v := l.value
-		if quote {
-			v = quoteValue(v)
-		}
-		out = append(out, l.key+"="+v)
+		out = append(out, l.key+"="+l.value)
 	}
 	return out
 }
 
-// quoteValue quotes KEY=VALUE entries whose value contains a space, as in
-// Environment="A=b c". Command lines such as Exec= aren't KEY=VALUE, so their
-// spaces separate arguments and stay unquoted.
-func quoteValue(v string) string {
-	if strings.Contains(v, "=") && strings.Contains(v, " ") &&
+// quoteEnv quotes an environment entry whose value contains a space, as in
+// Environment="A=b c"; unquoted, the space would separate two entries.
+func quoteEnv(v string) string {
+	if strings.Contains(v, " ") &&
 		!(strings.HasPrefix(v, `"`) && strings.HasSuffix(v, `"`)) {
 		return `"` + v + `"`
 	}

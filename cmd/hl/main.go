@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/chainguard-dev/clog"
@@ -20,8 +21,9 @@ type config struct {
 	SSHAuthSock string `env:"SSH_AUTH_SOCK"`
 	// Spec is the directory of the CUE spec.
 	Spec string `env:"HL_SPEC, default=homelab"`
-	// Cache holds downloaded artifacts.
-	Cache string `env:"HL_CACHE, default=.cache"`
+	// Cache holds downloaded artifacts; by default hl in the user's cache
+	// directory, e.g. ~/Library/Caches/hl.
+	Cache string `env:"HL_CACHE"`
 }
 
 func main() {
@@ -30,6 +32,14 @@ func main() {
 
 	var cfg config
 	envconfig.MustProcess(ctx, &cfg)
+	if cfg.Cache == "" {
+		dir, err := os.UserCacheDir()
+		if err != nil {
+			clog.FromContext(ctx).Error(err.Error())
+			os.Exit(1)
+		}
+		cfg.Cache = filepath.Join(dir, "hl")
+	}
 
 	var verbose bool
 	root := &cobra.Command{

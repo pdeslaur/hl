@@ -2,8 +2,8 @@
 
 package lab
 
-// A static site with several domains, an API on another port, and a tunnel
-// whose credentials join two secrets.
+// A static site with several domains, an API on another port that a one-shot
+// container migrates first, and a tunnel whose credentials join two secrets.
 services: site: {
 	uid:     2001
 	network: "lan"
@@ -33,7 +33,18 @@ services: site: {
 	containers: api: {
 		image:      "ghcr.io/example/api:1.2"
 		autoUpdate: "off"
-		env: LISTEN: "127.0.0.1:9000"
+		env: {
+			LISTEN: "127.0.0.1:9000"
+			BANNER: "Welcome home"
+		}
+		volumes: "/etc/api.env": "~/.config/api.env:ro"
+		requires: ["migrate"]
+		after: ["migrate"]
+	}
+	containers: migrate: {
+		image:   "ghcr.io/example/api:1.2"
+		exec:    "migrate --to=latest"
+		oneshot: true
 		volumes: "/etc/api.env": "~/.config/api.env:ro"
 	}
 	containers: tunnel: {

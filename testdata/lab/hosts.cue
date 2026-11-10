@@ -23,8 +23,8 @@ hosts: kvm01: {
 	ssh: {host: "kvm01.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			domains:    hosts.kvm01.cert.domains
-			email:      _acme.email
+			domains: hosts.kvm01.cert.domains
+			email:   _acme.email
 			dns01proxy: _acme.dns01proxy & {user: "kvm01"}
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
@@ -50,9 +50,9 @@ for name in ["pi01", "pi02"] {
 			}
 			dhclient: netns.#Netns
 			"lego": lego.#Lego & {
-				home:       "/var/lib/lego"
-				domains:    hosts[name].cert.domains
-				email:      _acme.email
+				home:    "/var/lib/lego"
+				domains: hosts[name].cert.domains
+				email:   _acme.email
 				dns01proxy: _acme.dns01proxy & {user: name}
 				release:    _legoARM64
 				deployHook: modules.tls.hook
@@ -75,6 +75,12 @@ hosts: pi01: {
 			repository: "/mnt/nas/backups"
 			password: op: "RESTIC_PASSWORD"
 			mount: "mnt-nas-backups.mount"
+			// For every host backing up to the repository.
+			prune: true
+			report: {
+				url: "https://status.example.com"
+				token: op: "Status/BACKUP_TOKEN"
+			}
 		}
 	}
 	services: ["dns01proxy", "site", "media"]
@@ -83,5 +89,10 @@ hosts: pi01: {
 hosts: pi02: {
 	// A certificate with more than one domain.
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
+	// A local repository nobody prunes, its backups reporting nowhere.
+	modules: backup: restic.#Restic & {
+		repository: "/srv/restic"
+		password: op: "RESTIC_PASSWORD"
+	}
 	services: ["exitnode"]
 }

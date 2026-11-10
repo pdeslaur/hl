@@ -1,0 +1,12 @@
+[Unit]
+Description=Report {{if .Success}}a successful{{else}}a failed{{end}} restic run of %i
+
+[Service]
+Type=oneshot
+{{- if .Report}}
+EnvironmentFile={{.Env}}
+ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success={{.Success}}"
+{{- else}}
+# Nowhere to report to.
+ExecStart=true
+{{- end}}

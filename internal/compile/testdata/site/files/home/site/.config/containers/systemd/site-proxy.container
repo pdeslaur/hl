@@ -8,7 +8,7 @@ Environment=XDG_DATA_HOME=/data
 Exec=--config /etc/caddy/Caddyfile.proxy
 Group=10001
 Pod=site.pod
-Pull=always
+Pull=newer
 User=10001
 Volume=/home/site/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
 Volume=site-caddy.volume:/data:z

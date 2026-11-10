@@ -2,12 +2,16 @@
 Description=Restic backup for site
 After=network-online.target mnt-nas-backups.mount
 Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@site.service
+OnFailure=restic-failed@site.service
 
 [Service]
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-env
 Environment="XDG_CACHE_HOME=/tmp/site"
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi01 \
@@ -15,11 +19,14 @@ ExecStart=podman unshare restic backup \
   --exclude-if-present .nobackup \
   /home/site/.local/share/containers/storage/volumes/ \
   /home/site/.config
+# The host given restic's prune option prunes the repository.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --host pi01 \
   --tag site \
   --keep-daily 7 \
-  --keep-weekly 4 \
-  --prune
+  --keep-weekly 4
+# Stopped rather than holding the repository's lock indefinitely, as on a
+# hung NFS mount.
+TimeoutStartSec=3h
 SyslogIdentifier=site-backup

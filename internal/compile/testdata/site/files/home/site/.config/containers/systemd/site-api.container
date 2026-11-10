@@ -1,8 +1,13 @@
+[Unit]
+Requires=site-migrate.service
+After=site-migrate.service
+
 [Container]
 Image=ghcr.io/example/api:1.2
 ContainerName=site-api
 DropCapability=ALL
 Environment=LISTEN=127.0.0.1:9000
+Environment="BANNER=Welcome home"
 Group=10001
 NoNewPrivileges=true
 Pod=site.pod

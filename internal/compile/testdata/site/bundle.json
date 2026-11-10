@@ -196,6 +196,17 @@
       "contents": "files/home/site/.config/containers/systemd/site-api.container"
     },
     {
+      "path": "/home/site/.config/containers/systemd/site-migrate.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-migrate.container"
+    },
+    {
       "path": "/home/site/.config/containers/systemd/site-tunnel.container",
       "owner": "site:site",
       "mode": "0644",
