@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=reverseproxy-data
-
-[Install]
-WantedBy=default.target

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=nzbget2-config
-
-[Install]
-WantedBy=default.target

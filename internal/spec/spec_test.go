@@ -10,8 +10,8 @@ import (
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 )
 
-func TestLoadHomelab(t *testing.T) {
-	s, err := Load(context.Background(), filepath.Join("..", "..", "..", "homelab"))
+func TestLoadLab(t *testing.T) {
+	s, err := Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,10 +23,10 @@ func TestLoadHomelab(t *testing.T) {
 	if want := (bundle.Platform{Arch: "arm", StateDir: "/userdata/hl", Init: bundle.InitD}); kvm01.Platform != want {
 		t.Errorf("platform = %+v, want %+v", kvm01.Platform, want)
 	}
-	if want := (SSH{Host: "kvm01.philde.net", User: "root"}); kvm01.SSH != want {
+	if want := (SSH{Host: "kvm01.example.com", User: "root"}); kvm01.SSH != want {
 		t.Errorf("ssh = %+v, want %+v", kvm01.SSH, want)
 	}
-	if got := strings.Join(kvm01.Cert.Domains, ","); got != "kvm01.philde.net" {
+	if got := strings.Join(kvm01.Cert.Domains, ","); got != "kvm01.example.com" {
 		t.Errorf("cert domains = %s", got)
 	}
 
@@ -44,24 +44,24 @@ func TestLoadHomelab(t *testing.T) {
 		t.Fatal(err)
 	}
 	if lego.Module != "lego" || lego.Home != "/userdata/lego" || lego.DeployHook != "/userdata/lego/install-cert" ||
-		lego.DNS01Proxy.User != "kvm01" || strings.Join(lego.Domains, ",") != "kvm01.philde.net" {
+		lego.DNS01Proxy.User != "kvm01" || strings.Join(lego.Domains, ",") != "kvm01.example.com" {
 		t.Errorf("lego = %+v", lego)
 	}
 
 	// A service gets its name and its network's definition from the spec.
-	var seerr struct {
+	var site struct {
 		Name string  `json:"name"`
 		Net  Network `json:"net"`
 	}
-	if err := json.Unmarshal(s.Services["seerr"], &seerr); err != nil {
+	if err := json.Unmarshal(s.Services["site"], &site); err != nil {
 		t.Fatal(err)
 	}
-	if want := (Network{Link: "eth0"}); seerr.Name != "seerr" || seerr.Net != want {
-		t.Errorf("seerr = %+v", seerr)
+	if want := (Network{Link: "eth0"}); site.Name != "site" || site.Net != want {
+		t.Errorf("site = %+v", site)
 	}
 
-	if got, want := s.Networks["mullvad"], (Network{VLAN: 20, MTU: 1384, Link: "eth0"}); got != want {
-		t.Errorf("mullvad = %+v, want %+v", got, want)
+	if got, want := s.Networks["vpn"], (Network{VLAN: 20, MTU: 1384, Link: "eth0"}); got != want {
+		t.Errorf("vpn = %+v, want %+v", got, want)
 	}
 }
 

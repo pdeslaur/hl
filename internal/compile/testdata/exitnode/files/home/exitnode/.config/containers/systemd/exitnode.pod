@@ -1,0 +1,10 @@
+[Unit]
+Requires=exitnode-network-ready.service
+After=exitnode-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2003/netns-exitnode
+PodName=exitnode
+
+[Install]
+WantedBy=default.target

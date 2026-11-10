@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=sonarr-config
-
-[Install]
-WantedBy=default.target

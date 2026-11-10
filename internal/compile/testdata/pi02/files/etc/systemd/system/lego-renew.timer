@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the certificate of pi02.example.com, cockpit.example.com daily
+
+# Runs a minute after starting, at boot or after a change, then daily.
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

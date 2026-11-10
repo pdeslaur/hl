@@ -1,0 +1,10 @@
+[Unit]
+Requires=media-network-ready.service
+After=media-network-ready.service
+
+[Pod]
+Network=ns:/run/user/2002/netns-media
+PodName=media
+
+[Install]
+WantedBy=default.target

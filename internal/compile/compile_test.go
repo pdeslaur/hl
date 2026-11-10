@@ -19,7 +19,7 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
 func loadSpec(t *testing.T) *spec.Spec {
 	t.Helper()
-	s, err := spec.Load(context.Background(), filepath.Join("..", "..", "..", "homelab"))
+	s, err := spec.Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +95,17 @@ func TestGolden(t *testing.T) {
 	}
 	for name := range s.Services {
 		compilers[name] = Service
+	}
+	if !*update {
+		entries, err := os.ReadDir("testdata")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if _, ok := compilers[e.Name()]; !ok {
+				t.Errorf("testdata/%s: no host or service of that name in the lab", e.Name())
+			}
+		}
 	}
 	for name, compile := range compilers {
 		t.Run(name, func(t *testing.T) {

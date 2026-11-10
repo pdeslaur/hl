@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for media
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=media
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/media"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag media \
+  --exclude-if-present .nobackup \
+  /home/media/.local/share/containers/storage/volumes/ \
+  /home/media/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag media \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=media-backup

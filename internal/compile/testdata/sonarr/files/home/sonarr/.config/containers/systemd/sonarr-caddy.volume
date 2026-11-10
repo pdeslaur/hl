@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=sonarr-caddy
-
-[Install]
-WantedBy=default.target

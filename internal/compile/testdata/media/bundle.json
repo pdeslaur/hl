@@ -1,0 +1,400 @@
+{
+  "host": "pi01",
+  "scope": "media",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "media",
+      "uid": 2002,
+      "gid": 2002,
+      "home": "/home/media",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/media/.config",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/media/.config/systemd",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/media/.config/systemd/user",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/media/.config/containers",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-inter",
+      "owner": "media:media",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-vpn",
+      "owner": "media:media",
+      "mode": "0700"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/media/.config/systemd/user/netns-media.service",
+      "owner": "media:media",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/netns-media.service"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/media-network-ready.path",
+      "owner": "media:media",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/media-network-ready.path"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/media-network-ready.service",
+      "owner": "media:media",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/media-network-ready.service"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/podman.socket",
+      "owner": "media:media",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/podman.service",
+      "owner": "media:media",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-media-vpn.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-media-vpn.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-media-vpn.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-media-vpn.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-media-vpn.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-media-vpn.service"
+    },
+    {
+      "path": "/etc/systemd/system/media-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/media-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/media-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/media-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/media-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/media-backup.timer"
+    },
+    {
+      "path": "/home/media/.config/settings.json",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "contents": "files/home/media/.config/settings.json"
+    },
+    {
+      "path": "/etc/apparmor.d/local/media",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "trigger": [
+        "apparmor_parser",
+        "-r",
+        "/etc/apparmor.d/media"
+      ],
+      "contents": "files/etc/apparmor.d/local/media"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-config.volume",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-config.volume"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-inter.volume",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-inter.volume"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-vpn.volume",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-vpn.volume"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup",
+      "owner": "media:media",
+      "mode": "0644",
+      "contents": "files/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup",
+      "owner": "media:media",
+      "mode": "0644",
+      "contents": "files/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media.pod",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media.pod"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-app.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-app.container"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-vpn.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-vpn.container"
+    },
+    {
+      "path": "/home/media/.config/Caddyfile.proxy",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "contents": "files/home/media/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-caddy.volume",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-caddy.volume"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-proxy.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-proxy.container"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "media",
+      "name": "WIREGUARD_KEY",
+      "unit": "media-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Media/WIREGUARD_KEY"
+          }
+        }
+      ]
+    },
+    {
+      "user": "media",
+      "name": "media-caddy-oidc",
+      "unit": "media-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Media/OIDC_CLIENT_SECRET"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "netns-media.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "media-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-media-vpn.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-media-vpn.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "media-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "media-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "media-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

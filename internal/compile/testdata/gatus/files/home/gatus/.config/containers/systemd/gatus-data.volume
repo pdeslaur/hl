@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=gatus-data
-
-[Install]
-WantedBy=default.target

@@ -1,8 +1,0 @@
-[Unit]
-Description=gatus network namespace ready
-
-[Path]
-PathExists=/run/user/2015/netns-gatus.ready
-
-[Install]
-WantedBy=default.target

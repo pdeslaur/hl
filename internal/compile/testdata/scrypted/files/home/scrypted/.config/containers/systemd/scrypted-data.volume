@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=scrypted-data
-
-[Install]
-WantedBy=default.target

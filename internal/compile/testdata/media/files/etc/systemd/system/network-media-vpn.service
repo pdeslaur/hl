@@ -1,0 +1,27 @@
+[Unit]
+Description=Configure media media vpn
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2002/netns-media.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2002/netns-media.pid); \
+  nsenter -t $${pid} -u -n -- ip link del eth20 2>/dev/null || true; \
+  ip link add eth20 link eth0.20 netns $${pid} type macvlan mode bridge; \
+  nsenter -t $${pid} -u -n -- ip link set eth20 address b2:3f:d8:00:20:02; \
+  nsenter -t $${pid} -u -n -- hostname media; \
+  nsenter -t $${pid} -u -n -- ip link set lo up; \
+  nsenter -t $${pid} -u -n -- ip link set eth20 up; \
+'
+ExecStop=-/bin/bash -ec '\
+  pid=$$(cat /run/user/2002/netns-media.pid 2>/dev/null || true); \
+  [ -n "$${pid}" ] && nsenter -t $${pid} -u -n -- ip link del eth20 2>/dev/null || true; \
+'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=homeassistant-config
-
-[Install]
-WantedBy=default.target

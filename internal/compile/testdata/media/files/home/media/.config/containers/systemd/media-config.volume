@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=media-config
+
+[Install]
+WantedBy=default.target

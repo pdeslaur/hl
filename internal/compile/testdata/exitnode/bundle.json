@@ -1,0 +1,285 @@
+{
+  "host": "pi02",
+  "scope": "exitnode",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "exitnode",
+      "uid": 2003,
+      "gid": 2003,
+      "home": "/home/exitnode",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/exitnode/.config",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/exitnode/.config/containers",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/exitnode/.config/containers/systemd",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/exitnode/.config/systemd/user/netns-exitnode.service",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/netns-exitnode.service"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/exitnode-network-ready.path",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/exitnode-network-ready.path"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/exitnode-network-ready.service",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/exitnode-network-ready.service"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/podman.socket",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/podman.service",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-exitnode-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-exitnode-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-exitnode-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-exitnode-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-exitnode-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-exitnode-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/exitnode-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/exitnode-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/exitnode-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/exitnode-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/exitnode-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/exitnode-backup.timer"
+    },
+    {
+      "path": "/home/exitnode/.config/containers/systemd/exitnode-state.volume",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "exitnode-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/containers/systemd/exitnode-state.volume"
+    },
+    {
+      "path": "/home/exitnode/.config/containers/systemd/exitnode.pod",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "exitnode-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/containers/systemd/exitnode.pod"
+    },
+    {
+      "path": "/home/exitnode/.config/containers/systemd/exitnode-node.container",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "exitnode-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/containers/systemd/exitnode-node.container"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "exitnode",
+      "name": "AUTHKEY",
+      "unit": "exitnode-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "ExitNode/AUTHKEY"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "netns-exitnode.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "exitnode-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-exitnode-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-exitnode-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "exitnode-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "exitnode-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "exitnode-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

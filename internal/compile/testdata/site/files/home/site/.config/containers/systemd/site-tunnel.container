@@ -1,0 +1,16 @@
+[Container]
+Image=localhost.example/tunnel:latest
+AutoUpdate=local
+ContainerName=site-tunnel
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Secret=TUNNEL_CREDENTIALS,type=env,target=CREDENTIALS
+User=10001
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

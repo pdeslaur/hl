@@ -1,8 +1,0 @@
-[Unit]
-Description=scrypted network namespace ready
-
-[Path]
-PathExists=/run/user/2011/netns-scrypted.ready
-
-[Install]
-WantedBy=default.target

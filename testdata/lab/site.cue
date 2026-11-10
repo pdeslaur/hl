@@ -1,0 +1,44 @@
+@extern(embed)
+
+package lab
+
+// A static site with several domains, an API on another port, and a tunnel
+// whose credentials join two secrets.
+services: site: {
+	uid:     2001
+	network: "lan"
+	https: {
+		port: 8080
+		domains: ["www.example.org", "example.org"]
+		routes: [{port: 9000, paths: ["/api/*", "/healthz"]}]
+	}
+	files: {
+		"Caddyfile":  _ @embed(file=site/Caddyfile, type=text)
+		"index.html": _ @embed(file=site/index.html, type=text)
+		"api.env": parts: [{text: "API_TOKEN="}, {op: "Site/API_TOKEN"}, {text: "\n"}]
+	}
+	secrets: {
+		TUNNEL_ID: op:     "Site/TUNNEL_ID"
+		TUNNEL_SECRET: op: "Site/TUNNEL_SECRET"
+		TUNNEL_CREDENTIALS: parts: [TUNNEL_ID, {text: ":"}, TUNNEL_SECRET]
+	}
+	containers: web: {
+		image: "docker.io/library/caddy:alpine"
+		exec:  "caddy run --config /etc/caddy/Caddyfile"
+		volumes: {
+			"/etc/caddy/Caddyfile": "~/.config/Caddyfile:ro"
+			"/srv/index.html":      "~/.config/index.html:ro"
+		}
+	}
+	containers: api: {
+		image:      "ghcr.io/example/api:1.2"
+		autoUpdate: "off"
+		env: LISTEN: "127.0.0.1:9000"
+		volumes: "/etc/api.env": "~/.config/api.env:ro"
+	}
+	containers: tunnel: {
+		image:      "localhost.example/tunnel:latest"
+		autoUpdate: "local"
+		secrets: ["TUNNEL_CREDENTIALS,type=env,target=CREDENTIALS"]
+	}
+}

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=transmission-config
-
-[Install]
-WantedBy=default.target

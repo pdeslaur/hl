@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=tailscale-state
-
-[Install]
-WantedBy=default.target

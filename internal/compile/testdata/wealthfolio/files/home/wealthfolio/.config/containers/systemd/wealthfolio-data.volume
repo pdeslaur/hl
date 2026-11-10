@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=wealthfolio-data
-
-[Install]
-WantedBy=default.target

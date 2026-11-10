@@ -1,7 +1,0 @@
-#!/bin/sh
-# lego deploy hook. Cockpit loads its certificate when it starts; it starts
-# on demand, so a stopped Cockpit needs no restart.
-set -e
-cp "$LEGO_HOOK_CERT_PATH" /etc/cockpit/ws-certs.d/rasp01.philde.net.cert
-cp "$LEGO_HOOK_CERT_KEY_PATH" /etc/cockpit/ws-certs.d/rasp01.philde.net.key
-systemctl try-restart cockpit.service

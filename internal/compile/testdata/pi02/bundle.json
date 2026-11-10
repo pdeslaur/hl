@@ -1,0 +1,117 @@
+{
+  "host": "pi02",
+  "scope": "host",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "isc-dhcp-client"
+  ],
+  "dirs": [
+    {
+      "path": "/var/lib/lego/bin",
+      "owner": "root:root",
+      "mode": "0700"
+    }
+  ],
+  "files": [
+    {
+      "path": "/usr/local/sbin/netns-dhclient-script",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-dhclient-script"
+    },
+    {
+      "path": "/etc/apparmor.d/local/sbin.dhclient",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "apparmor_parser",
+        "-r",
+        "/etc/apparmor.d/sbin.dhclient"
+      ],
+      "contents": "files/etc/apparmor.d/local/sbin.dhclient"
+    },
+    {
+      "path": "/var/lib/lego/bin/lego",
+      "owner": "root:root",
+      "mode": "0755",
+      "unit": "lego-renew.timer",
+      "artifact": {
+        "url": "https://example.com/lego_linux_arm64.tar.gz",
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "extract": "lego"
+      }
+    },
+    {
+      "path": "/var/lib/lego/isrg-roots.pem",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "lego-renew.timer",
+      "contents": "files/var/lib/lego/isrg-roots.pem"
+    },
+    {
+      "path": "/var/lib/lego/httpreq.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "lego-renew.timer",
+      "contents": "files/var/lib/lego/httpreq.env"
+    },
+    {
+      "path": "/var/lib/lego/renew",
+      "owner": "root:root",
+      "mode": "0755",
+      "unit": "lego-renew.timer",
+      "contents": "files/var/lib/lego/renew"
+    },
+    {
+      "path": "/etc/systemd/system/lego-renew.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "lego-renew.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/lego-renew.service"
+    },
+    {
+      "path": "/etc/systemd/system/lego-renew.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "lego-renew.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/lego-renew.timer"
+    },
+    {
+      "path": "/var/lib/lego/install-cert",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/var/lib/lego/install-cert"
+    },
+    {
+      "path": "/etc/netplan/60-vlans.yaml",
+      "owner": "root:root",
+      "mode": "0600",
+      "trigger": [
+        "netplan",
+        "apply"
+      ],
+      "contents": "files/etc/netplan/60-vlans.yaml"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "lego-renew.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

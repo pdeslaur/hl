@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=anki-data
-
-[Install]
-WantedBy=default.target

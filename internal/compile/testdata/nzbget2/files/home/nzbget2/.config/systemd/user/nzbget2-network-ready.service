@@ -1,7 +1,0 @@
-[Unit]
-Description=nzbget2 network namespace ready
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/bin/bash -c 'until [ -f /run/user/2006/netns-nzbget2.ready ]; do sleep 0.5; done'

@@ -1,0 +1,13 @@
+[Unit]
+Description=NAS media share
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What=nas.example.com:/export/media
+Where=/mnt/nas/media
+Type=nfs
+Options=soft,timeo=30,_netdev
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=beeper-signal-data
-
-[Install]
-WantedBy=default.target

@@ -1,0 +1,16 @@
+[Container]
+Image=ghcr.io/example/api:1.2
+ContainerName=site-api
+DropCapability=ALL
+Environment=LISTEN=127.0.0.1:9000
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+User=10001
+Volume=/home/site/.config/api.env:/etc/api.env:ro,z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

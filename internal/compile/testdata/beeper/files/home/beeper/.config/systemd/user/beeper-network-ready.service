@@ -1,7 +1,0 @@
-[Unit]
-Description=beeper network namespace ready
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/bin/bash -c 'until [ -f /run/user/2018/netns-beeper.ready ]; do sleep 0.5; done'

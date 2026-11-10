@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=transmission-caddy
-
-[Install]
-WantedBy=default.target

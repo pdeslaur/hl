@@ -1,0 +1,76 @@
+package lab
+
+// A media downloader behind SSO, its traffic held in a VPN container's
+// tunnel: the app is bound to the VPN, which waits for its health check.
+services: media: {
+	uid:     2002
+	network: "vpn"
+	https: {
+		port: 8000
+		domains: ["media.example.com"]
+		auth: {
+			clientID:     "00000000-0000-0000-0000-000000000001"
+			clientSecret: op: "Media/OIDC_CLIENT_SECRET"
+			cookieDomain: "media.example.com"
+			bypassPaths: ["/ping", "/api/*"]
+			bypassQuery: apikey: "0123456789abcdef"
+			bypassHeaders: Authorization: op: "Media/AUTHORIZATION"
+			setHeaders: Authorization: op:    "Media/AUTHORIZATION"
+		}
+	}
+	files: "settings.json": """
+		{"download-dir": "/data/downloads"}
+
+		"""
+	secrets: WIREGUARD_KEY: op: "Media/WIREGUARD_KEY"
+	noBackup: ["inter", "vpn"]
+	apparmor: {
+		profile: "media"
+		local: """
+			/config/ rw,
+			/config/** rwk,
+
+			"""
+	}
+	containers: app: {
+		image:      "ghcr.io/example/media:latest"
+		entrypoint: "/usr/bin/media"
+		exec:       "--config /config"
+		caps: add: ["SETUID", "SETGID"]
+		env: TZ: "UTC"
+		mounts: ["type=tmpfs,destination=/run,chown=true"]
+		volumes: {
+			"/config":               "config"
+			"/data":                 "/mnt/nas/media"
+			"/inter":                "inter"
+			"/config/settings.json": "~/.config/settings.json"
+		}
+		requires: ["vpn"]
+		bindsTo: ["vpn"]
+		after: ["vpn"]
+	}
+	containers: vpn: {
+		image:           "ghcr.io/example/vpn:latest"
+		user:            ""
+		group:           ""
+		noNewPrivileges: false
+		relabel:         false
+		caps: {
+			drop: []
+			add: ["NET_ADMIN", "NET_RAW"]
+		}
+		devices: ["/dev/net/tun"]
+		secrets: ["WIREGUARD_KEY,type=env"]
+		volumes: "/state": "vpn"
+		health: {
+			cmd:         "/healthcheck"
+			interval:    "5s"
+			timeout:     "5s"
+			startPeriod: "10s"
+			retries:     3
+		}
+		notify: "healthy"
+		upholds: ["app"]
+		startTimeout: "5min"
+	}
+}

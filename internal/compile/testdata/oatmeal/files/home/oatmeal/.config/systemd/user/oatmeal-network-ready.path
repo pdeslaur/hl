@@ -1,8 +1,0 @@
-[Unit]
-Description=oatmeal network namespace ready
-
-[Path]
-PathExists=/run/user/2007/netns-oatmeal.ready
-
-[Install]
-WantedBy=default.target

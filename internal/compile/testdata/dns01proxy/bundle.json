@@ -1,5 +1,5 @@
 {
-  "host": "rasp01",
+  "host": "pi01",
   "scope": "dns01proxy",
   "platform": {
     "arch": "arm64",
@@ -207,12 +207,12 @@
   "secrets": [
     {
       "user": "dns01proxy",
-      "name": "CF_API_TOKEN",
+      "name": "API_TOKEN",
       "unit": "dns01proxy-pod.service",
       "parts": [
         {
           "secret": {
-            "ref": "CLOUDFLARE_API_TOKEN"
+            "ref": "DNS_API_TOKEN"
           }
         }
       ]

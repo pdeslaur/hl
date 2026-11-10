@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly restic backup for exitnode
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=240min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

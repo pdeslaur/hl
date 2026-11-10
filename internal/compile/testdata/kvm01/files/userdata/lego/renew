@@ -8,9 +8,9 @@ export SSL_CERT_FILE=/userdata/lego/isrg-roots.pem
 exec /userdata/lego/bin/lego run \
     --path /userdata/lego/data \
     --env-file /userdata/lego/httpreq.env \
-    --email philippe@deslauriers.me \
+    --email admin@example.com \
     --accept-tos \
     --dns httpreq \
     --dns.resolvers 1.1.1.1:53 \
-    --domains kvm01.philde.net \
+    --domains kvm01.example.com \
     --deploy-hook /userdata/lego/install-cert

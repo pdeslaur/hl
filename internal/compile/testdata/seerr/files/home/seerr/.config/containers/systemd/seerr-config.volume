@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=seerr-config
-
-[Install]
-WantedBy=default.target

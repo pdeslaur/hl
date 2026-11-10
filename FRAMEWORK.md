@@ -773,13 +773,14 @@ internal/deploy/      materialize, agent install, the exchanges, report printing
 
 All of it runs with `go test ./...` in `hl/`, without hosts or 1Password:
 
-- **Spec**: the real `../homelab/` loads; fixtures under `internal/spec/testdata/` must
-  fail (services on an initd host, a domain outside philde.net, an unknown field, an
+- **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must
+  fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an
   unknown init system, an enabled service that doesn't exist).
 - **Modules**: every module's options match its CUE definition (see Loading).
-- **Compiler**: one golden snapshot per host and service of `../homelab/` under
-  `internal/compile/testdata/`: `bundle.json` (dirs, files, modes, owners, units,
-  artifacts) and every rendered file, secrets as placeholders.
+- **Compiler**: one golden snapshot per host and service of the lab under
+  `internal/compile/testdata/`, and none left over from removed ones: `bundle.json`
+  (dirs, files, modes, owners, units, artifacts) and every rendered file, secrets as
+  placeholders.
   `go test ./internal/compile -update` rewrites them.
   Errors: unknown module, unknown option, two instances writing one path, a module on
   the wrong platform.
@@ -791,6 +792,10 @@ All of it runs with `go test ./...` in `hl/`, without hosts or 1Password:
   directory, over a local transport, with a fake 1Password and a local download
   server: plan, apply, plan again, a second apply sending no blobs, the agent
   installed once, a firmware wipe restored, diffs hiding sensitive files.
+
+`testdata/lab/` is a made-up homelab, independent of `../homelab/`: a JetKVM and
+two Pis whose services together use every module and service option. A module or
+option added to hl gets a use there, so its output has a golden snapshot.
 
 What needs a real host: x/crypto/ssh against the JetKVM's dropbear, 1Password
 desktop auth, and the acceptance checks of the migration below.

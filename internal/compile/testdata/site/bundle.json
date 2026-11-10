@@ -1,0 +1,378 @@
+{
+  "host": "pi01",
+  "scope": "site",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "site",
+      "uid": 2001,
+      "gid": 2001,
+      "home": "/home/site",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/site/.config",
+      "owner": "site:site",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/site/.config/systemd",
+      "owner": "site:site",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/site/.config/systemd/user",
+      "owner": "site:site",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/site/.config/containers",
+      "owner": "site:site",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd",
+      "owner": "site:site",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "site:site",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/site/.config/systemd/user/netns-site.service",
+      "owner": "site:site",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/netns-site.service"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/site-network-ready.path",
+      "owner": "site:site",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/site-network-ready.path"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/site-network-ready.service",
+      "owner": "site:site",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/site-network-ready.service"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/podman.socket",
+      "owner": "site:site",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/podman.socket"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/podman.service",
+      "owner": "site:site",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/podman.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-site-lan.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-site-lan.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-site-lan.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-site-lan.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-site-lan.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-site-lan.service"
+    },
+    {
+      "path": "/etc/systemd/system/site-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/site-netns-bind.service"
+    },
+    {
+      "path": "/etc/systemd/system/site-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/site-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/site-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/site-backup.timer"
+    },
+    {
+      "path": "/home/site/.config/Caddyfile",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "contents": "files/home/site/.config/Caddyfile"
+    },
+    {
+      "path": "/home/site/.config/api.env",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "contents": "files/home/site/.config/api.env"
+    },
+    {
+      "path": "/home/site/.config/index.html",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "contents": "files/home/site/.config/index.html"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site.pod",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site.pod"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-api.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-api.container"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-tunnel.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-tunnel.container"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-web.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-web.container"
+    },
+    {
+      "path": "/home/site/.config/Caddyfile.proxy",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "contents": "files/home/site/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-caddy.volume",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-caddy.volume"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-proxy.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-proxy.container"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "site",
+      "name": "TUNNEL_CREDENTIALS",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Site/TUNNEL_ID"
+          }
+        },
+        {
+          "text": ":"
+        },
+        {
+          "secret": {
+            "ref": "Site/TUNNEL_SECRET"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
+      "name": "TUNNEL_ID",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Site/TUNNEL_ID"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
+      "name": "TUNNEL_SECRET",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Site/TUNNEL_SECRET"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "netns-site.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-site-lan.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-site-lan.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "site-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "site-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
+}

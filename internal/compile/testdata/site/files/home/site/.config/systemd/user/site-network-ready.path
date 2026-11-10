@@ -1,0 +1,8 @@
+[Unit]
+Description=site network namespace ready
+
+[Path]
+PathExists=/run/user/2001/netns-site.ready
+
+[Install]
+WantedBy=default.target

@@ -1,8 +1,0 @@
-[Unit]
-Description=beeper network namespace ready
-
-[Path]
-PathExists=/run/user/2018/netns-beeper.ready
-
-[Install]
-WantedBy=default.target

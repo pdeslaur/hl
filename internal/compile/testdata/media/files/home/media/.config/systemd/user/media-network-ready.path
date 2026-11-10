@@ -1,0 +1,8 @@
+[Unit]
+Description=media network namespace ready
+
+[Path]
+PathExists=/run/user/2002/netns-media.ready
+
+[Install]
+WantedBy=default.target

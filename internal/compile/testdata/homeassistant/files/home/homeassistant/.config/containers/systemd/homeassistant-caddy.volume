@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=homeassistant-caddy
-
-[Install]
-WantedBy=default.target

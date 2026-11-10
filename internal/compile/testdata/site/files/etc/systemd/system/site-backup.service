@@ -1,0 +1,25 @@
+[Unit]
+Description=Restic backup for site
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=site
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/site"
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag site \
+  --exclude-if-present .nobackup \
+  /home/site/.local/share/containers/storage/volumes/ \
+  /home/site/.config
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag site \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+SyslogIdentifier=site-backup

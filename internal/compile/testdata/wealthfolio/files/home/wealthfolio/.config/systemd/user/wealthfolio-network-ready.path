@@ -1,8 +1,0 @@
-[Unit]
-Description=wealthfolio network namespace ready
-
-[Path]
-PathExists=/run/user/2020/netns-wealthfolio.ready
-
-[Install]
-WantedBy=default.target

@@ -1,0 +1,24 @@
+[Unit]
+Description=exitnode netns bind mount
+After=network-exitnode-dmz.service
+After=dhcp-exitnode-dmz.service
+BindsTo=network-exitnode-dmz.service
+Wants=dhcp-exitnode-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  pid=$$(cat /run/user/2003/netns-exitnode.pid); \
+  touch /run/user/2003/netns-exitnode; \
+  mountpoint -q /run/user/2003/netns-exitnode || \
+    mount --bind /proc/$${pid}/ns/net /run/user/2003/netns-exitnode; \
+  touch /run/user/2003/netns-exitnode.ready; \
+'
+ExecStop=-/bin/bash -ec '\
+  rm -f /run/user/2003/netns-exitnode.ready; \
+  umount /run/user/2003/netns-exitnode; \
+'
+
+[Install]
+WantedBy=multi-user.target

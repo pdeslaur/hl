@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=radarr-config
-
-[Install]
-WantedBy=default.target
