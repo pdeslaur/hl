@@ -17,9 +17,49 @@ var symbols = map[bundle.ChangeKind]string{
 	bundle.Remove:  "-",
 }
 
-// Print writes a human-readable report. Starting a unit that is already
-// running is not shown: only restarts and stops are.
-func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report) {
+// ANSI colors for a terminal: additions green, updates yellow, removals red.
+const (
+	green  = "\x1b[32m"
+	yellow = "\x1b[33m"
+	red    = "\x1b[31m"
+	reset  = "\x1b[0m"
+)
+
+var colors = map[bundle.ChangeKind]string{
+	bundle.Create:  green,
+	bundle.Update:  yellow,
+	bundle.Restore: green,
+	bundle.Remove:  red,
+}
+
+// paint wraps s in color, unless color is "".
+func paint(s, color string) string {
+	if color == "" {
+		return s
+	}
+	return color + s + reset
+}
+
+// paintDiff colors the lines of a Diff: removed red, added green.
+func paintDiff(diff string) string {
+	var b strings.Builder
+	for l := range strings.Lines(diff) {
+		text := strings.TrimSuffix(l, "\n")
+		switch {
+		case strings.HasPrefix(text, "-"):
+			text = paint(text, red)
+		case strings.HasPrefix(text, "+"):
+			text = paint(text, green)
+		}
+		b.WriteString(text + "\n")
+	}
+	return b.String()
+}
+
+// Print writes a human-readable report, colored with ANSI escapes when color
+// is set. Starting a unit that is already running is not shown: only
+// restarts and stops are.
+func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report, color bool) {
 	var writes, adopts, actions int
 	var body strings.Builder
 	for _, c := range rep.Changes {
@@ -32,11 +72,18 @@ func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report) {
 		if c.Reason != "" {
 			line += "  (" + c.Reason + ")"
 		}
+		if color {
+			line = paint(line, colors[c.Kind])
+		}
 		body.WriteString(line)
 		body.WriteString("\n")
 		if c.Kind == bundle.Update && c.Old != nil && m != nil {
 			if text, ok := m.text[c.Path]; ok {
-				body.WriteString(indent(Diff(string(c.Old), string(text)), "      "))
+				diff := Diff(string(c.Old), string(text))
+				if color {
+					diff = paintDiff(diff)
+				}
+				body.WriteString(indent(diff, "      "))
 			}
 		}
 	}

@@ -291,9 +291,19 @@ func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 // failed before reporting.
 func printReports(out io.Writer, ms []*deploy.Materialized, reps []*bundle.Report) {
 	for i, rep := range reps {
-		deploy.Print(out, label(ms[i].Resolved), ms[i], rep)
+		deploy.Print(out, label(ms[i].Resolved), ms[i], rep, color())
 	}
 }
+
+// color reports whether to color output: when it goes to a terminal, unless
+// NO_COLOR is set (no-color.org).
+var color = sync.OnceValue(func() bool {
+	if os.Getenv("NO_COLOR") != "" {
+		return false
+	}
+	fi, err := os.Stdout.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+})
 
 func label(r *bundle.Resolved) string {
 	if r.Scope == bundle.ScopeHost {

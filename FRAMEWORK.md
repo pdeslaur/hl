@@ -763,7 +763,7 @@ Logging uses `log/slog` via `clog`. Configuration uses `envconfig.MustProcess`:
 `OP_ACCOUNT` (defaults to our account), `SSH_AUTH_SOCK`, `HL_SPEC` (default
 `homelab`, relative to the working directory; set it to the spec's absolute path
 to run `hl` from anywhere) and `HL_CACHE` (default `hl` in the user's cache
-directory).
+directory). Plans and applies are colored on a terminal, unless `NO_COLOR` is set.
 
 Building and installing:
 

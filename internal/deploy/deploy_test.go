@@ -350,7 +350,7 @@ func TestPrintShowsDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	Print(&out, "test", m, reps[0])
+	Print(&out, "test", m, reps[0], false)
 	got := out.String()
 	for _, want := range []string{
 		"test: 2 changes, 1 unit actions planned",
@@ -615,5 +615,32 @@ func TestHoldMainThenRunStopped(t *testing.T) {
 	}
 	if got, want := h.units(), "S99tool stop\nS50restore start\nS99tool start"; got != want {
 		t.Errorf("units = %q, want %q", got, want)
+	}
+}
+
+func TestPaintDiff(t *testing.T) {
+	got := paintDiff(Diff("a\nb\nc\n", "a\nB\nc\n"))
+	want := "  a\n\x1b[31m- b\x1b[0m\n\x1b[32m+ B\x1b[0m\n  c\n"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestPrintColors(t *testing.T) {
+	rep := &bundle.Report{Changes: []bundle.Change{
+		{Kind: bundle.Create, Path: "/a"},
+		{Kind: bundle.Remove, Path: "/b"},
+		{Kind: bundle.Adopt, Path: "/c"},
+	}}
+	var out bytes.Buffer
+	Print(&out, "test", nil, rep, true)
+	for _, want := range []string{
+		"\x1b[32m  + create  /a\x1b[0m\n",
+		"\x1b[31m  - remove  /b\x1b[0m\n",
+		"\n  = adopt   /c\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%q", want, out.String())
+		}
 	}
 }
