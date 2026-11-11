@@ -1,0 +1,23 @@
+[Unit]
+Description=Restore site's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=site
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/site" "XDG_RUNTIME_DIR=/run/user/2001"
+# Podman creates the volumes, as starting the pod would, before restic fills
+# them.
+ExecStartPre=podman volume create --ignore site-caddy
+# Restores each volume on its own, so that --delete, removing what the
+# snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
+# backup is, it maps the containers' uids onto this host's subuids.
+ExecStart=podman unshare restic restore %i:/home/site/.local/share/containers/storage/volumes/site-caddy \
+  --retry-lock 1h \
+  --tag site \
+  --target /home/site/.local/share/containers/storage/volumes/site-caddy \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=site-restore

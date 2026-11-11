@@ -725,6 +725,10 @@ func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager) {
 			volumes = append(volumes, s.Name+"-"+v)
 		}
 	}
+	if s.HTTPS != nil {
+		// The Caddy sidecar's certificates, so they aren't issued again.
+		volumes = append(volumes, s.Name+"-caddy")
+	}
 	if len(volumes) == 0 {
 		return
 	}
