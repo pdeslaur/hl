@@ -4,7 +4,7 @@
 //	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of bundle.Report
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of bundle.Status
 //	hl-agent restart --state DIR    stdin: JSON list of scopes
-//	hl-agent restore --state DIR    stdin: bundle.RestoreRequest
+//	hl-agent run-stopped --state DIR  stdin: bundle.StoppedRun
 //
 // Logs go to stderr as JSON lines, which hl relays.
 package main
@@ -42,7 +42,7 @@ func main() {
 }
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|restore --state DIR [--root DIR] [--dry-run]")
+	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|run-stopped --state DIR [--root DIR] [--dry-run]")
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -106,12 +106,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		}
 		return a.Restart(ctx, scopes)
 
-	case "restore":
-		var r bundle.RestoreRequest
+	case "run-stopped":
+		var r bundle.StoppedRun
 		if err := json.NewDecoder(stdin).Decode(&r); err != nil {
-			return fmt.Errorf("decoding the restore: %w", err)
+			return fmt.Errorf("decoding the unit to run: %w", err)
 		}
-		return a.Restore(ctx, r)
+		return a.RunStopped(ctx, r)
 
 	case "apply":
 		bundles, blobs, err := bundle.ReadApply(stdin)

@@ -8,11 +8,11 @@ import (
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 )
 
-// Restore stops the main units the scope last applied, runs the restore
-// unit to completion, and starts the main units again. When the restore
-// fails, the main units stay stopped: the scope's data may be half
+// RunStopped stops the main units the scope last applied, runs the unit to
+// completion, and starts the main units again unless KeepStopped. When the
+// unit fails, the main units stay stopped: the scope's data may be half
 // restored.
-func (a *Agent) Restore(ctx context.Context, r bundle.RestoreRequest) error {
+func (a *Agent) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
 	unlock, err := a.lock()
 	if err != nil {
 		return err
@@ -53,6 +53,9 @@ func (a *Agent) Restore(ctx context.Context, r bundle.RestoreRequest) error {
 	}
 	if err := run(r.Unit, "start"); err != nil {
 		return fmt.Errorf("%w; %s stays stopped", err, r.Scope)
+	}
+	if r.KeepStopped {
+		return nil
 	}
 	for _, u := range mains {
 		if err := run(u, "start"); err != nil {

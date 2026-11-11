@@ -583,3 +583,37 @@ func TestEmptyBundleRemovesScope(t *testing.T) {
 		t.Errorf("status = %+v, want never applied", st)
 	}
 }
+
+// A bundle holding its main units leaves them stopped, and a unit run with
+// them stopped starts them after: what hl service move does on the new host.
+func TestHoldMainThenRunStopped(t *testing.T) {
+	h := newHarness(t)
+	h.b.Scope = "tool"
+	h.b.Units[0].Main = true
+	restore := h.b.Files[3]
+	restore.Path, restore.Unit = "/etc/init.d/S50restore", ""
+	restore.Parts = []bundle.Part{bundle.Text(fmt.Sprintf("#!/bin/sh\necho \"S50restore $1\" >> %s/units.log\n", h.root))}
+	h.b.Files = append(h.b.Files, restore)
+
+	s, m := h.session()
+	m.Resolved.HoldMain = true
+	ms := []*Materialized{m}
+	obs, err := s.Observe(context.Background(), ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply(context.Background(), ms, obs); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.units(); got != "S15firewall start" {
+		t.Errorf("units = %q, want S15firewall start", got)
+	}
+
+	r := bundle.StoppedRun{Scope: "tool", Unit: bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: "S50restore"}}
+	if err := s.RunStopped(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := h.units(), "S99tool stop\nS50restore start\nS99tool start"; got != want {
+		t.Errorf("units = %q, want %q", got, want)
+	}
+}

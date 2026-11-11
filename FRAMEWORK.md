@@ -618,10 +618,12 @@ fails before anything restarts. That's `hl service restart`. `hl service logs` d
 need the agent: it runs `journalctl _UID=<uid>` over SSH, since every process of a
 service, containers included, runs as its user, and `-f` streams until interrupted.
 
-`hl-agent restore` takes a scope and a unit, under the apply lock: it stops the
+`hl-agent run-stopped` takes a scope and a unit, under the apply lock: it stops the
 scope's `Main` units in reverse order, starts the unit and waits for it, then starts
-the `Main` units again. If the unit fails, they stay stopped. That's
-`hl service restore`, with the restore unit the `service` module renders.
+the `Main` units again unless `KeepStopped`. If the unit fails, they stay stopped.
+`hl service restore` runs the restore unit the `service` module renders, and
+`hl service move` runs the backup unit, keeping the pod stopped, then the restore
+unit on the new host.
 
 Reconcile, under one exclusive lock on the state directory for all the bundles
 (steps that don't apply to a platform are skipped). Bundles may not share a scope,
@@ -687,6 +689,8 @@ doesn't hold up the rest:
     Starting is idempotent: systemd ignores a running unit, the JetKVM scripts check
     their pid file or replace their rules. A unit marked `IgnoreFailure` only logs a
     failed start.
+    A bundle marked `HoldMain` leaves its `Main` units alone: `hl service move`
+    starts them once it restored the service's data.
 
 A package several bundles need is installed once and reported with the first.
 On a Pi every agent command, the agent's install included, runs through `sudo -n`.
@@ -714,11 +718,13 @@ hl host remove <host>      undo the host layer; refuses while services remain
 hl service logs    <svc>          the service's journal: units and containers; -f follows
 hl service restart <svc>          restart the pod
 hl service restore <svc> [snap]   apply it, stop the pod, restore its volumes from restic, start it
+hl service move    <svc>          move it, with its data, to the host hosts.cue places it on
 hl service remove  <svc>          stop and decommission it on hosts that shouldn't run it; with --purge, delete user, home and volumes
 ```
 
 `check`, `plan`, `apply`, `status`, `host add`, `host apply`, `service logs`,
-`service restart`, `service restore` and `service remove` exist; the rest follow.
+`service restart`, `service restore`, `service move` and `service remove` exist; the
+rest follow.
 
 Commands that act on one host or one service are grouped under `hl host` and
 `hl service`, with the same verbs where they mean the same thing (`remove`,
@@ -874,7 +880,7 @@ certificate.
 
 ## Restoring and moving services
 
-Restoring exists; moving is designed but not built.
+Both exist.
 
 ### Restore
 
@@ -896,7 +902,7 @@ tagged with the service, from whichever host took it.
 `hl service restore`:
 
 1. Applies the service, so its restore unit and volumes match the spec.
-2. Runs `hl-agent restore`, which stops the scope's main units (the pod), starts the
+2. Runs `hl-agent run-stopped` with the restore unit, which stops the scope's main units (the pod), starts the
    restore unit and waits for it, and starts the main units again. If the restore
    fails, the pod stays stopped: its volumes may be half restored.
 
@@ -907,32 +913,39 @@ snapshot fails the restore, since the snapshot doesn't hold it.
 
 ### Move
 
-Moving is declarative: change the host a service is listed under in `hosts.cue`.
-The agents' manifests still say where it runs today, so `hl plan` sees the mismatch
-and shows a move instead of a remove plus a fresh install:
+Change the host a service is listed under in `hosts.cue`, then run
+`hl service move <svc>`. It finds the one other host the service is on, as
+`hl service remove` does, by planning an empty bundle of its scope on every host
+but the new one, and runs, in order:
 
-```
-matrix: move rasp01 → rasp02
-  rasp01  stop pod, final backup, remove units and macvlan
-  rasp02  create user, files, secrets; restore snapshot; start
-```
+1. **Old host**: `hl-agent run-stopped` with `<svc>-backup.service` and
+   `KeepStopped`: the pod stops, the backup runs, and the pod stays stopped, so
+   SQLite/RocksDB files are consistent and nothing writes after the snapshot.
+2. **Old host**: the empty bundle, as `hl service remove` sends, which deletes the
+   macvlan before the same MAC appears elsewhere. The user, home and volumes stay,
+   until `hl service remove --purge`.
+3. **New host**: the service's bundle with `HoldMain`, so the pod doesn't start on
+   empty volumes, then `hl-agent run-stopped` with the restore unit and `latest`:
+   the snapshot from step 1. The pod starts once the restore succeeds.
 
-`hl apply` then runs, in order:
-
-1. **Old host**: stop the pod, run `matrix-backup.service` and wait for it. The pod is
-   stopped, so SQLite/RocksDB files are consistent.
-2. **Old host**: decommission (the removals step of the agent), which deletes the
-   macvlan before the same MAC appears elsewhere.
-3. **New host**: apply the service without starting the pod, restore the snapshot
-   from step 1, start the pod.
+A service whose volumes backups don't hold skips the backup and the restore.
+`--dry-run` plans steps 2 and 3 without changing anything. A failed backup leaves
+the pod stopped on the old host, and `hl service restart` starts it again; a
+failed restore leaves it stopped on the new host, and `hl service restore` retries.
 
 The MAC comes from the uid, so the service keeps its DHCP reservation, IP and DNS
 records. Its Caddy volume is restored too, so certificates aren't re-issued.
 
-If the old host is unreachable, `hl apply --old-host-gone` skips steps 1–2 and
-restores the latest snapshot. That's also the disaster-recovery path.
+If the old host is unreachable, `--old-host-gone` skips steps 1–2 and restores the
+latest snapshot, the last nightly backup. That's also the disaster-recovery path.
+Once the old host is back, `hl service remove` cleans it up.
+
+A move is a command rather than something `hl apply` infers from the manifests:
+applying a service whose `hosts.cue` entry changed installs it fresh on the new
+host, with empty volumes, while the old host still runs it.
 
 ### What this needs from backups
+
 
 - **Retention is grouped by service, not host.** Backups forget with
   `restic forget --tag <svc> --group-by tags`, so one service has one history

@@ -403,6 +403,9 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: strings.Join(t, " "), Verb: "run"})
 	}
 	for _, u := range res.Units {
+		if u.Main && res.HoldMain {
+			continue
+		}
 		verb := "start"
 		if changedUnits[u.Name] && u.OnChange == bundle.Restart {
 			verb = "restart"

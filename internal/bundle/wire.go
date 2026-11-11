@@ -32,6 +32,9 @@ type Resolved struct {
 	// once the scope's units are stopped and its files removed. Only an empty
 	// bundle removes users.
 	RemoveUsers []string `json:"removeUsers,omitempty"`
+	// HoldMain applies the bundle without starting or restarting its main
+	// units: a move starts them once it restored the scope's data.
+	HoldMain bool `json:"holdMain,omitempty"`
 }
 
 // Empty reports whether the bundle declares nothing. Users it removes don't
@@ -287,9 +290,12 @@ type UnitStatus struct {
 // OK reports whether the unit is active.
 func (u UnitStatus) OK() bool { return u.Active == "active" }
 
-// RestoreRequest is what `hl-agent restore` reads: the unit restoring a scope's data,
-// run with the scope's main units stopped.
-type RestoreRequest struct {
+// StoppedRun is what `hl-agent run-stopped` reads: a unit to run with the
+// scope's main units stopped, such as one restoring or backing up its data.
+type StoppedRun struct {
 	Scope string `json:"scope"`
 	Unit  Unit   `json:"unit"`
+	// KeepStopped leaves the main units stopped after the unit succeeds, as
+	// before a service leaves the host.
+	KeepStopped bool `json:"keepStopped,omitempty"`
 }

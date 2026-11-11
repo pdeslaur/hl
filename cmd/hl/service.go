@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -22,7 +23,7 @@ import (
 
 func serviceCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg), serviceRestoreCmd(cfg), serviceRemoveCmd(cfg))
+	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
 	return cmd
 }
 
@@ -57,15 +58,9 @@ too. Backups and NAS-backed paths stay.`,
 			var found []string
 			err = eachHost(ctx, hosts, func(h string, out io.Writer) error {
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-					// A bundle that declares nothing removes its scope.
-					empty := &bundle.Bundle{Host: h, Scope: name, Platform: s.Hosts[h].Platform}
-					ms, err := d.Materialize(ctx, []*bundle.Bundle{empty})
+					ms, err := removal(ctx, d, s, h, name, purge)
 					if err != nil {
 						return err
-					}
-					if purge {
-						// A service's user is named after it.
-						ms[0].Resolved.RemoveUsers = []string{name}
 					}
 					// Planning first finds the hosts with something to remove,
 					// and leaves the others' manifests untouched.
@@ -74,7 +69,7 @@ too. Backups and NAS-backed paths stay.`,
 						printReports(out, ms, reps)
 						return err
 					}
-					if len(reps[0].Changes) == 0 && len(reps[0].Actions) == 0 {
+					if !changes(reps[0]) {
 						return nil
 					}
 					mu.Lock()
@@ -107,6 +102,26 @@ too. Backups and NAS-backed paths stay.`,
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what removing would change, without changing anything")
 	cmd.Flags().BoolVar(&purge, "purge", false, "also delete the service's user, home and volumes")
 	return cmd
+}
+
+// removal returns the bundle removing a service from a host: one that
+// declares nothing removes its scope. With purge, it removes the service's
+// user, named after it, too.
+func removal(ctx context.Context, d *deploy.Deployer, s *spec.Spec, host, name string, purge bool) ([]*deploy.Materialized, error) {
+	empty := &bundle.Bundle{Host: host, Scope: name, Platform: s.Hosts[host].Platform}
+	ms, err := d.Materialize(ctx, []*bundle.Bundle{empty})
+	if err != nil {
+		return nil, err
+	}
+	if purge {
+		ms[0].Resolved.RemoveUsers = []string{name}
+	}
+	return ms, nil
+}
+
+// changes reports whether applying would change anything.
+func changes(rep *bundle.Report) bool {
+	return len(rep.Changes) > 0 || len(rep.Actions) > 0
 }
 
 // removalHosts returns the hosts to remove a service from: every host but
@@ -171,17 +186,11 @@ last two on every apply.`,
 					return err
 				}
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-					obs, err := sess.Observe(ctx, ms)
-					if err != nil {
+					if err := planOrApply(ctx, sess, ms, out, false); err != nil {
 						return err
 					}
-					reps, err := sess.Apply(ctx, ms, obs)
-					printReports(out, ms, reps)
-					if err != nil {
-						return err
-					}
-					r := bundle.RestoreRequest{Scope: name, Unit: service.RestoreUnit(name, snapshot)}
-					if err := sess.Restore(ctx, r); err != nil {
+					r := bundle.StoppedRun{Scope: name, Unit: service.RestoreUnit(name, snapshot)}
+					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}
 					fmt.Fprintf(out, "%s on %s: restored %s\n", name, h, snapshot)

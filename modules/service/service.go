@@ -277,7 +277,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
-	r.system("/etc/systemd/system/"+s.Name+"-backup.service", "backup.service.tmpl", "", &systemMgr)
+	r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
 	s.renderRestore(&r, &systemMgr)
 
@@ -697,6 +697,11 @@ func (s *Service) namedVolumes() []string {
 		}
 	}
 	return volumes
+}
+
+// BackupUnit returns the unit backing up a service's volumes and ~/.config.
+func BackupUnit(name string) bundle.Unit {
+	return bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: name + "-backup.service"}
 }
 
 // RestoreUnit returns the unit restoring a service's backed-up volumes from

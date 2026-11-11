@@ -1,0 +1,184 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/compile"
+	"github.com/pdeslaur/home-infra/hl/internal/deploy"
+	"github.com/pdeslaur/home-infra/hl/internal/spec"
+	"github.com/pdeslaur/home-infra/hl/modules/service"
+)
+
+func serviceMoveCmd(cfg *config) *cobra.Command {
+	var dryRun, oldHostGone bool
+	cmd := &cobra.Command{
+		Use:   "move <service>",
+		Short: "Move a service, with its data, to the host hosts.cue places it on",
+		Long: `Move a service, with its data, to the host hosts.cue places it on,
+from the one it runs on. Change hosts.cue first.
+
+On the old host, the service's pod is stopped and its backup run, so the
+snapshot is consistent; then the service is removed, as hl service remove
+does, which deletes its macvlan before its MAC appears on the new host.
+Its user, home and volumes stay there until hl service remove --purge.
+On the new host, the service is applied without starting its pod, its
+volumes are restored from the latest snapshot, and the pod starts.
+
+If the backup fails, the pod stays stopped on the old host; hl service
+restart starts it again. If the restore fails, the pod stays stopped on the
+new host; hl service restore retries it.
+
+--old-host-gone skips the old host, for one that died: the new host restores
+the latest snapshot, the last nightly backup. Once the old host is back,
+hl service remove cleans it up.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			name := args[0]
+			to, err := serviceHost(s, name)
+			if err != nil {
+				return err
+			}
+			b, err := compile.Service(s, name)
+			if err != nil {
+				return err
+			}
+			// A service whose volumes backups don't hold has no data to move.
+			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) })
+			d := deployer(cfg)
+			if !oldHostGone {
+				from, err := runningHost(ctx, cfg, d, s, name, to)
+				if err != nil {
+					return err
+				}
+				if err := leave(ctx, cfg, d, s, from, name, withData, dryRun); err != nil {
+					return err
+				}
+			}
+			return arrive(ctx, cfg, d, s, b, withData, dryRun)
+		},
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what moving would change, without changing anything")
+	cmd.Flags().BoolVar(&oldHostGone, "old-host-gone", false, "skip the old host and restore the latest snapshot")
+	return cmd
+}
+
+// runningHost returns the one host other than to that the service is on.
+func runningHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name, to string) (string, error) {
+	hosts, err := removalHosts(s, name)
+	if err != nil {
+		return "", err
+	}
+	var mu sync.Mutex
+	var found []string
+	err = eachHost(ctx, hosts, func(h string, _ io.Writer) error {
+		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+			ms, err := removal(ctx, d, s, h, name, false)
+			if err != nil {
+				return err
+			}
+			reps, err := sess.Plan(ctx, ms)
+			if err != nil {
+				return err
+			}
+			if changes(reps[0]) {
+				mu.Lock()
+				found = append(found, h)
+				mu.Unlock()
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return "", err
+	}
+	switch len(found) {
+	case 0:
+		return "", fmt.Errorf("%s is on no host but %s: nothing to move; --old-host-gone restores it from backups", name, to)
+	case 1:
+		return found[0], nil
+	default:
+		slices.Sort(found)
+		return "", fmt.Errorf("%s is on %s: hl service remove it from all but one", name, strings.Join(found, ", "))
+	}
+}
+
+// leave stops the service on the old host, backs it up, and removes it.
+func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, from, name string, withData, dryRun bool) error {
+	return eachHost(ctx, []string{from}, func(h string, out io.Writer) error {
+		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+			if withData {
+				if dryRun {
+					fmt.Fprintf(out, "%s on %s: would stop and back up\n", name, h)
+				} else {
+					r := bundle.StoppedRun{Scope: name, Unit: service.BackupUnit(name), KeepStopped: true}
+					if err := sess.RunStopped(ctx, r); err != nil {
+						return err
+					}
+					fmt.Fprintf(out, "%s on %s: stopped and backed up\n", name, h)
+				}
+			}
+			ms, err := removal(ctx, d, s, h, name, false)
+			if err != nil {
+				return err
+			}
+			return planOrApply(ctx, sess, ms, out, dryRun)
+		})
+	})
+}
+
+// arrive applies the service on its new host and restores its data before
+// starting its pod.
+func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, b *bundle.Bundle, withData, dryRun bool) error {
+	name := b.Scope
+	return eachHost(ctx, []string{b.Host}, func(h string, out io.Writer) error {
+		ms, err := d.Materialize(ctx, []*bundle.Bundle{b})
+		if err != nil {
+			return err
+		}
+		ms[0].Resolved.HoldMain = withData
+		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+			if err := planOrApply(ctx, sess, ms, out, dryRun); err != nil || !withData {
+				return err
+			}
+			if dryRun {
+				fmt.Fprintf(out, "%s on %s: would restore latest and start\n", name, h)
+				return nil
+			}
+			r := bundle.StoppedRun{Scope: name, Unit: service.RestoreUnit(name, "latest")}
+			if err := sess.RunStopped(ctx, r); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "%s on %s: restored latest and started\n", name, h)
+			return nil
+		})
+	})
+}
+
+// planOrApply plans the bundles when dryRun, and applies them otherwise.
+func planOrApply(ctx context.Context, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer, dryRun bool) error {
+	if dryRun {
+		reps, err := sess.Plan(ctx, ms)
+		printReports(out, ms, reps)
+		return err
+	}
+	obs, err := sess.Observe(ctx, ms)
+	if err != nil {
+		return err
+	}
+	reps, err := sess.Apply(ctx, ms, obs)
+	printReports(out, ms, reps)
+	return err
+}
