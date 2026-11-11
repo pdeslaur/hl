@@ -163,6 +163,15 @@
       "contents": "files/etc/systemd/system/media-backup.timer"
     },
     {
+      "path": "/etc/systemd/system/media-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/media-restore@.service"
+    },
+    {
       "path": "/home/media/.config/settings.json",
       "owner": "media:media",
       "mode": "0644",

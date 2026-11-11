@@ -391,3 +391,15 @@ func (s *Session) Restart(ctx context.Context, scopes []string) error {
 	}
 	return nil
 }
+
+// Restore runs the restore unit of a scope with its main units stopped.
+func (s *Session) Restore(ctx context.Context, r bundle.RestoreRequest) error {
+	in, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	if err := s.conn.Run(ctx, s.command("restore"), bytes.NewReader(in), io.Discard, relay(ctx, s.host)); err != nil {
+		return fmt.Errorf("%s: hl-agent restore: %w", s.host, err)
+	}
+	return nil
+}

@@ -1,0 +1,23 @@
+[Unit]
+Description=Restore media's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=media
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/media" "XDG_RUNTIME_DIR=/run/user/2002"
+# Podman creates the volumes, as starting the pod would, before restic fills
+# them.
+ExecStartPre=podman volume create --ignore media-config
+# Restores each volume on its own, so that --delete, removing what the
+# snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
+# backup is, it maps the containers' uids onto this host's subuids.
+ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-config \
+  --retry-lock 1h \
+  --tag media \
+  --target /home/media/.local/share/containers/storage/volumes/media-config \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=media-restore

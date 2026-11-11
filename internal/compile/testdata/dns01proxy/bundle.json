@@ -153,6 +153,15 @@
       "contents": "files/etc/systemd/system/dns01proxy-backup.timer"
     },
     {
+      "path": "/etc/systemd/system/dns01proxy-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dns01proxy-restore@.service"
+    },
+    {
       "path": "/home/dns01proxy/.config/config.toml",
       "owner": "dns01proxy:dns01proxy",
       "mode": "0644",

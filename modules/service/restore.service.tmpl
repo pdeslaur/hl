@@ -1,0 +1,27 @@
+[Unit]
+Description=Restore {{.Name}}'s volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User={{.Name}}
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/{{.Name}}" "XDG_RUNTIME_DIR=/run/user/{{.UID}}"
+# Podman creates the volumes, as starting the pod would, before restic fills
+# them.
+{{- range .Volumes}}
+ExecStartPre=podman volume create --ignore {{.}}
+{{- end}}
+# Restores each volume on its own, so that --delete, removing what the
+# snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
+# backup is, it maps the containers' uids onto this host's subuids.
+{{- range .Volumes}}
+ExecStart=podman unshare restic restore %i:{{$.VolumeDir}}/{{.}} \
+  --retry-lock 1h \
+  --tag {{$.Name}} \
+  --target {{$.VolumeDir}}/{{.}} \
+  --delete
+{{- end}}
+TimeoutStartSec=3h
+SyslogIdentifier={{.Name}}-restore

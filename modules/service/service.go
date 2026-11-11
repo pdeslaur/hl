@@ -279,6 +279,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-backup.service", "backup.service.tmpl", "", &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
+	s.renderRestore(&r, &systemMgr)
 
 	// Files for the containers, then the pod and its containers.
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
@@ -335,23 +336,8 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		r.file(p.QuadletDir+"/"+file, r.owner, u.String(), p.Pod, userMgr)
 	}
 
-	// Named volumes, in the order the containers first mount them.
-	var volumes []string
-	seen := map[string]bool{}
-	names := make([]string, 0, len(s.Containers))
-	for n := range s.Containers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, n := range names {
-		for _, v := range s.Containers[n].Volumes {
-			source, _ := strings.CutSuffix(v.Value, ":ro")
-			if named(source) && !seen[source] {
-				seen[source] = true
-				volumes = append(volumes, source)
-			}
-		}
-	}
+	names := s.containerNames()
+	volumes := s.namedVolumes()
 	for _, v := range volumes {
 		quadlet(s.Name+"-"+v+".volume", volumeUnit(s.Name+"-"+v))
 	}
@@ -685,6 +671,71 @@ func (s *Service) checkContainer(name string, c Container) error {
 		}
 	}
 	return nil
+}
+
+func (s *Service) containerNames() []string {
+	names := make([]string, 0, len(s.Containers))
+	for n := range s.Containers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// namedVolumes returns the service's named volumes, in the order the
+// containers first mount them.
+func (s *Service) namedVolumes() []string {
+	var volumes []string
+	seen := map[string]bool{}
+	for _, n := range s.containerNames() {
+		for _, v := range s.Containers[n].Volumes {
+			source, _ := strings.CutSuffix(v.Value, ":ro")
+			if named(source) && !seen[source] {
+				seen[source] = true
+				volumes = append(volumes, source)
+			}
+		}
+	}
+	return volumes
+}
+
+// RestoreUnit returns the unit restoring a service's backed-up volumes from
+// a restic snapshot, "latest" or an ID. A service without any has none.
+func RestoreUnit(name, snapshot string) bundle.Unit {
+	return bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: name + "-restore@" + snapshot + ".service"}
+}
+
+// RestoreUnitFile is the path of the template of a service's restore units.
+func RestoreUnitFile(name string) string {
+	return "/etc/systemd/system/" + name + "-restore@.service"
+}
+
+// renderRestore renders the restore unit template, for the volumes backups
+// hold. Neither ~/.config, which hl writes on every apply, nor secrets, which
+// come from 1Password, are restored.
+func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager) {
+	var volumes []string
+	for _, v := range s.namedVolumes() {
+		if !slices.Contains(s.NoBackup, v) {
+			volumes = append(volumes, s.Name+"-"+v)
+		}
+	}
+	if len(volumes) == 0 {
+		return
+	}
+	data := struct {
+		paths
+		VolumeDir string
+		Volumes   []string
+	}{r.p, r.p.Home + "/.local/share/containers/storage/volumes", volumes}
+	text, err := modules.Render(tmpl, "restore.service.tmpl", data)
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return
+	}
+	r.file(RestoreUnitFile(s.Name), "root:root", text, "", systemMgr)
 }
 
 // renderNoBackup marks named volumes for restic to skip with a .nobackup

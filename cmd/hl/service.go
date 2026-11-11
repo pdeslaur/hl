@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,11 +17,12 @@ import (
 	"github.com/pdeslaur/home-infra/hl/internal/deploy"
 	"github.com/pdeslaur/home-infra/hl/internal/spec"
 	"github.com/pdeslaur/home-infra/hl/internal/transport"
+	"github.com/pdeslaur/home-infra/hl/modules/service"
 )
 
 func serviceCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg), serviceRemoveCmd(cfg))
+	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg), serviceRestoreCmd(cfg), serviceRemoveCmd(cfg))
 	return cmd
 }
 
@@ -122,6 +124,77 @@ func removalHosts(s *spec.Spec, name string) ([]string, error) {
 	}
 	return hosts, nil
 }
+
+func serviceRestoreCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "restore <service> [snapshot]",
+		Short: "Restore a service's volumes from a restic snapshot, the latest by default",
+		Long: `Restore a service's volumes from a restic snapshot: "latest", the
+default, or a snapshot ID. The latest is the service's, whichever host
+took it.
+
+The service is applied first, so that its restore unit and volumes match
+the spec. Then its pod is stopped, each volume backups hold is replaced by
+the snapshot's copy, files the snapshot doesn't hold included, and the pod
+starts again. If the restore fails, the pod stays stopped. Volumes listed
+in noBackup, ~/.config and secrets are left as they are: hl writes the
+last two on every apply.`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			name, snapshot := args[0], "latest"
+			if len(args) == 2 {
+				snapshot = args[1]
+			}
+			if !snapshotRE.MatchString(snapshot) {
+				return fmt.Errorf("snapshot %q is neither latest nor a snapshot ID", snapshot)
+			}
+			host, err := serviceHost(s, name)
+			if err != nil {
+				return err
+			}
+			b, err := compile.Service(s, name)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) }) {
+				return fmt.Errorf("%s has no volumes that backups hold", name)
+			}
+			d := deployer(cfg)
+			return eachHost(ctx, []string{host}, func(h string, out io.Writer) error {
+				ms, err := d.Materialize(ctx, []*bundle.Bundle{b})
+				if err != nil {
+					return err
+				}
+				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+					obs, err := sess.Observe(ctx, ms)
+					if err != nil {
+						return err
+					}
+					reps, err := sess.Apply(ctx, ms, obs)
+					printReports(out, ms, reps)
+					if err != nil {
+						return err
+					}
+					r := bundle.RestoreRequest{Scope: name, Unit: service.RestoreUnit(name, snapshot)}
+					if err := sess.Restore(ctx, r); err != nil {
+						return err
+					}
+					fmt.Fprintf(out, "%s on %s: restored %s\n", name, h, snapshot)
+					return nil
+				})
+			})
+		},
+	}
+}
+
+// snapshotRE matches what restic restore takes for a snapshot, and a unit
+// instance name can hold.
+var snapshotRE = regexp.MustCompile(`^(latest|[0-9a-f]{8,64})$`)
 
 func serviceRestartCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{

@@ -19,11 +19,12 @@ ExecStart=podman unshare restic backup \
   --exclude-if-present .nobackup \
   {{.Home}}/.local/share/containers/storage/volumes/ \
   {{.Config}}
-# The host given restic's prune option prunes the repository.
+# One history per service, whichever hosts it ran on. The host given
+# restic's prune option prunes the repository.
 ExecStartPost=restic forget \
   --retry-lock 1h \
-  --host {{.Host}} \
   --tag {{.Name}} \
+  --group-by tags \
   --keep-daily 7 \
   --keep-weekly 4
 # Stopped rather than holding the repository's lock indefinitely, as on a

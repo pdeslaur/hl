@@ -302,7 +302,7 @@ downloads stay `bundle.Artifact` references.
 | `lego` | lego release, ISRG roots, dns01proxy credentials and renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily (restarted on change) |
 | `jetkvm.tls` | deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `jetkvm.blockHTTP` | init script rejecting port 80 from the network (started again on change) |
-| `service` | a whole service from `#Service`: user and linger, `~/.config` directories, netns holder and ready path/service (user manager), network, DHCP, netns bind and backup units (system manager), `.pod`, `.container` and `.volume` units, data files in `~/.config` (text, or parts joining text and secrets), podman secrets (a 1Password field, or parts joining fields and text; a part may be a derived password or its bcrypt hash), `.nobackup` markers for volumes restic skips, an AppArmor local profile (reloaded by a file trigger), Caddy sidecar with optional SSO or routes to other ports (its OIDC client secret as a podman secret; header bypasses and injected headers as secret parts of the Caddyfile), container health checks and dependencies, auto-update drop-in, `Pull=newer` for registry images, podman's API socket and service masked by empty unit files |
+| `service` | a whole service from `#Service`: user and linger, `~/.config` directories, netns holder and ready path/service (user manager), network, DHCP, netns bind, backup and restore units (system manager), `.pod`, `.container` and `.volume` units, data files in `~/.config` (text, or parts joining text and secrets), podman secrets (a 1Password field, or parts joining fields and text; a part may be a derived password or its bcrypt hash), `.nobackup` markers for volumes restic skips, an AppArmor local profile (reloaded by a file trigger), Caddy sidecar with optional SSO or routes to other ports (its OIDC client secret as a podman secret; header bypasses and injected headers as secret parts of the Caddyfile), container health checks and dependencies, auto-update drop-in, `Pull=newer` for registry images, podman's API socket and service masked by empty unit files |
 | `netplan` | `/etc/netplan/60-vlans.yaml` with a VLAN per tagged network, `netplan apply` as its trigger |
 | `netns` | `/usr/local/sbin/netns-dhclient-script`, which `service`'s DHCP units run, and its AppArmor override (`apparmor_parser -r` trigger); `isc-dhcp-client` |
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use); `nfs-common` |
@@ -618,6 +618,11 @@ fails before anything restarts. That's `hl service restart`. `hl service logs` d
 need the agent: it runs `journalctl _UID=<uid>` over SSH, since every process of a
 service, containers included, runs as its user, and `-f` streams until interrupted.
 
+`hl-agent restore` takes a scope and a unit, under the apply lock: it stops the
+scope's `Main` units in reverse order, starts the unit and waits for it, then starts
+the `Main` units again. If the unit fails, they stay stopped. That's
+`hl service restore`, with the restore unit the `service` module renders.
+
 Reconcile, under one exclusive lock on the state directory for all the bundles
 (steps that don't apply to a platform are skipped). Bundles may not share a scope,
 a user or a path. Every bundle is planned before anything changes, so an error in
@@ -708,12 +713,12 @@ hl host remove <host>      undo the host layer; refuses while services remain
 
 hl service logs    <svc>          the service's journal: units and containers; -f follows
 hl service restart <svc>          restart the pod
-hl service restore <svc> [snap]   stop pod, restore its volumes and ~/.config from restic, start
+hl service restore <svc> [snap]   apply it, stop the pod, restore its volumes from restic, start it
 hl service remove  <svc>          stop and decommission it on hosts that shouldn't run it; with --purge, delete user, home and volumes
 ```
 
 `check`, `plan`, `apply`, `status`, `host add`, `host apply`, `service logs`,
-`service restart` and `service remove` exist; the rest follow.
+`service restart`, `service restore` and `service remove` exist; the rest follow.
 
 Commands that act on one host or one service are grouped under `hl host` and
 `hl service`, with the same verbs where they mean the same thing (`remove`,
@@ -869,25 +874,36 @@ certificate.
 
 ## Restoring and moving services
 
-Not part of the first version, but the design should not get in its way.
+Restoring exists; moving is designed but not built.
 
 ### Restore
 
-`hl service restore <svc> [snapshot]` puts a service's data back from restic: the
-files under its volumes (`~/.local/share/containers/storage/volumes/`) and
-`~/.config`. Uses: a corrupted database, a bad upstream image that migrated data, a
-host that died.
+`hl service restore <svc> [snapshot]` puts a service's volumes back from restic:
+`latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad upstream
+image that migrated data, a host that died.
 
-1. Stop the pod.
-2. Start the service's `.volume` units so podman knows about every volume.
-3. As the service user, `podman unshare restic restore <snapshot> --tag <svc>
-   --target /`. Backups are taken inside `podman unshare`, so restoring the same
-   way maps the container's uids (e.g. `10001`) onto whatever subuid range this host
-   gives the user.
-4. Start the pod.
+The `service` module renders `<svc>-restore@.service`, a system unit template whose
+instance names the snapshot, for the volumes backups hold. As the service user, it
+runs `podman volume create --ignore` for each, as starting the pod would, then
+`podman unshare restic restore <snapshot>:<volume dir> --tag <svc> --target <volume
+dir> --delete` for each. Backups are taken inside `podman unshare`, so restoring the
+same way maps the container's uids (e.g. `10001`) onto whatever subuid range this
+host gives the user. `--delete` removes what the snapshot doesn't hold, such as a
+SQLite `-wal` file left next to a database the snapshot replaces; restoring each
+volume on its own keeps it inside that volume. `latest` is the latest snapshot
+tagged with the service, from whichever host took it.
 
-Secrets aren't in backups; they come from 1Password on every apply. NAS-backed paths
-(`/mnt/nas/containers/...`) aren't restored, since both hosts mount the same share.
+`hl service restore`:
+
+1. Applies the service, so its restore unit and volumes match the spec.
+2. Runs `hl-agent restore`, which stops the scope's main units (the pod), starts the
+   restore unit and waits for it, and starts the main units again. If the restore
+   fails, the pod stays stopped: its volumes may be half restored.
+
+Not restored: volumes in `noBackup`, which backups skip; `~/.config`, which hl writes
+on every apply; secrets, which come from 1Password; and NAS-backed paths
+(`/mnt/nas/containers/...`), which both hosts mount from the same share. A volume added since the
+snapshot fails the restore, since the snapshot doesn't hold it.
 
 ### Move
 
@@ -916,13 +932,11 @@ records. Its Caddy volume is restored too, so certificates aren't re-issued.
 If the old host is unreachable, `hl apply --old-host-gone` skips steps 1–2 and
 restores the latest snapshot. That's also the disaster-recovery path.
 
-### What this needs from backups now
+### What this needs from backups
 
-- **Group retention by service, not host.** Today `restic forget` filters on
-  `--host <host> --tag <svc>`. After a move, snapshots from the old host would never
-  be pruned, and the new host's history would start from zero. Use
-  `restic forget --tag <svc> --group-by tags` so one service has one history
-  wherever it ran.
+- **Retention is grouped by service, not host.** Backups forget with
+  `restic forget --tag <svc> --group-by tags`, so one service has one history
+  wherever it ran, and the old host's snapshots are still pruned after a move.
 - **Restore picks by tag only**, never by host.
 - **Volume names are stable** across hosts. They're derived from the service name by
   the modules, so this holds by construction.

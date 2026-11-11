@@ -63,3 +63,20 @@ func TestRemovalHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotRE(t *testing.T) {
+	for s, want := range map[string]bool{
+		"latest":   true,
+		"4f2a9c1e": true,
+		"4f2a9c1e0b7d3a5f6e8c9d0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4": true,
+		"4f2a9c1":          false, // too short
+		"latest:/home/svc": false,
+		"4F2A9C1E":         false,
+		"../../etc":        false,
+		"latest --delete":  false,
+	} {
+		if got := snapshotRE.MatchString(s); got != want {
+			t.Errorf("snapshotRE.MatchString(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

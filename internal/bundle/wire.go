@@ -286,3 +286,10 @@ type UnitStatus struct {
 
 // OK reports whether the unit is active.
 func (u UnitStatus) OK() bool { return u.Active == "active" }
+
+// RestoreRequest is what `hl-agent restore` reads: the unit restoring a scope's data,
+// run with the scope's main units stopped.
+type RestoreRequest struct {
+	Scope string `json:"scope"`
+	Unit  Unit   `json:"unit"`
+}

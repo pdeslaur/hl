@@ -153,6 +153,15 @@
       "contents": "files/etc/systemd/system/exitnode-backup.timer"
     },
     {
+      "path": "/etc/systemd/system/exitnode-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/exitnode-restore@.service"
+    },
+    {
       "path": "/home/exitnode/.config/containers/systemd/exitnode-state.volume",
       "owner": "exitnode:exitnode",
       "mode": "0644",
