@@ -77,6 +77,9 @@ upgraded first, since it isn't managed state.`,
 				return err
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+				if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {
+					fmt.Fprintf(out, "warning: %v\n", err)
+				}
 				reps, err := sess.Plan(ctx, ms)
 				printReports(out, ms, reps)
 				return err
@@ -111,6 +114,9 @@ host's networking.`,
 				return err
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+				if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {
+					return err
+				}
 				obs, err := sess.Observe(ctx, ms)
 				if err != nil {
 					return err

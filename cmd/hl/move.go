@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -181,4 +183,86 @@ func planOrApply(ctx context.Context, sess *deploy.Session, ms []*deploy.Materia
 	reps, err := sess.Apply(ctx, ms, obs)
 	printReports(out, ms, reps)
 	return err
+}
+
+// checkNotElsewhere fails if a service never applied on host is applied on
+// another host: hosts.cue moved it, and applying it here would run it twice,
+// with the same MAC, its volumes empty here, and both hosts backing it up.
+// Only the hosts able to run services are asked, and only about services new
+// to host, so most applies ask no other host.
+func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized) error {
+	if len(ms) == 0 {
+		return nil
+	}
+	host := ms[0].Resolved.Host
+	var services []string
+	for _, m := range ms {
+		if m.Resolved.Scope != bundle.ScopeHost {
+			services = append(services, m.Resolved.Scope)
+		}
+	}
+	if len(services) == 0 {
+		return nil
+	}
+	statuses, err := sess.Status(ctx, services)
+	if err != nil {
+		return err
+	}
+	var fresh []string
+	for i, st := range statuses {
+		if st.Applied.IsZero() {
+			fresh = append(fresh, services[i])
+		}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+
+	var others []string
+	for _, h := range s.HostNames() {
+		if h != host && s.Hosts[h].Platform.Init == bundle.Systemd {
+			others = append(others, h)
+		}
+	}
+	found := make([][]*bundle.Status, len(others))
+	errs := make([]error, len(others))
+	d := deployer(cfg)
+	var wg sync.WaitGroup
+	for i, h := range others {
+		wg.Go(func() {
+			errs[i] = withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+				var err error
+				found[i], err = sess.Status(ctx, fresh)
+				return err
+			})
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			return fmt.Errorf("checking whether %s already run on %s: %w", strings.Join(fresh, ", "), others[i], err)
+		}
+	}
+	elsewhere := map[string][]*bundle.Status{}
+	for i, h := range others {
+		elsewhere[h] = found[i]
+	}
+	return movedServices(elsewhere)
+}
+
+// movedServices fails for each service another host has applied, given each
+// host's status of the services.
+func movedServices(elsewhere map[string][]*bundle.Status) error {
+	var errs []string
+	for _, h := range slices.Sorted(maps.Keys(elsewhere)) {
+		for _, st := range elsewhere[h] {
+			if !st.Applied.IsZero() {
+				errs = append(errs, fmt.Sprintf("%s is on %s: move it with hl service move %s", st.Scope, h, st.Scope))
+			}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(errs, "; "))
 }

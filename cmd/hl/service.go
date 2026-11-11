@@ -186,6 +186,9 @@ last two on every apply.`,
 					return err
 				}
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+					if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {
+						return err
+					}
 					if err := planOrApply(ctx, sess, ms, out, false); err != nil {
 						return err
 					}

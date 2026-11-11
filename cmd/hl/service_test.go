@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/internal/spec"
@@ -78,5 +79,22 @@ func TestSnapshotRE(t *testing.T) {
 		if got := snapshotRE.MatchString(s); got != want {
 			t.Errorf("snapshotRE.MatchString(%q) = %v, want %v", s, got, want)
 		}
+	}
+}
+
+func TestMovedServices(t *testing.T) {
+	applied := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	if err := movedServices(map[string][]*bundle.Status{
+		"rasp01": {{Scope: "wealthfolio"}, {Scope: "gatus"}},
+	}); err != nil {
+		t.Errorf("never applied elsewhere: %v", err)
+	}
+	err := movedServices(map[string][]*bundle.Status{
+		"rasp01": {{Scope: "wealthfolio", Applied: applied}, {Scope: "gatus"}},
+		"rasp00": {{Scope: "wealthfolio"}, {Scope: "gatus", Applied: applied}},
+	})
+	want := "gatus is on rasp00: move it with hl service move gatus; wealthfolio is on rasp01: move it with hl service move wealthfolio"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %s", err, want)
 	}
 }

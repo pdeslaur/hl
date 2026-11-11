@@ -940,9 +940,14 @@ If the old host is unreachable, `--old-host-gone` skips steps 1–2 and restores
 latest snapshot, the last nightly backup. That's also the disaster-recovery path.
 Once the old host is back, `hl service remove` cleans it up.
 
-A move is a command rather than something `hl apply` infers from the manifests:
-applying a service whose `hosts.cue` entry changed installs it fresh on the new
-host, with empty volumes, while the old host still runs it.
+A move is a command rather than something `hl apply` infers from the manifests.
+Applying a service whose `hosts.cue` entry changed would install it fresh on the
+new host while the old host still runs it: the same MAC twice on the network,
+empty volumes, and both hosts backing it up under one tag, so `latest` and
+retention could pick the empty copy. So `hl apply` and `hl service restore` refuse
+a service never applied on its host that another host has applied, pointing at
+`hl service move`, and `hl plan` warns. Only hosts running systemd are asked, and
+only about services new to their host, so most applies ask no other host.
 
 ### What this needs from backups
 
