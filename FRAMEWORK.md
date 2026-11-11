@@ -529,7 +529,7 @@ type Bundle struct {
 	Scope    string   // "host" for the host layer, or a service name
 	Platform Platform // Arch, StateDir, Init, Sudo
 	Packages []string // Debian packages, installed when missing; never removed
-	Users    []User   // name, uid, gid, home, shell, linger; never removed
+	Users    []User   // name, uid, gid, home, shell, linger; removed only by hl service remove --purge
 	Dirs     []Dir    // path, owner "user:group", mode; parents are 0755
 	Files    []File
 	Secrets  []PodmanSecret // {User, Name, Unit, Parts []Part}: a user's podman secret; a change restarts Unit
@@ -630,7 +630,8 @@ doesn't hold up the rest:
 1. **Packages**: `dpkg-query` once; `apt-get install` the missing ones.
 2. **Users**: create missing users and groups (`groupadd`, `useradd`); a user that
    exists with another uid or gid fails the apply. Enable lingering if needed and
-   wait for `user@<uid>.service`. Users are never removed.
+   wait for `user@<uid>.service`. Only `hl service remove --purge` removes users
+   (step 9).
 3. **Plan**: compare each directory and file with disk and the manifest:
    - *create* a missing file; *restore* one the manifest lists but that is missing;
    - *update* one whose contents differ (noted "modified on host" when disk also
@@ -645,11 +646,12 @@ doesn't hold up the rest:
    checking its sha256, so large files never sit in memory. Only once every blob
    has arrived and matched, set owner and mode and rename into place. A missing or
    corrupt blob leaves every file untouched.
-6. **Removals**: stop units of the scope that left the bundle, then delete their
-   files. Entries of other scopes are never touched, so a service apply can't
-   remove host files. For a service that left the host this stops its pod and
-   system units (`network-*`, `dhcp-*`, netns bind, backup timer); the user, home
-   and volumes stay until `hl service remove --purge <svc>`. This removes the stale
+6. **Removals**: stop units of the scope that left the bundle, disable those
+   enabled at boot, then delete their files. Entries of other scopes are never
+   touched, so a service apply can't remove host files. For a service that left
+   the host this stops its pod and system units (`network-*`, `dhcp-*`, netns
+   bind, backup timer); the user, home and volumes stay. A bundle that declares nothing removes its whole scope, which
+   the manifest then forgets: that is `hl service remove`. This removes the stale
    macvlan footgun.
 7. **Podman secrets**: `podman secret inspect` reads each secret's `hash` label (run
    as its user while planning, dry runs included); `podman secret create --replace`
@@ -659,10 +661,18 @@ doesn't hold up the rest:
    manifest exchange doesn't observe secrets, so their values are always sent;
    they're held in memory (at most 1 MiB each), never written to disk.
 8. **Manifest**: write `manifest.json` (path → sha256, owner, mode, unit, scope;
-   units by scope), before any unit runs, so a failing unit doesn't leave written
-   files unaccounted for.
+   units by scope; users by the scope that declared them), before any unit runs,
+   so a failing unit doesn't leave written files unaccounted for. A user stays
+   recorded after its scope is removed, until the user is.
 9. **Reload**: `daemon-reload` once per manager whose unit, drop-in or quadlet files
-   were written or removed.
+   were written or removed. Then delete the users an empty bundle lists in
+   `RemoveUsers`: `loginctl disable-linger`, stop `user@<uid>.service`, which
+   stops every process of the user, and `userdel -r`, which deletes its group and
+   home, podman volumes and images included. The agent only deletes a user it
+   created for that scope, as the manifest records it, or, in a manifest written
+   before users were recorded, as the scope's files' owner; never a uid below 1000,
+   nor the owner of another scope's file. A user that fails to go stays recorded,
+   so the removal can be retried.
 10. **Triggers**: a file may name a command (`apparmor_parser -r <profile>`, later
     `netplan apply`) that runs once, as root, after its contents change and before
     units; plan lists it as `run`.
@@ -699,11 +709,11 @@ hl host remove <host>      undo the host layer; refuses while services remain
 hl service logs    <svc>          the service's journal: units and containers; -f follows
 hl service restart <svc>          restart the pod
 hl service restore <svc> [snap]   stop pod, restore its volumes and ~/.config from restic, start
-hl service remove  <svc>          stop and decommission now; with --purge, delete user, home and volumes
+hl service remove  <svc>          stop and decommission it on hosts that shouldn't run it; with --purge, delete user, home and volumes
 ```
 
-`check`, `plan`, `apply`, `status`, `host add`, `host apply`, `service logs` and
-`service restart` exist; the rest follow.
+`check`, `plan`, `apply`, `status`, `host add`, `host apply`, `service logs`,
+`service restart` and `service remove` exist; the rest follow.
 
 Commands that act on one host or one service are grouped under `hl host` and
 `hl service`, with the same verbs where they mean the same thing (`remove`,
@@ -723,9 +733,11 @@ Commands that act on one host or one service are grouped under `hl host` and
 - `remove` deletes what `hl` installed for the host layer, except the base network
   config, so SSH keeps working. Service users and data stay unless `--purge`. Delete
   the host from `hosts.cue` once it succeeds.
-- `hl service remove` refuses while the service is still listed under a host in
-  `hosts.cue`, since the next `hl apply` would bring it back. It finds the host from
-  the agents' manifests.
+- `hl service remove` plans an empty bundle of the service's scope on every host,
+  and applies it where that changes something. With `--purge` the bundle also
+  lists the service's user, named after it, in `RemoveUsers`. It skips the host
+  `hosts.cue` lists it under, since the next `hl apply` would bring it back there,
+  so it also cleans up after a service moved by hand. `--dry-run` only plans.
 
 `drain` and `remove` have no use case today; they're listed so the vocabulary holds up.
 

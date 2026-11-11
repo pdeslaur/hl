@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/internal/compile"
 	"github.com/pdeslaur/home-infra/hl/internal/deploy"
 	"github.com/pdeslaur/home-infra/hl/internal/spec"
@@ -18,8 +20,107 @@ import (
 
 func serviceCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg))
+	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg), serviceRemoveCmd(cfg))
 	return cmd
+}
+
+func serviceRemoveCmd(cfg *config) *cobra.Command {
+	var dryRun, purge bool
+	cmd := &cobra.Command{
+		Use:   "remove <service>",
+		Short: "Stop a service and remove what hl installed for it, except where hosts.cue places it",
+		Long: `Stop a service and remove what hl installed for it, on every host but
+the one hosts.cue places it on: the next hl apply would bring it back
+there. This removes a service that left the spec, or that moved to another
+host.
+
+The service's units are stopped and disabled, and its files deleted. Its
+user, home and volumes stay unless --purge, which deletes the user hl
+created for the service, with its home: its podman volumes and images go
+too. Backups and NAS-backed paths stay.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			name := args[0]
+			hosts, err := removalHosts(s, name)
+			if err != nil {
+				return err
+			}
+			d := deployer(cfg)
+			var mu sync.Mutex
+			var found []string
+			err = eachHost(ctx, hosts, func(h string, out io.Writer) error {
+				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+					// A bundle that declares nothing removes its scope.
+					empty := &bundle.Bundle{Host: h, Scope: name, Platform: s.Hosts[h].Platform}
+					ms, err := d.Materialize(ctx, []*bundle.Bundle{empty})
+					if err != nil {
+						return err
+					}
+					if purge {
+						// A service's user is named after it.
+						ms[0].Resolved.RemoveUsers = []string{name}
+					}
+					// Planning first finds the hosts with something to remove,
+					// and leaves the others' manifests untouched.
+					reps, err := sess.Plan(ctx, ms)
+					if err != nil {
+						printReports(out, ms, reps)
+						return err
+					}
+					if len(reps[0].Changes) == 0 && len(reps[0].Actions) == 0 {
+						return nil
+					}
+					mu.Lock()
+					found = append(found, h)
+					mu.Unlock()
+
+					if !dryRun {
+						var obs *bundle.Observed
+						if obs, err = sess.Observe(ctx, ms); err != nil {
+							return err
+						}
+						reps, err = sess.Apply(ctx, ms, obs)
+					}
+					printReports(out, ms, reps)
+					return err
+				})
+			})
+			if err != nil {
+				return err
+			}
+			if len(found) == 0 {
+				if h := compile.HostOf(s, name); h != "" {
+					return fmt.Errorf("%s is only on %s, where hosts.cue places it", name, h)
+				}
+				return fmt.Errorf("%s is on no host", name)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what removing would change, without changing anything")
+	cmd.Flags().BoolVar(&purge, "purge", false, "also delete the service's user, home and volumes")
+	return cmd
+}
+
+// removalHosts returns the hosts to remove a service from: every host but
+// the one hosts.cue places it on. The service may have left the spec.
+func removalHosts(s *spec.Spec, name string) ([]string, error) {
+	if _, ok := s.Hosts[name]; ok || name == bundle.ScopeHost {
+		return nil, fmt.Errorf("%q is a host, not a service", name)
+	}
+	keep := compile.HostOf(s, name)
+	var hosts []string
+	for _, h := range s.HostNames() {
+		if h != keep {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts, nil
 }
 
 func serviceRestartCmd(cfg *config) *cobra.Command {

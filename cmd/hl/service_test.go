@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/spec"
+)
 
 func TestLogsCommand(t *testing.T) {
 	for _, tc := range []struct {
@@ -23,5 +30,36 @@ func TestLogsCommand(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestRemovalHosts(t *testing.T) {
+	s := &spec.Spec{
+		Hosts: map[string]spec.Host{
+			"rasp01": {Services: []string{"gatus"}},
+			"rasp02": {},
+			"kvm01":  {},
+		},
+		Services: map[string]json.RawMessage{"gatus": nil},
+	}
+	for _, tc := range []struct {
+		name string
+		want []string
+	}{
+		{name: "gatus", want: []string{"kvm01", "rasp02"}},
+		{name: "retired", want: []string{"kvm01", "rasp01", "rasp02"}},
+	} {
+		got, err := removalHosts(s, tc.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("removalHosts(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	for _, name := range []string{"rasp01", bundle.ScopeHost} {
+		if _, err := removalHosts(s, name); err == nil {
+			t.Errorf("removalHosts(%q) succeeded", name)
+		}
 	}
 }

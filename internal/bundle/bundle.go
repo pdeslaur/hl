@@ -63,7 +63,8 @@ type PodmanSecret struct {
 }
 
 // User is a Linux user with a group of the same name. The agent creates it
-// when missing and never removes it.
+// when missing, and removes it only when an empty bundle of its scope lists it
+// in RemoveUsers.
 type User struct {
 	Name  string `json:"name"`
 	UID   int    `json:"uid"`

@@ -30,7 +30,7 @@ import (
 // maxDiff bounds the size of the old contents returned for a diff.
 const maxDiff = 64 << 10
 
-// Driver runs unit commands ("enable", "start", "restart" or "stop"),
+// Driver runs unit commands ("enable", "start", "restart", "stop" or "disable"),
 // reloads a manager after its unit files changed, and reports units' state.
 type Driver interface {
 	Run(ctx context.Context, u bundle.Unit, verb string) error
@@ -208,19 +208,26 @@ type userOp struct {
 	linger bool
 }
 
+// userRemoval is a user an apply deletes.
+type userRemoval struct {
+	name string
+	uid  int
+}
+
 type plan struct {
-	report   bundle.Report
-	packages []string
-	users    []userOp
-	dirs     []dirOp
-	files    []fileOp
-	removals []string
-	stops    []bundle.Unit
-	reloads  []bundle.Manager
-	actions  []bundle.Unit
-	verbs    []string
-	secrets  []secretOp
-	triggers [][]string
+	report       bundle.Report
+	packages     []string
+	users        []userOp
+	userRemovals []userRemoval
+	dirs         []dirOp
+	files        []fileOp
+	removals     []string
+	stops        []bundle.Unit
+	reloads      []bundle.Manager
+	actions      []bundle.Unit
+	verbs        []string
+	secrets      []secretOp
+	triggers     [][]string
 }
 
 // plan compares one bundle with the host. claimed holds what every bundle of
@@ -355,6 +362,9 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			if u.Scope == res.Scope && !claimed.units[unitKey(u.Unit)] {
 				p.stops = append(p.stops, u.Unit)
 				p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: "stop"})
+				if u.Enable {
+					p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: "disable"})
+				}
 			}
 		}
 		var gone []string
@@ -370,6 +380,17 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			if r := m.Files[path].Reloads; r != nil {
 				reloads[*r] = true
 			}
+		}
+	}
+
+	for _, name := range res.RemoveUsers {
+		op, ok, err := a.planUserRemoval(name, res.Scope, m)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			p.userRemovals = append(p.userRemovals, op)
+			change(bundle.Change{Kind: bundle.Remove, Path: "user " + name, Reason: fmt.Sprintf("uid %d, with its home", op.uid)})
 		}
 	}
 
@@ -468,6 +489,9 @@ func claim(bundles []*bundle.Resolved) (claims, error) {
 		if scopes[res.Scope] {
 			return c, fmt.Errorf("scope %s is sent twice", res.Scope)
 		}
+		if len(res.RemoveUsers) > 0 && !res.Empty() {
+			return c, fmt.Errorf("scope %s removes users but isn't empty", res.Scope)
+		}
 		scopes[res.Scope] = true
 		for _, u := range res.Users {
 			if other, ok := users[u.Name]; ok {
@@ -484,6 +508,13 @@ func claim(bundles []*bundle.Resolved) (claims, error) {
 		}
 		for _, u := range res.Units {
 			c.units[unitKey(u)] = true
+		}
+	}
+	for _, res := range bundles {
+		for _, name := range res.RemoveUsers {
+			if other, ok := users[name]; ok {
+				return c, fmt.Errorf("user %s is removed by %s but declared by %s", name, res.Scope, other)
+			}
 		}
 	}
 	return c, nil
@@ -589,6 +620,13 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 			if err := a.run(ctx, u, "stop"); err != nil {
 				errs = append(errs, err)
 			}
+			// Disabling needs the unit's file, which is removed next; it
+			// would otherwise leave the unit's symlinks behind.
+			if u.Enable {
+				if err := a.run(ctx, u, "disable"); err != nil {
+					errs = append(errs, err)
+				}
+			}
 		}
 		for _, path := range p.removals {
 			if err := os.Remove(a.path(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -609,7 +647,14 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 
 	// The manifest records the files before units run, so a failing unit
 	// doesn't leave written files unaccounted for.
-	if err := a.writeManifest(a.nextManifest(m, bundles)); err != nil {
+	next := a.nextManifest(m, bundles)
+	// A user to remove may be known only by the files its scope loses here.
+	for _, p := range plans {
+		for _, op := range p.userRemovals {
+			next.Users[op.name] = p.report.Scope
+		}
+	}
+	if err := a.writeManifest(next); err != nil {
 		return nil, err
 	}
 
@@ -630,6 +675,25 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("reloading %s manager %q: %w", mgr.Init, mgr.User, err))
+		}
+	}
+
+	// Users go once their units are stopped and their managers reloaded.
+	var removedUsers bool
+	for _, p := range plans {
+		for _, op := range p.userRemovals {
+			if err := a.removeUser(ctx, op); err != nil {
+				errs = append(errs, fmt.Errorf("removing user %s: %w", op.name, err))
+				continue
+			}
+			delete(next.Users, op.name)
+			removedUsers = true
+		}
+	}
+	// A user that failed to go stays recorded, so removing it can be retried.
+	if removedUsers {
+		if err := a.writeManifest(next); err != nil {
+			errs = append(errs, err)
 		}
 	}
 
@@ -685,13 +749,14 @@ func (a *Agent) driver(i bundle.Init) (Driver, error) {
 	return d, nil
 }
 
-// run enables the unit if it asks for it, then runs verb.
+// run runs verb, first enabling the unit when it asks for it and verb starts
+// it.
 func (a *Agent) run(ctx context.Context, u bundle.Unit, verb string) error {
 	d, err := a.driver(u.Manager.Init)
 	if err != nil {
 		return fmt.Errorf("%s: %w", u.Name, err)
 	}
-	if u.Enable && verb != "stop" {
+	if u.Enable && (verb == "start" || verb == "restart") {
 		if err := d.Run(ctx, u, "enable"); err != nil {
 			return fmt.Errorf("%s enable: %w", u.Name, err)
 		}
@@ -703,7 +768,8 @@ func (a *Agent) run(ctx context.Context, u bundle.Unit, verb string) error {
 }
 
 // nextManifest replaces the entries of each bundle's scope with the bundle's
-// and keeps every other scope's.
+// and keeps every other scope's. An empty bundle's scope is forgotten, but
+// not its users: they're recorded until they're removed.
 func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) *bundle.Manifest {
 	m := &bundle.Manifest{
 		Version:     bundle.ManifestVersion,
@@ -711,6 +777,7 @@ func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) 
 		Applied:     time.Now().UTC(),
 		Files:       map[string]bundle.ManifestFile{},
 		Scopes:      map[string]time.Time{},
+		Users:       map[string]string{},
 	}
 	sent := map[string]bool{}
 	for _, res := range bundles {
@@ -718,6 +785,7 @@ func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) 
 	}
 	if prev != nil {
 		maps.Copy(m.Scopes, prev.Scopes)
+		maps.Copy(m.Users, prev.Users)
 		for p, f := range prev.Files {
 			if !sent[f.Scope] {
 				m.Files[p] = f
@@ -736,7 +804,14 @@ func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) 
 		for _, u := range res.Units {
 			m.Units = append(m.Units, bundle.ManifestUnit{Unit: u, Scope: res.Scope})
 		}
-		m.Scopes[res.Scope] = m.Applied
+		for _, u := range res.Users {
+			m.Users[u.Name] = res.Scope
+		}
+		if res.Empty() {
+			delete(m.Scopes, res.Scope)
+		} else {
+			m.Scopes[res.Scope] = m.Applied
+		}
 	}
 	return m
 }

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/chainguard-dev/clog"
+
+	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 )
 
 // lingerDir holds one file per user whose systemd manager starts at boot.
@@ -60,6 +62,57 @@ func (a *Agent) applyUser(ctx context.Context, op userOp) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+// minRemovableUID is the lowest uid an apply may delete: below it are system
+// users, which no service owns.
+const minRemovableUID = 1000
+
+// planUserRemoval returns the removal of a user, or ok false if it doesn't
+// exist. Only a user hl created for the scope may go: the manifest records
+// it for the scope, or, in manifests written before users were recorded, the
+// scope's files are the user's. It refuses system users, and users owning a
+// file another scope manages.
+func (a *Agent) planUserRemoval(name, scope string, m *bundle.Manifest) (op userRemoval, ok bool, err error) {
+	uid, _, ok, err := a.System.LookupUser(name)
+	if err != nil || !ok {
+		return op, false, err
+	}
+	if uid < minRemovableUID {
+		return op, false, fmt.Errorf("user %s has uid %d: refusing to remove a system user", name, uid)
+	}
+	if m == nil {
+		m = &bundle.Manifest{}
+	}
+	created := m.Users[name] == scope
+	for path, f := range m.Files {
+		if owner, _, _ := strings.Cut(f.Owner, ":"); owner == name {
+			if f.Scope != scope {
+				return op, false, fmt.Errorf("user %s owns %s, managed by %s", name, path, f.Scope)
+			}
+			created = true
+		}
+	}
+	if !created {
+		return op, false, fmt.Errorf("user %s wasn't created by hl for %s: refusing to remove it", name, scope)
+	}
+	return userRemoval{name: name, uid: uid}, true, nil
+}
+
+// removeUser stops the user's systemd manager, and with it every process of
+// the user, then deletes the user, its group and its home.
+func (a *Agent) removeUser(ctx context.Context, op userRemoval) error {
+	if err := a.System.Run(ctx, "loginctl", "disable-linger", op.name); err != nil {
+		return err
+	}
+	if err := a.System.Run(ctx, "systemctl", "stop", fmt.Sprintf("user@%d.service", op.uid)); err != nil {
+		return err
+	}
+	if err := a.System.Run(ctx, "userdel", "-r", op.name); err != nil {
+		return err
+	}
+	clog.FromContext(ctx).Info("removed user", "user", op.name, "uid", op.uid)
+	return nil
 }
 
 // OS is the System of the machine the agent runs on.

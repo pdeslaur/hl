@@ -549,3 +549,37 @@ func TestRestart(t *testing.T) {
 		t.Errorf("units = %q, want S99tool restart", got)
 	}
 }
+
+// An empty bundle stops a scope's units and deletes its files, and the scope
+// is no longer applied: what hl service remove sends.
+func TestEmptyBundleRemovesScope(t *testing.T) {
+	h := newHarness(t)
+	h.b.Scope = "tool"
+	h.apply()
+	h.units()
+
+	h.b = &bundle.Bundle{Host: h.b.Host, Scope: h.b.Scope, Platform: h.b.Platform}
+	rep := h.plan()
+	if writes(rep) != 5 {
+		t.Errorf("plan = %+v, want 5 removals", rep.Changes)
+	}
+	rep = h.apply()
+	if writes(rep) != 5 {
+		t.Errorf("apply = %+v, want 5 removals", rep.Changes)
+	}
+	if got, want := h.units(), "S99tool stop\nS15firewall stop"; got != want {
+		t.Errorf("units = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "/opt/tool/tool.conf")); !os.IsNotExist(err) {
+		t.Errorf("tool.conf is still there: %v", err)
+	}
+
+	s, _ := h.session()
+	statuses, err := s.Status(context.Background(), []string{"tool"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := statuses[0]; !st.Applied.IsZero() || len(st.Units) != 0 {
+		t.Errorf("status = %+v, want never applied", st)
+	}
+}

@@ -67,6 +67,9 @@ func (f *fakeSystem) Run(_ context.Context, name string, args ...string) error {
 	if strings.HasPrefix(cmd, "useradd") {
 		f.users[args[len(args)-1]] = [2]int{os.Getuid(), os.Getgid()}
 	}
+	if name == "userdel" && !f.fail[cmd] {
+		delete(f.users, args[len(args)-1])
+	}
 	if f.fail[cmd] {
 		return errors.New("exit status 1")
 	}
@@ -254,13 +257,250 @@ func TestRemovedUnitFileReloads(t *testing.T) {
 	cmds := sys.take()
 	want := []string{
 		"systemctl stop network-svc.service",
+		"systemctl disable network-svc.service",
 		"systemctl stop svc-netns-bind.service",
+		"systemctl disable svc-netns-bind.service",
 		"systemctl daemon-reload",
 	}
 	for i, w := range want {
 		if i >= len(cmds) || cmds[i] != w {
 			t.Fatalf("commands = %q, want them to start with %q", cmds, want)
 		}
+	}
+}
+
+func TestEmptyBundleRemovesScope(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	other, ob := namedSvcSpec("other")
+	if _, err := fx.reconcile(other, ob, false); err != nil {
+		t.Fatal(err)
+	}
+	sys.take()
+
+	empty := &bundle.Resolved{Host: "test", Scope: "svc"}
+	dry, err := fx.reconcile(empty, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "planned changes", changes(dry), []string{
+		"remove /etc/systemd/system/network-svc.service",
+		"remove /home/svc/.config/containers/systemd/svc-app.container",
+		"remove /home/svc/.config/containers/systemd/svc.pod",
+	})
+	assertEqual(t, "planned actions", dry.Actions, []bundle.Action{
+		{Unit: "network-svc.service", Verb: "stop"},
+		{Unit: "network-svc.service", Verb: "disable"},
+		{Unit: "svc-pod.service", Verb: "stop"},
+		{Unit: "svc-netns-bind.service", Verb: "stop"},
+		{Unit: "svc-netns-bind.service", Verb: "disable"},
+	})
+	if cmds := sys.take(); len(cmds) != 0 {
+		t.Errorf("dry run ran %q", cmds)
+	}
+
+	if _, err := fx.reconcile(empty, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "commands", sys.take(), []string{
+		"systemctl stop network-svc.service",
+		"systemctl disable network-svc.service",
+		"systemctl --user -M svc@.host stop svc-pod.service",
+		"systemctl stop svc-netns-bind.service",
+		"systemctl disable svc-netns-bind.service",
+		"systemctl daemon-reload",
+		"systemctl --user -M svc@.host daemon-reload",
+	})
+	for _, f := range res.Files {
+		if _, err := os.Stat(filepath.Join(fx.root, f.Path)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there: %v", f.Path, err)
+		}
+	}
+
+	m, err := fx.agent.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Scopes["svc"]; ok {
+		t.Error("the manifest still records svc's scope")
+	}
+	if _, ok := m.Scopes["other"]; !ok {
+		t.Error("the manifest lost the other service's scope")
+	}
+	for p, f := range m.Files {
+		if f.Scope == "svc" {
+			t.Errorf("the manifest still lists %s", p)
+		}
+	}
+	for _, u := range m.Units {
+		if u.Scope == "svc" {
+			t.Errorf("the manifest still lists %s", u.Name)
+		}
+	}
+}
+
+func TestEmptyBundleRemovesUser(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	sys.users["svc"] = [2]int{2023, 2023}
+	sys.take()
+
+	empty := &bundle.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
+	dry, err := fx.reconcile(empty, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := changes(dry); got[len(got)-1] != "remove user svc (uid 2023, with its home)" {
+		t.Errorf("planned changes = %q, want the user's removal last", got)
+	}
+	if cmds := sys.take(); len(cmds) != 0 {
+		t.Errorf("dry run ran %q", cmds)
+	}
+
+	if _, err := fx.reconcile(empty, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	cmds := sys.take()
+	want := []string{
+		"systemctl --user -M svc@.host daemon-reload",
+		"loginctl disable-linger svc",
+		"systemctl stop user@2023.service",
+		"userdel -r svc",
+	}
+	if i := slices.Index(cmds, want[0]); i < 0 || !slices.Equal(cmds[i:], want) {
+		t.Errorf("commands = %q, want them to end with %q", cmds, want)
+	}
+
+	// The user is gone: removing it again changes nothing.
+	rep, err := fx.reconcile(empty, &blobs{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Changes) != 0 || len(rep.Actions) != 0 {
+		t.Errorf("second removal = %+v, want nothing", rep)
+	}
+}
+
+func TestUserRemovalIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		bundles func() []*bundle.Resolved
+		uid     int
+	}{{
+		name: "bundle isn't empty",
+		bundles: func() []*bundle.Resolved {
+			res, _ := svcSpec()
+			res.RemoveUsers = []string{"svc"}
+			return []*bundle.Resolved{res}
+		},
+		uid: 2023,
+	}, {
+		name: "another bundle declares the user",
+		bundles: func() []*bundle.Resolved {
+			res, _ := svcSpec()
+			res.Scope = "renamed"
+			return []*bundle.Resolved{res, {Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
+		},
+		uid: 2023,
+	}, {
+		name: "user hl didn't create",
+		bundles: func() []*bundle.Resolved {
+			return []*bundle.Resolved{{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
+		},
+		uid: 2023,
+	}, {
+		name: "system user",
+		bundles: func() []*bundle.Resolved {
+			return []*bundle.Resolved{{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
+		},
+		uid: 100,
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, sys := newSystemdFixture(t)
+			sys.users["svc"] = [2]int{tc.uid, tc.uid}
+			if _, err := fx.agent.Reconcile(context.Background(), tc.bundles(), &blobs{}, false); err == nil {
+				t.Fatal("removal succeeded")
+			}
+			if cmds := sys.take(); slices.Contains(cmds, "userdel -r svc") {
+				t.Errorf("ran %q", cmds)
+			}
+		})
+	}
+}
+
+// A manifest written before users were recorded knows the service's user by
+// its files, which the removal forgets: a failed userdel can still be retried.
+func TestFailedUserRemovalOfOldManifestIsRetried(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	m, err := fx.agent.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Users = nil
+	if err := fx.agent.writeManifest(m); err != nil {
+		t.Fatal(err)
+	}
+	sys.users["svc"] = [2]int{2023, 2023}
+	sys.fail["userdel -r svc"] = true
+	sys.take()
+
+	empty := &bundle.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
+	if _, err := fx.reconcile(empty, &blobs{}, false); err == nil {
+		t.Fatal("removal succeeded despite userdel failing")
+	}
+	if m, err = fx.agent.Manifest(); err != nil {
+		t.Fatal(err)
+	}
+	if m.Users["svc"] != "svc" {
+		t.Errorf("manifest users = %v, want svc kept for a retry", m.Users)
+	}
+
+	sys.fail["userdel -r svc"] = false
+	sys.take()
+	if _, err := fx.reconcile(empty, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if cmds := sys.take(); !slices.Contains(cmds, "userdel -r svc") {
+		t.Errorf("retry ran %q, want userdel", cmds)
+	}
+	if m, err = fx.agent.Manifest(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Users["svc"]; ok {
+		t.Errorf("manifest users = %v, want svc gone", m.Users)
+	}
+}
+
+func TestUserOwningAnotherScopesFileIsKept(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	// Another scope took over the service's files, owner included.
+	res.Scope = "renamed"
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	sys.users["svc"] = [2]int{2023, 2023}
+	sys.take()
+
+	empty := &bundle.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
+	if _, err := fx.reconcile(empty, &blobs{}, false); err == nil || !strings.Contains(err.Error(), "managed by renamed") {
+		t.Fatalf("err = %v, want a refusal naming the other scope", err)
+	}
+	if cmds := sys.take(); len(cmds) != 0 {
+		t.Errorf("ran %q", cmds)
 	}
 }
 

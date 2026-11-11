@@ -18,7 +18,8 @@ const ScopeHost = "host"
 type Resolved struct {
 	Host string `json:"host"`
 	// Scope bounds removals: only manifest entries of this scope that are no
-	// longer in the bundle are removed.
+	// longer in the bundle are removed. A bundle that declares nothing removes
+	// its scope from the host.
 	Scope    string           `json:"scope"`
 	Platform Platform         `json:"platform"`
 	Packages []string         `json:"packages,omitempty"`
@@ -27,6 +28,17 @@ type Resolved struct {
 	Files    []ResolvedFile   `json:"files"`
 	Secrets  []ResolvedSecret `json:"secrets,omitempty"`
 	Units    []Unit           `json:"units"`
+	// RemoveUsers are users the agent deletes, with their groups and homes,
+	// once the scope's units are stopped and its files removed. Only an empty
+	// bundle removes users.
+	RemoveUsers []string `json:"removeUsers,omitempty"`
+}
+
+// Empty reports whether the bundle declares nothing. Users it removes don't
+// count.
+func (r *Resolved) Empty() bool {
+	return len(r.Packages) == 0 && len(r.Users) == 0 && len(r.Dirs) == 0 &&
+		len(r.Files) == 0 && len(r.Secrets) == 0 && len(r.Units) == 0
 }
 
 // ResolvedFile is a file of a Resolved bundle.
@@ -60,6 +72,10 @@ type Manifest struct {
 	Scopes map[string]time.Time    `json:"scopes,omitempty"`
 	Files  map[string]ManifestFile `json:"files"`
 	Units  []ManifestUnit          `json:"units"`
+	// Users maps each user a bundle declared to its scope, so the agent only
+	// removes users it created for that scope. A user stays until it's
+	// removed, even once its scope is.
+	Users map[string]string `json:"users,omitempty"`
 }
 
 // ManifestVersion is the current Manifest.Version.
@@ -130,8 +146,8 @@ func (c Change) Writes() bool { return c.Kind != Adopt }
 // Action is a unit command the agent runs or would run.
 type Action struct {
 	Unit string `json:"unit"`
-	// Verb is "start", "restart" or "stop"; or "run" for a file's trigger,
-	// whose command line is in Unit.
+	// Verb is "start", "restart", "stop" or "disable"; or "run" for a file's
+	// trigger, whose command line is in Unit.
 	Verb string `json:"verb"`
 }
 

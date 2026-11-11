@@ -24,10 +24,10 @@ type Driver struct {
 	Root string
 }
 
-// Run runs the unit's script with verb as its argument. Enabling does
-// nothing: a script is enabled by existing.
+// Run runs the unit's script with verb as its argument. Enabling and
+// disabling do nothing: a script is enabled by existing.
 func (d Driver) Run(ctx context.Context, u bundle.Unit, verb string) error {
-	if verb == "enable" {
+	if verb == "enable" || verb == "disable" {
 		return nil
 	}
 	cmd := exec.CommandContext(ctx, filepath.Join(d.Root, bundle.InitDDir, u.Name), verb)
