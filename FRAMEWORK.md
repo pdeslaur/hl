@@ -675,6 +675,10 @@ doesn't hold up the rest:
    Only the secret's user can read the label, and it can read the value too. The
    manifest exchange doesn't observe secrets, so their values are always sent;
    they're held in memory (at most 1 MiB each), never written to disk.
+   `podman secret ls` lists each lingering user's secrets; one carrying the label
+   that its bundle no longer declares, such as a renamed secret's old name, is
+   removed with `podman secret rm` once the units have run, so restarted pods no
+   longer use it. A secret without the label, created by hand, is left alone.
 8. **Manifest**: write `manifest.json` (path → sha256, owner, mode, unit, scope;
    units by scope; users by the scope that declared them), before any unit runs,
    so a failing unit doesn't leave written files unaccounted for. A user stays

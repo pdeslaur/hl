@@ -215,19 +215,20 @@ type userRemoval struct {
 }
 
 type plan struct {
-	report       bundle.Report
-	packages     []string
-	users        []userOp
-	userRemovals []userRemoval
-	dirs         []dirOp
-	files        []fileOp
-	removals     []string
-	stops        []bundle.Unit
-	reloads      []bundle.Manager
-	actions      []bundle.Unit
-	verbs        []string
-	secrets      []secretOp
-	triggers     [][]string
+	report         bundle.Report
+	packages       []string
+	users          []userOp
+	userRemovals   []userRemoval
+	dirs           []dirOp
+	files          []fileOp
+	removals       []string
+	stops          []bundle.Unit
+	reloads        []bundle.Manager
+	actions        []bundle.Unit
+	verbs          []string
+	secrets        []secretOp
+	secretRemovals []secretOp
+	triggers       [][]string
 }
 
 // plan compares one bundle with the host. claimed holds what every bundle of
@@ -354,6 +355,28 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		p.secrets = append(p.secrets, op)
 		if s.Unit != "" {
 			changedUnits[s.Unit] = true
+		}
+	}
+
+	// A user's secrets all come from the bundle declaring it, so the ones it
+	// no longer declares go. Only lingering users have the runtime directory
+	// podman needs; one the apply creates or starts lingering has none to
+	// remove.
+	declared := map[string]bool{}
+	for _, s := range res.Secrets {
+		declared[s.User+"/"+s.Name] = true
+	}
+	for _, u := range res.Users {
+		if !u.Linger || slices.ContainsFunc(p.users, func(op userOp) bool { return op.user.Name == u.Name }) {
+			continue
+		}
+		stale, err := a.staleSecrets(ctx, u, declared)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range stale {
+			change(bundle.Change{Kind: bundle.Remove, Path: "podman secret " + u.Name + "/" + name})
+			p.secretRemovals = append(p.secretRemovals, secretOp{secret: bundle.ResolvedSecret{User: u.Name, Name: name}, user: u})
 		}
 	}
 
@@ -725,6 +748,15 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 		}
 	}
 	wg.Wait()
+
+	// Secrets go once the restarted pods' containers no longer use them.
+	for _, p := range plans {
+		for _, op := range p.secretRemovals {
+			if err := a.removeSecret(ctx, op); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
 	return reports, errors.Join(append(errs, unitErrs...)...)
 }
 

@@ -76,7 +76,7 @@ func (f *fakeSystem) Run(_ context.Context, name string, args ...string) error {
 	return nil
 }
 
-// Command fakes `podman secret inspect` and `podman secret create`, run
+// Command fakes `podman secret` ls, rm, inspect and create, run
 // through runuser -u USER -- env ... podman.
 func (f *fakeSystem) Command(_ context.Context, stdin io.Reader, name string, args ...string) ([]byte, error) {
 	cmd := strings.Join(append([]string{name}, args...), " ")
@@ -94,6 +94,20 @@ func (f *fakeSystem) Command(_ context.Context, stdin io.Reader, name string, ar
 	user := args[1]
 	i := slices.Index(args, "podman")
 	switch sub := args[i+1:]; {
+	case len(sub) >= 2 && sub[0] == "secret" && sub[1] == "ls":
+		var out strings.Builder
+		for key := range f.secrets {
+			if u, name, _ := strings.Cut(key, "/"); u == user {
+				fmt.Fprintln(&out, name)
+			}
+		}
+		return []byte(out.String()), nil
+	case len(sub) == 3 && sub[0] == "secret" && sub[1] == "rm":
+		if _, ok := f.secrets[user+"/"+sub[2]]; !ok || f.fail[cmd] {
+			return nil, errors.New("no such secret")
+		}
+		delete(f.secrets, user+"/"+sub[2])
+		return nil, nil
 	case len(sub) >= 3 && sub[0] == "secret" && sub[1] == "inspect":
 		label, ok := f.secrets[user+"/"+sub[2]]
 		if !ok {
@@ -112,6 +126,12 @@ func (f *fakeSystem) Command(_ context.Context, stdin io.Reader, name string, ar
 		return nil, nil
 	}
 	return nil, fmt.Errorf("unexpected command %s", cmd)
+}
+
+// listSecrets is the command listing a service user's podman secrets, which
+// planning runs for every lingering user.
+func listSecrets(user string) string {
+	return fmt.Sprintf("runuser -u %s -- env -C /home/%s XDG_RUNTIME_DIR=/run/user/%d podman secret ls --noheading --format {{.Name}}", user, user, os.Getuid())
 }
 
 func (f *fakeSystem) take() []string {
@@ -216,6 +236,7 @@ func TestServiceNoopThenChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEqual(t, "commands without changes", sys.take(), []string{
+		listSecrets("svc"),
 		"systemctl enable network-svc.service",
 		"systemctl start network-svc.service",
 		"systemctl --user -M svc@.host start svc-pod.service",
@@ -231,6 +252,7 @@ func TestServiceNoopThenChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEqual(t, "commands after a quadlet change", sys.take(), []string{
+		listSecrets("svc"),
 		"systemctl --user -M svc@.host daemon-reload",
 		"systemctl enable network-svc.service",
 		"systemctl start network-svc.service",
@@ -256,6 +278,7 @@ func TestRemovedUnitFileReloads(t *testing.T) {
 	}
 	cmds := sys.take()
 	want := []string{
+		listSecrets("svc"),
 		"systemctl stop network-svc.service",
 		"systemctl disable network-svc.service",
 		"systemctl stop svc-netns-bind.service",
@@ -565,6 +588,46 @@ func TestPodmanSecret(t *testing.T) {
 	assertEqual(t, "value", sys.values["svc/svc-oidc"], "n3w")
 	if !slices.Contains(rep.Actions, bundle.Action{Unit: "svc-pod.service", Verb: "restart"}) {
 		t.Errorf("actions = %v, want the pod restarted", rep.Actions)
+	}
+}
+
+// A secret hl wrote that the bundle no longer declares is removed after the
+// pod restarts; one without hl's label, created by hand, is kept.
+func TestPodmanSecretRemoved(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	withSecret(res, b, "s3cret")
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	sys.secrets["svc/by-hand"] = ""
+	sys.take()
+
+	res, _ = svcSpec()
+	rep, err := fx.reconcile(res, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "changes", changes(rep), []string{"remove podman secret svc/svc-oidc"})
+	if _, ok := sys.secrets["svc/svc-oidc"]; !ok {
+		t.Error("a dry run removed the secret")
+	}
+
+	res, b = svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sys.secrets["svc/svc-oidc"]; ok {
+		t.Error("kept the secret the bundle no longer declares")
+	}
+	if _, ok := sys.secrets["svc/by-hand"]; !ok {
+		t.Error("removed a secret hl didn't write")
+	}
+	cmds := sys.take()
+	rm := slices.IndexFunc(cmds, func(c string) bool { return strings.HasSuffix(c, "podman secret rm svc-oidc") })
+	start := slices.IndexFunc(cmds, func(c string) bool { return strings.Contains(c, "svc-pod.service") })
+	if rm < 0 || start < 0 || rm < start {
+		t.Errorf("commands = %v, want the secret removed after the pod's units run", cmds)
 	}
 }
 
