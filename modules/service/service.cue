@@ -132,7 +132,8 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	bypassPaths: *[] | [...string]
 	// Query parameters that skip auth when they have these values.
 	bypassQuery: [string]: string
-	// Headers that skip auth when they have these values.
+	// Headers that skip auth together: a request skips it only when it has
+	// every one of them, with these values.
 	bypassHeaders: [string]: schema.#Secret
 	// Headers set on authenticated requests before they reach the service.
 	setHeaders: [string]: schema.#Secret

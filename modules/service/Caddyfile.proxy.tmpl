@@ -5,8 +5,12 @@
         not path {{.Auth.BypassPaths}}
 {{- end}}{{if .Auth.BypassQuery}}
         not query {{.Auth.BypassQuery}}
-{{- end}}{{range .Auth.BypassHeaders}}
-        not header {{.Name}} "{{.Value}}"
+{{- end}}{{if .Auth.BypassHeaders}}
+        not {
+{{- range .Auth.BypassHeaders}}
+            header {{.Name}} "{{.Value}}"
+{{- end}}
+        }
 {{- end}}
     }
     handle @protected {

@@ -17,8 +17,11 @@ services: media: {
 			cookieDomain: "media.example.com"
 			bypassPaths: ["/ping", "/api/*"]
 			bypassQuery: apikey: "0123456789abcdef"
-			bypassHeaders: Authorization: op: "Media/AUTHORIZATION"
-			setHeaders: Authorization: op:    "Media/AUTHORIZATION"
+			bypassHeaders: {
+				"X-Client-Token": op: "Media/CLIENT_TOKEN"
+				"X-Api-Key": op:      "Media/API_KEY"
+			}
+			setHeaders: Authorization: op: "Media/AUTHORIZATION"
 		}
 	}
 	files: "settings.json": """

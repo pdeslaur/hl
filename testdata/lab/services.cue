@@ -30,6 +30,6 @@ services: [Name=string]: S=(service.#Service & {
 			_port: m.health.port
 		}
 		address:  "\(Callee).example.com:\(_port)"
-		spiffeID:  "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
+		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
 	}
 })

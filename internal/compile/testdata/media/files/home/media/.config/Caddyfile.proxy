@@ -2,7 +2,10 @@ media.example.com {
     @protected {
         not path /ping /api/*
         not query apikey=0123456789abcdef
-        not header Authorization "«op:Media/AUTHORIZATION»"
+        not {
+            header X-Api-Key "«op:Media/API_KEY»"
+            header X-Client-Token "«op:Media/CLIENT_TOKEN»"
+        }
     }
     handle @protected {
         pocketid_auth {
