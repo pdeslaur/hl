@@ -51,7 +51,8 @@ func paintDiff(diff string) string {
 		case strings.HasPrefix(text, "+"):
 			text = paint(text, green)
 		}
-		b.WriteString(text + "\n")
+		b.WriteString(text)
+		b.WriteByte('\n')
 	}
 	return b.String()
 }
