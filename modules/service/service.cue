@@ -111,6 +111,8 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	// Kernel parameters for the pod's namespaces, e.g. "net.ipv4.ip_forward=1".
 	sysctls: *[] | [...string]
 	health?: {
+		// Run with /bin/sh -c, or without a shell as a JSON array, e.g.
+		// ["/bin/app", "healthcheck"], for images that have none.
 		cmd:          string
 		interval?:    string
 		timeout?:     string
