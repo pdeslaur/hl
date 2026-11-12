@@ -12,6 +12,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/netplan"
 	"github.com/pdeslaur/home-infra/hl/modules/nfs"
 	"github.com/pdeslaur/home-infra/hl/modules/restic"
+	"github.com/pdeslaur/home-infra/hl/modules/spire"
 )
 
 hosts: [Name=string]: schema.#Host & {
@@ -80,6 +81,20 @@ hosts: pi01: {
 			report: {
 				url: "https://status.example.com"
 				token: op: "Status/BACKUP_TOKEN"
+			}
+		}
+		"spire": spire.#Agent & {
+			release: {
+				url:     "https://example.com/spire-linux-arm64.tar.gz"
+				sha256:  "3333333333333333333333333333333333333333333333333333333333333333"
+				extract: "spire/bin/spire-agent"
+			}
+			trustDomain: "example.com"
+			server: address: "spire-server.example.com"
+			trustBundleURL: "https://oidc.example.com/keys"
+			x509pop: {
+				certificate: "-----BEGIN CERTIFICATE-----\npi01\n-----END CERTIFICATE-----\n"
+				key: op: "SPIRE/PI01_X509POP_KEY"
 			}
 		}
 	}

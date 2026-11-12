@@ -1,0 +1,41 @@
+agent {
+    data_dir = "/var/lib/spire-agent"
+    log_level = "INFO"
+    server_address = "{{.Server.Address}}"
+    server_port = "{{.Server.Port}}"
+    socket_path = "/run/spire/agent/public/api.sock"
+    trust_domain = "{{.TrustDomain}}"
+    # Read only without a saved bundle; then the server keeps it current.
+    trust_bundle_url = "{{.TrustBundleURL}}"
+    trust_bundle_format = "spiffe"
+    # After 10 minutes of not trusting the server, as when it lost its keys,
+    # fetches the bundle and attests again, if x509pop supports it.
+    rebootstrap_mode = "auto"
+    availability_target = "{{.AvailabilityTarget}}"
+}
+
+plugins {
+    NodeAttestor "x509pop" {
+        plugin_data {
+            certificate_path = "/etc/spire-agent/x509pop.pem"
+            private_key_path = "/run/credentials/spire-agent.service/x509pop.key"
+        }
+    }
+
+    # Persists the agent's SVID, so a restart needs neither the internet nor
+    # a new attestation.
+    KeyManager "disk" {
+        plugin_data {
+            directory = "/var/lib/spire-agent"
+        }
+    }
+
+    # systemd:id:user@<uid>.service for a rootless service's containers.
+    WorkloadAttestor "systemd" {
+        plugin_data {}
+    }
+
+    WorkloadAttestor "unix" {
+        plugin_data {}
+    }
+}

@@ -1,0 +1,41 @@
+[Unit]
+Description=SPIRE agent, serving SPIFFE identities to this host's services
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/spire-agent run -config /etc/spire-agent/agent.conf
+Restart=always
+RestartSec=5
+
+DynamicUser=yes
+StateDirectory=spire-agent
+StateDirectoryMode=0700
+# Every service's sidecars connect to the socket; the agent opens it to all.
+RuntimeDirectory=spire/agent/public
+RuntimeDirectoryMode=0755
+LoadCredential=x509pop.key:/etc/spire-agent/x509pop.key
+
+# Attestation reads /proc and asks systemd over the system bus; nothing more.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

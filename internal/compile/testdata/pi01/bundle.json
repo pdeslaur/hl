@@ -18,6 +18,11 @@
       "path": "/var/lib/lego/bin",
       "owner": "root:root",
       "mode": "0700"
+    },
+    {
+      "path": "/etc/spire-agent",
+      "owner": "root:root",
+      "mode": "0755"
     }
   ],
   "files": [
@@ -158,6 +163,48 @@
       "contents": "files/etc/systemd/system/mnt-nas-media.mount"
     },
     {
+      "path": "/usr/local/bin/spire-agent",
+      "owner": "root:root",
+      "mode": "0755",
+      "unit": "spire-agent.service",
+      "artifact": {
+        "url": "https://example.com/spire-linux-arm64.tar.gz",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "extract": "spire/bin/spire-agent"
+      }
+    },
+    {
+      "path": "/etc/spire-agent/x509pop.pem",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/x509pop.pem"
+    },
+    {
+      "path": "/etc/spire-agent/x509pop.key",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/x509pop.key"
+    },
+    {
+      "path": "/etc/spire-agent/agent.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/agent.conf"
+    },
+    {
+      "path": "/etc/systemd/system/spire-agent.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spire-agent.service"
+    },
+    {
       "path": "/var/lib/lego/install-cert",
       "owner": "root:root",
       "mode": "0755",
@@ -205,6 +252,14 @@
       },
       "name": "mnt-nas-media.mount",
       "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "spire-agent.service",
+      "onChange": "restart",
       "enable": true
     }
   ]

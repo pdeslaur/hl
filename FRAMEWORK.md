@@ -308,6 +308,7 @@ downloads stay `bundle.Artifact` references.
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use); `nfs-common` |
 | `restic` | `/etc/restic-env` (repository and its password, and where runs report), a trigger starting the repository's mount, then running `restic init` when the repository has no config; `restic-succeeded@` and `restic-failed@` units the backups run on success or failure, pushing the result to a Gatus external endpoint when `report` is set; with `prune`, a nightly `restic-prune.timer` (one host per repository: backups only forget); `restic`, and `curl` with `report` |
 | `cockpit.tls` | lego deploy hook copying the certificate into `/etc/cockpit/ws-certs.d` and restarting Cockpit if it runs |
+| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (root-only, handed over with `LoadCredential=`); a hardened `spire-agent.service` with a dynamic user, its data in `/var/lib/spire-agent` and the Workload API socket in `/run/spire/agent/public` (restarted on change) |
 
 The host modules replaced pyinfra's `deploys/` one for one, as small modules like
 the JetKVM's. A module needing a program declares its Debian package with
