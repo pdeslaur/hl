@@ -1,0 +1,29 @@
+[Unit]
+Description=Restore spire-server's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=spire-server
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/spire-server" "XDG_RUNTIME_DIR=/run/user/2004"
+# Podman creates the volumes, as starting the pod would, before restic fills
+# them.
+ExecStartPre=podman volume create --ignore spire-server-data
+ExecStartPre=podman volume create --ignore spire-server-admin
+# Restores each volume on its own, so that --delete, removing what the
+# snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
+# backup is, it maps the containers' uids onto this host's subuids.
+ExecStart=podman unshare restic restore %i:/home/spire-server/.local/share/containers/storage/volumes/spire-server-data \
+  --retry-lock 1h \
+  --tag spire-server \
+  --target /home/spire-server/.local/share/containers/storage/volumes/spire-server-data \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/spire-server/.local/share/containers/storage/volumes/spire-server-admin \
+  --retry-lock 1h \
+  --tag spire-server \
+  --target /home/spire-server/.local/share/containers/storage/volumes/spire-server-admin \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=spire-server-restore

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "hl-svc-exitnode",
+    "spiffeID": "spiffe://example.com/svc/exitnode",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/pi02",
+    "selectors": [
+      "systemd:id:user@2003.service"
+    ]
+  },
+  {
+    "id": "hl-svc-site",
+    "spiffeID": "spiffe://example.com/svc/site",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",
+    "selectors": [
+      "systemd:id:user@2001.service"
+    ]
+  }
+]

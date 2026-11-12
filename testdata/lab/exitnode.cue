@@ -5,6 +5,7 @@ package lab
 services: exitnode: {
 	uid:     2003
 	network: "dmz"
+	spiffe: {}
 	secrets: AUTHKEY: op: "ExitNode/AUTHKEY"
 	containers: node: {
 		image: "docker.io/example/exitnode:latest"

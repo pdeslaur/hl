@@ -26,16 +26,18 @@ var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(fil
 
 // Service mirrors #Service.
 type Service struct {
-	Name       string                  `json:"name"`
-	UID        int                     `json:"uid"`
-	Network    string                  `json:"network"`
-	Net        Network                 `json:"net"`
-	HTTPS      *HTTPS                  `json:"https,omitempty"`
-	Files      map[string]File         `json:"files"`
-	Secrets    map[string]PodmanSecret `json:"secrets"`
-	NoBackup   []string                `json:"noBackup"`
-	AppArmor   *AppArmor               `json:"apparmor,omitempty"`
-	Containers map[string]Container    `json:"containers"`
+	Name     string                  `json:"name"`
+	UID      int                     `json:"uid"`
+	Network  string                  `json:"network"`
+	Net      Network                 `json:"net"`
+	HTTPS    *HTTPS                  `json:"https,omitempty"`
+	Files    map[string]File         `json:"files"`
+	Secrets  map[string]PodmanSecret `json:"secrets"`
+	NoBackup []string                `json:"noBackup"`
+	AppArmor *AppArmor               `json:"apparmor,omitempty"`
+	// Spiffe renders nothing here: spire.#Entries reads it.
+	Spiffe     *struct{}            `json:"spiffe,omitempty"`
+	Containers map[string]Container `json:"containers"`
 }
 
 // Network mirrors schema.#Network.

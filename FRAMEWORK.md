@@ -309,6 +309,7 @@ downloads stay `bundle.Artifact` references.
 | `restic` | `/etc/restic-env` (repository and its password, and where runs report), a trigger starting the repository's mount, then running `restic init` when the repository has no config; `restic-succeeded@` and `restic-failed@` units the backups run on success or failure, pushing the result to a Gatus external endpoint when `report` is set; with `prune`, a nightly `restic-prune.timer` (one host per repository: backups only forget); `restic`, and `curl` with `report` |
 | `cockpit.tls` | lego deploy hook copying the certificate into `/etc/cockpit/ws-certs.d` and restarting Cockpit if it runs |
 | `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (root-only, handed over with `LoadCredential=`); a `spire-agent` system user (uid 1990: the system bus refuses dynamic users); a hardened `spire-agent.service`, its data in `/var/lib/spire-agent` and the Workload API socket in `/run/spire/agent/public` (restarted on change) |
+| `spire.#Entries` | CUE only, no Go: the registration entries of the services that set `spiffe`, for the reconciler in the server's pod; each parented on its host's agent and selecting `systemd:id:user@<uid>.service` |
 
 The host modules replaced pyinfra's `deploys/` one for one, as small modules like
 the JetKVM's. A module needing a program declares its Debian package with
@@ -428,7 +429,7 @@ container dependencies must name another container of the service (a typo like
 `noBackup` must name a volume a container mounts. Secure defaults (`user: "10001"`, `caps.drop: ["ALL"]`, `noNewPrivileges`,
 `autoUpdate: "registry"`) come from the schema; gluetun opts out of the user,
 `caps.drop` and `noNewPrivileges` defaults, as it did under pyinfra. `health` is
-podman's view of a container; `monitor` is Gatus's view of the service from outside.
+podman's view of a container; `monitor` is Gatus's view of the service from outside. `spiffe` gives the service a SPIFFE ID; the service module renders nothing for it, `spire.#Entries` reads it.
 
 A service is one instance of the `service` module, whose options are `#Service`.
 Services lean hardest on references between units: every quadlet file and the

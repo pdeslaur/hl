@@ -1,0 +1,19 @@
+[Container]
+Image=ghcr.io/spiffe/spire-server:1.16.0
+ContainerName=spire-server-app
+DropCapability=ALL
+Group=10001
+HealthCmd=["/opt/spire/bin/spire-server", "healthcheck", "-socketPath", "/opt/spire/admin/api.sock"]
+NoNewPrivileges=true
+Notify=healthy
+Pod=spire-server.pod
+User=10001
+Volume=spire-server-data.volume:/opt/spire/data:z
+Volume=spire-server-keys.volume:/opt/spire/keys:z
+Volume=spire-server-admin.volume:/opt/spire/admin:z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

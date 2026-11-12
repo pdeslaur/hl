@@ -1,0 +1,33 @@
+[Unit]
+Description=Restic backup for spire-server
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@spire-server.service
+OnFailure=restic-failed@spire-server.service
+
+[Service]
+Type=oneshot
+User=spire-server
+EnvironmentFile=/etc/restic-env
+Environment="XDG_CACHE_HOME=/tmp/spire-server"
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi02 \
+  --tag spire-server \
+  --exclude-if-present .nobackup \
+  /home/spire-server/.local/share/containers/storage/volumes/ \
+  /home/spire-server/.config
+# One history per service, whichever hosts it ran on. The host given
+# restic's prune option prunes the repository.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag spire-server \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4
+# Stopped rather than holding the repository's lock indefinitely, as on a
+# hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=spire-server-backup

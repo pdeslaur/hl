@@ -31,6 +31,9 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 		profile: =~"^[a-z0-9_.-]+$"
 		local:   string
 	}
+	// Gives the service's processes a SPIFFE ID, spiffe://<trust
+	// domain>/svc/<name>: spire.#Entries renders its registration entry.
+	spiffe?: {}
 	containers: [string]: #Container
 }
 

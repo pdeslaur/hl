@@ -109,5 +109,5 @@ hosts: pi02: {
 		repository: "/srv/restic"
 		password: op: "RESTIC_PASSWORD"
 	}
-	services: ["exitnode"]
+	services: ["exitnode", "spire-server"]
 }

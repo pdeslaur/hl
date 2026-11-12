@@ -7,6 +7,7 @@ package lab
 services: site: {
 	uid:     2001
 	network: "lan"
+	spiffe: {}
 	https: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]

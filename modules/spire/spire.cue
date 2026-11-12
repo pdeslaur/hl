@@ -1,6 +1,33 @@
 package spire
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import (
+	"list"
+
+	"github.com/pdeslaur/home-infra/hl/schema"
+)
+
+// #Entries renders the registration entries of the services that set spiffe,
+// as the reconciler (ghcr.io/pdeslaur/oci-spire-entries) in the server's pod
+// reads them. Each entry is parented on the agent of the host the service runs
+// on, so only that host's agent can obtain it, and selects the processes of
+// the service's user: rootless podman puts them all under its
+// user@<uid>.service. Sorted by service, so a move changes one entry.
+#Entries: {
+	trustDomain: string
+	// Where services run, and their uids.
+	hosts: [string]: services: [...string]
+	services: [string]: {uid: int, spiffe?: {}}
+
+	// The prefix of the entry IDs the reconciler owns.
+	prefix: "hl-"
+	_placement: {for h, host in hosts for s in host.services {(s): h}}
+	entries: [for s in list.SortStrings([for s, _ in _placement {s}]) if services[s].spiffe != _|_ {
+		id:       "\(prefix)svc-\(s)"
+		spiffeID: "spiffe://\(trustDomain)/svc/\(s)"
+		parentID: "spiffe://\(trustDomain)/spire/agent/x509pop/\(_placement[s])"
+		selectors: ["systemd:id:user@\(services[s].uid).service"]
+	}]
+}
 
 // #Agent runs the SPIRE agent as a hardened systemd service with its own
 // user. It attests the host with x509pop, and serves the Workload API to every
