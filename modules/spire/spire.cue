@@ -2,12 +2,15 @@ package spire
 
 import "github.com/pdeslaur/home-infra/hl/schema"
 
-// #Agent runs the SPIRE agent as a hardened systemd service with a dynamic
+// #Agent runs the SPIRE agent as a hardened systemd service with its own
 // user. It attests the host with x509pop, and serves the Workload API to every
 // service at /run/spire/agent/public/api.sock, attesting workloads by their
 // systemd unit and unix user.
 #Agent: {
 	module: "spire.agent"
+	// The agent's user and group: static, since the system bus refuses
+	// dynamic users, and the systemd attestor needs it. Below the services' uids.
+	uid: *1990 | int & >=1000 & <2000
 	// The SPIRE release for the host's architecture, extracting spire-agent.
 	release:     schema.#Artifact
 	trustDomain: string

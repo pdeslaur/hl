@@ -19,6 +19,8 @@ var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(fil
 const (
 	owner = "root:root"
 	unit  = "spire-agent.service"
+	user  = "spire-agent"
+	data  = "/var/lib/spire-agent"
 	conf  = "/etc/spire-agent"
 	bin   = "/usr/local/bin/spire-agent"
 	// SocketDir holds the Workload API socket; sidecars mount it.
@@ -27,6 +29,7 @@ const (
 
 // Agent mirrors #Agent.
 type Agent struct {
+	UID         int             `json:"uid"`
 	Release     bundle.Artifact `json:"release"`
 	TrustDomain string          `json:"trustDomain"`
 	Server      struct {
@@ -41,15 +44,17 @@ type Agent struct {
 	AvailabilityTarget string `json:"availabilityTarget"`
 }
 
-// Render adds the agent binary, its config, the host's x509pop certificate and
-// key, and its systemd service, restarted when any of them changes. systemd
-// creates the dynamic user, the data directory and the socket's directory;
-// the key, readable only by root, reaches the agent as a credential.
+// Render adds the agent's user, binary, config, the host's x509pop certificate
+// and key, and its systemd service, restarted when any of them changes.
+// systemd creates the data directory and the socket's directory; the key,
+// readable only by root, reaches the agent's user as a credential.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("spire.agent doesn't support %s's init, %s", h.Name, h.Platform.Init)
 	}
 	system := bundle.Manager{Init: bundle.Systemd}
+
+	b.User(bundle.User{Name: user, UID: a.UID, GID: a.UID, Home: data, Shell: "/usr/sbin/nologin"})
 
 	release := a.Release
 	b.File(bundle.File{Path: bin, Owner: owner, Mode: 0o755, Unit: unit, Artifact: &release})

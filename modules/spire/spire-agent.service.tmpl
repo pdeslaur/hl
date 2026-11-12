@@ -8,7 +8,8 @@ ExecStart=/usr/local/bin/spire-agent run -config /etc/spire-agent/agent.conf
 Restart=always
 RestartSec=5
 
-DynamicUser=yes
+User=spire-agent
+Group=spire-agent
 StateDirectory=spire-agent
 StateDirectoryMode=0700
 # Every service's sidecars connect to the socket; the agent opens it to all.

@@ -13,6 +13,15 @@
     "isc-dhcp-client",
     "nfs-common"
   ],
+  "users": [
+    {
+      "name": "spire-agent",
+      "uid": 1990,
+      "gid": 1990,
+      "home": "/var/lib/spire-agent",
+      "shell": "/usr/sbin/nologin"
+    }
+  ],
   "dirs": [
     {
       "path": "/var/lib/lego/bin",
