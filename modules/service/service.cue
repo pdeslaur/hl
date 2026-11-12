@@ -52,6 +52,18 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 		callers: [string, ...string]
 		// The callers' SPIFFE IDs, which the spec derives.
 		allow: [string, ...string]
+		// Callers allowed only a GET of path, such as a health check: a
+		// second ghostunnel sidecar, mtls-health, listens on port and forwards
+		// to the Caddy sidecar, which sends target that request alone, its
+		// path exactly path, without a query or a body, and refuses anything
+		// else. Its callers list this service in their calls too, and reach it
+		// on this port instead. Needs https, for the sidecar.
+		health?: {
+			port: int & >=1024 & <65536
+			path: =~"^/[A-Za-z0-9/._-]*$"
+			callers: [string, ...string]
+			allow: [string, ...string]
+		}
 	}
 	// Services this one calls over mTLS, by name, each listing it in its
 	// mtls.callers: a ghostunnel sidecar for each listens on

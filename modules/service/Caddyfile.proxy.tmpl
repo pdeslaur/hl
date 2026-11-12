@@ -113,3 +113,24 @@
         propagation_timeout 60m
     }
 }
+{{- if .Health}}
+
+# mtls.health's callers, through their own ghostunnel sidecar: a GET of the
+# path alone, without a body, sent on as exactly that path, without a query.
+http://:{{.Health.Listen}} {
+    bind 127.0.0.1
+    @health {
+        method GET
+        path {{.Health.Path}}
+        header !Content-Length
+        header !Transfer-Encoding
+    }
+    handle @health {
+        rewrite * {{.Health.Path}}?
+        reverse_proxy localhost:{{.Health.Target}}
+    }
+    handle {
+        respond 403
+    }
+}
+{{- end}}

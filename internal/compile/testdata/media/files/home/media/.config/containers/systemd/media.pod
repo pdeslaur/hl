@@ -5,6 +5,7 @@ After=media-network-ready.service
 [Pod]
 Network=ns:/run/hl/media/net
 PodName=media
+AddHost=site:127.0.0.1
 
 [Install]
 WantedBy=default.target

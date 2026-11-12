@@ -49,9 +49,22 @@ type MTLS struct {
 	Port   int `json:"port"`
 	Target int `json:"target"`
 	// Callers are the services' names; ghostunnel allows their IDs.
+	Callers []string    `json:"callers"`
+	Allow   []string    `json:"allow"`
+	Health  *MTLSHealth `json:"health,omitempty"`
+}
+
+// MTLSHealth mirrors #Service.mtls.health.
+type MTLSHealth struct {
+	Port    int      `json:"port"`
+	Path    string   `json:"path"`
 	Callers []string `json:"callers"`
 	Allow   []string `json:"allow"`
 }
+
+// healthPort is where the Caddy sidecar serves mtls.health's callers, on
+// 127.0.0.1.
+const healthPort = 2020
 
 // Call mirrors an entry of #Service.calls.
 type Call struct {
@@ -477,7 +490,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	}
 
 	if s.HTTPS != nil {
-		r.caddy(s.HTTPS)
+		r.caddy(s.HTTPS, s.MTLS)
 		var secrets []string
 		if a := s.HTTPS.Auth; a != nil {
 			oidc := s.Name + "-caddy-oidc"
@@ -549,6 +562,15 @@ func (s *Service) tunnels() ([]containerSpec, error) {
 			args = append(args, "--allow-uri", id)
 		}
 		specs = append(specs, s.tunnel("mtls", args))
+		if h := m.Health; h != nil {
+			args := []string{"server",
+				"--listen", fmt.Sprintf("0.0.0.0:%d", h.Port),
+				"--target", fmt.Sprintf("127.0.0.1:%d", healthPort)}
+			for _, id := range h.Allow {
+				args = append(args, "--allow-uri", id)
+			}
+			specs = append(specs, s.tunnel("mtls-health", args))
+		}
 	}
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
 		c := s.Calls[callee]
@@ -580,6 +602,32 @@ func (s *Service) tunnel(name string, args []string) containerSpec {
 		user:       "10001",
 		volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
 	}
+}
+
+// checkHealth checks mtls.health: the Caddy sidecar serves it, and its
+// callers get nothing more, which they would as mtls.callers too.
+func (s *Service) checkHealth(h *MTLSHealth, claim func(int, string) error, sidecar func(string) error) error {
+	if s.HTTPS == nil {
+		return fmt.Errorf("%s: mtls.health needs https, for the Caddy sidecar", s.Name)
+	}
+	if len(h.Allow) == 0 {
+		return fmt.Errorf("%s: mtls.health allows no callers", s.Name)
+	}
+	for _, c := range h.Callers {
+		if slices.Contains(s.MTLS.Callers, c) {
+			return fmt.Errorf("%s: %s is in both mtls.callers and mtls.health.callers", s.Name, c)
+		}
+	}
+	if _, ok := s.Calls["health"]; ok {
+		return fmt.Errorf("%s: calling a service named health collides with the mtls-health sidecar", s.Name)
+	}
+	if err := sidecar("mtls-health"); err != nil {
+		return err
+	}
+	if err := claim(h.Port, "mtls.health.port"); err != nil {
+		return err
+	}
+	return claim(healthPort, "the Caddy sidecar's health listener")
 }
 
 // checkTunnels checks that the ghostunnel sidecars have names and ports of
@@ -625,6 +673,11 @@ func (s *Service) checkTunnels() error {
 		// The app listens on target, often https.port too.
 		if _, ok := taken[m.Target]; !ok {
 			taken[m.Target] = "mtls.target"
+		}
+		if h := m.Health; h != nil {
+			if err := s.checkHealth(h, claim, sidecar); err != nil {
+				return err
+			}
 		}
 	}
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
@@ -792,7 +845,7 @@ type caddyAuth struct {
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
 
-func (r *renderer) caddy(h *HTTPS) {
+func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 	var sp secretParts
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
@@ -832,8 +885,17 @@ func (r *renderer) caddy(h *HTTPS) {
 	for _, rt := range h.Routes {
 		routes = append(routes, route{rt.Port, strings.Join(rt.Paths, " ")})
 	}
+	type health struct {
+		Listen, Target int
+		Path           string
+	}
+	var hc *health
+	if m != nil && m.Health != nil {
+		hc = &health{Listen: healthPort, Target: m.Target, Path: m.Health.Path}
+	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":          auth,
+		"Health":        hc,
 		"Domains":       strings.Join(h.Domains, ", "),
 		"Port":          h.Port,
 		"Routes":        routes,

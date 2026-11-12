@@ -4,8 +4,8 @@ package lab
 
 // A static site with several domains, an API on another port that a one-shot
 // container migrates first, and a tunnel whose credentials join two secrets.
-// The exit node calls the API over mTLS, and Cloudflare reaches the site
-// through its own tunnel.
+// The exit node calls the API over mTLS, the media service only its health
+// check, and Cloudflare reaches the site through its own tunnel.
 services: site: {
 	uid:     2001
 	network: "lan"
@@ -13,6 +13,11 @@ services: site: {
 		port:   9443
 		target: 9000
 		callers: ["exitnode"]
+		health: {
+			port: 9444
+			path: "/healthz"
+			callers: ["media"]
+		}
 	}
 	https: {
 		port: 8080

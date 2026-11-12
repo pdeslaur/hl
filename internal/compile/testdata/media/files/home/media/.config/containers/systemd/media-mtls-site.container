@@ -1,0 +1,19 @@
+[Container]
+Image=ghcr.io/pdeslaur/oci-ghostunnel:latest
+AutoUpdate=registry
+ContainerName=media-mtls-site
+DropCapability=ALL
+Exec=client --listen 127.0.0.1:9000 --target site.example.com:9444 --verify-uri spiffe://example.com/svc/site --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

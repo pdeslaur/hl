@@ -85,6 +85,37 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "calls.b.localPort is port 8080, which mtls.target uses",
 	}, {
+		name: "health without https",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"},
+				Health: &MTLSHealth{Port: 9444, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+		},
+		want: "mtls.health needs https",
+	}, {
+		name: "health caller with full access",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"},
+				Health: &MTLSHealth{Port: 9444, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+		},
+		want: "g is in both mtls.callers and mtls.health.callers",
+	}, {
+		name: "health on the mtls port",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"},
+				Health: &MTLSHealth{Port: 9443, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+		},
+		want: "mtls.health.port is port 9443, which mtls.port uses",
+	}, {
+		name: "app on the health listener",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 2020, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 2020, Allow: []string{"spiffe://td/svc/a"},
+				Health: &MTLSHealth{Port: 9444, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+		},
+		want: "is port 2020, which https.port uses",
+	}, {
 		name: "container named as a sidecar",
 		edit: func(s *Service) {
 			s.Containers["mtls-b"] = Container{Image: "x.io/a"}

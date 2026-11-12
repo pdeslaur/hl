@@ -70,3 +70,22 @@ www.example.org, example.org {
         propagation_timeout 60m
     }
 }
+
+# mtls.health's callers, through their own ghostunnel sidecar: a GET of the
+# path alone, without a body, sent on as exactly that path, without a query.
+http://:2020 {
+    bind 127.0.0.1
+    @health {
+        method GET
+        path /healthz
+        header !Content-Length
+        header !Transfer-Encoding
+    }
+    handle @health {
+        rewrite * /healthz?
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}

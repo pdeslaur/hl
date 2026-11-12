@@ -18,11 +18,18 @@ services: [Name=string]: S=(service.#Service & {
 	https?: dns01proxy: _acme.dns01proxy
 	https?: auth?: issuer: _pocketid.issuer
 	// The IDs of mTLS callers, and where callees are: their DHCP names. A
-	// caller reaches a callee on the callee's own port by default.
+	// caller reaches a callee on the callee's own port by default, and on its
+	// health port if it is one of the health callers.
 	mtls?: allow: [for c in list.SortStrings(S.mtls.callers) {"spiffe://\(_spire.trustDomain)/svc/\(c)"}]
+	mtls?: health?: allow: [for c in list.SortStrings(S.mtls.health.callers) {"spiffe://\(_spire.trustDomain)/svc/\(c)"}]
 	calls: [Callee=string]: {
-		localPort: *services[Callee].mtls.target | int
-		address:   "\(Callee).example.com:\(services[Callee].mtls.port)"
+		let m = services[Callee].mtls
+		localPort: *m.target | int
+		_port:     *m.port | int
+		if m.health != _|_ if list.Contains(m.health.callers, Name) {
+			_port: m.health.port
+		}
+		address:  "\(Callee).example.com:\(_port)"
 		spiffeID:  "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
 	}
 })

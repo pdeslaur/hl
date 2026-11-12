@@ -6,7 +6,8 @@ package lab
 services: media: {
 	uid:     2002
 	network: "vpn"
-	spiffe: {}
+	// It checks the site's API.
+	calls: site: {}
 	https: {
 		port: 8000
 		domains: ["media.example.com"]
