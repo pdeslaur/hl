@@ -4,10 +4,15 @@ package lab
 
 // A static site with several domains, an API on another port that a one-shot
 // container migrates first, and a tunnel whose credentials join two secrets.
+// The exit node calls the API over mTLS.
 services: site: {
 	uid:     2001
 	network: "lan"
-	spiffe: {}
+	mtls: {
+		port:   9443
+		target: 9000
+		callers: ["exitnode"]
+	}
 	https: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]

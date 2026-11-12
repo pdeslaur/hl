@@ -55,6 +55,35 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.Files = map[string]File{"config": {Parts: []SecretPart{{Op: "KEY", Bcrypt: true}}}}
 		},
 		want: "derive is unset",
+	}, {
+		name: "mtls without callers",
+		edit: func(s *Service) { s.MTLS = &MTLS{Port: 9443, Target: 8080} },
+		want: "allows no callers",
+	}, {
+		name: "mtls to itself",
+		edit: func(s *Service) { s.MTLS = &MTLS{Port: 9443, Target: 9443, Allow: []string{"spiffe://td/svc/a"}} },
+		want: "forwards port 9443 to itself",
+	}, {
+		name: "mtls on the app's port",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Port: 8080, Target: 9000, Allow: []string{"spiffe://td/svc/a"}}
+		},
+		want: "mtls.port is port 8080, which https.port uses",
+	}, {
+		name: "call on mtls port",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"}}
+			s.Calls = map[string]Call{"b": {LocalPort: 9443, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
+		},
+		want: "calls.b.localPort is port 9443, which mtls.port uses",
+	}, {
+		name: "container named as a sidecar",
+		edit: func(s *Service) {
+			s.Containers["mtls-b"] = Container{Image: "x.io/a"}
+			s.Calls = map[string]Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
+		},
+		want: "container mtls-b has the name of a ghostunnel sidecar",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Link: "eth0"},

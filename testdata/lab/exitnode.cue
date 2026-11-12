@@ -1,12 +1,12 @@
 package lab
 
 // A VPN exit node: no domain, and a container running as root that
-// forwards packets.
+// forwards packets. It calls the site's API over mTLS.
 services: exitnode: {
 	uid:     2003
 	network: "dmz"
-	spiffe: {}
-	secrets: AUTHKEY: op: "ExitNode/AUTHKEY"
+	calls: site: localPort: 19000
+	secrets: AUTHKEY: op:   "ExitNode/AUTHKEY"
 	containers: node: {
 		image: "docker.io/example/exitnode:latest"
 		user:  ""

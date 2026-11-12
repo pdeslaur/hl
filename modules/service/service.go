@@ -17,6 +17,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
+	"github.com/pdeslaur/home-infra/hl/modules/spire"
 )
 
 //go:embed *.tmpl
@@ -37,7 +38,25 @@ type Service struct {
 	AppArmor *AppArmor               `json:"apparmor,omitempty"`
 	// Spiffe renders nothing here: spire.#Entries reads it.
 	Spiffe     *struct{}            `json:"spiffe,omitempty"`
+	MTLS       *MTLS                `json:"mtls,omitempty"`
+	Calls      map[string]Call      `json:"calls"`
 	Containers map[string]Container `json:"containers"`
+}
+
+// MTLS mirrors #Service.mtls.
+type MTLS struct {
+	Port   int `json:"port"`
+	Target int `json:"target"`
+	// Callers are the services' names; ghostunnel allows their IDs.
+	Callers []string `json:"callers"`
+	Allow   []string `json:"allow"`
+}
+
+// Call mirrors an entry of #Service.calls.
+type Call struct {
+	LocalPort int    `json:"localPort"`
+	Address   string `json:"address"`
+	SPIFFEID  string `json:"spiffeID"`
 }
 
 // Network mirrors schema.#Network.
@@ -443,6 +462,112 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				s.Name + "-caddy.volume:/data:z",
 			},
 		}))
+	}
+
+	tunnels, err := s.tunnels()
+	if err != nil {
+		return err
+	}
+	for _, t := range tunnels {
+		quadlet(t.containerName+".container", containerUnit(t))
+	}
+	return nil
+}
+
+// tunnels returns the ghostunnel sidecars: a server if the service accepts
+// mTLS, forwarding to its app on 127.0.0.1, and a client listening on
+// 127.0.0.1 for each service it calls.
+func (s *Service) tunnels() ([]containerSpec, error) {
+	if err := s.checkTunnels(); err != nil {
+		return nil, err
+	}
+	var specs []containerSpec
+	if m := s.MTLS; m != nil {
+		args := []string{"server",
+			"--listen", fmt.Sprintf("0.0.0.0:%d", m.Port),
+			"--target", fmt.Sprintf("127.0.0.1:%d", m.Target)}
+		for _, id := range m.Allow {
+			args = append(args, "--allow-uri", id)
+		}
+		specs = append(specs, s.tunnel("mtls", args))
+	}
+	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
+		c := s.Calls[callee]
+		specs = append(specs, s.tunnel("mtls-"+callee, []string{"client",
+			"--listen", fmt.Sprintf("127.0.0.1:%d", c.LocalPort),
+			"--target", c.Address,
+			"--verify-uri", c.SPIFFEID}))
+	}
+	return specs, nil
+}
+
+// tunnel returns a ghostunnel sidecar running args. It obtains the service's
+// SVID from the host's SPIRE agent, through the socket's directory mounted
+// read-only and not relabeled: the agent's, not the service's.
+func (s *Service) tunnel(name string, args []string) containerSpec {
+	args = append(args, "--use-workload-api-addr", "unix://"+spire.SocketDir+"/api.sock")
+	return containerSpec{
+		image:           "ghcr.io/pdeslaur/oci-ghostunnel:latest",
+		autoUpdate:      "registry",
+		containerName:   s.Name + "-" + name,
+		dropCapability:  []string{"ALL"},
+		exec:            strings.Join(args, " "),
+		group:           "10001",
+		noNewPrivileges: true,
+		pod:             s.Name + ".pod",
+		user:            "10001",
+		volume:          []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+	}
+}
+
+// checkTunnels checks that the ghostunnel sidecars have names and ports of
+// their own: the pod's containers share its network namespace.
+func (s *Service) checkTunnels() error {
+	if s.MTLS == nil && len(s.Calls) == 0 {
+		return nil
+	}
+	taken := map[int]string{}
+	if h := s.HTTPS; h != nil {
+		taken[80], taken[443], taken[2019] = "the Caddy sidecar", "the Caddy sidecar", "the Caddy sidecar"
+		taken[h.Port] = "https.port"
+		for _, r := range h.Routes {
+			taken[r.Port] = "a route"
+		}
+	}
+	claim := func(port int, what string) error {
+		if other, ok := taken[port]; ok {
+			return fmt.Errorf("%s: %s is port %d, which %s uses", s.Name, what, port, other)
+		}
+		taken[port] = what
+		return nil
+	}
+	sidecar := func(name string) error {
+		if _, ok := s.Containers[name]; ok {
+			return fmt.Errorf("%s: container %s has the name of a ghostunnel sidecar", s.Name, name)
+		}
+		return nil
+	}
+	if m := s.MTLS; m != nil {
+		if len(m.Allow) == 0 {
+			return fmt.Errorf("%s: mtls allows no callers", s.Name)
+		}
+		if m.Target == m.Port {
+			return fmt.Errorf("%s: mtls forwards port %d to itself", s.Name, m.Port)
+		}
+		if err := sidecar("mtls"); err != nil {
+			return err
+		}
+		if err := claim(m.Port, "mtls.port"); err != nil {
+			return err
+		}
+	}
+	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
+		if err := sidecar("mtls-" + callee); err != nil {
+			return err
+		}
+		if err := claim(s.Calls[callee].LocalPort, "calls."+callee+".localPort"); err != nil {
+			return err
+		}
 	}
 	return nil
 }

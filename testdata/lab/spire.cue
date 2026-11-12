@@ -41,8 +41,10 @@ services: "spire-server": {
 	}
 }
 
+_spire: trustDomain: "example.com"
+
 _entries: spire.#Entries & {
-	trustDomain: "example.com"
+	trustDomain: _spire.trustDomain
 	"hosts": {for n, h in hosts {(n): services: h.services}}
 	"services": {for n, s in services {(n): {
 		uid: s.uid

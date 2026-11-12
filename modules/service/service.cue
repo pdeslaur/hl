@@ -34,6 +34,29 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	// Gives the service's processes a SPIFFE ID, spiffe://<trust
 	// domain>/svc/<name>: spire.#Entries renders its registration entry.
 	spiffe?: {}
+	// Accepts mTLS from callers, the services allowed to call this one, which
+	// list it in their calls: a ghostunnel sidecar listens on port,
+	// authenticates them by their SPIFFE IDs, and forwards to target on
+	// 127.0.0.1. Implies spiffe.
+	mtls?: {
+		port:   int & >=1024 & <65536
+		target: int & >0 & <65536
+		callers: [string, ...string]
+		// The callers' SPIFFE IDs, which the spec derives.
+		allow: [string, ...string]
+	}
+	// Services this one calls over mTLS, by name, each listing it in its
+	// mtls.callers: a ghostunnel sidecar for each listens on
+	// 127.0.0.1:localPort and connects to address, accepting only spiffeID.
+	// The spec derives address and spiffeID. Implies spiffe.
+	calls: [string]: {
+		localPort: int & >=1024 & <65536
+		address:   =~":[0-9]+$"
+		spiffeID:  =~"^spiffe://"
+	}
+	if mtls != _|_ || len(calls) > 0 {
+		spiffe: {}
+	}
 	containers: [string]: #Container
 }
 

@@ -1,5 +1,7 @@
 package lab
 
+import "list"
+
 // Fleet-wide invariants, as unification. They live in hidden fields, which
 // hl validates along with the rest of the spec.
 
@@ -20,3 +22,8 @@ _names: {
 	for n, _ in hosts {(n): "host"}
 	for n, _ in services {(n): "service"}
 }
+
+// Both ends declare each mTLS edge: a callee's callers call it, and a
+// caller's callees list it among their callers. Keys name the edge.
+_mtlsCallers: {for n, s in services if s.mtls != _|_ for c in s.mtls.callers {"\(c)->\(n)": services[c].calls[n]}}
+_mtlsCalls: {for n, s in services for c, _ in s.calls {"\(n)->\(c)": list.Contains(services[c].mtls.callers, n) & true}}

@@ -195,6 +195,17 @@
       "contents": "files/home/exitnode/.config/containers/systemd/exitnode-node.container"
     },
     {
+      "path": "/home/exitnode/.config/containers/systemd/exitnode-mtls-site.container",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "exitnode-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/containers/systemd/exitnode-mtls-site.container"
+    },
+    {
       "path": "/home/exitnode/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
       "owner": "exitnode:exitnode",
       "mode": "0644",

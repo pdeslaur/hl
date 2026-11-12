@@ -8,6 +8,14 @@
     ]
   },
   {
+    "id": "hl-svc-media",
+    "spiffeID": "spiffe://example.com/svc/media",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",
+    "selectors": [
+      "systemd:id:user@2002.service"
+    ]
+  },
+  {
     "id": "hl-svc-site",
     "spiffeID": "spiffe://example.com/svc/site",
     "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",

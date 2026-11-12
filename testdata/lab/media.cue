@@ -1,10 +1,12 @@
 package lab
 
-// A media downloader behind SSO, its traffic held in a VPN container's
-// tunnel: the app is bound to the VPN, which waits for its health check.
+// A media downloader behind SSO, with a SPIFFE ID, its traffic held in a VPN
+// container's tunnel: the app is bound to the VPN, which waits for its health
+// check.
 services: media: {
 	uid:     2002
 	network: "vpn"
+	spiffe: {}
 	https: {
 		port: 8000
 		domains: ["media.example.com"]

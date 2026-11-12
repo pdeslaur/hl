@@ -1,0 +1,18 @@
+[Container]
+Image=ghcr.io/pdeslaur/oci-ghostunnel:latest
+AutoUpdate=registry
+ContainerName=exitnode-mtls-site
+DropCapability=ALL
+Exec=client --listen 127.0.0.1:19000 --target site.example.com:9443 --verify-uri spiffe://example.com/svc/site --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=exitnode.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
