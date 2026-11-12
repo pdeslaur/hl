@@ -23,7 +23,7 @@ import (
 
 func serviceCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceRestartCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
+	cmd.AddCommand(serviceLogsCmd(cfg), serviceExecCmd(cfg), serviceRestartCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
 	return cmd
 }
 
@@ -315,4 +315,51 @@ func logsCommand(service string, sudo bool, o logsOptions) string {
 		cmd = "sudo -n " + cmd
 	}
 	return cmd
+}
+
+func serviceExecCmd(cfg *config) *cobra.Command {
+	var container string
+	cmd := &cobra.Command{
+		Use:   "exec <service> [-c container] -- <command...>",
+		Short: "Run a command in one of a service's containers",
+		Example: `  hl service exec prowlarr -- curl -sS http://radarr:7878/ping
+  hl service exec radarr -c mtls-prowlarr -- ls /`,
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			host, err := serviceHost(s, args[0])
+			if err != nil {
+				return err
+			}
+			h := s.Hosts[host]
+			conn, err := transport.Dial(ctx, h.SSH.Host, h.SSH.User, cfg.SSHAuthSock)
+			if err != nil {
+				return err
+			}
+			defer conn.Close()
+			return conn.Run(ctx, execCommand(args[0], container, h.Platform.Sudo, args[1:]), nil, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		},
+	}
+	cmd.Flags().StringVarP(&container, "container", "c", "app", `the container, as the service names it, e.g. "proxy" or "mtls-prowlarr"`)
+	return cmd
+}
+
+// execCommand returns the shell command running args in a container of the
+// service. The containers belong to the service's user manager, which
+// systemd-run reaches as root, without a login session.
+func execCommand(service, container string, sudo bool, args []string) string {
+	cmd := []string{"systemd-run", "--user", "-M", transport.Quote(service + "@"), "--wait", "--pipe", "--quiet",
+		"/usr/bin/podman", "exec", transport.Quote(service + "-" + container)}
+	for _, a := range args {
+		cmd = append(cmd, transport.Quote(a))
+	}
+	s := strings.Join(cmd, " ")
+	if sudo {
+		s = "sudo -n " + s
+	}
+	return s
 }

@@ -619,6 +619,10 @@ bundles and no secrets, and lists only units that aren't active unless `-a`.
 fails before anything restarts. That's `hl service restart`. `hl service logs` doesn't
 need the agent: it runs `journalctl _UID=<uid>` over SSH, since every process of a
 service, containers included, runs as its user, and `-f` streams until interrupted.
+`hl service exec` doesn't either: it runs `podman exec` in one of the service's
+containers through `systemd-run --user -M <svc>@`, which reaches the service's user
+manager as root, and pipes the output back. It passes no stdin and allocates no
+terminal, so it runs commands, not shells.
 
 `hl-agent run-stopped` takes a scope and a unit, under the apply lock: it stops the
 scope's `Main` units in reverse order, starts the unit and waits for it, then starts
@@ -718,6 +722,7 @@ hl host drain  <host>      move every service on the host elsewhere
 hl host remove <host>      undo the host layer; refuses while services remain
 
 hl service logs    <svc>          the service's journal: units and containers; -f follows
+hl service exec    <svc> -- <cmd> run a command in its app container; -c picks another
 hl service restart <svc>          restart the pod
 hl service restore <svc> [snap]   apply it, stop the pod, restore its volumes from restic, start it
 hl service move    <svc>          move it, with its data, to the host hosts.cue places it on
@@ -725,8 +730,8 @@ hl service remove  <svc>          stop and decommission it on hosts that shouldn
 ```
 
 `check`, `plan`, `apply`, `status`, `host add`, `host apply`, `service logs`,
-`service restart`, `service restore`, `service move` and `service remove` exist; the
-rest follow.
+`service exec`, `service restart`, `service restore`, `service move` and
+`service remove` exist; the rest follow.
 
 Commands that act on one host or one service are grouped under `hl host` and
 `hl service`, with the same verbs where they mean the same thing (`remove`,
