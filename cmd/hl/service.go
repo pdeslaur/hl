@@ -209,10 +209,13 @@ last two on every apply.`,
 var snapshotRE = regexp.MustCompile(`^(latest|[0-9a-f]{8,64})$`)
 
 func serviceRestartCmd(cfg *config) *cobra.Command {
-	return &cobra.Command{
-		Use:   "restart <service...>",
-		Short: "Restart services' pods, as last applied",
-		Args:  cobra.MinimumNArgs(1),
+	var containers []string
+	cmd := &cobra.Command{
+		Use:   "restart <service...> [-c container]...",
+		Short: "Restart services' pods, as last applied, or some of their containers",
+		Example: `  hl service restart radarr
+  hl service restart radarr sonarr -c mtls-nzbget1 -c mtls-nzbget2`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			s, err := spec.Load(ctx, cfg.Spec)
@@ -229,6 +232,11 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 					targets[host] = append(targets[host], a)
 				}
 			}
+			if len(containers) > 0 {
+				return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
+					return restartContainers(ctx, cfg, s.Hosts[h], h, targets[h], containers, out)
+				})
+			}
 			d := deployer(cfg)
 			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
@@ -243,6 +251,40 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 			})
 		},
 	}
+	cmd.Flags().StringArrayVarP(&containers, "container", "c", nil, `restart only this container of each service, as the service names it, e.g. "mtls-prowlarr"; repeatable`)
+	return cmd
+}
+
+// restartContainers restarts the containers of each service on a host over SSH:
+// a container's unit belongs to its service's user manager and has its name.
+// Unlike a pod restart, it needs no agent, as a failed sidecar doesn't.
+func restartContainers(ctx context.Context, cfg *config, h spec.Host, host string, services, containers []string, out io.Writer) error {
+	conn, err := transport.Dial(ctx, h.SSH.Host, h.SSH.User, cfg.SSHAuthSock)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	for _, svc := range services {
+		if err := conn.Run(ctx, restartCommand(svc, containers, h.Platform.Sudo), nil, out, out); err != nil {
+			return fmt.Errorf("%s: %w", svc, err)
+		}
+		fmt.Fprintf(out, "%s on %s: restarted %s\n", svc, host, strings.Join(containers, ", "))
+	}
+	return nil
+}
+
+// restartCommand returns the shell command restarting containers of the
+// service, which also starts them if they failed.
+func restartCommand(service string, containers []string, sudo bool) string {
+	cmd := []string{"systemctl", "--user", "-M", transport.Quote(service + "@"), "restart"}
+	for _, c := range containers {
+		cmd = append(cmd, transport.Quote(service+"-"+c+".service"))
+	}
+	s := strings.Join(cmd, " ")
+	if sudo {
+		s = "sudo -n " + s
+	}
+	return s
 }
 
 // serviceHost returns the host that runs the service.

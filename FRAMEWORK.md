@@ -616,7 +616,9 @@ bundles and no secrets, and lists only units that aren't active unless `-a`.
 
 `hl-agent restart` takes a list of scopes and restarts the units the manifest marks
 `Main` for each, every scope concurrently, under the apply lock. A scope without one
-fails before anything restarts. That's `hl service restart`. `hl service logs` doesn't
+fails before anything restarts. That's `hl service restart`. With `-c`, it restarts containers by their units over SSH instead,
+`systemctl --user -M <svc>@ restart <svc>-<container>.service`, needing no agent,
+which also starts a sidecar that failed. `hl service logs` doesn't
 need the agent: it runs `journalctl _UID=<uid>` over SSH, since every process of a
 service, containers included, runs as its user, and `-f` streams until interrupted.
 `hl service exec` doesn't either: it runs `podman exec` in one of the service's
@@ -723,7 +725,7 @@ hl host remove <host>      undo the host layer; refuses while services remain
 
 hl service logs    <svc>          the service's journal: units and containers; -f follows
 hl service exec    <svc> -- <cmd> run a command in its app container; -c picks another
-hl service restart <svc>          restart the pod
+hl service restart <svc>          restart the pod; -c restarts some of its containers
 hl service restore <svc> [snap]   apply it, stop the pod, restore its volumes from restic, start it
 hl service move    <svc>          move it, with its data, to the host hosts.cue places it on
 hl service remove  <svc>          stop and decommission it on hosts that shouldn't run it; with --purge, delete user, home and volumes

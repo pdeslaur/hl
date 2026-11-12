@@ -125,3 +125,11 @@ func TestExecCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestRestartCommand(t *testing.T) {
+	got := restartCommand("radarr", []string{"mtls-nzbget1", "mtls-nzbget2"}, true)
+	want := `sudo -n systemctl --user -M 'radarr@' restart 'radarr-mtls-nzbget1.service' 'radarr-mtls-nzbget2.service'`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
