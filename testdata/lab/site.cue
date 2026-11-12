@@ -4,7 +4,8 @@ package lab
 
 // A static site with several domains, an API on another port that a one-shot
 // container migrates first, and a tunnel whose credentials join two secrets.
-// The exit node calls the API over mTLS.
+// The exit node calls the API over mTLS, and Cloudflare reaches the site
+// through its own tunnel.
 services: site: {
 	uid:     2001
 	network: "lan"
@@ -17,6 +18,7 @@ services: site: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]
 		routes: [{port: 9000, paths: ["/api/*", "/healthz"]}]
+		tunnel: token: op: "Site/CLOUDFLARE_TUNNEL_TOKEN"
 	}
 	files: {
 		"Caddyfile":  _ @embed(file=site/Caddyfile, type=text)

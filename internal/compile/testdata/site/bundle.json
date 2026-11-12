@@ -272,6 +272,17 @@
       "contents": "files/home/site/.config/containers/systemd/site-proxy.container"
     },
     {
+      "path": "/home/site/.config/containers/systemd/site-cloudflared.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-cloudflared.container"
+    },
+    {
       "path": "/home/site/.config/containers/systemd/site-mtls.container",
       "owner": "site:site",
       "mode": "0644",
@@ -345,6 +356,18 @@
         {
           "secret": {
             "ref": "Site/TUNNEL_SECRET"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
+      "name": "site-tunnel-token",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "ref": "Site/CLOUDFLARE_TUNNEL_TOKEN"
           }
         }
       ]

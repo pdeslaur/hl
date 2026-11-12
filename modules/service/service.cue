@@ -77,7 +77,8 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 }
 
 // #HTTPS adds a Caddy sidecar obtaining certificates for domains through
-// dns01proxy and proxying them to port on localhost.
+// dns01proxy and proxying them to port on localhost, and optionally a
+// cloudflared sidecar connecting the pod to a Cloudflare tunnel.
 #HTTPS: {
 	port: int & >0 & <65536
 	domains: [string, ...string]
@@ -94,6 +95,11 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 		paths: [string, ...string]
 	}]
 	auth?: #Auth
+	// Connects the service to a Cloudflare tunnel through a cloudflared
+	// sidecar, the tunnel's token in a podman secret. The tunnel's public
+	// hostnames, and where they point in the pod, are configured in
+	// Cloudflare.
+	tunnel?: token: schema.#Secret
 }
 
 // #Auth puts the service behind PocketID SSO. Each service registers its own

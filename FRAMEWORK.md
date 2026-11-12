@@ -342,8 +342,11 @@ A service is what we write most, so its interface is the one that matters:
 services: matrix: {
 	uid:     2004
 	network: "dmz"
-	https: {port: 6167, domains: ["matrix.philde.net"]}
-	tunnel: token: op: "Matrix/TUNNEL_TOKEN"
+	https: {
+		port: 6167
+		domains: ["matrix.philde.net"]
+		tunnel: token: op: "Matrix/TUNNEL_TOKEN"
+	}
 	monitor: path: "/_matrix/client/versions"
 
 	containers: app: {
@@ -429,7 +432,7 @@ container dependencies must name another container of the service (a typo like
 `noBackup` must name a volume a container mounts. Secure defaults (`user: "10001"`, `caps.drop: ["ALL"]`, `noNewPrivileges`,
 `autoUpdate: "registry"`) come from the schema; gluetun opts out of the user,
 `caps.drop` and `noNewPrivileges` defaults, as it did under pyinfra. `health` is
-podman's view of a container; `monitor` is Gatus's view of the service from outside. `spiffe` gives the service a SPIFFE ID; the service module renders nothing for it, `spire.#Entries` reads it. `mtls` and `calls` add ghostunnel sidecars authenticating with that ID through the host agent's socket, mounted read-only and not relabeled: a server, `<name>-mtls`, listening on `mtls.port` and forwarding to `127.0.0.1:<target>` for the SPIFFE IDs in `allow`, and a client per callee, `<name>-mtls-<callee>`, listening on `127.0.0.1:<localPort>`, which the pod's `AddHost` names after the callee; both imply `spiffe`. ghostunnel exits when it can't resolve its target, so the sidecars restart every 5s, below systemd's start limit, until it resolves. The module checks that their ports are free in the pod (`https.port`, `routes`, `mtls.target`, and Caddy's 80, 443 and 2019) and that no container takes their names. Each edge is declared at both ends, the callee's `mtls.callers` and the caller's `calls`, and `checks.cue` requires that they agree; the spec derives `allow`, `address` and `spiffeID`, and defaults `localPort` to the callee's `mtls.target`. Deriving one end from the other doesn't work: a comprehension over `services` leaves values it writes back into `services` incomplete.
+podman's view of a container; `monitor` is Gatus's view of the service from outside. `https.tunnel` adds a cloudflared sidecar, `<name>-cloudflared`, reading the tunnel's token from the podman secret `<name>-tunnel-token`; the tunnel's routes live in Cloudflare. `spiffe` gives the service a SPIFFE ID; the service module renders nothing for it, `spire.#Entries` reads it. `mtls` and `calls` add ghostunnel sidecars authenticating with that ID through the host agent's socket, mounted read-only and not relabeled: a server, `<name>-mtls`, listening on `mtls.port` and forwarding to `127.0.0.1:<target>` for the SPIFFE IDs in `allow`, and a client per callee, `<name>-mtls-<callee>`, listening on `127.0.0.1:<localPort>`, which the pod's `AddHost` names after the callee; both imply `spiffe`. ghostunnel exits when it can't resolve its target, so the sidecars restart every 5s, below systemd's start limit, until it resolves. The module checks that their ports are free in the pod (`https.port`, `routes`, `mtls.target`, and Caddy's 80, 443 and 2019) and that no container takes their names. Each edge is declared at both ends, the callee's `mtls.callers` and the caller's `calls`, and `checks.cue` requires that they agree; the spec derives `allow`, `address` and `spiffeID`, and defaults `localPort` to the callee's `mtls.target`. Deriving one end from the other doesn't work: a comprehension over `services` leaves values it writes back into `services` incomplete.
 
 A service is one instance of the `service` module, whose options are `#Service`.
 Services lean hardest on references between units: every quadlet file and the

@@ -91,6 +91,13 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.Calls = map[string]Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
 		},
 		want: "container mtls-b has the name of a ghostunnel sidecar",
+	}, {
+		name: "container named as the tunnel's sidecar",
+		edit: func(s *Service) {
+			s.Containers["cloudflared"] = Container{Image: "x.io/a"}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{Token: modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}}
+		},
+		want: "container cloudflared has the name of the tunnel's sidecar",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Link: "eth0"},

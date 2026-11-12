@@ -76,6 +76,12 @@ type HTTPS struct {
 	} `json:"dns01proxy"`
 	Routes []Route `json:"routes"`
 	Auth   *Auth   `json:"auth,omitempty"`
+	Tunnel *Tunnel `json:"tunnel,omitempty"`
+}
+
+// Tunnel mirrors #HTTPS.tunnel.
+type Tunnel struct {
+	Token modules.Secret `json:"token"`
 }
 
 // Route mirrors #HTTPS.routes.
@@ -469,6 +475,25 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				s.Name + "-caddy.volume:/data:z",
 			},
 		}))
+		if t := s.HTTPS.Tunnel; t != nil {
+			if _, ok := s.Containers["cloudflared"]; ok {
+				return fmt.Errorf("%s: container cloudflared has the name of the tunnel's sidecar", s.Name)
+			}
+			token := s.Name + "-tunnel-token"
+			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Op}}}})
+			quadlet(s.Name+"-cloudflared.container", containerUnit(containerSpec{
+				image:           "docker.io/cloudflare/cloudflared:latest",
+				autoUpdate:      "registry",
+				containerName:   s.Name + "-cloudflared",
+				dropCapability:  []string{"ALL"},
+				exec:            "tunnel --no-autoupdate run",
+				group:           "10001",
+				noNewPrivileges: true,
+				pod:             s.Name + ".pod",
+				secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
+				user:            "10001",
+			}))
+		}
 	}
 
 	tunnels, err := s.tunnels()
