@@ -520,8 +520,11 @@ func (s *Service) tunnel(name string, args []string) containerSpec {
 		group:           "10001",
 		noNewPrivileges: true,
 		pod:             s.Name + ".pod",
-		user:            "10001",
-		volume:          []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+		// ghostunnel exits when it can't resolve its target, so it retries
+		// slower than systemd's start limit, 5 starts in 10s, until it can.
+		restartSec: "5s",
+		user:       "10001",
+		volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
 	}
 }
 
@@ -605,7 +608,7 @@ func volumeUnit(name string) unit {
 // podman-systemd.unit(5) documents them.
 type containerSpec struct {
 	image, autoUpdate, containerName, entrypoint, exec, group string
-	notify, pod, user                                         string
+	notify, pod, user, restartSec                             string
 	addCapability, addDevice, dropCapability, environment     []string
 	mount, secret, sysctl, volume                             []string
 	health                                                    *Health
@@ -653,6 +656,9 @@ func containerUnit(c containerSpec) unit {
 	l.add("User", c.user)
 	l.add("Volume", c.volume...)
 	service := []kv{{"Restart", "always"}}
+	if c.restartSec != "" {
+		service = append(service, kv{"RestartSec", c.restartSec})
+	}
 	if c.oneshot {
 		// Done once it exits successfully, until the pod stops.
 		service = []kv{{"Type", "oneshot"}, {"RemainAfterExit", "yes"}}
