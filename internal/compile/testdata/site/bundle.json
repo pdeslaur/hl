@@ -52,6 +52,11 @@
       "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d",
       "owner": "site:site",
       "mode": "0755"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "site:site",
+      "mode": "0755"
     }
   ],
   "files": [
@@ -287,6 +292,16 @@
         "user": "site"
       },
       "contents": "files/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/site/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "site:site",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
   "secrets": [

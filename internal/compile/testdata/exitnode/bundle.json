@@ -52,6 +52,11 @@
       "path": "/home/exitnode/.config/systemd/user/podman-auto-update.timer.d",
       "owner": "exitnode:exitnode",
       "mode": "0755"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "exitnode:exitnode",
+      "mode": "0755"
     }
   ],
   "files": [
@@ -215,6 +220,16 @@
         "user": "exitnode"
       },
       "contents": "files/home/exitnode/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/exitnode/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
   "secrets": [

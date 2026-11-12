@@ -54,6 +54,11 @@
       "mode": "0755"
     },
     {
+      "path": "/home/media/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "media:media",
+      "mode": "0755"
+    },
+    {
       "path": "/home/media/.local/share/containers/storage/volumes/media-inter",
       "owner": "media:media",
       "mode": "0700"
@@ -307,6 +312,16 @@
         "user": "media"
       },
       "contents": "files/home/media/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/media/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "media:media",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
   "secrets": [

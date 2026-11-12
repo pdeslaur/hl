@@ -278,6 +278,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		p.Config + "/containers",
 		p.QuadletDir,
 		p.SystemdDir + "/podman-auto-update.timer.d",
+		p.SystemdDir + "/podman-auto-update.service.d",
 	} {
 		b.Dir(bundle.Dir{Path: d, Owner: r.owner, Mode: 0o755})
 	}
@@ -329,6 +330,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	}
 
 	r.template(p.SystemdDir+"/podman-auto-update.timer.d/schedule.conf", "auto-update.conf.tmpl", "podman-auto-update.timer", &userMgr)
+	r.template(p.SystemdDir+"/podman-auto-update.service.d/retry.conf", "auto-update-retry.conf.tmpl", "", &userMgr)
 	if r.err != nil {
 		return r.err
 	}

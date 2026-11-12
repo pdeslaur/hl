@@ -52,6 +52,11 @@
       "path": "/home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d",
       "owner": "dns01proxy:dns01proxy",
       "mode": "0755"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0755"
     }
   ],
   "files": [
@@ -211,6 +216,16 @@
         "user": "dns01proxy"
       },
       "contents": "files/home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/dns01proxy/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
   "secrets": [

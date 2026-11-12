@@ -54,6 +54,11 @@
       "mode": "0755"
     },
     {
+      "path": "/home/spire-server/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "spire-server:spire-server",
+      "mode": "0755"
+    },
+    {
       "path": "/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys",
       "owner": "spire-server:spire-server",
       "mode": "0700"
@@ -255,6 +260,16 @@
         "user": "spire-server"
       },
       "contents": "files/home/spire-server/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/spire-server/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "spire-server"
+      },
+      "contents": "files/home/spire-server/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
   "units": [
