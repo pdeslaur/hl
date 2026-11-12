@@ -350,9 +350,11 @@ func serviceExecCmd(cfg *config) *cobra.Command {
 
 // execCommand returns the shell command running args in a container of the
 // service. The containers belong to the service's user manager, which
-// systemd-run reaches as root, without a login session.
+// systemd-run reaches as root, without a login session. --collect unloads its
+// transient unit even when the command fails, so failures don't linger in
+// hl status.
 func execCommand(service, container string, sudo bool, args []string) string {
-	cmd := []string{"systemd-run", "--user", "-M", transport.Quote(service + "@"), "--wait", "--pipe", "--quiet",
+	cmd := []string{"systemd-run", "--user", "-M", transport.Quote(service + "@"), "--wait", "--pipe", "--quiet", "--collect",
 		"/usr/bin/podman", "exec", transport.Quote(service + "-" + container)}
 	for _, a := range args {
 		cmd = append(cmd, transport.Quote(a))

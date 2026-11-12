@@ -110,13 +110,13 @@ func TestExecCommand(t *testing.T) {
 		name:      "app",
 		container: "app",
 		args:      []string{"curl", "-sS", "http://radarr:7878/ping"},
-		want:      `systemd-run --user -M 'prowlarr@' --wait --pipe --quiet /usr/bin/podman exec 'prowlarr-app' 'curl' '-sS' 'http://radarr:7878/ping'`,
+		want:      `systemd-run --user -M 'prowlarr@' --wait --pipe --quiet --collect /usr/bin/podman exec 'prowlarr-app' 'curl' '-sS' 'http://radarr:7878/ping'`,
 	}, {
 		name:      "sidecar, with sudo, quoting",
 		container: "mtls-radarr",
 		sudo:      true,
 		args:      []string{"sh", "-c", "echo 'hi' $HOME"},
-		want:      `sudo -n systemd-run --user -M 'prowlarr@' --wait --pipe --quiet /usr/bin/podman exec 'prowlarr-mtls-radarr' 'sh' '-c' 'echo '\''hi'\'' $HOME'`,
+		want:      `sudo -n systemd-run --user -M 'prowlarr@' --wait --pipe --quiet --collect /usr/bin/podman exec 'prowlarr-mtls-radarr' 'sh' '-c' 'echo '\''hi'\'' $HOME'`,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := execCommand("prowlarr", tc.container, tc.sudo, tc.args); got != tc.want {
