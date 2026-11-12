@@ -18,7 +18,7 @@ services: [Name=string]: S=(service.#Service & {
 	mtls?: allow: [for c in list.SortStrings(S.mtls.callers) {"spiffe://\(_spire.trustDomain)/svc/\(c)"}]
 	calls: [Callee=string]: {
 		localPort: *services[Callee].mtls.target | int
-		address:  "\(Callee).example.com:\(services[Callee].mtls.port)"
-		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
+		address:   "\(Callee).example.com:\(services[Callee].mtls.port)"
+		spiffeID:  "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
 	}
 })

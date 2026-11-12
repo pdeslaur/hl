@@ -11,7 +11,7 @@ services: media: {
 		port: 8000
 		domains: ["media.example.com"]
 		auth: {
-			clientID:     "00000000-0000-0000-0000-000000000001"
+			clientID: "00000000-0000-0000-0000-000000000001"
 			clientSecret: op: "Media/OIDC_CLIENT_SECRET"
 			cookieDomain: "media.example.com"
 			bypassPaths: ["/ping", "/api/*"]

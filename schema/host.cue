@@ -30,6 +30,7 @@ package schema
 	services: *[] | [...string]
 	// Services run under systemd.
 	if platform.init == "initd" {services: []}
+
 	// Module instances, by name. The instance's `module` field names the Go
 	// module that renders it.
 	modules: [string]: #Module

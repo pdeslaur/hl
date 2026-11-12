@@ -5,8 +5,8 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 // #Lego obtains a certificate from Let's Encrypt with a DNS-01 challenge
 // solved through dns01proxy, and renews it daily, from a BusyBox init script or a systemd timer.
 #Lego: {
-	module:     "lego"
-	home:       *"/userdata/lego" | =~"^/"
+	module: "lego"
+	home:   *"/userdata/lego" | =~"^/"
 	// Init script running the renewal loop, on a BusyBox init host.
 	initScript: *"S99lego-renew" | =~"^S[0-9][0-9][a-z0-9-]+$"
 	// Name of the systemd service and timer renewing it, on a systemd host.

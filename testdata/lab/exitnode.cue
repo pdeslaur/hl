@@ -6,7 +6,7 @@ services: exitnode: {
 	uid:     2003
 	network: "dmz"
 	calls: site: {}
-	secrets: AUTHKEY: op:   "ExitNode/AUTHKEY"
+	secrets: AUTHKEY: op: "ExitNode/AUTHKEY"
 	containers: node: {
 		image: "docker.io/example/exitnode:latest"
 		user:  ""
