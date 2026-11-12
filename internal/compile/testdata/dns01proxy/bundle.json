@@ -24,6 +24,11 @@
   ],
   "dirs": [
     {
+      "path": "/home/dns01proxy",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0700"
+    },
+    {
       "path": "/home/dns01proxy/.config",
       "owner": "dns01proxy:dns01proxy",
       "mode": "0755"

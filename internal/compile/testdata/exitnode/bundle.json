@@ -24,6 +24,11 @@
   ],
   "dirs": [
     {
+      "path": "/home/exitnode",
+      "owner": "exitnode:exitnode",
+      "mode": "0700"
+    },
+    {
       "path": "/home/exitnode/.config",
       "owner": "exitnode:exitnode",
       "mode": "0755"

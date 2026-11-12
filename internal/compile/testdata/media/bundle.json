@@ -24,6 +24,11 @@
   ],
   "dirs": [
     {
+      "path": "/home/media",
+      "owner": "media:media",
+      "mode": "0700"
+    },
+    {
       "path": "/home/media/.config",
       "owner": "media:media",
       "mode": "0755"

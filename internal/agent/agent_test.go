@@ -488,3 +488,18 @@ func TestWireRoundTrip(t *testing.T) {
 	}
 	assertEqual(t, "tool", fx.read("/data/bin/tool"), "tool v1")
 }
+
+func TestHomeModeTightened(t *testing.T) {
+	fx := newFixture(t)
+	if err := os.MkdirAll(filepath.Join(fx.root, "home/svc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := symlinkSpec()
+	s.dirs = append([]bundle.Dir{{Path: "/home/svc", Owner: owner, Mode: 0o700}}, s.dirs...)
+
+	fx.apply(s, false)
+	fx.assertMode("/home/svc", 0o700)
+	if rep := fx.apply(s, true); len(rep.Changes) != 0 {
+		t.Errorf("changes after apply: %+v", rep.Changes)
+	}
+}

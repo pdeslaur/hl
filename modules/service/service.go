@@ -293,6 +293,10 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	// dhclient configures the service's network; restic backs it up.
 	b.Package("podman", "isc-dhcp-client", "restic")
 	b.User(bundle.User{Name: s.Name, UID: s.UID, GID: s.UID, Home: p.Home, Shell: "/bin/bash", Linger: true})
+	// The home holds files with secrets, readable by anyone who can reach
+	// them, so only the user enters it. Containers don't need to: the runtime
+	// sets up their bind mounts as the user.
+	b.Dir(bundle.Dir{Path: p.Home, Owner: r.owner, Mode: 0o700})
 	for _, d := range []string{
 		p.Config,
 		p.Config + "/systemd",

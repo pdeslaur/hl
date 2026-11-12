@@ -24,6 +24,11 @@
   ],
   "dirs": [
     {
+      "path": "/home/spire-server",
+      "owner": "spire-server:spire-server",
+      "mode": "0700"
+    },
+    {
       "path": "/home/spire-server/.config",
       "owner": "spire-server:spire-server",
       "mode": "0755"

@@ -24,6 +24,11 @@
   ],
   "dirs": [
     {
+      "path": "/home/site",
+      "owner": "site:site",
+      "mode": "0700"
+    },
+    {
       "path": "/home/site/.config",
       "owner": "site:site",
       "mode": "0755"
