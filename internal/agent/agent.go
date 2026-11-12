@@ -152,29 +152,33 @@ type diskState struct {
 }
 
 func (a *Agent) stat(p string) (diskState, error) {
-	fi, err := os.Lstat(a.path(p))
+	var st diskState
+	err := a.at(p, false, func(d dirFS, rel string) error {
+		fi, err := d.Lstat(rel)
+		if err != nil {
+			return err
+		}
+		st = diskState{FileState: bundle.FileState{Exists: true, Mode: bundle.Mode(fi.Mode().Perm())}}
+		if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
+			st.uid, st.gid = int(sys.Uid), int(sys.Gid)
+			st.Owner = ownerName(st.uid, st.gid)
+		}
+		if fi.Mode().IsRegular() {
+			st.SHA256, err = hashFile(d, rel)
+		}
+		return err
+	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return diskState{}, nil
 	}
 	if err != nil {
 		return diskState{}, err
 	}
-	st := diskState{FileState: bundle.FileState{Exists: true, Mode: bundle.Mode(fi.Mode().Perm())}}
-	if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
-		st.uid, st.gid = int(sys.Uid), int(sys.Gid)
-		st.Owner = ownerName(st.uid, st.gid)
-	}
-	if fi.Mode().IsRegular() {
-		st.SHA256, err = hashFile(a.path(p))
-		if err != nil {
-			return diskState{}, err
-		}
-	}
 	return st, nil
 }
 
-func hashFile(p string) (string, error) {
-	f, err := os.Open(p)
+func hashFile(d dirFS, rel string) (string, error) {
+	f, _, err := openRegular(d, rel)
 	if err != nil {
 		return "", err
 	}
@@ -481,11 +485,19 @@ func attrsReason(st diskState, owner string, uid, gid int, mode bundle.Mode) str
 
 // readSmallText returns a file's contents if it's small text, for a diff.
 func (a *Agent) readSmallText(p string) []byte {
-	fi, err := os.Stat(a.path(p))
-	if err != nil || fi.Size() > maxDiff {
-		return nil
-	}
-	b, err := os.ReadFile(a.path(p))
+	var b []byte
+	err := a.at(p, false, func(d dirFS, rel string) error {
+		f, fi, err := openRegular(d, rel)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if fi.Size() > maxDiff {
+			return nil
+		}
+		b, err = io.ReadAll(io.LimitReader(f, maxDiff))
+		return err
+	})
 	if err != nil || bytes.IndexByte(b, 0) >= 0 {
 		return nil
 	}
@@ -620,21 +632,23 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 		return nil, err
 	}
 	for _, op := range files {
-		target := a.path(op.file.Path)
-		src := target
-		if op.write {
-			src = target + tmpSuffix
-		}
-		if err := os.Chmod(src, op.file.Mode.Perm()); err != nil {
-			return nil, err
-		}
-		if err := os.Lchown(src, op.uid, op.gid); err != nil {
-			return nil, err
-		}
-		if op.write {
-			if err := os.Rename(src, target); err != nil {
-				return nil, err
+		if err := a.at(op.file.Path, false, func(d dirFS, target string) error {
+			src := target
+			if op.write {
+				src = target + tmpSuffix
 			}
+			if err := d.Chmod(src, op.file.Mode.Perm()); err != nil {
+				return err
+			}
+			if err := d.Lchown(src, op.uid, op.gid); err != nil {
+				return err
+			}
+			if op.write {
+				return d.Rename(src, target)
+			}
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("%s: %w", op.file.Path, err)
 		}
 		log.Info("wrote", "path", op.file.Path)
 	}
@@ -655,7 +669,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 			}
 		}
 		for _, path := range p.removals {
-			if err := os.Remove(a.path(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := a.at(path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				errs = append(errs, err)
 				continue
 			}
@@ -854,37 +868,21 @@ func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) 
 // applyDir creates or fixes a directory. Missing parents are created 0755 with
 // the directory's owner, so a service's ~/.local/share/containers doesn't end
 // up owned by root.
-func (a *Agent) applyDir(d dirOp) error {
-	p := a.path(d.dir.Path)
-	if d.create {
-		if err := mkdirAllAs(filepath.Dir(p), d.uid, d.gid); err != nil {
+func (a *Agent) applyDir(op dirOp) error {
+	return a.at(op.dir.Path, op.create, func(d dirFS, rel string) error {
+		if op.create {
+			if err := mkdirAllAs(d, filepath.Dir(rel), op.uid, op.gid); err != nil {
+				return err
+			}
+			if err := d.Mkdir(rel, op.dir.Mode.Perm()); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+		}
+		if err := d.Chmod(rel, op.dir.Mode.Perm()); err != nil {
 			return err
 		}
-		if err := os.Mkdir(p, d.dir.Mode.Perm()); err != nil && !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-	}
-	if err := os.Chmod(p, d.dir.Mode.Perm()); err != nil {
-		return err
-	}
-	return os.Lchown(p, d.uid, d.gid)
-}
-
-// mkdirAllAs is os.MkdirAll, giving the directories it creates to uid and gid.
-func mkdirAllAs(p string, uid, gid int) error {
-	if _, err := os.Stat(p); err == nil {
-		return nil
-	}
-	if err := mkdirAllAs(filepath.Dir(p), uid, gid); err != nil {
-		return err
-	}
-	if err := os.Mkdir(p, 0o755); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return nil
-		}
-		return err
-	}
-	return os.Lchown(p, uid, gid)
+		return d.Lchown(rel, op.uid, op.gid)
+	})
 }
 
 const tmpSuffix = ".hl-tmp"
@@ -900,7 +898,7 @@ func (a *Agent) stage(ops []fileOp, secrets []string, blobs Blobs) (values map[s
 	want := map[string][]string{}
 	for _, op := range ops {
 		if op.write {
-			want[op.file.SHA256] = append(want[op.file.SHA256], a.path(op.file.Path))
+			want[op.file.SHA256] = append(want[op.file.SHA256], op.file.Path+tmpSuffix)
 		}
 	}
 	values = map[string][]byte{}
@@ -912,7 +910,7 @@ func (a *Agent) stage(ops []fileOp, secrets []string, blobs Blobs) (values map[s
 	defer func() {
 		if err != nil {
 			for _, p := range staged {
-				os.Remove(p)
+				a.at(p, false, func(d dirFS, rel string) error { return d.Remove(rel) })
 			}
 		}
 	}()
@@ -954,14 +952,14 @@ func (a *Agent) stage(ops []fileOp, secrets []string, blobs Blobs) (values map[s
 		}
 		delete(want, sha)
 
-		first := targets[0] + tmpSuffix
+		first := targets[0]
 		staged = append(staged, first)
-		if err := writeChecked(first, r, sha); err != nil {
-			return nil, fmt.Errorf("%s: %w", targets[0], err)
+		if err := a.writeChecked(first, r, sha); err != nil {
+			return nil, fmt.Errorf("%s: %w", strings.TrimSuffix(first, tmpSuffix), err)
 		}
 		for _, t := range targets[1:] {
-			staged = append(staged, t+tmpSuffix)
-			if err := copyFile(first, t+tmpSuffix); err != nil {
+			staged = append(staged, t)
+			if err := a.copyFile(first, t); err != nil {
 				return nil, err
 			}
 		}
@@ -969,11 +967,27 @@ func (a *Agent) stage(ops []fileOp, secrets []string, blobs Blobs) (values map[s
 	return values, nil
 }
 
-func writeChecked(dest string, r io.Reader, sha string) error {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+// create creates a file to stage, mode 0600, with its missing parents. A file
+// left there by an earlier apply is removed first; one appearing after that,
+// such as a user's symlink, fails it.
+func (a *Agent) create(p string) (*os.File, error) {
+	var f *os.File
+	err := a.at(p, true, func(d dirFS, rel string) error {
+		if err := mkdirAllAs(d, filepath.Dir(rel), -1, -1); err != nil {
+			return err
+		}
+		if err := d.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		var err error
+		f, err = d.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		return err
-	}
-	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	})
+	return f, err
+}
+
+func (a *Agent) writeChecked(dest string, r io.Reader, sha string) error {
+	f, err := a.create(dest)
 	if err != nil {
 		return err
 	}
@@ -991,16 +1005,17 @@ func writeChecked(dest string, r io.Reader, sha string) error {
 	return nil
 }
 
-func copyFile(src, dest string) error {
-	in, err := os.Open(src)
-	if err != nil {
+func (a *Agent) copyFile(src, dest string) error {
+	var in *os.File
+	if err := a.at(src, false, func(d dirFS, rel string) error {
+		var err error
+		in, _, err = openRegular(d, rel)
+		return err
+	}); err != nil {
 		return err
 	}
 	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return err
-	}
-	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	out, err := a.create(dest)
 	if err != nil {
 		return err
 	}
