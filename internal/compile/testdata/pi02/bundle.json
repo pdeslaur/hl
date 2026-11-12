@@ -8,7 +8,6 @@
     "sudo": true
   },
   "packages": [
-    "restic",
     "isc-dhcp-client"
   ],
   "dirs": [
@@ -19,17 +18,6 @@
     }
   ],
   "files": [
-    {
-      "path": "/etc/restic-env",
-      "owner": "root:root",
-      "mode": "0600",
-      "trigger": [
-        "sh",
-        "-c",
-        "set -e; set -a; . /etc/restic-env; [ -e \"$RESTIC_REPOSITORY/config\" ] || restic init"
-      ],
-      "contents": "files/etc/restic-env"
-    },
     {
       "path": "/etc/systemd/system/restic-succeeded@.service",
       "owner": "root:root",

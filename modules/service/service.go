@@ -34,6 +34,7 @@ type Service struct {
 	HTTPS    *HTTPS                  `json:"https,omitempty"`
 	Files    map[string]File         `json:"files"`
 	Secrets  map[string]PodmanSecret `json:"secrets"`
+	Backup   Backup                  `json:"backup"`
 	NoBackup []string                `json:"noBackup"`
 	AppArmor *AppArmor               `json:"apparmor,omitempty"`
 	// Spiffe renders nothing here: spire.#Entries reads it.
@@ -64,6 +65,12 @@ type Network struct {
 	VLAN int    `json:"vlan,omitempty"`
 	MTU  int    `json:"mtu,omitempty"`
 	Link string `json:"link"`
+}
+
+// Backup mirrors #Service.backup.
+type Backup struct {
+	Repository string         `json:"repository"`
+	Password   modules.Secret `json:"password"`
 }
 
 // HTTPS mirrors #HTTPS.
@@ -225,6 +232,7 @@ type paths struct {
 	NetworkService, DHCPService  string
 	DHCPScript                   string
 	ReadyService, ReadyPath, Pod string
+	ResticEnv, Repository        string
 }
 
 func (s *Service) paths(host string) paths {
@@ -250,6 +258,8 @@ func (s *Service) paths(host string) paths {
 		ReadyService:   s.Name + "-network-ready.service",
 		ReadyPath:      s.Name + "-network-ready.path",
 		Pod:            s.Name + "-pod.service",
+		ResticEnv:      "/etc/restic-" + s.Name + ".env",
+		Repository:     s.Backup.Repository + "/" + s.Name,
 	}
 	if s.Net.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
@@ -305,6 +315,13 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
+	// The repository's environment, which systemd reads as root for the
+	// backup and restore units. Its password is the service's own.
+	b.File(bundle.File{Path: p.ResticEnv, Owner: "root:root", Mode: 0o600, Parts: []bundle.Part{
+		bundle.Text("RESTIC_REPOSITORY=" + p.Repository + "\nRESTIC_PASSWORD="),
+		{Secret: &bundle.Secret{Ref: s.Backup.Password.Op, Derive: s.Name}},
+		bundle.Text("\n"),
+	}})
 	r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
 	s.renderRestore(&r, &systemMgr)

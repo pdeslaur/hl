@@ -140,6 +140,12 @@
       "contents": "files/etc/systemd/system/dns01proxy-netns-bind.service"
     },
     {
+      "path": "/etc/restic-dns01proxy.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-dns01proxy.env"
+    },
+    {
       "path": "/etc/systemd/system/dns01proxy-backup.service",
       "owner": "root:root",
       "mode": "0644",

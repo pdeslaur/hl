@@ -23,6 +23,14 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [=~"^[A-Za-z0-9_-]+$"]: #PodmanSecret
+	// The service's own restic repository, <repository>/<name>, and its
+	// password, hex(HMAC-SHA256(password, name)). Only the service can
+	// decrypt its repository: a compromised service reads no other's backups.
+	backup: {
+		// Directory the service's user creates its repository in.
+		repository: =~"^/"
+		password:   schema.#Secret
+	}
 	// Named volumes restic skips, such as downloads in progress.
 	noBackup: *[] | [...=~"^[a-z0-9-]+$"]
 	// Rules added to a host AppArmor profile through /etc/apparmor.d/local/,

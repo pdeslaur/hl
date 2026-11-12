@@ -8,7 +8,6 @@
     "sudo": true
   },
   "packages": [
-    "restic",
     "curl",
     "isc-dhcp-client",
     "nfs-common"
@@ -36,15 +35,10 @@
   ],
   "files": [
     {
-      "path": "/etc/restic-env",
+      "path": "/etc/restic-report-env",
       "owner": "root:root",
       "mode": "0600",
-      "trigger": [
-        "sh",
-        "-c",
-        "set -e; systemctl start mnt-nas-backups.mount; set -a; . /etc/restic-env; [ -e \"$RESTIC_REPOSITORY/config\" ] || restic init"
-      ],
-      "contents": "files/etc/restic-env"
+      "contents": "files/etc/restic-report-env"
     },
     {
       "path": "/etc/systemd/system/restic-succeeded@.service",
@@ -63,24 +57,6 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/restic-failed@.service"
-    },
-    {
-      "path": "/etc/systemd/system/restic-prune.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/restic-prune.service"
-    },
-    {
-      "path": "/etc/systemd/system/restic-prune.timer",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/restic-prune.timer"
     },
     {
       "path": "/usr/local/sbin/netns-dhclient-script",
@@ -231,14 +207,6 @@
     }
   ],
   "units": [
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "restic-prune.timer",
-      "onChange": "start",
-      "enable": true
-    },
     {
       "manager": {
         "init": "systemd"

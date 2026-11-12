@@ -6,7 +6,7 @@ Requires=mnt-nas-backups.mount
 [Service]
 Type=oneshot
 User=exitnode
-EnvironmentFile=/etc/restic-env
+EnvironmentFile=/etc/restic-exitnode.env
 Environment="XDG_CACHE_HOME=/tmp/exitnode" "XDG_RUNTIME_DIR=/run/user/2003"
 # Podman creates the volumes, as starting the pod would, before restic fills
 # them.

@@ -11,6 +11,10 @@ _pocketid: issuer: "https://id.example.com"
 services: [Name=string]: S=(service.#Service & {
 	name: Name
 	net:  networks[S.network]
+	backup: {
+		repository: "/mnt/nas/backups/services"
+		password: op: "RESTIC_PASSWORD"
+	}
 	https?: dns01proxy: _acme.dns01proxy
 	https?: auth?: issuer: _pocketid.issuer
 	// The IDs of mTLS callers, and where callees are: their DHCP names. A

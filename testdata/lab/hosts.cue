@@ -73,11 +73,6 @@ hosts: pi01: {
 			}
 		}
 		backup: restic.#Restic & {
-			repository: "/mnt/nas/backups"
-			password: op: "RESTIC_PASSWORD"
-			mount: "mnt-nas-backups.mount"
-			// For every host backing up to the repository.
-			prune: true
 			report: {
 				url: "https://status.example.com"
 				token: op: "Status/BACKUP_TOKEN"
@@ -104,10 +99,7 @@ hosts: pi01: {
 hosts: pi02: {
 	// A certificate with more than one domain.
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
-	// A local repository nobody prunes, its backups reporting nowhere.
-	modules: backup: restic.#Restic & {
-		repository: "/srv/restic"
-		password: op: "RESTIC_PASSWORD"
-	}
+	// Backups reporting nowhere.
+	modules: backup: restic.#Restic
 	services: ["exitnode", "spire-server"]
 }

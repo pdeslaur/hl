@@ -6,7 +6,7 @@ Requires=mnt-nas-backups.mount
 [Service]
 Type=oneshot
 User=site
-EnvironmentFile=/etc/restic-env
+EnvironmentFile=/etc/restic-site.env
 Environment="XDG_CACHE_HOME=/tmp/site" "XDG_RUNTIME_DIR=/run/user/2001"
 # Podman creates the volumes, as starting the pod would, before restic fills
 # them.

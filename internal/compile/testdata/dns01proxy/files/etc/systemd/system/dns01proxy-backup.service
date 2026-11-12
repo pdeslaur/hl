@@ -8,8 +8,10 @@ OnFailure=restic-failed@dns01proxy.service
 [Service]
 Type=oneshot
 User=dns01proxy
-EnvironmentFile=/etc/restic-env
+EnvironmentFile=/etc/restic-dns01proxy.env
 Environment="XDG_CACHE_HOME=/tmp/dns01proxy"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/dns01proxy/config ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
@@ -19,14 +21,15 @@ ExecStart=podman unshare restic backup \
   --exclude-if-present .nobackup \
   /home/dns01proxy/.local/share/containers/storage/volumes/ \
   /home/dns01proxy/.config
-# One history per service, whichever hosts it ran on. The host given
-# restic's prune option prunes the repository.
+# One history, whichever hosts the service ran on. The repository is the
+# service's alone, so its backup prunes it.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --tag dns01proxy \
   --group-by tags \
   --keep-daily 7 \
-  --keep-weekly 4
+  --keep-weekly 4 \
+  --prune
 # Stopped rather than holding the repository's lock indefinitely, as on a
 # hung NFS mount.
 TimeoutStartSec=3h

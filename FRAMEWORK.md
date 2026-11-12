@@ -302,11 +302,11 @@ downloads stay `bundle.Artifact` references.
 | `lego` | lego release, ISRG roots, dns01proxy credentials and renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily (restarted on change) |
 | `jetkvm.tls` | deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `jetkvm.blockHTTP` | init script rejecting port 80 from the network (started again on change) |
-| `service` | a whole service from `#Service`: user and linger, `~/.config` directories, netns holder and ready path/service (user manager), network, DHCP, netns bind, backup and restore units (system manager), `.pod`, `.container` and `.volume` units, data files in `~/.config` (text, or parts joining text and secrets), podman secrets (a 1Password field, or parts joining fields and text; a part may be a derived password or its bcrypt hash), `.nobackup` markers for volumes restic skips, an AppArmor local profile (reloaded by a file trigger), Caddy sidecar with optional SSO or routes to other ports (its OIDC client secret as a podman secret; header bypasses and injected headers as secret parts of the Caddyfile), container health checks and dependencies, auto-update drop-in, `Pull=newer` for registry images, podman's API socket and service masked by empty unit files |
+| `service` | a whole service from `#Service`: user and linger, `~/.config` directories, netns holder and ready path/service (user manager), network, DHCP, netns bind, backup and restore units (system manager) with the service's own restic repository and derived password in `/etc/restic-<svc>.env`, its backup initializing and pruning it, `.pod`, `.container` and `.volume` units, data files in `~/.config` (text, or parts joining text and secrets), podman secrets (a 1Password field, or parts joining fields and text; a part may be a derived password or its bcrypt hash), `.nobackup` markers for volumes restic skips, an AppArmor local profile (reloaded by a file trigger), Caddy sidecar with optional SSO or routes to other ports (its OIDC client secret as a podman secret; header bypasses and injected headers as secret parts of the Caddyfile), container health checks and dependencies, auto-update drop-in, `Pull=newer` for registry images, podman's API socket and service masked by empty unit files |
 | `netplan` | `/etc/netplan/60-vlans.yaml` with a VLAN per tagged network, `netplan apply` as its trigger |
 | `netns` | `/usr/local/sbin/netns-dhclient-script`, which `service`'s DHCP units run, and its AppArmor override (`apparmor_parser -r` trigger); `isc-dhcp-client` |
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use); `nfs-common` |
-| `restic` | `/etc/restic-env` (repository and its password, and where runs report), a trigger starting the repository's mount, then running `restic init` when the repository has no config; `restic-succeeded@` and `restic-failed@` units the backups run on success or failure, pushing the result to a Gatus external endpoint when `report` is set; with `prune`, a nightly `restic-prune.timer` (one host per repository: backups only forget); `restic`, and `curl` with `report` |
+| `restic` | `restic-succeeded@` and `restic-failed@` units the backups run on success or failure, pushing the result to a Gatus external endpoint when `report` is set, from `/etc/restic-report-env`, which only root reads; `curl` with `report` |
 | `cockpit.tls` | lego deploy hook copying the certificate into `/etc/cockpit/ws-certs.d` and restarting Cockpit if it runs |
 | `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (root-only, handed over with `LoadCredential=`); a `spire-agent` system user (uid 1990: the system bus refuses dynamic users); a hardened `spire-agent.service`, its data in `/var/lib/spire-agent` and the Workload API socket in `/run/spire/agent/public` (restarted on change) |
 | `spire.#Entries` | CUE only, no Go: the registration entries of the services that set `spiffe`, for the reconciler in the server's pod; each parented on its host's agent and selecting `systemd:id:user@<uid>.service` |
@@ -969,8 +969,9 @@ only about services new to their host, so most applies ask no other host.
 
 
 - **Retention is grouped by service, not host.** Backups forget with
-  `restic forget --tag <svc> --group-by tags`, so one service has one history
-  wherever it ran, and the old host's snapshots are still pruned after a move.
+  `restic forget --tag <svc> --group-by tags --prune`, so one service has one
+  history wherever it ran, and the old host's snapshots are still pruned after a
+  move.
 - **Restore picks by tag only**, never by host.
 - **Volume names are stable** across hosts. They're derived from the service name by
   the modules, so this holds by construction.
@@ -1001,7 +1002,7 @@ only about services new to their host, so most applies ask no other host.
   the order is what makes it correct.
 - **Host layer before services.** `hl apply <svc>` doesn't require the host's layer
   to have been added. Once the Pi host module exists and services depend on what it
-  installs (dhclient script, restic environment, NAS mount), it should.
+  installs (dhclient script, NAS mount), it should.
 - **Unit order** follows instance names. Fine for init scripts that don't depend on
   each other; systemd units carry their own ordering.
 - **CUE version**: pinned in `go.mod` (v0.17.1); no CUE registry.
