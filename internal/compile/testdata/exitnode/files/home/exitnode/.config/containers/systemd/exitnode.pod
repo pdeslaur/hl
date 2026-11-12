@@ -5,6 +5,7 @@ After=exitnode-network-ready.service
 [Pod]
 Network=ns:/run/user/2003/netns-exitnode
 PodName=exitnode
+AddHost=site:127.0.0.1
 
 [Install]
 WantedBy=default.target

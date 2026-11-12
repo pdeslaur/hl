@@ -366,10 +366,15 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		return err
 	}
 
+	pod := []kv{{"Network", "ns:" + p.Mount}, {"PodName", s.Name}}
+	// Callees resolve to the loopback their tunnels listen on.
+	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
+		pod = append(pod, kv{"AddHost", callee + ":127.0.0.1"})
+	}
 	quadlet(s.Name+".pod", unit{
 		unit:     []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}},
 		section:  "Pod",
-		main:     []kv{{"Network", "ns:" + p.Mount}, {"PodName", s.Name}},
+		main:     pod,
 		wantedBy: "default.target",
 	})
 
@@ -559,6 +564,10 @@ func (s *Service) checkTunnels() error {
 		}
 		if err := claim(m.Port, "mtls.port"); err != nil {
 			return err
+		}
+		// The app listens on target, often https.port too.
+		if _, ok := taken[m.Target]; !ok {
+			taken[m.Target] = "mtls.target"
 		}
 	}
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {

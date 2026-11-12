@@ -47,8 +47,10 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	}
 	// Services this one calls over mTLS, by name, each listing it in its
 	// mtls.callers: a ghostunnel sidecar for each listens on
-	// 127.0.0.1:localPort and connects to address, accepting only spiffeID.
-	// The spec derives address and spiffeID. Implies spiffe.
+	// 127.0.0.1:localPort and connects to address, accepting only spiffeID,
+	// and the pod resolves the callee's name to 127.0.0.1, so the app calls
+	// http://<callee>:<localPort>. The spec derives address and spiffeID, and
+	// defaults localPort to the callee's mtls.target. Implies spiffe.
 	calls: [string]: {
 		localPort: int & >=1024 & <65536
 		address:   =~":[0-9]+$"

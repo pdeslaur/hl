@@ -78,6 +78,13 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "calls.b.localPort is port 9443, which mtls.port uses",
 	}, {
+		name: "call on the app's port",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"}}
+			s.Calls = map[string]Call{"b": {LocalPort: 8080, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
+		},
+		want: "calls.b.localPort is port 8080, which mtls.target uses",
+	}, {
 		name: "container named as a sidecar",
 		edit: func(s *Service) {
 			s.Containers["mtls-b"] = Container{Image: "x.io/a"}

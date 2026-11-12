@@ -5,7 +5,7 @@ package lab
 services: exitnode: {
 	uid:     2003
 	network: "dmz"
-	calls: site: localPort: 19000
+	calls: site: {}
 	secrets: AUTHKEY: op:   "ExitNode/AUTHKEY"
 	containers: node: {
 		image: "docker.io/example/exitnode:latest"
