@@ -3,7 +3,7 @@ Requires=site-network-ready.service
 After=site-network-ready.service
 
 [Pod]
-Network=ns:/run/user/2001/netns-site
+Network=ns:/run/hl/site/net
 PodName=site
 
 [Install]

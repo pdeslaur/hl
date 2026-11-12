@@ -1,5 +1,5 @@
 [Unit]
-Description=spire-server netns bind mount
+Description=spire-server netns ready
 After=network-spire-server-lan.service
 After=dhcp-spire-server-lan.service
 BindsTo=network-spire-server-lan.service
@@ -9,16 +9,10 @@ Wants=dhcp-spire-server-lan.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat /run/user/2004/netns-spire-server.pid); \
-  touch /run/user/2004/netns-spire-server; \
-  mountpoint -q /run/user/2004/netns-spire-server || \
-    mount --bind /proc/$${pid}/ns/net /run/user/2004/netns-spire-server; \
-  touch /run/user/2004/netns-spire-server.ready; \
+  mountpoint -q /run/hl/spire-server/net; \
+  touch /run/hl/spire-server/ready; \
 '
-ExecStop=-/bin/bash -ec '\
-  rm -f /run/user/2004/netns-spire-server.ready; \
-  umount /run/user/2004/netns-spire-server; \
-'
+ExecStop=-rm -f /run/hl/spire-server/ready
 
 [Install]
 WantedBy=multi-user.target

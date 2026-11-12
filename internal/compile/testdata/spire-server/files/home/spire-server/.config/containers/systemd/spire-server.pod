@@ -3,7 +3,7 @@ Requires=spire-server-network-ready.service
 After=spire-server-network-ready.service
 
 [Pod]
-Network=ns:/run/user/2004/netns-spire-server
+Network=ns:/run/hl/spire-server/net
 PodName=spire-server
 
 [Install]

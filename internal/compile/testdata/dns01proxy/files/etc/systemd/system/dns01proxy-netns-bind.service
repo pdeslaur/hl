@@ -1,5 +1,5 @@
 [Unit]
-Description=dns01proxy netns bind mount
+Description=dns01proxy netns ready
 After=network-dns01proxy-dmz.service
 After=dhcp-dns01proxy-dmz.service
 BindsTo=network-dns01proxy-dmz.service
@@ -9,16 +9,10 @@ Wants=dhcp-dns01proxy-dmz.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat /run/user/2000/netns-dns01proxy.pid); \
-  touch /run/user/2000/netns-dns01proxy; \
-  mountpoint -q /run/user/2000/netns-dns01proxy || \
-    mount --bind /proc/$${pid}/ns/net /run/user/2000/netns-dns01proxy; \
-  touch /run/user/2000/netns-dns01proxy.ready; \
+  mountpoint -q /run/hl/dns01proxy/net; \
+  touch /run/hl/dns01proxy/ready; \
 '
-ExecStop=-/bin/bash -ec '\
-  rm -f /run/user/2000/netns-dns01proxy.ready; \
-  umount /run/user/2000/netns-dns01proxy; \
-'
+ExecStop=-rm -f /run/hl/dns01proxy/ready
 
 [Install]
 WantedBy=multi-user.target

@@ -3,7 +3,7 @@ Requires=media-network-ready.service
 After=media-network-ready.service
 
 [Pod]
-Network=ns:/run/user/2002/netns-media
+Network=ns:/run/hl/media/net
 PodName=media
 
 [Install]

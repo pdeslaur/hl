@@ -2,7 +2,7 @@
 Description=site network namespace ready
 
 [Path]
-PathExists=/run/user/2001/netns-site.ready
+PathExists=/run/hl/site/ready
 
 [Install]
 WantedBy=default.target

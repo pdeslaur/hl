@@ -7,13 +7,11 @@ PartOf=network-exitnode-dmz.service
 [Service]
 Type=simple
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat /run/user/2003/netns-exitnode.pid); \
-  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-exitnode.pid -lf /var/lib/dhcp/dhclient-exitnode.leases eth10; \
+  exec nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-exitnode.pid -lf /var/lib/dhcp/dhclient-exitnode.leases eth10; \
 '
 ExecStartPost=/bin/bash -ec '\
-  pid=$$(cat /run/user/2003/netns-exitnode.pid); \
   timeout 30 bash -c \
-    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+    "until nsenter --net=/run/hl/exitnode/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
 '
 Restart=always
 RestartSec=5

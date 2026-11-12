@@ -4,4 +4,4 @@ Description=site network namespace ready
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/bash -c 'until [ -f /run/user/2001/netns-site.ready ]; do sleep 0.5; done'
+ExecStart=/bin/bash -c 'until [ -f /run/hl/site/ready ]; do sleep 0.5; done'

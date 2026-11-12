@@ -3,7 +3,7 @@ Requires=exitnode-network-ready.service
 After=exitnode-network-ready.service
 
 [Pod]
-Network=ns:/run/user/2003/netns-exitnode
+Network=ns:/run/hl/exitnode/net
 PodName=exitnode
 AddHost=site:127.0.0.1
 

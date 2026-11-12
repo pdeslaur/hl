@@ -7,13 +7,11 @@ PartOf={{.NetworkService}}
 [Service]
 Type=simple
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat {{.PIDFile}}); \
-  exec nsenter -t $${pid} -u -n -- dhclient -d -4 -sf {{.DHCPScript}} -pf /run/dhclient-{{.Name}}.pid -lf /var/lib/dhcp/dhclient-{{.Name}}.leases {{.Iface}}; \
+  exec nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- dhclient -d -4 -sf {{.DHCPScript}} -pf /run/dhclient-{{.Name}}.pid -lf /var/lib/dhcp/dhclient-{{.Name}}.leases {{.Iface}}; \
 '
 ExecStartPost=/bin/bash -ec '\
-  pid=$$(cat {{.PIDFile}}); \
   timeout 30 bash -c \
-    "until nsenter -t $${pid} -n -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+    "until nsenter --net={{.NetNS}} -- ip -4 route show default | grep -q .; do sleep 1; done"; \
 '
 Restart=always
 RestartSec=5

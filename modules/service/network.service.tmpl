@@ -10,17 +10,17 @@ ExecStartPre=/bin/bash -ec '\
     "while [ ! -f {{.PIDFile}} ]; do sleep 1; done"; \
 '
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat {{.PIDFile}}); \
-  nsenter -t $${pid} -u -n -- ip link del {{.Iface}} 2>/dev/null || true; \
-  ip link add {{.Iface}} link {{.Parent}} netns $${pid} type macvlan mode bridge; \
-  nsenter -t $${pid} -u -n -- ip link set {{.Iface}} address {{.MAC}}; \
-  nsenter -t $${pid} -u -n -- hostname {{.Name}}; \
-  nsenter -t $${pid} -u -n -- ip link set lo up; \
-  nsenter -t $${pid} -u -n -- ip link set {{.Iface}} up; \
+  {{.PinScript}} {{.UID}} {{.PIDFile}} {{.NetnsDir}}; \
+  nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- ip link del {{.Iface}} 2>/dev/null || true; \
+  ip link add {{.Iface}} link {{.Parent}} netns {{.NetNS}} type macvlan mode bridge; \
+  nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- ip link set {{.Iface}} address {{.MAC}}; \
+  nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- hostname {{.Name}}; \
+  nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- ip link set lo up; \
+  nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- ip link set {{.Iface}} up; \
 '
-ExecStop=-/bin/bash -ec '\
-  pid=$$(cat {{.PIDFile}} 2>/dev/null || true); \
-  [ -n "$${pid}" ] && nsenter -t $${pid} -u -n -- ip link del {{.Iface}} 2>/dev/null || true; \
+ExecStop=-/bin/bash -c '\
+  nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- ip link del {{.Iface}} 2>/dev/null; \
+  umount {{.NetNS}} {{.UTSNS}} 2>/dev/null; \
 '
 
 [Install]

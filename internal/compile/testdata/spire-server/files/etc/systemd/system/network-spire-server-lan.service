@@ -10,17 +10,17 @@ ExecStartPre=/bin/bash -ec '\
     "while [ ! -f /run/user/2004/netns-spire-server.pid ]; do sleep 1; done"; \
 '
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat /run/user/2004/netns-spire-server.pid); \
-  nsenter -t $${pid} -u -n -- ip link del eth0 2>/dev/null || true; \
-  ip link add eth0 link eth0 netns $${pid} type macvlan mode bridge; \
-  nsenter -t $${pid} -u -n -- ip link set eth0 address b2:3f:d8:00:20:04; \
-  nsenter -t $${pid} -u -n -- hostname spire-server; \
-  nsenter -t $${pid} -u -n -- ip link set lo up; \
-  nsenter -t $${pid} -u -n -- ip link set eth0 up; \
+  /usr/local/sbin/netns-pin 2004 /run/user/2004/netns-spire-server.pid /run/hl/spire-server; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link del eth0 2>/dev/null || true; \
+  ip link add eth0 link eth0 netns /run/hl/spire-server/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set eth0 address b2:3f:d8:00:20:04; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- hostname spire-server; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set eth0 up; \
 '
-ExecStop=-/bin/bash -ec '\
-  pid=$$(cat /run/user/2004/netns-spire-server.pid 2>/dev/null || true); \
-  [ -n "$${pid}" ] && nsenter -t $${pid} -u -n -- ip link del eth0 2>/dev/null || true; \
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link del eth0 2>/dev/null; \
+  umount /run/hl/spire-server/net /run/hl/spire-server/uts 2>/dev/null; \
 '
 
 [Install]

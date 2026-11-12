@@ -227,7 +227,8 @@ type paths struct {
 	UID                          int
 	Home, Config                 string
 	SystemdDir, QuadletDir       string
-	PIDFile, Mount, Ready        string
+	PIDFile, NetnsDir, Ready     string
+	NetNS, UTSNS, PinScript      string
 	Network, Iface, Parent, MAC  string
 	NetworkService, DHCPService  string
 	DHCPScript                   string
@@ -236,7 +237,9 @@ type paths struct {
 }
 
 func (s *Service) paths(host string) paths {
-	run := fmt.Sprintf("/run/user/%d/netns-%s", s.UID, s.Name)
+	// The user writes the PID file. Root pins the namespaces it names into
+	// NetnsDir, which root owns, and only ever enters them by those paths.
+	dir := "/run/hl/" + s.Name
 	p := paths{
 		Name:           s.Name,
 		Host:           host,
@@ -245,9 +248,12 @@ func (s *Service) paths(host string) paths {
 		Config:         "/home/" + s.Name + "/.config",
 		SystemdDir:     "/home/" + s.Name + "/.config/systemd/user",
 		QuadletDir:     "/home/" + s.Name + "/.config/containers/systemd",
-		PIDFile:        run + ".pid",
-		Mount:          run,
-		Ready:          run + ".ready",
+		PIDFile:        fmt.Sprintf("/run/user/%d/netns-%s.pid", s.UID, s.Name),
+		NetnsDir:       dir,
+		NetNS:          dir + "/net",
+		UTSNS:          dir + "/uts",
+		Ready:          dir + "/ready",
+		PinScript:      netns.PinScript,
 		Network:        s.Network,
 		Iface:          "eth0",
 		Parent:         s.Net.Link,
@@ -391,7 +397,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		return err
 	}
 
-	pod := []kv{{"Network", "ns:" + p.Mount}, {"PodName", s.Name}}
+	pod := []kv{{"Network", "ns:" + p.NetNS}, {"PodName", s.Name}}
 	// Callees resolve to the loopback their tunnels listen on.
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
 		pod = append(pod, kv{"AddHost", callee + ":127.0.0.1"})

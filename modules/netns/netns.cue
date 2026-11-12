@@ -1,8 +1,9 @@
 package netns
 
-// #Netns installs the dhclient script the service module's DHCP units run in
-// each service's network namespace, and lets dhclient's AppArmor profile
-// execute it.
+// #Netns installs the scripts the service module's system units run on each
+// service's network namespace: one pinning the namespace where root enters
+// it, and the dhclient script, which dhclient's AppArmor profile is allowed
+// to execute.
 #Netns: {
 	module: "netns"
 }

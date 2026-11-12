@@ -1,5 +1,5 @@
 [Unit]
-Description=site netns bind mount
+Description=site netns ready
 After=network-site-lan.service
 After=dhcp-site-lan.service
 BindsTo=network-site-lan.service
@@ -9,16 +9,10 @@ Wants=dhcp-site-lan.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat /run/user/2001/netns-site.pid); \
-  touch /run/user/2001/netns-site; \
-  mountpoint -q /run/user/2001/netns-site || \
-    mount --bind /proc/$${pid}/ns/net /run/user/2001/netns-site; \
-  touch /run/user/2001/netns-site.ready; \
+  mountpoint -q /run/hl/site/net; \
+  touch /run/hl/site/ready; \
 '
-ExecStop=-/bin/bash -ec '\
-  rm -f /run/user/2001/netns-site.ready; \
-  umount /run/user/2001/netns-site; \
-'
+ExecStop=-rm -f /run/hl/site/ready
 
 [Install]
 WantedBy=multi-user.target

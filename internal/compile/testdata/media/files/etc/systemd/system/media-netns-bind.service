@@ -1,5 +1,5 @@
 [Unit]
-Description=media netns bind mount
+Description=media netns ready
 After=network-media-vpn.service
 After=dhcp-media-vpn.service
 BindsTo=network-media-vpn.service
@@ -9,16 +9,10 @@ Wants=dhcp-media-vpn.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/bash -ec '\
-  pid=$$(cat /run/user/2002/netns-media.pid); \
-  touch /run/user/2002/netns-media; \
-  mountpoint -q /run/user/2002/netns-media || \
-    mount --bind /proc/$${pid}/ns/net /run/user/2002/netns-media; \
-  touch /run/user/2002/netns-media.ready; \
+  mountpoint -q /run/hl/media/net; \
+  touch /run/hl/media/ready; \
 '
-ExecStop=-/bin/bash -ec '\
-  rm -f /run/user/2002/netns-media.ready; \
-  umount /run/user/2002/netns-media; \
-'
+ExecStop=-rm -f /run/hl/media/ready
 
 [Install]
 WantedBy=multi-user.target

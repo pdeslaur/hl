@@ -2,7 +2,7 @@
 Description=exitnode network namespace ready
 
 [Path]
-PathExists=/run/user/2003/netns-exitnode.ready
+PathExists=/run/hl/exitnode/ready
 
 [Install]
 WantedBy=default.target
