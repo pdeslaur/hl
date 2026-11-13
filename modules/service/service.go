@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -23,7 +22,7 @@ import (
 //go:embed *.tmpl
 var files embed.FS
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+var tmpl = modules.Templates(files)
 
 // Service mirrors #Service.
 type Service struct {
@@ -349,7 +348,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	// The repository's environment, which systemd reads as root for the
 	// backup and restore units. Its password is the service's own.
-	b.File(bundle.File{Path: p.ResticEnv, Owner: "root:root", Mode: 0o600, Parts: []bundle.Part{
+	b.File(bundle.File{Path: p.ResticEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
 		bundle.Text("RESTIC_REPOSITORY=" + p.Repository + "\nRESTIC_PASSWORD="),
 		{Secret: &bundle.Secret{Ref: s.Backup.Password.Op, Derive: s.Name}},
 		bundle.Text("\n"),
@@ -375,7 +374,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	}
 	if a := s.AppArmor; a != nil {
 		b.File(bundle.File{
-			Path: "/etc/apparmor.d/local/" + a.Profile, Owner: "root:root", Mode: 0o644, Unit: p.Pod,
+			Path: "/etc/apparmor.d/local/" + a.Profile, Owner: modules.RootOwner, Mode: 0o644, Unit: p.Pod,
 			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/" + a.Profile},
 			Parts:   []bundle.Part{bundle.Text(a.Local)},
 		})
@@ -831,7 +830,7 @@ func (r *renderer) template(path, name, unit string, reloads *bundle.Manager) {
 }
 
 func (r *renderer) system(path, name, unit string, reloads *bundle.Manager) {
-	r.templateAs(path, name, "root:root", unit, reloads)
+	r.templateAs(path, name, modules.RootOwner, unit, reloads)
 }
 
 func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Manager) {
@@ -1043,7 +1042,7 @@ func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager) {
 		}
 		return
 	}
-	r.file(RestoreUnitFile(s.Name), "root:root", text, "", systemMgr)
+	r.file(RestoreUnitFile(s.Name), modules.RootOwner, text, "", systemMgr)
 }
 
 // renderNoBackup marks named volumes for restic to skip with a .nobackup

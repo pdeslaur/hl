@@ -6,7 +6,6 @@ package lego
 import (
 	"embed"
 	"fmt"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -15,9 +14,7 @@ import (
 //go:embed *.tmpl isrg-roots.pem
 var files embed.FS
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
-
-const owner = "root:root"
+var tmpl = modules.Templates(files)
 
 // Lego mirrors #Lego.
 type Lego struct {
@@ -50,20 +47,20 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 		return fmt.Errorf("lego doesn't support %s's init, %s", h.Name, h.Platform.Init)
 	}
 
-	b.Dir(bundle.Dir{Path: l.Home + "/bin", Owner: owner, Mode: 0o700})
+	b.Dir(bundle.Dir{Path: l.Home + "/bin", Owner: modules.RootOwner, Mode: 0o700})
 
 	release := l.Release
-	b.File(bundle.File{Path: l.Home + "/bin/lego", Owner: owner, Mode: 0o755, Unit: unit, Artifact: &release})
+	b.File(bundle.File{Path: l.Home + "/bin/lego", Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
 	// The JetKVM has no CA bundle; Let's Encrypt and dns01proxy both chain to ISRG.
 	roots, err := files.ReadFile("isrg-roots.pem")
 	if err != nil {
 		return err
 	}
-	b.File(bundle.File{Path: l.Home + "/isrg-roots.pem", Owner: owner, Mode: 0o644, Unit: unit,
+	b.File(bundle.File{Path: l.Home + "/isrg-roots.pem", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
 		Parts: []bundle.Part{bundle.Text(string(roots))}})
 
-	b.File(bundle.File{Path: l.Home + "/httpreq.env", Owner: owner, Mode: 0o600, Unit: unit, Parts: []bundle.Part{
+	b.File(bundle.File{Path: l.Home + "/httpreq.env", Owner: modules.RootOwner, Mode: 0o600, Unit: unit, Parts: []bundle.Part{
 		bundle.Text(fmt.Sprintf("HTTPREQ_ENDPOINT=%s\nHTTPREQ_USERNAME=%s\nHTTPREQ_PASSWORD=", l.DNS01Proxy.URL, l.DNS01Proxy.User)),
 		{Secret: &bundle.Secret{Ref: l.DNS01Proxy.Key.Op, Derive: l.DNS01Proxy.User}},
 		bundle.Text("\n"),
@@ -89,12 +86,10 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 		u = bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Restart, Enable: true}
 	}
 	for _, s := range scripts {
-		text, err := modules.Render(tmpl, s.tmpl, l)
-		if err != nil {
+		f := bundle.File{Path: s.path, Owner: modules.RootOwner, Mode: s.mode, Unit: unit, Reloads: s.reloads}
+		if err := b.Template(f, tmpl, s.tmpl, l); err != nil {
 			return err
 		}
-		b.File(bundle.File{Path: s.path, Owner: owner, Mode: s.mode, Unit: unit, Reloads: s.reloads,
-			Parts: []bundle.Part{bundle.Text(text)}})
 	}
 	b.Unit(u)
 	return nil

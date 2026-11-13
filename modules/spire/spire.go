@@ -5,7 +5,6 @@ package spire
 import (
 	"embed"
 	"fmt"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -14,15 +13,14 @@ import (
 //go:embed *.tmpl
 var files embed.FS
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+var tmpl = modules.Templates(files)
 
 const (
-	owner = "root:root"
-	unit  = "spire-agent.service"
-	user  = "spire-agent"
-	data  = "/var/lib/spire-agent"
-	conf  = "/etc/spire-agent"
-	bin   = "/usr/local/bin/spire-agent"
+	unit = "spire-agent.service"
+	user = "spire-agent"
+	data = "/var/lib/spire-agent"
+	conf = "/etc/spire-agent"
+	bin  = "/usr/local/bin/spire-agent"
 	// SocketDir holds the Workload API socket; sidecars mount it.
 	SocketDir = "/run/spire/agent/public"
 )
@@ -57,12 +55,12 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	b.User(bundle.User{Name: user, UID: a.UID, GID: a.UID, Home: data, Shell: "/usr/sbin/nologin"})
 
 	release := a.Release
-	b.File(bundle.File{Path: bin, Owner: owner, Mode: 0o755, Unit: unit, Artifact: &release})
+	b.File(bundle.File{Path: bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
-	b.Dir(bundle.Dir{Path: conf, Owner: owner, Mode: 0o755})
-	b.File(bundle.File{Path: conf + "/x509pop.pem", Owner: owner, Mode: 0o644, Unit: unit,
+	b.Dir(bundle.Dir{Path: conf, Owner: modules.RootOwner, Mode: 0o755})
+	b.File(bundle.File{Path: conf + "/x509pop.pem", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
 		Parts: []bundle.Part{bundle.Text(a.X509Pop.Certificate)}})
-	b.File(bundle.File{Path: conf + "/x509pop.key", Owner: owner, Mode: 0o600, Unit: unit,
+	b.File(bundle.File{Path: conf + "/x509pop.key", Owner: modules.RootOwner, Mode: 0o600, Unit: unit,
 		Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.X509Pop.Key.Op}}, bundle.Text("\n")}})
 
 	for _, f := range []struct {
@@ -72,12 +70,10 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 		{conf + "/agent.conf", "agent.conf.tmpl", nil},
 		{"/etc/systemd/system/" + unit, "spire-agent.service.tmpl", &system},
 	} {
-		text, err := modules.Render(tmpl, f.tmpl, a)
-		if err != nil {
+		file := bundle.File{Path: f.path, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: f.reloads}
+		if err := b.Template(file, tmpl, f.tmpl, a); err != nil {
 			return err
 		}
-		b.File(bundle.File{Path: f.path, Owner: owner, Mode: 0o644, Unit: unit, Reloads: f.reloads,
-			Parts: []bundle.Part{bundle.Text(text)}})
 	}
 	b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Restart, Enable: true})
 	return nil

@@ -4,7 +4,6 @@ package netns
 
 import (
 	"embed"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -38,7 +37,7 @@ var (
 	files embed.FS
 )
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+var tmpl = modules.Templates(files)
 
 // Netns mirrors #Netns.
 type Netns struct {
@@ -49,9 +48,9 @@ type Netns struct {
 // stock profile only allows /sbin/dhclient-script), and the shims.
 func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("isc-dhcp-client")
-	b.File(bundle.File{Path: DHCPScript, Owner: "root:root", Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
-	b.File(bundle.File{Path: PinScript, Owner: "root:root", Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})
-	b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: "root:root", Mode: 0o644,
+	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
+	b.File(bundle.File{Path: PinScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})
+	b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: modules.RootOwner, Mode: 0o644,
 		Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/sbin.dhclient"},
 		Parts:   []bundle.Part{bundle.Text(DHCPScript + " mrPUx,\n")}})
 	for _, link := range n.Shims {
@@ -78,12 +77,10 @@ func renderShim(h modules.Host, b *modules.Builder, link string) error {
 		{"/etc/systemd/network/50-" + shim + ".network", "shim.network.tmpl", reload},
 		{"/etc/systemd/network/10-netplan-" + link + ".network.d/50-" + shim + ".conf", "shim.conf.tmpl", reload},
 	} {
-		text, err := modules.Render(tmpl, f.tmpl, data)
-		if err != nil {
+		file := bundle.File{Path: f.path, Owner: modules.RootOwner, Mode: 0o644, Trigger: f.trigger}
+		if err := b.Template(file, tmpl, f.tmpl, data); err != nil {
 			return err
 		}
-		b.File(bundle.File{Path: f.path, Owner: "root:root", Mode: 0o644, Trigger: f.trigger,
-			Parts: []bundle.Part{bundle.Text(text)}})
 	}
 	return nil
 }

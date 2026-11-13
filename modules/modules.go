@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"slices"
 	"sort"
 	"text/template"
@@ -148,6 +149,27 @@ func (b *Builder) Unit(u bundle.Unit) {
 	if b.claim("unit:" + u.Name) {
 		b.b.Units = append(b.b.Units, u)
 	}
+}
+
+// RootOwner is the owner of the files and directories a module adds for the
+// host itself rather than for a service's user.
+const RootOwner = "root:root"
+
+// Templates parses the *.tmpl files of fsys. Executing one fails on a
+// missing key.
+func Templates(fsys fs.FS) *template.Template {
+	return template.Must(template.New("").Option("missingkey=error").ParseFS(fsys, "*.tmpl"))
+}
+
+// Template adds f, its contents the named template of t executed with data.
+func (b *Builder) Template(f bundle.File, t *template.Template, name string, data any) error {
+	text, err := Render(t, name, data)
+	if err != nil {
+		return err
+	}
+	f.Parts = []bundle.Part{bundle.Text(text)}
+	b.File(f)
+	return nil
 }
 
 // Render executes the named template of t.

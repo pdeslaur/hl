@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -16,7 +15,7 @@ import (
 //go:embed *.tmpl
 var files embed.FS
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+var tmpl = modules.Templates(files)
 
 // NFS mirrors #NFS.
 type NFS struct {
@@ -44,18 +43,16 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 	system := bundle.Manager{Init: bundle.Systemd}
 	for _, where := range slices.Sorted(maps.Keys(n.Mounts)) {
 		m := n.Mounts[where]
-		text, err := modules.Render(tmpl, "mount.tmpl", map[string]string{
+		unit := Unit(where)
+		f := bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: &system}
+		if err := b.Template(f, tmpl, "mount.tmpl", map[string]string{
 			"Description": m.Description,
 			"What":        n.Server + ":" + m.Export,
 			"Where":       where,
 			"Options":     n.Options,
-		})
-		if err != nil {
+		}); err != nil {
 			return err
 		}
-		unit := Unit(where)
-		b.File(bundle.File{Path: "/etc/systemd/system/" + unit, Owner: "root:root", Mode: 0o644, Unit: unit,
-			Reloads: &system, Parts: []bundle.Part{bundle.Text(text)}})
 		b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Start, Enable: true})
 	}
 	return nil

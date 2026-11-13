@@ -4,7 +4,6 @@ package netplan
 
 import (
 	"embed"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -13,7 +12,7 @@ import (
 //go:embed *.tmpl
 var files embed.FS
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+var tmpl = modules.Templates(files)
 
 // Netplan mirrors #Netplan.
 type Netplan struct {
@@ -31,11 +30,6 @@ type VLAN struct {
 // Render adds the netplan file, applied when it changes. netplan rejects
 // files others can read.
 func (n *Netplan) Render(_ modules.Host, b *modules.Builder) error {
-	text, err := modules.Render(tmpl, "vlans.yaml.tmpl", n)
-	if err != nil {
-		return err
-	}
-	b.File(bundle.File{Path: n.Path, Owner: "root:root", Mode: 0o600, Trigger: []string{"netplan", "apply"},
-		Parts: []bundle.Part{bundle.Text(text)}})
-	return nil
+	f := bundle.File{Path: n.Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
+	return b.Template(f, tmpl, "vlans.yaml.tmpl", n)
 }

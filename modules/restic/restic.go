@@ -4,7 +4,6 @@ package restic
 
 import (
 	"embed"
-	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/modules"
@@ -24,7 +23,7 @@ const (
 //go:embed *.tmpl
 var files embed.FS
 
-var tmpl = template.Must(template.New("").Option("missingkey=error").ParseFS(files, "*.tmpl"))
+var tmpl = modules.Templates(files)
 
 // Restic mirrors #Restic.
 type Restic struct {
@@ -42,7 +41,7 @@ type Report struct {
 func (r *Restic) Render(_ modules.Host, b *modules.Builder) error {
 	if r.Report != nil {
 		b.Package("curl")
-		b.File(bundle.File{Path: Env, Owner: "root:root", Mode: 0o600, Parts: []bundle.Part{
+		b.File(bundle.File{Path: Env, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
 			bundle.Text("RESTIC_REPORT_URL=" + r.Report.URL + "\nRESTIC_REPORT_TOKEN="),
 			{Secret: &bundle.Secret{Ref: r.Report.Token.Op}},
 			bundle.Text("\n"),
@@ -55,12 +54,10 @@ func (r *Restic) Render(_ modules.Host, b *modules.Builder) error {
 		success bool
 	}{{Succeeded, true}, {Failed, false}} {
 		data := map[string]any{"Success": report.success, "Report": r.Report != nil, "Env": Env}
-		text, err := modules.Render(tmpl, "report.service.tmpl", data)
-		if err != nil {
+		f := bundle.File{Path: "/etc/systemd/system/" + report.name + ".service", Owner: modules.RootOwner, Mode: 0o644, Reloads: &system}
+		if err := b.Template(f, tmpl, "report.service.tmpl", data); err != nil {
 			return err
 		}
-		b.File(bundle.File{Path: "/etc/systemd/system/" + report.name + ".service", Owner: "root:root", Mode: 0o644, Reloads: &system,
-			Parts: []bundle.Part{bundle.Text(text)}})
 	}
 	return nil
 }
