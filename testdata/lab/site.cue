@@ -61,14 +61,15 @@ services: site: {
 		after: ["migrate", "keys"]
 		reloadSignal: "SIGHUP"
 	}
-	// Writes the keys the API trusts, generated each time it starts, and has
-	// the API read them again.
+	// Writes the keys the API trusts, generated each time it starts and signed
+	// with the service's SVID, and has the API read them again.
 	containers: keys: {
 		image: "ghcr.io/example/keys:1.0"
 		env: KEYS_FILE:       "/run/keys/keys.json"
 		volumes: "/run/keys": "keys"
 		notify: "true"
 		reloads: ["api"]
+		workloadAPI: true
 	}
 	containers: migrate: {
 		image:   "ghcr.io/example/api:1.2"

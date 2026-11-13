@@ -4,6 +4,7 @@ AutoUpdate=registry
 ContainerName=site-keys
 DropCapability=ALL
 Environment=KEYS_FILE=/run/keys/keys.json
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
 Group=10001
 NoNewPrivileges=true
 Notify=true
@@ -11,6 +12,7 @@ Pod=site.pod
 Pull=newer
 User=10001
 Volume=site-keys.volume:/run/keys:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always

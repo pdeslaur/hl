@@ -199,6 +199,11 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	// is queued without waiting for it, as they may wait for this one to
 	// start; one that isn't running is left alone.
 	reloads: *[] | [...string]
+	// Gives the container the host SPIRE agent's Workload API, for an app
+	// fetching the service's SVIDs itself: the socket's directory, mounted
+	// read-only and not relabeled, and SPIFFE_ENDPOINT_SOCKET pointing at
+	// it. Needs spiffe.
+	workloadAPI: *false | bool
 	// systemd's TimeoutStartSec, e.g. "5min".
 	startTimeout?: string
 	// Mount target → a named volume of the service, a path on the host, or a

@@ -43,6 +43,10 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: `reloads "app", which sets no reloadSignal`,
 	}, {
+		name: "workload API without spiffe",
+		edit: func(s *Service) { s.Containers["app"] = Container{Image: "x.io/a", WorkloadAPI: true} },
+		want: "uses the Workload API, but svc sets no spiffe",
+	}, {
 		name: "unknown secret",
 		edit: func(s *Service) {
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"TOKEN,type=env"}}

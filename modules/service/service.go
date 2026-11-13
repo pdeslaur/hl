@@ -231,6 +231,7 @@ type Container struct {
 	After           []string `json:"after"`
 	ReloadSignal    string   `json:"reloadSignal,omitempty"`
 	Reloads         []string `json:"reloads"`
+	WorkloadAPI     bool     `json:"workloadAPI"`
 	StartTimeout    string   `json:"startTimeout,omitempty"`
 	Relabel         bool     `json:"relabel"`
 	Volumes         Ordered  `json:"volumes"`
@@ -452,6 +453,12 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		var env []string
 		for _, e := range c.Env {
 			env = append(env, quoteEnv(e.Key+"="+e.Value))
+		}
+		// The agent's directory, like the ghostunnel sidecars': not
+		// relabeled.
+		if c.WorkloadAPI {
+			vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
+			env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
 		}
 		spec := containerSpec{
 			image:           c.Image,
@@ -937,6 +944,9 @@ func (s *Service) checkContainer(name string, c Container) error {
 		if s.Containers[d].ReloadSignal == "" {
 			return fmt.Errorf("container %s reloads %q, which sets no reloadSignal", name, d)
 		}
+	}
+	if c.WorkloadAPI && s.Spiffe == nil {
+		return fmt.Errorf("container %s uses the Workload API, but %s sets no spiffe", name, s.Name)
 	}
 	for _, line := range c.Secrets {
 		secret, _, _ := strings.Cut(line, ",")
