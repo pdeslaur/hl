@@ -37,6 +37,7 @@ type Service struct {
 	Backup   Backup                  `json:"backup"`
 	NoBackup []string                `json:"noBackup"`
 	AppArmor *AppArmor               `json:"apparmor,omitempty"`
+	TimeZone string                  `json:"timeZone,omitempty"`
 	// Spiffe renders nothing here: spire.#Entries reads it.
 	Spiffe     *struct{}            `json:"spiffe,omitempty"`
 	MTLS       *MTLS                `json:"mtls,omitempty"`
@@ -482,7 +483,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			user:            c.User,
 			volume:          vols,
 		}
-		u := containerUnit(spec)
+		u := s.containerUnit(spec)
 		units := func(key string, containers []string) {
 			for _, d := range containers {
 				u.unit = append(u.unit, kv{key, s.Name + "-" + d + ".service"})
@@ -516,7 +517,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
 		}
 		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
-		quadlet(s.Name+"-proxy.container", containerUnit(containerSpec{
+		quadlet(s.Name+"-proxy.container", s.containerUnit(containerSpec{
 			image:          "ghcr.io/pdeslaur/oci-caddy:latest",
 			addCapability:  []string{"NET_BIND_SERVICE"},
 			autoUpdate:     "registry",
@@ -539,7 +540,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			}
 			token := s.Name + "-tunnel-token"
 			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Op}}}})
-			quadlet(s.Name+"-cloudflared.container", containerUnit(containerSpec{
+			quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
 				image:           "docker.io/cloudflare/cloudflared:latest",
 				autoUpdate:      "registry",
 				containerName:   s.Name + "-cloudflared",
@@ -559,7 +560,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		return err
 	}
 	for _, t := range tunnels {
-		quadlet(t.containerName+".container", containerUnit(t))
+		quadlet(t.containerName+".container", s.containerUnit(t))
 	}
 	return nil
 }
@@ -739,6 +740,15 @@ type containerSpec struct {
 	health                                                    *Health
 	noNewPrivileges                                           bool
 	oneshot                                                   bool
+}
+
+// containerUnit renders a container of the service, sidecars included, in
+// the service's time zone.
+func (s *Service) containerUnit(c containerSpec) unit {
+	if s.TimeZone != "" {
+		c.environment = append([]string{quoteEnv("TZ=" + s.TimeZone)}, c.environment...)
+	}
+	return containerUnit(c)
 }
 
 func containerUnit(c containerSpec) unit {

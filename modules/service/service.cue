@@ -79,6 +79,13 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	if mtls != _|_ || len(calls) > 0 {
 		spiffe: {}
 	}
+
+	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".
+	// Containers don't set TZ themselves.
+	timeZone?: string
+	if timeZone != _|_ {
+		containers: [string]: env: TZ?: _|_
+	}
 	containers: [string]: #Container
 }
 

@@ -4,8 +4,9 @@ package lab
 // container's tunnel: the app is bound to the VPN, which waits for its health
 // check.
 services: media: {
-	uid:     2002
-	network: "vpn"
+	uid:      2002
+	network:  "vpn"
+	timeZone: "UTC"
 	// It checks the site's API.
 	calls: site: {}
 	https: {
@@ -43,7 +44,6 @@ services: media: {
 		entrypoint: "/usr/bin/media"
 		exec:       "--config /config"
 		caps: add: ["SETUID", "SETGID"]
-		env: TZ: "UTC"
 		mounts: ["type=tmpfs,destination=/run,chown=true"]
 		volumes: {
 			"/config":               "config"

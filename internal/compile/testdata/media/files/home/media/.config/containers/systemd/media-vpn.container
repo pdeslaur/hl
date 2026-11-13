@@ -8,6 +8,7 @@ AddCapability=NET_RAW
 AddDevice=/dev/net/tun
 AutoUpdate=registry
 ContainerName=media-vpn
+Environment=TZ=UTC
 HealthCmd=/healthcheck
 HealthInterval=5s
 HealthRetries=3

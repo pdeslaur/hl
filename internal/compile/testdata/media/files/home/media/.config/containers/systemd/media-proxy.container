@@ -4,6 +4,7 @@ AddCapability=NET_BIND_SERVICE
 AutoUpdate=registry
 ContainerName=media-proxy
 DropCapability=ALL
+Environment=TZ=UTC
 Environment=XDG_DATA_HOME=/data
 Exec=--config /etc/caddy/Caddyfile.proxy
 Group=10001
