@@ -284,17 +284,9 @@ func (s *Session) Observe(ctx context.Context, ms []*Materialized) (*bundle.Obse
 			paths = append(paths, f.Path)
 		}
 	}
-	in, err := json.Marshal(paths)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	if err := s.conn.Run(ctx, s.command("manifest"), bytes.NewReader(in), &out, relay(ctx, s.host)); err != nil {
-		return nil, fmt.Errorf("%s: hl-agent manifest: %w", s.host, err)
-	}
 	var obs bundle.Observed
-	if err := json.Unmarshal(out.Bytes(), &obs); err != nil {
-		return nil, fmt.Errorf("%s: decoding the manifest: %w", s.host, err)
+	if err := s.call(ctx, "manifest", paths, &obs); err != nil {
+		return nil, err
 	}
 	return &obs, nil
 }
@@ -362,17 +354,9 @@ func (s *Session) apply(ctx context.Context, ms []*Materialized, blobs []bundle.
 
 // Status reports the state of the units each scope last applied.
 func (s *Session) Status(ctx context.Context, scopes []string) ([]*bundle.Status, error) {
-	in, err := json.Marshal(scopes)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	if err := s.conn.Run(ctx, s.command("status"), bytes.NewReader(in), &out, relay(ctx, s.host)); err != nil {
-		return nil, fmt.Errorf("%s: hl-agent status: %w", s.host, err)
-	}
 	var statuses []*bundle.Status
-	if err := json.Unmarshal(out.Bytes(), &statuses); err != nil {
-		return nil, fmt.Errorf("%s: decoding the status: %w", s.host, err)
+	if err := s.call(ctx, "status", scopes, &statuses); err != nil {
+		return nil, err
 	}
 	if len(statuses) != len(scopes) {
 		return nil, fmt.Errorf("%s: %d statuses for %d scopes", s.host, len(statuses), len(scopes))
@@ -382,24 +366,30 @@ func (s *Session) Status(ctx context.Context, scopes []string) ([]*bundle.Status
 
 // Restart restarts the main units each scope last applied.
 func (s *Session) Restart(ctx context.Context, scopes []string) error {
-	in, err := json.Marshal(scopes)
-	if err != nil {
-		return err
-	}
-	if err := s.conn.Run(ctx, s.command("restart"), bytes.NewReader(in), io.Discard, relay(ctx, s.host)); err != nil {
-		return fmt.Errorf("%s: hl-agent restart: %w", s.host, err)
-	}
-	return nil
+	return s.call(ctx, "restart", scopes, nil)
 }
 
 // RunStopped runs a unit with its scope's main units stopped.
 func (s *Session) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
-	in, err := json.Marshal(r)
+	return s.call(ctx, "run-stopped", r, nil)
+}
+
+// call runs the agent's sub command with in, encoded as JSON, on its standard
+// input, and decodes its standard output into out, unless out is nil.
+func (s *Session) call(ctx context.Context, sub string, in, out any) error {
+	data, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	if err := s.conn.Run(ctx, s.command("run-stopped"), bytes.NewReader(in), io.Discard, relay(ctx, s.host)); err != nil {
-		return fmt.Errorf("%s: hl-agent run-stopped: %w", s.host, err)
+	var stdout bytes.Buffer
+	if err := s.conn.Run(ctx, s.command(sub), bytes.NewReader(data), &stdout, relay(ctx, s.host)); err != nil {
+		return fmt.Errorf("%s: hl-agent %s: %w", s.host, sub, err)
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(stdout.Bytes(), out); err != nil {
+		return fmt.Errorf("%s: decoding the output of hl-agent %s: %w", s.host, sub, err)
 	}
 	return nil
 }
