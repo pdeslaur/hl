@@ -5,8 +5,8 @@ package compile
 
 import (
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/internal/spec"
@@ -22,11 +22,7 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 		return nil, fmt.Errorf("no host %q in the spec", name)
 	}
 
-	instances := make([]string, 0, len(h.Modules))
-	for inst := range h.Modules {
-		instances = append(instances, inst)
-	}
-	sort.Strings(instances)
+	instances := slices.Sorted(maps.Keys(h.Modules))
 
 	b := &bundle.Bundle{Host: name, Scope: bundle.ScopeHost, Platform: h.Platform}
 	owners := map[string]string{}

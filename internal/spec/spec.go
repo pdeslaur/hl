@@ -6,7 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/cuecontext"
@@ -57,12 +58,7 @@ type Network struct {
 
 // HostNames returns the hosts' names, sorted.
 func (s *Spec) HostNames() []string {
-	names := make([]string, 0, len(s.Hosts))
-	for n := range s.Hosts {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(s.Hosts))
 }
 
 // Load loads the CUE package in dir, validates it, including the hidden

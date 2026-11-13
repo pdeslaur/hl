@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
-	"sort"
 	"text/template"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
@@ -41,12 +41,7 @@ type Table map[string]func() Module
 
 // IDs returns the table's module ids, sorted.
 func (t Table) IDs() []string {
-	ids := make([]string, 0, len(t))
-	for id := range t {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
+	return slices.Sorted(maps.Keys(t))
 }
 
 // Decode returns the module an instance names, with its options set.

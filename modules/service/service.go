@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -973,12 +972,7 @@ func (s *Service) checkContainer(name string, c Container) error {
 }
 
 func (s *Service) containerNames() []string {
-	names := make([]string, 0, len(s.Containers))
-	for n := range s.Containers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(s.Containers))
 }
 
 // namedVolumes returns the service's named volumes, in the order the

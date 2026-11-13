@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"sort"
 	"sync"
 
 	"github.com/chainguard-dev/clog"
@@ -313,12 +312,7 @@ func label(r *bundle.Resolved) string {
 }
 
 func serviceNames(s *spec.Spec) []string {
-	names := make([]string, 0, len(s.Services))
-	for n := range s.Services {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(s.Services))
 }
 
 func deployer(cfg *config) *deploy.Deployer {
