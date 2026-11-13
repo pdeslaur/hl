@@ -62,6 +62,11 @@
       "path": "/home/site/.config/systemd/user/podman-auto-update.service.d",
       "owner": "site:site",
       "mode": "0755"
+    },
+    {
+      "path": "/home/site/.local/share/containers/storage/volumes/site-keys",
+      "owner": "site:site",
+      "mode": "0700"
     }
   ],
   "files": [
@@ -199,6 +204,23 @@
       "contents": "files/home/site/.config/index.html"
     },
     {
+      "path": "/home/site/.config/containers/systemd/site-keys.volume",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-keys.volume"
+    },
+    {
+      "path": "/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup",
+      "owner": "site:site",
+      "mode": "0644",
+      "contents": "files/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup"
+    },
+    {
       "path": "/home/site/.config/containers/systemd/site.pod",
       "owner": "site:site",
       "mode": "0644",
@@ -219,6 +241,17 @@
         "user": "site"
       },
       "contents": "files/home/site/.config/containers/systemd/site-api.container"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-keys.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-keys.container"
     },
     {
       "path": "/home/site/.config/containers/systemd/site-migrate.container",

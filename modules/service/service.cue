@@ -190,6 +190,15 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	bindsTo: *[] | [...string]
 	upholds: *[] | [...string]
 	after: *[] | [...string]
+	// The signal `systemctl reload` sends the container, such as "SIGHUP",
+	// for an app that re-reads its config on it without restarting.
+	reloadSignal?: =~"^SIG[A-Z0-9]+$"
+	// Other containers of the service, each setting reloadSignal, reloaded
+	// each time this one starts, once systemd considers it started (see
+	// notify): an app re-reading a file this one writes at start. The reload
+	// is queued without waiting for it, as they may wait for this one to
+	// start; one that isn't running is left alone.
+	reloads: *[] | [...string]
 	// systemd's TimeoutStartSec, e.g. "5min".
 	startTimeout?: string
 	// Mount target → a named volume of the service, a path on the host, or a

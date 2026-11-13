@@ -1,6 +1,7 @@
 [Unit]
 Requires=site-migrate.service
 After=site-migrate.service
+After=site-keys.service
 
 [Container]
 Image=ghcr.io/example/api:1.2
@@ -8,14 +9,17 @@ ContainerName=site-api
 DropCapability=ALL
 Environment=LISTEN=127.0.0.1:9000
 Environment="BANNER=Welcome home"
+Environment=KEYS_FILE=/etc/keys/keys.json
 Group=10001
 NoNewPrivileges=true
 Pod=site.pod
 User=10001
 Volume=/home/site/.config/api.env:/etc/api.env:ro,z
+Volume=site-keys.volume:/etc/keys:ro,z
 
 [Service]
 Restart=always
+ExecReload=/usr/bin/podman kill --signal SIGHUP site-api
 
 [Install]
 WantedBy=default.target

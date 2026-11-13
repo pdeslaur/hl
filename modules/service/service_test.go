@@ -33,6 +33,16 @@ func TestReferencesAreChecked(t *testing.T) {
 		edit: func(s *Service) { s.Containers["app"] = Container{Image: "x.io/a", Requires: []string{"app"}} },
 		want: `depends on "app"`,
 	}, {
+		name: "unknown reload",
+		edit: func(s *Service) { s.Containers["app"] = Container{Image: "x.io/a", Reloads: []string{"db"}} },
+		want: `depends on "db"`,
+	}, {
+		name: "reload without a signal",
+		edit: func(s *Service) {
+			s.Containers["keys"] = Container{Image: "x.io/k", Reloads: []string{"app"}}
+		},
+		want: `reloads "app", which sets no reloadSignal`,
+	}, {
 		name: "unknown secret",
 		edit: func(s *Service) {
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"TOKEN,type=env"}}

@@ -1,0 +1,20 @@
+[Container]
+Image=ghcr.io/example/keys:1.0
+AutoUpdate=registry
+ContainerName=site-keys
+DropCapability=ALL
+Environment=KEYS_FILE=/run/keys/keys.json
+Group=10001
+NoNewPrivileges=true
+Notify=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=site-keys.volume:/run/keys:z
+
+[Service]
+Restart=always
+ExecStartPost=-/usr/bin/systemctl --user --no-block reload site-api.service
+
+[Install]
+WantedBy=default.target

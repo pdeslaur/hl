@@ -425,8 +425,16 @@ services: transmission: containers: {
 }
 ```
 
+A container whose app re-reads its config on a signal sets `reloadSignal`, which
+`systemctl reload` sends it through `podman kill`. Another container listing it in
+`reloads` has it reloaded each time that one starts, after systemd considers it
+started, such as once it has written a file the app reads: an `ExecStartPost=`
+queuing the reload with `--no-block`, since the app may itself wait, through
+`after`, for that container to start, and ignoring an app that isn't running.
+The app keeps running while the other restarts, where `bindsTo` would restart it.
+
 The module checks references when it renders, so `hl check` catches them:
-container dependencies must name another container of the service (a typo like
+container dependencies and `reloads` must name another container of the service, the latter setting `reloadSignal` (a typo like
 `bindsTo: ["vnp"]` fails rather than leaving a unit waiting forever on
 `transmission-vnp.service`), a container's secrets must be the service's, and
 `noBackup` must name a volume a container mounts. Secure defaults (`user: "10001"`, `caps.drop: ["ALL"]`, `noNewPrivileges`,

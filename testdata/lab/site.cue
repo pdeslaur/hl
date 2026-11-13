@@ -3,12 +3,14 @@
 package lab
 
 // A static site with several domains, an API on another port that a one-shot
-// container migrates first, and a tunnel whose credentials join two secrets.
+// container migrates first and that reloads the keys another container writes
+// at each start, and a tunnel whose credentials join two secrets.
 // The exit node calls the API over mTLS, the media service only its health
 // check, and Cloudflare reaches the site through its own tunnel.
 services: site: {
 	uid:     2001
 	network: "lan"
+	noBackup: ["keys"]
 	mtls: {
 		port:   9443
 		target: 9000
@@ -47,12 +49,26 @@ services: site: {
 		image:      "ghcr.io/example/api:1.2"
 		autoUpdate: "off"
 		env: {
-			LISTEN: "127.0.0.1:9000"
-			BANNER: "Welcome home"
+			LISTEN:    "127.0.0.1:9000"
+			BANNER:    "Welcome home"
+			KEYS_FILE: "/etc/keys/keys.json"
 		}
-		volumes: "/etc/api.env": "~/.config/api.env:ro"
+		volumes: {
+			"/etc/api.env": "~/.config/api.env:ro"
+			"/etc/keys":    "keys:ro"
+		}
 		requires: ["migrate"]
-		after: ["migrate"]
+		after: ["migrate", "keys"]
+		reloadSignal: "SIGHUP"
+	}
+	// Writes the keys the API trusts, generated each time it starts, and has
+	// the API read them again.
+	containers: keys: {
+		image: "ghcr.io/example/keys:1.0"
+		env: KEYS_FILE:       "/run/keys/keys.json"
+		volumes: "/run/keys": "keys"
+		notify: "true"
+		reloads: ["api"]
 	}
 	containers: migrate: {
 		image:   "ghcr.io/example/api:1.2"

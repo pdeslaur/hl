@@ -229,6 +229,8 @@ type Container struct {
 	BindsTo         []string `json:"bindsTo"`
 	Upholds         []string `json:"upholds"`
 	After           []string `json:"after"`
+	ReloadSignal    string   `json:"reloadSignal,omitempty"`
+	Reloads         []string `json:"reloads"`
 	StartTimeout    string   `json:"startTimeout,omitempty"`
 	Relabel         bool     `json:"relabel"`
 	Volumes         Ordered  `json:"volumes"`
@@ -483,6 +485,15 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		units("BindsTo", c.BindsTo)
 		units("Upholds", c.Upholds)
 		units("After", c.After)
+		if c.ReloadSignal != "" {
+			u.service = append(u.service, kv{"ExecReload", "/usr/bin/podman kill --signal " + c.ReloadSignal + " " + spec.containerName})
+		}
+		// Queued with --no-block: a container ordered after this one waits
+		// for ExecStartPost=, which would wait for its reload. "-" ignores
+		// the error for one that isn't running.
+		for _, d := range c.Reloads {
+			u.service = append(u.service, kv{"ExecStartPost", "-/usr/bin/systemctl --user --no-block reload " + s.Name + "-" + d + ".service"})
+		}
 		if c.StartTimeout != "" {
 			u.service = append(u.service, kv{"TimeoutStartSec", c.StartTimeout})
 		}
@@ -915,11 +926,16 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 // checkContainer checks that a container's references name containers and
 // secrets of the service.
 func (s *Service) checkContainer(name string, c Container) error {
-	for _, deps := range [][]string{c.Requires, c.BindsTo, c.Upholds, c.After} {
+	for _, deps := range [][]string{c.Requires, c.BindsTo, c.Upholds, c.After, c.Reloads} {
 		for _, d := range deps {
 			if _, ok := s.Containers[d]; !ok || d == name {
 				return fmt.Errorf("container %s depends on %q, which is not another container of %s", name, d, s.Name)
 			}
+		}
+	}
+	for _, d := range c.Reloads {
+		if s.Containers[d].ReloadSignal == "" {
+			return fmt.Errorf("container %s reloads %q, which sets no reloadSignal", name, d)
 		}
 	}
 	for _, line := range c.Secrets {
