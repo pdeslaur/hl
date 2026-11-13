@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly restic backup for dns01proxy
+Description=Restic backup for dns01proxy
 
 [Timer]
 OnCalendar=*-*-* 00/6:00:00

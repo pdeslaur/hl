@@ -961,7 +961,7 @@ The MAC comes from the uid, so the service keeps its DHCP reservation, IP and DN
 records. Its Caddy volume is restored too, so certificates aren't re-issued.
 
 If the old host is unreachable, `--old-host-gone` skips steps 1–2 and restores the
-latest snapshot, the last nightly backup. That's also the disaster-recovery path.
+latest snapshot, at most about 6 hours old. That's also the disaster-recovery path.
 Once the old host is back, `hl service remove` cleans it up.
 
 A move is a command rather than something `hl apply` infers from the manifests.

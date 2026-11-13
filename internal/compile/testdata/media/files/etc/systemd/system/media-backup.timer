@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly restic backup for media
+Description=Restic backup for media
 
 [Timer]
 OnCalendar=*-*-* 00/6:00:00

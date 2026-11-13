@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly restic backup for spire-server
+Description=Restic backup for spire-server
 
 [Timer]
 OnCalendar=*-*-* 00/6:00:00

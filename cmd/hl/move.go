@@ -39,7 +39,7 @@ restart starts it again. If the restore fails, the pod stays stopped on the
 new host; hl service restore retries it.
 
 --old-host-gone skips the old host, for one that died: the new host restores
-the latest snapshot, the last nightly backup. Once the old host is back,
+the latest snapshot, at most about 6 hours old. Once the old host is back,
 hl service remove cleans it up.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

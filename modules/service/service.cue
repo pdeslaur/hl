@@ -5,7 +5,7 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 // #Service runs containers in a pod as the service's own user. The pod lives
 // in a network namespace with its own macvlan interface on the service's
 // network, an optional Caddy sidecar terminates TLS, restic backs up its
-// volumes and ~/.config nightly, and podman auto-updates its images.
+// volumes and ~/.config every 6 hours, and podman auto-updates its images.
 #Service: {
 	module: "service"
 	// The service's key in services; also its user and group.
