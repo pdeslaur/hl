@@ -218,6 +218,12 @@ type userRemoval struct {
 	uid  int
 }
 
+// unitAction is a verb an apply runs on a unit.
+type unitAction struct {
+	unit bundle.Unit
+	verb string
+}
+
 type plan struct {
 	report         bundle.Report
 	packages       []string
@@ -228,8 +234,7 @@ type plan struct {
 	removals       []string
 	stops          []bundle.Unit
 	reloads        []bundle.Manager
-	actions        []bundle.Unit
-	verbs          []string
+	actions        []unitAction
 	secrets        []secretOp
 	secretRemovals []secretOp
 	triggers       [][]string
@@ -437,8 +442,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		if changedUnits[u.Name] && u.OnChange == bundle.Restart {
 			verb = "restart"
 		}
-		p.actions = append(p.actions, u)
-		p.verbs = append(p.verbs, verb)
+		p.actions = append(p.actions, unitAction{u, verb})
 		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: verb})
 	}
 	return p, nil
@@ -777,8 +781,9 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 // runUnits runs the plan's unit actions in order.
 func (a *Agent) runUnits(ctx context.Context, p *plan) error {
 	var errs []error
-	for i, u := range p.actions {
-		err := a.run(ctx, u, p.verbs[i])
+	for _, act := range p.actions {
+		u := act.unit
+		err := a.run(ctx, u, act.verb)
 		if err != nil && u.IgnoreFailure {
 			clog.FromContext(ctx).Warn("ignoring failure", "unit", u.Name, "error", err)
 			continue
