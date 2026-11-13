@@ -233,7 +233,7 @@ type plan struct {
 	files          []fileOp
 	removals       []string
 	stops          []bundle.Unit
-	reloads        []bundle.Manager
+	reloads        map[bundle.Manager]bool
 	actions        []unitAction
 	secrets        []secretOp
 	secretRemovals []secretOp
@@ -244,7 +244,7 @@ type plan struct {
 // the exchange declares, so a file or unit moving to another scope isn't
 // removed by the scope it left.
 func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manifest, claimed claims) (*plan, error) {
-	p := &plan{report: bundle.Report{Scope: res.Scope}}
+	p := &plan{report: bundle.Report{Scope: res.Scope}, reloads: map[bundle.Manager]bool{}}
 	change := func(c bundle.Change) { p.report.Changes = append(p.report.Changes, c) }
 
 	for _, u := range res.Users {
@@ -296,7 +296,6 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 	}
 
 	changedUnits := map[string]bool{}
-	reloads := map[bundle.Manager]bool{}
 	for _, f := range res.Files {
 		uid, gid, err := owners(f.Owner)
 		if err != nil {
@@ -341,7 +340,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			}
 		}
 		if op.write && f.Reloads != nil {
-			reloads[*f.Reloads] = true
+			p.reloads[*f.Reloads] = true
 		}
 		if op.write && len(f.Trigger) > 0 && !slices.ContainsFunc(p.triggers, func(t []string) bool { return slices.Equal(t, f.Trigger) }) {
 			p.triggers = append(p.triggers, f.Trigger)
@@ -410,7 +409,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			p.removals = append(p.removals, path)
 			change(bundle.Change{Kind: bundle.Remove, Path: path})
 			if r := m.Files[path].Reloads; r != nil {
-				reloads[*r] = true
+				p.reloads[*r] = true
 			}
 		}
 	}
@@ -425,11 +424,6 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			change(bundle.Change{Kind: bundle.Remove, Path: "user " + name, Reason: fmt.Sprintf("uid %d, with its home", op.uid)})
 		}
 	}
-
-	for mgr := range reloads {
-		p.reloads = append(p.reloads, mgr)
-	}
-	sort.Slice(p.reloads, func(i, j int) bool { return p.reloads[i].User < p.reloads[j].User })
 
 	for _, t := range p.triggers {
 		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: strings.Join(t, " "), Verb: "run"})
@@ -684,9 +678,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 				errs = append(errs, err)
 			}
 		}
-		for _, mgr := range p.reloads {
-			reloads[mgr] = true
-		}
+		maps.Copy(reloads, p.reloads)
 	}
 
 	// The manifest records the files before units run, so a failing unit
