@@ -2,8 +2,8 @@
 Description=Nightly restic backup for {{.Name}}
 
 [Timer]
-OnCalendar=*-*-* 03:00:00
-RandomizedDelaySec=240min
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
 Persistent=true
 
 [Install]
