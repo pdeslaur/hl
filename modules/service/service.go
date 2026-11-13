@@ -818,6 +818,13 @@ type renderer struct {
 	err   error
 }
 
+// fail keeps err unless the renderer already failed.
+func (r *renderer) fail(err error) {
+	if r.err == nil {
+		r.err = err
+	}
+}
+
 func (r *renderer) file(path, owner, text, unit string, reloads *bundle.Manager, parts ...bundle.Part) {
 	if len(parts) == 0 {
 		parts = []bundle.Part{bundle.Text(text)}
@@ -836,9 +843,7 @@ func (r *renderer) system(path, name, unit string, reloads *bundle.Manager) {
 func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Manager) {
 	text, err := modules.Render(tmpl, name, r.p)
 	if err != nil {
-		if r.err == nil {
-			r.err = err
-		}
+		r.fail(err)
 		return
 	}
 	r.file(path, owner, text, unit, reloads)
@@ -904,9 +909,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 		auth.Bypass = auth.BypassPaths != "" || auth.BypassQuery != "" || len(auth.BypassHeaders) > 0
 	}
 	if auth != nil && len(h.Routes) > 0 {
-		if r.err == nil {
-			r.err = fmt.Errorf("%s: https.routes would bypass auth", r.p.Name)
-		}
+		r.fail(fmt.Errorf("%s: https.routes would bypass auth", r.p.Name))
 		return
 	}
 	type route struct {
@@ -936,9 +939,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 		"Password":      sp.mark(bundle.Secret{Ref: h.DNS01Proxy.Key.Op, Derive: r.p.Name}),
 	})
 	if err != nil {
-		if r.err == nil {
-			r.err = err
-		}
+		r.fail(err)
 		return
 	}
 	r.file(r.p.Config+"/Caddyfile.proxy", r.owner, "", r.p.Pod, nil, sp.parts(text)...)
@@ -1037,9 +1038,7 @@ func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager) {
 	}{r.p, r.p.Home + "/.local/share/containers/storage/volumes", volumes}
 	text, err := modules.Render(tmpl, "restore.service.tmpl", data)
 	if err != nil {
-		if r.err == nil {
-			r.err = err
-		}
+		r.fail(err)
 		return
 	}
 	r.file(RestoreUnitFile(s.Name), modules.RootOwner, text, "", systemMgr)
