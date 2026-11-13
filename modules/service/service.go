@@ -578,21 +578,9 @@ func (s *Service) tunnels() ([]containerSpec, error) {
 	}
 	var specs []containerSpec
 	if m := s.MTLS; m != nil {
-		args := []string{"server",
-			"--listen", fmt.Sprintf("0.0.0.0:%d", m.Port),
-			"--target", fmt.Sprintf("127.0.0.1:%d", m.Target)}
-		for _, id := range m.Allow {
-			args = append(args, "--allow-uri", id)
-		}
-		specs = append(specs, s.tunnel("mtls", args))
+		specs = append(specs, s.tunnel("mtls", serverArgs(m.Port, m.Target, m.Allow)))
 		if h := m.Health; h != nil {
-			args := []string{"server",
-				"--listen", fmt.Sprintf("0.0.0.0:%d", h.Port),
-				"--target", fmt.Sprintf("127.0.0.1:%d", healthPort)}
-			for _, id := range h.Allow {
-				args = append(args, "--allow-uri", id)
-			}
-			specs = append(specs, s.tunnel("mtls-health", args))
+			specs = append(specs, s.tunnel("mtls-health", serverArgs(h.Port, healthPort, h.Allow)))
 		}
 	}
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
@@ -603,6 +591,18 @@ func (s *Service) tunnels() ([]containerSpec, error) {
 			"--verify-uri", c.SPIFFEID}))
 	}
 	return specs, nil
+}
+
+// serverArgs returns the arguments of a ghostunnel server listening on port
+// and forwarding to target on 127.0.0.1, for the SPIFFE IDs in allow.
+func serverArgs(port, target int, allow []string) []string {
+	args := []string{"server",
+		"--listen", fmt.Sprintf("0.0.0.0:%d", port),
+		"--target", fmt.Sprintf("127.0.0.1:%d", target)}
+	for _, id := range allow {
+		args = append(args, "--allow-uri", id)
+	}
+	return args
 }
 
 // tunnel returns a ghostunnel sidecar running args. It obtains the service's
