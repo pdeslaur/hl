@@ -248,7 +248,7 @@ type paths struct {
 	NetNS, UTSNS, PinScript      string
 	Network, Iface, Parent, MAC  string
 	NetworkService, DHCPService  string
-	DHCPScript                   string
+	DHCPScript, Shim             string
 	ReadyService, ReadyPath, Pod string
 	ResticEnv, Repository        string
 }
@@ -278,15 +278,20 @@ func (s *Service) paths(host string) paths {
 		NetworkService: fmt.Sprintf("network-%s-%s.service", s.Name, s.Network),
 		DHCPService:    fmt.Sprintf("dhcp-%s-%s.service", s.Name, s.Network),
 		DHCPScript:     netns.DHCPScript,
-		ReadyService:   s.Name + "-network-ready.service",
-		ReadyPath:      s.Name + "-network-ready.path",
-		Pod:            s.Name + "-pod.service",
-		ResticEnv:      "/etc/restic-" + s.Name + ".env",
-		Repository:     s.Backup.Repository + "/" + s.Name,
+		// A shim on the link, if the host has one, routes the host to the
+		// service: the link alone can't. A VLAN's services are reached
+		// through the router.
+		Shim:         netns.Shim(s.Net.Link),
+		ReadyService: s.Name + "-network-ready.service",
+		ReadyPath:    s.Name + "-network-ready.path",
+		Pod:          s.Name + "-pod.service",
+		ResticEnv:    "/etc/restic-" + s.Name + ".env",
+		Repository:   s.Backup.Repository + "/" + s.Name,
 	}
 	if s.Net.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
 		p.Parent = fmt.Sprintf("%s.%d", s.Net.Link, s.Net.VLAN)
+		p.Shim = ""
 	}
 	return p
 }

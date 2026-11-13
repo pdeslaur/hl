@@ -7,7 +7,7 @@ PartOf=network-site-lan.service
 [Service]
 Type=simple
 ExecStart=/bin/bash -ec '\
-  exec nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-site.pid -lf /var/lib/dhcp/dhclient-site.leases eth0; \
+  exec nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-site.pid -lf /var/lib/dhcp/dhclient-site.leases eth0; \
 '
 ExecStartPost=/bin/bash -ec '\
   timeout 30 bash -c \

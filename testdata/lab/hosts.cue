@@ -49,7 +49,9 @@ for name in ["pi01", "pi02"] {
 					if n.mtu != _|_ {mtu: n.mtu}
 				}]
 			}
-			dhclient: netns.#Netns
+			// The untagged networks' link: the host reaches their services through
+			// the shim.
+			dhclient: netns.#Netns & {shims: ["eth0"]}
 			"lego": lego.#Lego & {
 				home:    "/var/lib/lego"
 				domains: hosts[name].cert.domains

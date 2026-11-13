@@ -1,0 +1,8 @@
+# The host's shim on {{.Link}}: macvlans in bridge mode reach each other, so
+# the host reaches its services' macvlans on {{.Link}} through it.
+[NetDev]
+Name={{.Shim}}
+Kind=macvlan
+
+[MACVLAN]
+Mode=bridge

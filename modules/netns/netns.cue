@@ -6,4 +6,11 @@ package netns
 // to execute.
 #Netns: {
 	module: "netns"
+	// Links, such as "eth0", that get a shim: a bridge-mode macvlan the host
+	// reaches its own services' macvlans on that link through, which the link
+	// itself can't. It takes its own addresses, by DHCP and SLAAC, without a
+	// default route, and the dhclient script of each service on the link
+	// routes the service's addresses through it. The link's netplan id must
+	// be its name: the shim attaches through a drop-in for netplan's file.
+	shims: *[] | [...string]
 }

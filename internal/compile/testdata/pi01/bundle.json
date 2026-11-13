@@ -82,6 +82,42 @@
       "contents": "files/etc/apparmor.d/local/sbin.dhclient"
     },
     {
+      "path": "/etc/sysctl.d/60-shim-eth0.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/sysctl.d/60-shim-eth0.conf"
+    },
+    {
+      "path": "/etc/systemd/network/50-shim-eth0.netdev",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "networkctl",
+        "reload"
+      ],
+      "contents": "files/etc/systemd/network/50-shim-eth0.netdev"
+    },
+    {
+      "path": "/etc/systemd/network/50-shim-eth0.network",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "networkctl",
+        "reload"
+      ],
+      "contents": "files/etc/systemd/network/50-shim-eth0.network"
+    },
+    {
+      "path": "/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "networkctl",
+        "reload"
+      ],
+      "contents": "files/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf"
+    },
+    {
       "path": "/var/lib/lego/bin/lego",
       "owner": "root:root",
       "mode": "0755",

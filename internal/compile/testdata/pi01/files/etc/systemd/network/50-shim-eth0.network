@@ -1,0 +1,27 @@
+# The shim's own addresses, for the services to reply to, without a default
+# route, and with subnet routes of lower priority than eth0's: the host's
+# other traffic stays on eth0. The services' dhclient script adds the
+# routes to them.
+[Match]
+Name=shim-eth0
+
+[Network]
+DHCP=ipv4
+IPv6AcceptRA=yes
+LinkLocalAddressing=ipv6
+
+[DHCPv4]
+Hostname=pi01-shim
+UseGateway=no
+UseRoutes=no
+UseDNS=no
+UseNTP=no
+UseDomains=no
+UseHostname=no
+RouteMetric=2048
+
+[IPv6AcceptRA]
+UseGateway=no
+UseDNS=no
+UseDomains=no
+RouteMetric=2048
