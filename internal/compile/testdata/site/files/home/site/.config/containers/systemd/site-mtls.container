@@ -1,5 +1,5 @@
 [Container]
-Image=ghcr.io/pdeslaur/oci-ghostunnel:latest
+Image=ghcr.io/pdeslaur/ghostunnel:latest
 AutoUpdate=registry
 ContainerName=site-mtls
 DropCapability=ALL

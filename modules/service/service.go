@@ -522,7 +522,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
 		quadlet(s.Name+"-proxy.container", s.containerUnit(containerSpec{
-			image:          "ghcr.io/pdeslaur/oci-caddy:latest",
+			image:          "ghcr.io/pdeslaur/caddy-sso:latest",
 			addCapability:  []string{"NET_BIND_SERVICE"},
 			autoUpdate:     "registry",
 			containerName:  s.Name + "-proxy",
@@ -611,7 +611,7 @@ func serverArgs(port, target int, allow []string) []string {
 func (s *Service) tunnel(name string, args []string) containerSpec {
 	args = append(args, "--use-workload-api-addr", "unix://"+spire.SocketDir+"/api.sock")
 	return containerSpec{
-		image:           "ghcr.io/pdeslaur/oci-ghostunnel:latest",
+		image:           "ghcr.io/pdeslaur/ghostunnel:latest",
 		autoUpdate:      "registry",
 		containerName:   s.Name + "-" + name,
 		dropCapability:  []string{"ALL"},

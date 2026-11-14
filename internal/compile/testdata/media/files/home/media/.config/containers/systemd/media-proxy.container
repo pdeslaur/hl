@@ -1,5 +1,5 @@
 [Container]
-Image=ghcr.io/pdeslaur/oci-caddy:latest
+Image=ghcr.io/pdeslaur/caddy-sso:latest
 AddCapability=NET_BIND_SERVICE
 AutoUpdate=registry
 ContainerName=media-proxy
