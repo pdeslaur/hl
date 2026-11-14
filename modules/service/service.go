@@ -276,15 +276,16 @@ type Health struct {
 
 // Auth mirrors #Auth.
 type Auth struct {
-	Issuer        string                    `json:"issuer"`
-	ClientID      string                    `json:"clientID"`
-	ClientSecret  modules.Secret            `json:"clientSecret"`
-	BypassPaths   []string                  `json:"bypassPaths"`
-	BypassQuery   Ordered                   `json:"bypassQuery"`
-	BypassHeaders map[string]modules.Secret `json:"bypassHeaders"`
-	SetHeaders    map[string]modules.Secret `json:"setHeaders"`
-	CookieDomain  string                    `json:"cookieDomain,omitempty"`
-	TouchIcon     string                    `json:"touchIcon,omitempty"`
+	Issuer          string                    `json:"issuer"`
+	ClientID        string                    `json:"clientID"`
+	ClientSecret    *modules.Secret           `json:"clientSecret,omitempty"`
+	ClientAssertion string                    `json:"clientAssertion,omitempty"`
+	BypassPaths     []string                  `json:"bypassPaths"`
+	BypassQuery     Ordered                   `json:"bypassQuery"`
+	BypassHeaders   map[string]modules.Secret `json:"bypassHeaders"`
+	SetHeaders      map[string]modules.Secret `json:"setHeaders"`
+	CookieDomain    string                    `json:"cookieDomain,omitempty"`
+	TouchIcon       string                    `json:"touchIcon,omitempty"`
 }
 
 // Container mirrors #Container.
@@ -637,10 +638,27 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	if s.HTTPS != nil {
 		r.caddy(s.HTTPS, s.MTLS)
 		var secrets []string
+		env := []string{"XDG_DATA_HOME=/data"}
+		vols := []string{
+			p.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
+			s.Name + "-caddy.volume:/data:z",
+		}
 		if a := s.HTTPS.Auth; a != nil {
-			oidc := s.Name + "-caddy-oidc"
-			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.ClientSecret.Op}}}})
-			secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
+			switch {
+			case a.ClientSecret != nil:
+				oidc := s.Name + "-caddy-oidc"
+				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.ClientSecret.Op}}}})
+				secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
+			case a.ClientAssertion != "":
+				if s.Spiffe == nil {
+					return fmt.Errorf("%s: https.auth uses a client assertion, but %s sets no spiffe", s.Name, s.Name)
+				}
+				// The Workload API, as a container's workloadAPI gives it.
+				vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
+				env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
+			default:
+				return fmt.Errorf("%s: https.auth sets neither clientSecret nor clientAssertion", s.Name)
+			}
 		}
 		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
 		quadlet(s.Name+"-proxy.container", s.containerUnit(containerSpec{
@@ -649,16 +667,13 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			autoUpdate:     "registry",
 			containerName:  s.Name + "-proxy",
 			dropCapability: []string{"ALL"},
-			environment:    []string{"XDG_DATA_HOME=/data"},
+			environment:    env,
 			exec:           "--config /etc/caddy/Caddyfile.proxy",
 			group:          "10001",
 			pod:            s.Name + ".pod",
 			secret:         secrets,
 			user:           "10001",
-			volume: []string{
-				p.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
-				s.Name + "-caddy.volume:/data:z",
-			},
+			volume:         vols,
 		}))
 		if t := s.HTTPS.Tunnel; t != nil {
 			if _, ok := s.Containers["cloudflared"]; ok {
@@ -1198,6 +1213,7 @@ var touchIconPaths = []string{"/apple-touch-icon.png", "/apple-touch-icon-precom
 // caddyAuth is #Auth as the Caddyfile writes it.
 type caddyAuth struct {
 	Issuer, ClientID, CookieDomain string
+	ClientAssertion                string
 	TouchIcon, TouchIconPaths      string
 	BypassPaths, BypassQuery       string
 	BypassHeaders, SetHeaders      []caddyHeader
@@ -1225,14 +1241,15 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 			iconPaths = strings.Join(touchIconPaths, " ")
 		}
 		auth = &caddyAuth{
-			Issuer:         a.Issuer,
-			ClientID:       a.ClientID,
-			CookieDomain:   a.CookieDomain,
-			TouchIcon:      a.TouchIcon,
-			TouchIconPaths: iconPaths,
-			BypassPaths:    strings.Join(bypassPaths, " "),
-			BypassHeaders:  headers(a.BypassHeaders),
-			SetHeaders:     headers(a.SetHeaders),
+			Issuer:          a.Issuer,
+			ClientID:        a.ClientID,
+			ClientAssertion: a.ClientAssertion,
+			CookieDomain:    a.CookieDomain,
+			TouchIcon:       a.TouchIcon,
+			TouchIconPaths:  iconPaths,
+			BypassPaths:     strings.Join(bypassPaths, " "),
+			BypassHeaders:   headers(a.BypassHeaders),
+			SetHeaders:      headers(a.SetHeaders),
 		}
 		var query []string
 		for _, q := range a.BypassQuery {

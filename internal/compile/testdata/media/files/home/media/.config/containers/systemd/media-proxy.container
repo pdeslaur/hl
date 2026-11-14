@@ -6,14 +6,15 @@ ContainerName=media-proxy
 DropCapability=ALL
 Environment=TZ=UTC
 Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
 Exec=--config /etc/caddy/Caddyfile.proxy
 Group=10001
 Pod=media.pod
 Pull=newer
-Secret=media-caddy-oidc,type=env,target=CADDY_OIDC_CLIENT_SECRET
 User=10001
 Volume=/home/media/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
 Volume=media-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always

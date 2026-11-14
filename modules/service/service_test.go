@@ -73,10 +73,22 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "routes with auth",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id"},
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id", ClientSecret: &modules.Secret{Op: "SECRET"}},
 				Routes: []Route{{Port: 81, Paths: []string{"/api*"}}}}
 		},
 		want: "routes would bypass auth",
+	}, {
+		name: "client assertion without spiffe",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id", ClientAssertion: "spiffe"}}
+		},
+		want: "uses a client assertion, but svc sets no spiffe",
+	}, {
+		name: "auth without client authentication",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id"}}
+		},
+		want: "sets neither clientSecret nor clientAssertion",
 	}, {
 		name: "bcrypt without hmac",
 		edit: func(s *Service) {

@@ -111,7 +111,7 @@ import (
 	// listens on 127.0.0.1:2525, without authentication, and sends as the
 	// broker's <spiffeID>:email profile. Implies spiffe.
 	smtp?: {}
-	if smtp != _|_ || https.tunnel.id != _|_ {
+	if smtp != _|_ || https.tunnel.id != _|_ || https.auth.clientAssertion != _|_ {
 		spiffe: {}
 	}
 
@@ -225,11 +225,16 @@ import (
 }
 
 // #Auth puts the service behind PocketID SSO. Each service registers its own
-// OIDC client; the sidecar reads the client secret from a podman secret.
+// OIDC client, which the sidecar authenticates as with either:
+// - clientSecret: the client's secret, read from a podman secret;
+// - clientAssertion: "spiffe": the service's JWT-SVID, its audience the
+//   issuer, which the sidecar fetches from the Workload API for each code
+//   exchange and PocketID accepts through the client's federated identity.
+//   Implies spiffe.
 #Auth: {
-	issuer:       string
-	clientID:     string
-	clientSecret: schema.#Secret
+	issuer:   string
+	clientID: string
+	{clientSecret: schema.#Secret} | {clientAssertion: "spiffe"}
 	// Paths that skip auth, e.g. "/api/v3/*".
 	bypassPaths: *[] | [...string]
 	// Query parameters that skip auth when they have these values.

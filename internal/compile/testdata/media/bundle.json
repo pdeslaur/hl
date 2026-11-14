@@ -409,18 +409,6 @@
           }
         }
       ]
-    },
-    {
-      "user": "media",
-      "name": "media-caddy-oidc",
-      "unit": "media-pod.service",
-      "parts": [
-        {
-          "secret": {
-            "ref": "Media/OIDC_CLIENT_SECRET"
-          }
-        }
-      ]
     }
   ],
   "units": [

@@ -20,7 +20,11 @@
         pocketid_auth {
             issuer        {{.Auth.Issuer}}
             client_id     {{.Auth.ClientID}}
+{{- if .Auth.ClientAssertion}}
+            client_assertion {{.Auth.ClientAssertion}}
+{{- else}}
             client_secret {$CADDY_OIDC_CLIENT_SECRET}
+{{- end}}
 {{- if .Auth.CookieDomain}}
             cookie_domain {{.Auth.CookieDomain}}
 {{- end}}{{range .Auth.SetHeaders}}
@@ -39,7 +43,11 @@
     pocketid_auth {
         issuer        {{.Auth.Issuer}}
         client_id     {{.Auth.ClientID}}
+{{- if .Auth.ClientAssertion}}
+        client_assertion {{.Auth.ClientAssertion}}
+{{- else}}
         client_secret {$CADDY_OIDC_CLIENT_SECRET}
+{{- end}}
 {{- if .Auth.CookieDomain}}
         cookie_domain {{.Auth.CookieDomain}}
 {{- end}}{{range .Auth.SetHeaders}}

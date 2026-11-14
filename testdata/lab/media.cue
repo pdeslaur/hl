@@ -1,9 +1,9 @@
 package lab
 
-// A media downloader behind SSO, with a SPIFFE ID, its traffic held in a VPN
-// container's tunnel: the app is bound to the VPN, which waits for its health
-// check. Cloudflare reaches it through a locally-managed tunnel, and it sends
-// email, both through cloudflare-sts.
+// A media downloader behind SSO, its client authenticated with its JWT-SVID,
+// its traffic held in a VPN container's tunnel: the app is bound to the VPN,
+// which waits for its health check. Cloudflare reaches it through a
+// locally-managed tunnel, and it sends email, both through cloudflare-sts.
 services: media: {
 	uid:      2002
 	network:  "vpn"
@@ -15,9 +15,9 @@ services: media: {
 		domains: ["media.example.com"]
 		tunnel: id: "00000000-0000-4000-8000-000000000002"
 		auth: {
-			clientID: "00000000-0000-0000-0000-000000000001"
-			clientSecret: op: "Media/OIDC_CLIENT_SECRET"
-			cookieDomain: "media.example.com"
+			clientID:        "00000000-0000-0000-0000-000000000001"
+			clientAssertion: "spiffe"
+			cookieDomain:    "media.example.com"
 			touchIcon:    "/img/icon.png"
 			bypassPaths: ["/ping", "/api/*"]
 			bypassQuery: apikey: "0123456789abcdef"

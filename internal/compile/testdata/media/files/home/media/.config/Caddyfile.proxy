@@ -12,7 +12,7 @@ media.example.com {
         pocketid_auth {
             issuer        https://id.example.com
             client_id     00000000-0000-0000-0000-000000000001
-            client_secret {$CADDY_OIDC_CLIENT_SECRET}
+            client_assertion spiffe
             cookie_domain media.example.com
             set_header Authorization "«op:Media/AUTHORIZATION»"
         }
