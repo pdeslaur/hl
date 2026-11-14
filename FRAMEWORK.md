@@ -741,7 +741,7 @@ hl status [host|svc...]    whether the units hl last applied are active; all hos
 hl host drain  <host>      move every service on the host elsewhere
 hl host remove <host>      undo the host layer; refuses while services remain
 
-hl service logs    <svc>          the service's journal: units and containers; -f follows
+hl service logs    <svc>          the service's journal: units and containers; -f follows, -c one container
 hl service exec    <svc> -- <cmd> run a command in its app container; -c picks another
 hl service restart <svc>          restart the pod; -c restarts some of its containers
 hl service restore <svc> [snap]   apply it, stop the pod, restore its volumes from restic, start it

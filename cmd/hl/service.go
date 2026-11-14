@@ -302,9 +302,11 @@ func serviceHost(s *spec.Spec, name string) (string, error) {
 func serviceLogsCmd(cfg *config) *cobra.Command {
 	var opts logsOptions
 	cmd := &cobra.Command{
-		Use:   "logs <service>",
-		Short: "Show a service's journal: its units and containers",
-		Args:  cobra.ExactArgs(1),
+		Use:   "logs <service> [-c container]",
+		Short: "Show a service's journal: its units and containers, or one container's",
+		Example: `  hl service logs radarr -f
+  hl service logs spire-server -c keybroker -n 20`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			s, err := spec.Load(ctx, cfg.Spec)
@@ -331,18 +333,21 @@ func serviceLogsCmd(cfg *config) *cobra.Command {
 	cmd.Flags().BoolVarP(&opts.follow, "follow", "f", false, "keep printing new entries")
 	cmd.Flags().IntVarP(&opts.lines, "lines", "n", 100, "number of recent entries to show")
 	cmd.Flags().StringVar(&opts.since, "since", "", `show entries since a time, e.g. "-1h" or "2026-11-09 10:00"`)
+	cmd.Flags().StringVarP(&opts.container, "container", "c", "", `only this container, as the service names it, e.g. "app" or "mtls-prowlarr"`)
 	return cmd
 }
 
 type logsOptions struct {
-	follow bool
-	lines  int
-	since  string
+	follow    bool
+	lines     int
+	since     string
+	container string
 }
 
 // logsCommand returns the shell command printing a service's journal. Every
 // process of the service runs as its user, containers included, so its uid
-// selects them all.
+// selects them all. A container's are those of its unit: what its processes
+// log, conmon's included, and the user manager's messages about the unit.
 func logsCommand(service string, sudo bool, o logsOptions) string {
 	args := []string{"journalctl", "--no-pager", "-n", strconv.Itoa(o.lines)}
 	if o.follow {
@@ -351,7 +356,13 @@ func logsCommand(service string, sudo bool, o logsOptions) string {
 	if o.since != "" {
 		args = append(args, "--since", transport.Quote(o.since))
 	}
-	args = append(args, `_UID="$(id -u `+transport.Quote(service)+`)"`)
+	uid := `_UID="$(id -u ` + transport.Quote(service) + `)"`
+	if o.container == "" {
+		args = append(args, uid)
+	} else {
+		unit := transport.Quote(service + "-" + o.container + ".service")
+		args = append(args, uid, "_SYSTEMD_USER_UNIT="+unit, "+", uid, "USER_UNIT="+unit)
+	}
 	cmd := strings.Join(args, " ")
 	if sudo {
 		cmd = "sudo -n " + cmd
