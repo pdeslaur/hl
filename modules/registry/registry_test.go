@@ -142,9 +142,20 @@ func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]b
 	}
 
 	// A disjunction of structs, e.g. a secret's op or its parts, decodes into
-	// one Go struct holding the fields of every disjunct.
+	// one Go struct holding the fields of every disjunct. It may be unified
+	// with a struct of hidden fields, as secrets are with their _key, which
+	// aren't options.
 	disjuncts := []cue.Value{v}
-	if op, args := cue.Dereference(v).Expr(); op == cue.OrOp {
+	op, args := cue.Dereference(v).Expr()
+	if op == cue.AndOp {
+		for _, a := range args {
+			if aop, aargs := cue.Dereference(a).Expr(); aop == cue.OrOp {
+				op, args = aop, aargs
+				break
+			}
+		}
+	}
+	if op == cue.OrOp {
 		disjuncts = args
 	}
 	cueFields := map[string]cue.Value{}

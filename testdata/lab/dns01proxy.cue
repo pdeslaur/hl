@@ -19,11 +19,16 @@ services: dns01proxy: {
 		_acme.dns01proxy.key & {hmac: user, bcrypt: true},
 		{text: "\"\nallow_domains = [\(strings.Join([for d in _dns01proxyAccounts[user] {"\"\(d)\""}], ", "))]\n"},
 	]}])
-	secrets: API_TOKEN: op: "DNS_API_TOKEN"
+	// Its cache's encryption key, which the key broker derives: a derived
+	// secret implies spiffe.
+	secrets: {
+		API_TOKEN: op: "DNS_API_TOKEN"
+		CACHE_KEY: derive: {}
+	}
 	containers: app: {
 		image: "ghcr.io/example/dns01proxy:latest"
 		exec:  "run --config /etc/dns01proxy/config.toml"
-		secrets: ["API_TOKEN,type=env"]
+		secrets: ["API_TOKEN,type=env", "CACHE_KEY,type=env"]
 		caps: add: ["NET_BIND_SERVICE"]
 		volumes: {
 			"/data":                       "data"

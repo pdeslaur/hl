@@ -1,5 +1,13 @@
 [
   {
+    "id": "hl-svc-dns01proxy",
+    "spiffeID": "spiffe://example.com/svc/dns01proxy",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",
+    "selectors": [
+      "systemd:id:user@2000.service"
+    ]
+  },
+  {
     "id": "hl-svc-exitnode",
     "spiffeID": "spiffe://example.com/svc/exitnode",
     "parentID": "spiffe://example.com/spire/agent/x509pop/pi02",

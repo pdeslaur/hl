@@ -4,6 +4,7 @@ AddCapability=NET_BIND_SERVICE
 AutoUpdate=registry
 ContainerName=dns01proxy-app
 DropCapability=ALL
+EnvironmentFile=/run/user/2000/secrets/CACHE_KEY.env
 Exec=run --config /etc/dns01proxy/config.toml
 Group=10001
 NoNewPrivileges=true

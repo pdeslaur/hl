@@ -10,6 +10,9 @@ DropCapability=ALL
 Environment=LISTEN=127.0.0.1:9000
 Environment="BANNER=Welcome home"
 Environment=KEYS_FILE=/etc/keys/keys.json
+EnvironmentFile=/run/user/2001/secrets/SESSION_KEY.env
+EnvironmentFile=/run/user/2001/secrets/PEPPER-API_PEPPER.env
+EnvironmentFile=/run/user/2001/secrets/DATABASE_URL.env
 Group=10001
 NoNewPrivileges=true
 Pod=site.pod

@@ -83,3 +83,20 @@ services: site: {
 		secrets: ["TUNNEL_CREDENTIALS,type=env,target=CREDENTIALS"]
 	}
 }
+
+// Secrets the key broker derives: one alone, one renamed keeping its key, and
+// one inside parts.
+services: site: {
+	secrets: {
+		SESSION_KEY: derive: {}
+		PEPPER: derive: name: "OLD_PEPPER"
+		DB_PASSWORD: derive: {bytes: 24, encoding: "base64"}
+		DATABASE_URL: parts: [{text: "postgres://site:"}, DB_PASSWORD, {text: "@127.0.0.1:5432/site"}]
+	}
+	containers: api: secrets: [
+		"SESSION_KEY,type=env",
+		"PEPPER,type=env,target=API_PEPPER",
+		"DATABASE_URL,type=env",
+	]
+	containers: migrate: secrets: ["DATABASE_URL,type=env"]
+}

@@ -19,6 +19,13 @@ func renderService(t *testing.T, s *Service) error {
 	return mb.Err()
 }
 
+// derive adds a derived secret, and what derived secrets need, to s.
+func derive(s *Service, name string, secret PodmanSecret) {
+	s.Secrets = map[string]PodmanSecret{name: secret}
+	s.Spiffe = &struct{}{}
+	s.Keybroker = &Keybroker{URL: "https://broker:8443", SPIFFEID: "spiffe://td/svc/broker"}
+}
+
 func TestReferencesAreChecked(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -143,6 +150,41 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{Token: modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}}
 		},
 		want: "container cloudflared has the name of the tunnel's sidecar",
+	}, {
+		name: "derived secret mounted",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY"}}
+		},
+		want: "list it with type=env",
+	}, {
+		name: "derived secret with podman's options",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env,uid=1000"}}
+		},
+		want: `option "uid=1000"`,
+	}, {
+		name: "derived secret beside a 1Password field",
+		edit: func(s *Service) {
+			derive(s, "URL", PodmanSecret{Parts: []SecretPart{{Op: "Svc/USER"}, {Derive: &Derive{Name: "PASSWORD"}}}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"URL,type=env"}}
+		},
+		want: "joins a derived secret with the 1Password field Svc/USER",
+	}, {
+		name: "derived secret in a file",
+		edit: func(s *Service) {
+			s.Files = map[string]File{"config": {Parts: []SecretPart{{Derive: &Derive{Name: "KEY"}}}}}
+		},
+		want: "only containers read derived secrets",
+	}, {
+		name: "derived secret without keybroker",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Keybroker = nil
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env"}}
+		},
+		want: "derived secrets need keybroker",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Link: "eth0"},

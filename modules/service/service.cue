@@ -22,7 +22,7 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	files: [=~"^[A-Za-z0-9._-]+$"]: string | {parts: [#SecretPart, ...#SecretPart]}
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
-	secrets: [=~"^[A-Za-z0-9_-]+$"]: #PodmanSecret
+	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
 	// The service's own restic repository, <repository>/<name>, and its
 	// password, hex(HMAC-SHA256(password, name)). Only the service can
 	// decrypt its repository: a compromised service reads no other's backups.
@@ -80,6 +80,21 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 		spiffe: {}
 	}
 
+	// The key broker derived secrets come from: a oneshot unit outside the
+	// pod fetches them, as the service's SVID, from the host's own address.
+	// Derived secrets imply spiffe.
+	keybroker?: {
+		url:      =~"^https://"
+		spiffeID: =~"^spiffe://"
+	}
+	_derived: [
+		for _, s in secrets if s.derive != _|_ {s},
+		for _, s in secrets if s.parts != _|_ for p in s.parts if p.derive != _|_ {p},
+	]
+	if len(_derived) > 0 {
+		spiffe: {}
+	}
+
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".
 	// Containers don't set TZ themselves.
 	timeZone?: string
@@ -89,10 +104,17 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	containers: [string]: #Container
 }
 
-// #PodmanSecret is a 1Password field, or a value joining fields and text,
-// e.g. parts: [{op: "X/KEY"}, {text: ": "}, {op: "X/SECRET"}].
-#PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]}
-#SecretPart: {text: string} | {
+// #PodmanSecret is a 1Password field, a value joining fields and text, e.g.
+// parts: [{op: "X/KEY"}, {text: ": "}, {op: "X/SECRET"}], or a secret the key
+// broker derives (see #Derive). A value joins derived secrets with text only,
+// never with 1Password fields.
+#PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]} | {
+	derive: #Derive
+	// The secret's key in secrets, which a derived secret's name defaults to.
+	_key: string
+	derive: name: *_key | _
+}
+#SecretPart: {text: string} | {derive: #Derive} | {
 	schema.#Secret
 
 	// Replaces the field with hex(HMAC-SHA256(field, hmac)), as dns01proxy
@@ -101,6 +123,20 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	// With hmac, replaces the derived password with its bcrypt hash, as
 	// dns01proxy's config holds it.
 	bcrypt?: true
+}
+
+// #Derive is a secret the key broker derives from the service's SPIFFE ID, its
+// name and its version, which no one stores: see DERIVED-SECRETS.md. A
+// container lists it as an env secret, which it reads from a file a oneshot
+// unit fetches before the pod starts.
+#Derive: {
+	// Defaults to the secret's key in secrets. Renaming a secret changes its
+	// key unless name keeps the old one.
+	name: =~"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$"
+	// Raising it changes the secret.
+	version:  *1 | int & >=1
+	bytes:    *32 | int & >=16 & <=64
+	encoding: *"hex" | "base64"
 }
 
 // #HTTPS adds a Caddy sidecar obtaining certificates for domains through

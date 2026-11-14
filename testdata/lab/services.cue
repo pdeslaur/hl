@@ -15,6 +15,10 @@ services: [Name=string]: S=(service.#Service & {
 		repository: "/mnt/nas/backups/services"
 		password: op: "RESTIC_PASSWORD"
 	}
+	keybroker: {
+		url:      "https://spire-server.example.com:8443"
+		spiffeID: "spiffe://\(_spire.trustDomain)/svc/spire-server"
+	}
 	https?: dns01proxy: _acme.dns01proxy
 	https?: auth?: issuer: _pocketid.issuer
 	// The IDs of mTLS callers, and where callees are: their DHCP names. A

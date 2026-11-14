@@ -40,8 +40,18 @@ type Service struct {
 	Spiffe     *struct{}            `json:"spiffe,omitempty"`
 	MTLS       *MTLS                `json:"mtls,omitempty"`
 	Calls      map[string]Call      `json:"calls"`
+	Keybroker  *Keybroker           `json:"keybroker,omitempty"`
 	Containers map[string]Container `json:"containers"`
 }
+
+// Keybroker mirrors #Service.keybroker.
+type Keybroker struct {
+	URL      string `json:"url"`
+	SPIFFEID string `json:"spiffeID"`
+}
+
+// keybrokerImage fetches the service's derived secrets.
+const keybrokerImage = "ghcr.io/pdeslaur/keybroker:latest"
 
 // MTLS mirrors #Service.mtls.
 type MTLS struct {
@@ -109,20 +119,75 @@ type Route struct {
 	Paths []string `json:"paths"`
 }
 
-// PodmanSecret mirrors #PodmanSecret: a 1Password field, or parts joining
-// fields and text.
+// PodmanSecret mirrors #PodmanSecret: a 1Password field, parts joining fields
+// and text, or a secret the key broker derives.
 type PodmanSecret struct {
-	Op    string       `json:"op,omitempty"`
-	Parts []SecretPart `json:"parts,omitempty"`
+	Op     string       `json:"op,omitempty"`
+	Parts  []SecretPart `json:"parts,omitempty"`
+	Derive *Derive      `json:"derive,omitempty"`
 }
 
-// SecretPart mirrors #SecretPart: text, or a 1Password field, possibly
-// derived.
+// SecretPart mirrors #SecretPart: text, a 1Password field, possibly hashed,
+// or a derived secret.
 type SecretPart struct {
-	Text   string `json:"text,omitempty"`
-	Op     string `json:"op,omitempty"`
-	HMAC   string `json:"hmac,omitempty"`
-	Bcrypt bool   `json:"bcrypt,omitempty"`
+	Text   string  `json:"text,omitempty"`
+	Op     string  `json:"op,omitempty"`
+	HMAC   string  `json:"hmac,omitempty"`
+	Bcrypt bool    `json:"bcrypt,omitempty"`
+	Derive *Derive `json:"derive,omitempty"`
+}
+
+// Derive mirrors #Derive, and is a secret as keybroker fetch takes it.
+type Derive struct {
+	Name     string `json:"name"`
+	Version  int    `json:"version"`
+	Bytes    int    `json:"bytes"`
+	Encoding string `json:"encoding"`
+}
+
+// derived reports whether the key broker derives the secret, or part of it:
+// it's then no podman secret, but an env file the fetch unit writes.
+func (s PodmanSecret) derived() bool {
+	if s.Derive != nil {
+		return true
+	}
+	return slices.ContainsFunc(s.Parts, func(p SecretPart) bool { return p.Derive != nil })
+}
+
+// fetchPart is a part of a file keybroker fetch writes: text, or a derived
+// secret.
+type fetchPart struct {
+	Text   string  `json:"text,omitempty"`
+	Derive *Derive `json:"derive,omitempty"`
+}
+
+// fetchFile is a file keybroker fetch writes: Variable=<its parts>.
+type fetchFile struct {
+	Name     string      `json:"name"`
+	Variable string      `json:"variable"`
+	Parts    []fetchPart `json:"parts"`
+}
+
+// fetchParts returns a derived secret's parts. Joining one with a 1Password
+// field would put the field in the fetch unit's environment, so it can't.
+func (s PodmanSecret) fetchParts() ([]fetchPart, error) {
+	if s.Derive != nil {
+		return []fetchPart{{Derive: s.Derive}}, nil
+	}
+	var parts []fetchPart
+	for _, p := range s.Parts {
+		switch {
+		case p.Derive != nil:
+			parts = append(parts, fetchPart{Derive: p.Derive})
+		case p.Op != "":
+			return nil, fmt.Errorf("joins a derived secret with the 1Password field %s", p.Op)
+		case strings.ContainsAny(p.Text, "\n\r\x00"):
+			return nil, fmt.Errorf("text %q spans lines, which an env file can't hold", p.Text)
+		default:
+			parts = append(parts, fetchPart{Text: p.Text})
+		}
+	}
+	return parts, nil
 }
 
 func (s PodmanSecret) parts() ([]bundle.Part, error) {
@@ -165,6 +230,8 @@ func bundleParts(ps []SecretPart) ([]bundle.Part, error) {
 	var parts []bundle.Part
 	for _, p := range ps {
 		switch {
+		case p.Derive != nil:
+			return nil, fmt.Errorf("derived secret %s: only containers read derived secrets, from env files", p.Derive.Name)
 		case p.Op == "":
 			parts = append(parts, bundle.Text(p.Text))
 		case p.Bcrypt && p.HMAC == "":
@@ -366,6 +433,10 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		r.file(p.Config+"/"+name, r.owner, "", p.Pod, nil, parts...)
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Secrets)) {
+		// The fetch unit writes derived secrets; see renderFetch.
+		if s.Secrets[name].derived() {
+			continue
+		}
 		parts, err := s.Secrets[name].parts()
 		if err != nil {
 			return fmt.Errorf("%s: secret %s: %w", s.Name, name, err)
@@ -427,8 +498,45 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
 		pod = append(pod, kv{"AddHost", callee + ":127.0.0.1"})
 	}
+	podUnit := []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}}
+
+	// Each container's podman secrets and env files of derived secrets, and
+	// the files the fetch unit writes for them all.
+	podmanSecrets := map[string][]string{}
+	envFiles := map[string][]string{}
+	fetches := map[string]fetchFile{}
+	for _, n := range names {
+		c := s.Containers[n]
+		if err := s.checkContainer(n, c); err != nil {
+			return err
+		}
+		for _, line := range c.Secrets {
+			name, _, _ := strings.Cut(line, ",")
+			secret := s.Secrets[name]
+			if !secret.derived() {
+				podmanSecrets[n] = append(podmanSecrets[n], line)
+				continue
+			}
+			f, err := derivedEnvFile(line)
+			if err != nil {
+				return fmt.Errorf("%s: container %s: %w", s.Name, n, err)
+			}
+			if f.Parts, err = secret.fetchParts(); err != nil {
+				return fmt.Errorf("%s: secret %s: %w", s.Name, name, err)
+			}
+			fetches[f.Name] = f
+			envFiles[n] = append(envFiles[n], s.secretsDir()+"/"+f.Name)
+		}
+	}
+	if len(fetches) > 0 {
+		if err := s.renderFetch(r, quadlet, fetches); err != nil {
+			return err
+		}
+		fetch := s.Name + "-secrets.service"
+		podUnit = append(podUnit, kv{"Requires", fetch}, kv{"After", fetch})
+	}
 	quadlet(s.Name+".pod", unit{
-		unit:     []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}},
+		unit:     podUnit,
 		section:  "Pod",
 		main:     pod,
 		wantedBy: "default.target",
@@ -436,9 +544,6 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 
 	for _, n := range names {
 		c := s.Containers[n]
-		if err := s.checkContainer(n, c); err != nil {
-			return err
-		}
 		var vols []string
 		for _, v := range c.Volumes {
 			source, ro := strings.CutSuffix(v.Value, ":ro")
@@ -474,6 +579,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			dropCapability:  c.Caps.Drop,
 			entrypoint:      c.Entrypoint,
 			environment:     env,
+			environmentFile: envFiles[n],
 			exec:            c.Exec,
 			group:           c.Group,
 			health:          c.Health,
@@ -482,7 +588,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			notify:          c.Notify,
 			oneshot:         c.Oneshot,
 			pod:             s.Name + ".pod",
-			secret:          c.Secrets,
+			secret:          podmanSecrets[n],
 			sysctl:          c.Sysctls,
 			user:            c.User,
 			volume:          vols,
@@ -627,6 +733,103 @@ func (s *Service) tunnel(name string, args []string) containerSpec {
 	}
 }
 
+// secretsDir holds the env files of the service's derived secrets, on tmpfs.
+func (s *Service) secretsDir() string {
+	return fmt.Sprintf("/run/user/%d/secrets", s.UID)
+}
+
+// derivedEnvFile returns the env file a container listing a derived secret
+// as line reads: <NAME>.env setting NAME, or, with target=TARGET,
+// <NAME>-<TARGET>.env setting TARGET. Its parts are left to fill.
+func derivedEnvFile(line string) (fetchFile, error) {
+	name, opts, _ := strings.Cut(line, ",")
+	var typ, target string
+	for o := range strings.SplitSeq(opts, ",") {
+		k, v, _ := strings.Cut(o, "=")
+		switch k {
+		case "":
+			// A line without options.
+		case "type":
+			typ = v
+		case "target":
+			target = v
+		default:
+			return fetchFile{}, fmt.Errorf("derived secret %s: option %q: only type and target apply", name, o)
+		}
+	}
+	if typ != "env" {
+		return fetchFile{}, fmt.Errorf("derived secret %s: list it with type=env, the only type it has", name)
+	}
+	if target == "" {
+		return fetchFile{Name: name + ".env", Variable: name}, nil
+	}
+	return fetchFile{Name: name + "-" + target + ".env", Variable: target}, nil
+}
+
+// renderFetch renders the oneshot unit fetching the service's derived
+// secrets into env files before the pod starts, and the settings it reads.
+// It runs outside the pod, in the host's network namespace: the key broker
+// accepts only the hosts' addresses. The service's user manager runs it, so
+// the agent attests it as the service. As the container's root, which is the
+// service's uid, it writes files the service's containers read. It's part of
+// the pod: restarting the pod fetches them again.
+func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map[string]fetchFile) error {
+	if s.Keybroker == nil {
+		return fmt.Errorf("%s: derived secrets need keybroker", s.Name)
+	}
+	if s.Spiffe == nil {
+		return fmt.Errorf("%s: derived secrets need spiffe", s.Name)
+	}
+	list := slices.SortedFunc(maps.Values(files), func(a, b fetchFile) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+	js, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	// An env file, which podman reads without unquoting, unlike the JSON in
+	// an Environment= line.
+	settings := r.p.Config + "/keybroker.env"
+	r.file(settings, r.owner, strings.Join([]string{
+		"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
+		"BROKER_URL=" + s.Keybroker.URL,
+		"BROKER_ID=" + s.Keybroker.SPIFFEID,
+		"DIR=/secrets",
+		"FILES=" + string(js),
+	}, "\n")+"\n", r.p.Pod, nil)
+
+	u := s.containerUnit(containerSpec{
+		image: keybrokerImage,
+		// Auto-updating it would restart the pod, which requires it: each
+		// start pulls a newer image instead.
+		autoUpdate:      "off",
+		pull:            "newer",
+		containerName:   s.Name + "-secrets",
+		dropCapability:  []string{"ALL"},
+		environmentFile: []string{settings},
+		exec:            "fetch",
+		group:           "0",
+		network:         "host",
+		noNewPrivileges: true,
+		oneshot:         true,
+		user:            "0",
+		volume: []string{
+			spire.SocketDir + ":" + spire.SocketDir + ":ro",
+			s.secretsDir() + ":/secrets",
+		},
+	})
+	u.unit = []kv{{"PartOf", r.p.Pod}}
+	// The bind mount's source must exist. The fetch retries while the broker
+	// is unreachable, until the timeout fails the pod's start.
+	u.service = append(u.service,
+		kv{"ExecStartPre", "/usr/bin/mkdir -p -m 0700 " + s.secretsDir()},
+		kv{"TimeoutStartSec", "5min"})
+	// The pod pulls it in.
+	u.wantedBy = ""
+	quadlet(s.Name+"-secrets.container", u)
+	return nil
+}
+
 // checkHealth checks mtls.health: the Caddy sidecar serves it, and its
 // callers get nothing more, which they would as mtls.callers too.
 func (s *Service) checkHealth(h *MTLSHealth, claim func(int, string) error, sidecar func(string) error) error {
@@ -738,8 +941,9 @@ func volumeUnit(name string) unit {
 // podman-systemd.unit(5) documents them.
 type containerSpec struct {
 	image, autoUpdate, containerName, entrypoint, exec, group string
-	notify, pod, user, restartSec                             string
+	notify, pod, user, restartSec, network, pull              string
 	addCapability, addDevice, dropCapability, environment     []string
+	environmentFile                                           []string
 	mount, secret, sysctl, volume                             []string
 	health                                                    *Health
 	noNewPrivileges                                           bool
@@ -767,6 +971,7 @@ func containerUnit(c containerSpec) unit {
 	l.add("DropCapability", c.dropCapability...)
 	l.add("Entrypoint", c.entrypoint)
 	l.add("Environment", c.environment...)
+	l.add("EnvironmentFile", c.environmentFile...)
 	l.add("Exec", c.exec)
 	l.add("Group", c.group)
 	if h := c.health; h != nil {
@@ -779,6 +984,7 @@ func containerUnit(c containerSpec) unit {
 		l.add("HealthTimeout", h.Timeout)
 	}
 	l.add("Mount", c.mount...)
+	l.add("Network", c.network)
 	if c.noNewPrivileges {
 		l.add("NoNewPrivileges", "true")
 	}
@@ -787,9 +993,11 @@ func containerUnit(c containerSpec) unit {
 	// A registry image is pulled when the container starts if the registry has a
 	// newer one, rather than waiting for the auto-update timer; podman starts
 	// the local image when the registry can't be reached.
+	pull := c.pull
 	if c.autoUpdate == "registry" {
-		l.add("Pull", "newer")
+		pull = "newer"
 	}
+	l.add("Pull", pull)
 	l.add("Secret", c.secret...)
 	l.add("Sysctl", c.sysctl...)
 	l.add("User", c.user)

@@ -1,6 +1,8 @@
 [Unit]
 Requires=site-network-ready.service
 After=site-network-ready.service
+Requires=site-secrets.service
+After=site-secrets.service
 
 [Pod]
 Network=ns:/run/hl/site/net

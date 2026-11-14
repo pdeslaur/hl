@@ -221,6 +221,24 @@
       "contents": "files/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup"
     },
     {
+      "path": "/home/site/.config/keybroker.env",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "contents": "files/home/site/.config/keybroker.env"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-secrets.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-secrets.container"
+    },
+    {
       "path": "/home/site/.config/containers/systemd/site.pod",
       "owner": "site:site",
       "mode": "0644",

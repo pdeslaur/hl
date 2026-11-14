@@ -3,6 +3,7 @@ Image=ghcr.io/example/api:1.2
 AutoUpdate=registry
 ContainerName=site-migrate
 DropCapability=ALL
+EnvironmentFile=/run/user/2001/secrets/DATABASE_URL.env
 Exec=migrate --to=latest
 Group=10001
 NoNewPrivileges=true
