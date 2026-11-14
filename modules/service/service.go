@@ -43,6 +43,7 @@ type Service struct {
 	Keybroker     *Keybroker           `json:"keybroker,omitempty"`
 	CloudflareSTS *CloudflareSTS       `json:"cloudflareSTS,omitempty"`
 	Matrix        *Matrix              `json:"matrix,omitempty"`
+	OIDCRelay     *OIDCRelay           `json:"oidcRelay,omitempty"`
 	SMTP          *struct{}            `json:"smtp,omitempty"`
 	Containers    map[string]Container `json:"containers"`
 }
@@ -1413,4 +1414,10 @@ type Matrix struct {
 	} `json:"sts"`
 	AllowedUsers []string `json:"allowedUsers"`
 	InboundURL   string   `json:"inboundURL,omitempty"`
+}
+
+// OIDCRelay mirrors #Service.oidcRelay. It renders nothing here: the schema
+// adds its sidecar to the service's containers.
+type OIDCRelay struct {
+	Issuer string `json:"issuer"`
 }

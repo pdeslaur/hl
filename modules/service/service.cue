@@ -111,7 +111,7 @@ import (
 	// listens on 127.0.0.1:2525, without authentication, and sends as the
 	// broker's <spiffeID>:email profile. Implies spiffe.
 	smtp?: {}
-	if smtp != _|_ || https.tunnel.id != _|_ || https.auth.clientAssertion != _|_ {
+	if smtp != _|_ || https.tunnel.id != _|_ || https.auth.clientAssertion != _|_ || oidcRelay != _|_ {
 		spiffe: {}
 	}
 
@@ -145,6 +145,25 @@ import (
 				}
 			}
 			volumes: "/var/lib/matrix-relay": "relay"
+			workloadAPI: true
+			notify:      "true"
+		}
+	}
+
+	// Authenticates the app's own OIDC client with the service's JWT-SVID,
+	// for an app that can only send a client secret: an oidc-relay sidecar,
+	// the container oidc, serves the issuer's discovery document at
+	// http://127.0.0.1:8095/.well-known/openid-configuration with its token
+	// endpoint replaced by the sidecar's, which sends the app's token requests
+	// on with an SVID in place of the secret. The app takes that discovery
+	// URL apart from the issuer, keeps a placeholder secret if it insists on
+	// one, and lists oidc in after when it discovers only as it starts. The
+	// client trusts the SVID through a federated identity. Implies spiffe.
+	oidcRelay?: issuer: =~"^https://"
+	if oidcRelay != _|_ {
+		containers: oidc: {
+			image: "ghcr.io/pdeslaur/oidc-relay:latest"
+			env: ISSUER: oidcRelay.issuer
 			workloadAPI: true
 			notify:      "true"
 		}

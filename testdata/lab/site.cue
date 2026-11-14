@@ -4,13 +4,16 @@ package lab
 
 // A static site with several domains, an API on another port that a one-shot
 // container migrates first and that reloads the keys another container writes
-// at each start, and a tunnel whose credentials join two secrets.
+// at each start, and a tunnel whose credentials join two secrets. The API
+// signs users in through the issuer itself, its client authenticated by the
+// OIDC relay.
 // The exit node calls the API over mTLS, the media service only its health
 // check, and Cloudflare reaches the site through its own tunnel.
 services: site: {
 	uid:     2001
 	network: "lan"
 	noBackup: ["keys"]
+	oidcRelay: issuer: "https://id.example.com"
 	mtls: {
 		port:   9443
 		target: 9000
@@ -49,16 +52,17 @@ services: site: {
 		image:      "ghcr.io/example/api:1.2"
 		autoUpdate: "off"
 		env: {
-			LISTEN:    "127.0.0.1:9000"
-			BANNER:    "Welcome home"
-			KEYS_FILE: "/etc/keys/keys.json"
+			LISTEN:             "127.0.0.1:9000"
+			BANNER:             "Welcome home"
+			KEYS_FILE:          "/etc/keys/keys.json"
+			OIDC_DISCOVERY_URL: "http://127.0.0.1:8095/.well-known/openid-configuration"
 		}
 		volumes: {
 			"/etc/api.env": "~/.config/api.env:ro"
 			"/etc/keys":    "keys:ro"
 		}
 		requires: ["migrate"]
-		after: ["migrate", "keys"]
+		after: ["migrate", "keys", "oidc"]
 		reloadSignal: "SIGHUP"
 	}
 	// Writes the keys the API trusts, generated each time it starts and signed
