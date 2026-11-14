@@ -181,7 +181,7 @@ import (
 }
 
 // #Derive is a secret the key broker derives from the service's SPIFFE ID, its
-// name and its version, which no one stores: see DERIVED-SECRETS.md. A
+// name and its version, which no one stores: see ARCHITECTURE.md. A
 // container lists it as an env secret, which it reads from a file a oneshot
 // unit fetches before the pod starts.
 #Derive: {
