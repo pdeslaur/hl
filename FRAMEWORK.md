@@ -361,7 +361,6 @@ services: matrix: {
 			TUWUNEL_PORT:        "\(https.port)"
 			// ...
 		}
-		secrets: TUWUNEL_REGISTRATION_TOKEN: op: "Matrix/REGISTRATION_TOKEN"
 	}
 }
 ```
