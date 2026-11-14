@@ -1,6 +1,10 @@
 package service
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import (
+	"strings"
+
+	"github.com/pdeslaur/home-infra/hl/schema"
+)
 
 // #Service runs containers in a pod as the service's own user. The pod lives
 // in a network namespace with its own macvlan interface on the service's
@@ -109,6 +113,41 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	smtp?: {}
 	if smtp != _|_ || https.tunnel.id != _|_ {
 		spiffe: {}
+	}
+
+	// Gives the app an end-to-end encrypted Matrix session: a matrix-relay
+	// sidecar, the container relay, listens on 127.0.0.1:8090 and logs in as
+	// the service's Matrix user through tuwunel-svid-sts, which the service
+	// calls over mTLS. Its crypto store is the named volume relay.
+	matrix?: {
+		homeserver: =~"^https://"
+		// The service whose pod runs tuwunel-svid-sts, and its audience.
+		sts: {
+			service:  string
+			audience: string
+		}
+		// The users whose invites it accepts and whose messages it forwards.
+		allowedUsers: [string, ...string]
+		// Where it forwards those messages; unset, it forwards none.
+		inboundURL?: =~"^https?://"
+	}
+	if matrix != _|_ {
+		calls: (matrix.sts.service): {}
+		containers: relay: {
+			image: "ghcr.io/pdeslaur/matrix-relay:latest"
+			env: {
+				HOMESERVER_URL: matrix.homeserver
+				STS_URL:        "http://\(matrix.sts.service):\(calls[matrix.sts.service].localPort)/"
+				STS_AUDIENCE:   matrix.sts.audience
+				ALLOWED_USERS:  strings.Join(matrix.allowedUsers, ",")
+				if matrix.inboundURL != _|_ {
+					INBOUND_URL: matrix.inboundURL
+				}
+			}
+			volumes: "/var/lib/matrix-relay": "relay"
+			workloadAPI: true
+			notify:      "true"
+		}
 	}
 
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".

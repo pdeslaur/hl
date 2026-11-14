@@ -42,6 +42,7 @@ type Service struct {
 	Calls         map[string]Call      `json:"calls"`
 	Keybroker     *Keybroker           `json:"keybroker,omitempty"`
 	CloudflareSTS *CloudflareSTS       `json:"cloudflareSTS,omitempty"`
+	Matrix        *Matrix              `json:"matrix,omitempty"`
 	SMTP          *struct{}            `json:"smtp,omitempty"`
 	Containers    map[string]Container `json:"containers"`
 }
@@ -1383,4 +1384,16 @@ func (s *Service) renderNoBackup(r *renderer, volumes []string) error {
 		r.file(dir+"/.nobackup", r.owner, "", "", nil, bundle.Text(""))
 	}
 	return nil
+}
+
+// Matrix mirrors #Service.matrix. It renders nothing here: the schema adds
+// its relay to the service's containers, and the STS to its calls.
+type Matrix struct {
+	Homeserver string `json:"homeserver"`
+	STS        struct {
+		Service  string `json:"service"`
+		Audience string `json:"audience"`
+	} `json:"sts"`
+	AllowedUsers []string `json:"allowedUsers"`
+	InboundURL   string   `json:"inboundURL,omitempty"`
 }

@@ -229,6 +229,17 @@
       "contents": "files/home/media/.config/containers/systemd/media-inter.volume"
     },
     {
+      "path": "/home/media/.config/containers/systemd/media-relay.volume",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-relay.volume"
+    },
+    {
       "path": "/home/media/.config/containers/systemd/media-vpn.volume",
       "owner": "media:media",
       "mode": "0644",
@@ -272,6 +283,17 @@
         "user": "media"
       },
       "contents": "files/home/media/.config/containers/systemd/media-app.container"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-relay.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-relay.container"
     },
     {
       "path": "/home/media/.config/containers/systemd/media-vpn.container",

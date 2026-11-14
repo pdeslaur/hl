@@ -33,6 +33,14 @@ services: media: {
 
 		"""
 	smtp: {}
+	// Talks to its users over Matrix, logging in through the STS in the
+	// site's pod.
+	matrix: {
+		homeserver: "https://matrix.example.com"
+		sts: {service: "site", audience: "site-sts"}
+		allowedUsers: ["@admin:example.com"]
+		inboundURL: "http://127.0.0.1:8000/matrix"
+	}
 	secrets: WIREGUARD_KEY: op: "Media/WIREGUARD_KEY"
 	noBackup: ["inter", "vpn"]
 	apparmor: {

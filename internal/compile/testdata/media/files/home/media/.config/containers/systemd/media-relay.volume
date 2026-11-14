@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=media-relay
+
+[Install]
+WantedBy=default.target
