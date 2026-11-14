@@ -146,6 +146,10 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	setHeaders: [string]: schema.#Secret
 	// Shares the session cookie with sibling domains, e.g. nzbget.philde.net.
 	cookieDomain?: string
+	// The app's icon, e.g. "/img/icon.png", served without SSO at
+	// /apple-touch-icon.png, for apps whose pages don't name one: Safari asks
+	// there for its favorites' icons, and would get PocketID's.
+	touchIcon?: =~"^/"
 }
 
 #Container: {

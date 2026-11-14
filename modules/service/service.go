@@ -201,6 +201,7 @@ type Auth struct {
 	BypassHeaders map[string]modules.Secret `json:"bypassHeaders"`
 	SetHeaders    map[string]modules.Secret `json:"setHeaders"`
 	CookieDomain  string                    `json:"cookieDomain,omitempty"`
+	TouchIcon     string                    `json:"touchIcon,omitempty"`
 }
 
 // Container mirrors #Container.
@@ -870,9 +871,14 @@ func (s *secretParts) parts(text string) []bundle.Part {
 	return parts
 }
 
+// touchIconPaths are where browsers look for a site's icon when its pages
+// don't name one.
+var touchIconPaths = []string{"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
+
 // caddyAuth is #Auth as the Caddyfile writes it.
 type caddyAuth struct {
 	Issuer, ClientID, CookieDomain string
+	TouchIcon, TouchIconPaths      string
 	BypassPaths, BypassQuery       string
 	BypassHeaders, SetHeaders      []caddyHeader
 	Bypass                         bool
@@ -892,13 +898,21 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 	}
 	var auth *caddyAuth
 	if a := h.Auth; a != nil {
+		var iconPaths string
+		bypassPaths := a.BypassPaths
+		if a.TouchIcon != "" {
+			bypassPaths = append(slices.Clone(bypassPaths), touchIconPaths...)
+			iconPaths = strings.Join(touchIconPaths, " ")
+		}
 		auth = &caddyAuth{
-			Issuer:        a.Issuer,
-			ClientID:      a.ClientID,
-			CookieDomain:  a.CookieDomain,
-			BypassPaths:   strings.Join(a.BypassPaths, " "),
-			BypassHeaders: headers(a.BypassHeaders),
-			SetHeaders:    headers(a.SetHeaders),
+			Issuer:         a.Issuer,
+			ClientID:       a.ClientID,
+			CookieDomain:   a.CookieDomain,
+			TouchIcon:      a.TouchIcon,
+			TouchIconPaths: iconPaths,
+			BypassPaths:    strings.Join(bypassPaths, " "),
+			BypassHeaders:  headers(a.BypassHeaders),
+			SetHeaders:     headers(a.SetHeaders),
 		}
 		var query []string
 		for _, q := range a.BypassQuery {

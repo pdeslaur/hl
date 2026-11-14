@@ -1,5 +1,8 @@
 {{.Domains}} {
 {{- if .Auth}}{{if .Auth.Bypass}}
+{{- if .Auth.TouchIcon}}
+    @touchIcon path {{.Auth.TouchIconPaths}}
+{{- end}}
     @protected {
 {{- if .Auth.BypassPaths}}
         not path {{.Auth.BypassPaths}}
@@ -27,6 +30,9 @@
         reverse_proxy localhost:{{.Port}}
     }
     handle {
+{{- if .Auth.TouchIcon}}
+        rewrite @touchIcon {{.Auth.TouchIcon}}
+{{- end}}
         reverse_proxy localhost:{{.Port}}
     }
 {{- else}}

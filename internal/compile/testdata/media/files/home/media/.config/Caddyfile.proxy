@@ -1,6 +1,7 @@
 media.example.com {
+    @touchIcon path /apple-touch-icon.png /apple-touch-icon-precomposed.png
     @protected {
-        not path /ping /api/*
+        not path /ping /api/* /apple-touch-icon.png /apple-touch-icon-precomposed.png
         not query apikey=0123456789abcdef
         not {
             header X-Api-Key "«op:Media/API_KEY»"
@@ -18,6 +19,7 @@ media.example.com {
         reverse_proxy localhost:8000
     }
     handle {
+        rewrite @touchIcon /img/icon.png
         reverse_proxy localhost:8000
     }
     handle_errors {

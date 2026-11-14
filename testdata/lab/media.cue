@@ -16,6 +16,7 @@ services: media: {
 			clientID: "00000000-0000-0000-0000-000000000001"
 			clientSecret: op: "Media/OIDC_CLIENT_SECRET"
 			cookieDomain: "media.example.com"
+			touchIcon:    "/img/icon.png"
 			bypassPaths: ["/ping", "/api/*"]
 			bypassQuery: apikey: "0123456789abcdef"
 			bypassHeaders: {
