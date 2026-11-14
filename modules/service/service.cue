@@ -95,10 +95,10 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 #SecretPart: {text: string} | {
 	schema.#Secret
 
-	// Replaces the field with hex(HMAC-SHA256(field, derive)), as dns01proxy
+	// Replaces the field with hex(HMAC-SHA256(field, hmac)), as dns01proxy
 	// passwords are derived.
-	derive?: string
-	// With derive, replaces the derived password with its bcrypt hash, as
+	hmac?: string
+	// With hmac, replaces the derived password with its bcrypt hash, as
 	// dns01proxy's config holds it.
 	bcrypt?: true
 }

@@ -139,9 +139,9 @@ func Text(s string) Part { return Part{Text: s} }
 type Secret struct {
 	// Ref is relative to the HomeInfra item, e.g. "DNS01_PROXY_KEY".
 	Ref string `json:"ref"`
-	// Derive, when set, replaces the secret with hex(HMAC-SHA256(secret, Derive)).
-	Derive string `json:"derive,omitempty"`
-	// Bcrypt, with Derive, replaces the derived password with its bcrypt hash,
+	// HMAC, when set, replaces the secret with hex(HMAC-SHA256(secret, HMAC)).
+	HMAC string `json:"hmac,omitempty"`
+	// Bcrypt, with HMAC, replaces the derived password with its bcrypt hash,
 	// salted so that it stays the same; see secrets.Bcrypt.
 	Bcrypt bool `json:"bcrypt,omitempty"`
 }

@@ -16,7 +16,7 @@ services: dns01proxy: {
 
 		"""}], for user in list.SortStrings([for u, _ in _dns01proxyAccounts {u}]) {[
 		{text: "\n[[accounts]]\nuser_id = \"\(user)\"\npassword = \""},
-		_acme.dns01proxy.key & {derive: user, bcrypt: true},
+		_acme.dns01proxy.key & {hmac: user, bcrypt: true},
 		{text: "\"\nallow_domains = [\(strings.Join([for d in _dns01proxyAccounts[user] {"\"\(d)\""}], ", "))]\n"},
 	]}])
 	secrets: API_TOKEN: op: "DNS_API_TOKEN"

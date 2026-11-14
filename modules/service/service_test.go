@@ -64,11 +64,11 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "routes would bypass auth",
 	}, {
-		name: "bcrypt without derive",
+		name: "bcrypt without hmac",
 		edit: func(s *Service) {
 			s.Files = map[string]File{"config": {Parts: []SecretPart{{Op: "KEY", Bcrypt: true}}}}
 		},
-		want: "derive is unset",
+		want: "hmac is unset",
 	}, {
 		name: "mtls without callers",
 		edit: func(s *Service) { s.MTLS = &MTLS{Port: 9443, Target: 8080} },

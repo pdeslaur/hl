@@ -561,7 +561,7 @@ type File struct {
 
 type Part struct {
 	Text   string
-	Secret *Secret // {Ref, Derive, Bcrypt}: Derive replaces the value with hex(HMAC-SHA256(value, Derive));
+	Secret *Secret // {Ref, HMAC, Bcrypt}: HMAC replaces the value with hex(HMAC-SHA256(value, HMAC));
 	               // Bcrypt then replaces that with its bcrypt hash, salted from the same HMAC so it stays the same
 }
 

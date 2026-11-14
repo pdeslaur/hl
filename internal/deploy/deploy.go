@@ -161,9 +161,9 @@ func render(parts []bundle.Part, values map[string]string) ([]byte, error) {
 		}
 		switch {
 		case p.Secret.Bcrypt:
-			wg.Go(func() { out[i] = secrets.Bcrypt(v, p.Secret.Derive) })
-		case p.Secret.Derive != "":
-			out[i] = secrets.Derive(v, p.Secret.Derive)
+			wg.Go(func() { out[i] = secrets.Bcrypt(v, p.Secret.HMAC) })
+		case p.Secret.HMAC != "":
+			out[i] = secrets.HMAC(v, p.Secret.HMAC)
 		default:
 			out[i] = v
 		}

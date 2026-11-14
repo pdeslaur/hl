@@ -16,7 +16,7 @@ const bcryptCost = 14
 // bcryptEncoding is bcrypt's base64 alphabet, without padding.
 var bcryptEncoding = base64.NewEncoding("./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789").WithPadding(base64.NoPadding)
 
-// Bcrypt returns the bcrypt hash of Derive(key, name), as dns01proxy's config
+// Bcrypt returns the bcrypt hash of HMAC(key, name), as dns01proxy's config
 // holds its clients' passwords. golang.org/x/crypto/bcrypt always picks a
 // random salt; this one is salted with the HMAC's first 16 bytes so that the
 // same key and name always give the same hash, and the config only changes
@@ -25,7 +25,7 @@ func Bcrypt(key, name string) string {
 	m := hmac.New(sha256.New, []byte(key))
 	m.Write([]byte(name))
 	salt := m.Sum(nil)[:16]
-	return "$2b$14$" + bcryptEncoding.EncodeToString(salt) + bcryptEncoding.EncodeToString(bcryptHash([]byte(Derive(key, name)), salt))
+	return "$2b$14$" + bcryptEncoding.EncodeToString(salt) + bcryptEncoding.EncodeToString(bcryptHash([]byte(HMAC(key, name)), salt))
 }
 
 // bcryptHash is the algorithm golang.org/x/crypto/bcrypt implements, for a

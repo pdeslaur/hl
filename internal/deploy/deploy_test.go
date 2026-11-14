@@ -153,7 +153,7 @@ func newHarness(t *testing.T) *harness {
 				{Path: "/opt/tool/bin/tool", Owner: owner, Mode: 0o755, Unit: "S99tool",
 					Artifact: &bundle.Artifact{URL: srv.URL + "/tool.tar.gz", SHA256: hex.EncodeToString(h[:]), Extract: "tool"}},
 				{Path: "/opt/tool/tool.env", Owner: owner, Mode: 0o600, Unit: "S99tool", Parts: []bundle.Part{
-					bundle.Text("PASSWORD="), {Secret: &bundle.Secret{Ref: "KEY", Derive: "kvm01"}}, bundle.Text("\n"),
+					bundle.Text("PASSWORD="), {Secret: &bundle.Secret{Ref: "KEY", HMAC: "kvm01"}}, bundle.Text("\n"),
 				}},
 				{Path: "/opt/tool/tool.conf", Owner: owner, Mode: 0o644, Unit: "S99tool", Parts: []bundle.Part{bundle.Text("a=1\nb=2\n")}},
 				{Path: "/etc/init.d/S99tool", Owner: owner, Mode: 0o755, Unit: "S99tool", Parts: script("S99tool")},
@@ -253,7 +253,7 @@ func TestPlanApplyPlan(t *testing.T) {
 	if got := h.read("/opt/tool/bin/tool"); got != "tool binary" {
 		t.Errorf("tool = %q", got)
 	}
-	if got, want := h.read("/opt/tool/tool.env"), "PASSWORD="+secrets.Derive("test-key", "kvm01")+"\n"; got != want {
+	if got, want := h.read("/opt/tool/tool.env"), "PASSWORD="+secrets.HMAC("test-key", "kvm01")+"\n"; got != want {
 		t.Errorf("tool.env = %q, want %q", got, want)
 	}
 	if got, want := h.units(), "S99tool restart\nS15firewall start"; got != want {
@@ -385,7 +385,7 @@ func TestPrintShowsRedactedDiff(t *testing.T) {
 		Print(&out, "test", m, reps[0], false)
 		return out.String()
 	}
-	secret := secrets.Derive("test-key", "kvm01")
+	secret := secrets.HMAC("test-key", "kvm01")
 
 	got := plan()
 	for _, want := range []string{
@@ -408,7 +408,7 @@ func TestPrintShowsRedactedDiff(t *testing.T) {
 	if !strings.Contains(got, "~ update  /opt/tool/tool.env  (content)") {
 		t.Errorf("output lacks the rotation:\n%s", got)
 	}
-	if strings.Contains(got, "PASSWORD") || strings.Contains(got, secret) || strings.Contains(got, secrets.Derive("rotated-key", "kvm01")) {
+	if strings.Contains(got, "PASSWORD") || strings.Contains(got, secret) || strings.Contains(got, secrets.HMAC("rotated-key", "kvm01")) {
 		t.Errorf("output reveals a sensitive file:\n%s", got)
 	}
 }
@@ -513,7 +513,7 @@ func TestOneExchangePerHost(t *testing.T) {
 
 func TestRenderBcrypt(t *testing.T) {
 	parts := []bundle.Part{
-		bundle.Text("password = \""), {Secret: &bundle.Secret{Ref: "KEY", Derive: "anki", Bcrypt: true}}, bundle.Text("\"\n"),
+		bundle.Text("password = \""), {Secret: &bundle.Secret{Ref: "KEY", HMAC: "anki", Bcrypt: true}}, bundle.Text("\"\n"),
 	}
 	got, err := render(parts, map[string]string{"KEY": "test-key"})
 	if err != nil {

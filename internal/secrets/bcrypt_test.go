@@ -8,7 +8,7 @@ import (
 
 func TestBcrypt(t *testing.T) {
 	h := Bcrypt("key", "anki")
-	if err := bcrypt.CompareHashAndPassword([]byte(h), []byte(Derive("key", "anki"))); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(h), []byte(HMAC("key", "anki"))); err != nil {
 		t.Errorf("%s doesn't match the derived password: %v", h, err)
 	}
 	if cost, err := bcrypt.Cost([]byte(h)); err != nil || cost != bcryptCost {

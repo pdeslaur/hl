@@ -62,9 +62,9 @@ func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 				if p.Secret != nil {
 					buf.WriteString("«op:")
 					buf.WriteString(p.Secret.Ref)
-					if p.Secret.Derive != "" {
+					if p.Secret.HMAC != "" {
 						buf.WriteString(" hmac:")
-						buf.WriteString(p.Secret.Derive)
+						buf.WriteString(p.Secret.HMAC)
 					}
 					if p.Secret.Bcrypt {
 						buf.WriteString(" bcrypt")

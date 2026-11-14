@@ -121,7 +121,7 @@ type PodmanSecret struct {
 type SecretPart struct {
 	Text   string `json:"text,omitempty"`
 	Op     string `json:"op,omitempty"`
-	Derive string `json:"derive,omitempty"`
+	HMAC   string `json:"hmac,omitempty"`
 	Bcrypt bool   `json:"bcrypt,omitempty"`
 }
 
@@ -167,10 +167,10 @@ func bundleParts(ps []SecretPart) ([]bundle.Part, error) {
 		switch {
 		case p.Op == "":
 			parts = append(parts, bundle.Text(p.Text))
-		case p.Bcrypt && p.Derive == "":
-			return nil, fmt.Errorf("secret %s: bcrypt hashes a derived password, but derive is unset", p.Op)
+		case p.Bcrypt && p.HMAC == "":
+			return nil, fmt.Errorf("secret %s: bcrypt hashes a derived password, but hmac is unset", p.Op)
 		default:
-			parts = append(parts, bundle.Part{Secret: &bundle.Secret{Ref: p.Op, Derive: p.Derive, Bcrypt: p.Bcrypt}})
+			parts = append(parts, bundle.Part{Secret: &bundle.Secret{Ref: p.Op, HMAC: p.HMAC, Bcrypt: p.Bcrypt}})
 		}
 	}
 	return parts, nil
@@ -350,7 +350,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	// backup and restore units. Its password is the service's own.
 	b.File(bundle.File{Path: p.ResticEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
 		bundle.Text("RESTIC_REPOSITORY=" + p.Repository + "\nRESTIC_PASSWORD="),
-		{Secret: &bundle.Secret{Ref: s.Backup.Password.Op, Derive: s.Name}},
+		{Secret: &bundle.Secret{Ref: s.Backup.Password.Op, HMAC: s.Name}},
 		bundle.Text("\n"),
 	}})
 	r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
@@ -949,7 +949,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 		"Routes":        routes,
 		"Name":          r.p.Name,
 		"DNS01ProxyURL": h.DNS01Proxy.URL,
-		"Password":      sp.mark(bundle.Secret{Ref: h.DNS01Proxy.Key.Op, Derive: r.p.Name}),
+		"Password":      sp.mark(bundle.Secret{Ref: h.DNS01Proxy.Key.Op, HMAC: r.p.Name}),
 	})
 	if err != nil {
 		r.fail(err)

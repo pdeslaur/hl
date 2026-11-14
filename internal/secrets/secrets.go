@@ -21,9 +21,9 @@ type Resolver interface {
 	ResolveAll(ctx context.Context, refs []string) (map[string]string, error)
 }
 
-// Derive returns hex(HMAC-SHA256(key, name)): a per-host or per-service
+// HMAC returns hex(HMAC-SHA256(key, name)): a per-host or per-service
 // password derived from a shared key, as dns01proxy expects.
-func Derive(key, name string) string {
+func HMAC(key, name string) string {
 	m := hmac.New(sha256.New, []byte(key))
 	m.Write([]byte(name))
 	return hex.EncodeToString(m.Sum(nil))

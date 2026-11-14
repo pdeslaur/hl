@@ -62,7 +62,7 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 
 	b.File(bundle.File{Path: l.Home + "/httpreq.env", Owner: modules.RootOwner, Mode: 0o600, Unit: unit, Parts: []bundle.Part{
 		bundle.Text(fmt.Sprintf("HTTPREQ_ENDPOINT=%s\nHTTPREQ_USERNAME=%s\nHTTPREQ_PASSWORD=", l.DNS01Proxy.URL, l.DNS01Proxy.User)),
-		{Secret: &bundle.Secret{Ref: l.DNS01Proxy.Key.Op, Derive: l.DNS01Proxy.User}},
+		{Secret: &bundle.Secret{Ref: l.DNS01Proxy.Key.Op, HMAC: l.DNS01Proxy.User}},
 		bundle.Text("\n"),
 	}})
 
