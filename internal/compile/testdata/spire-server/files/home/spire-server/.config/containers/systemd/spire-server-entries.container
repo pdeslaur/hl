@@ -3,7 +3,7 @@ Requires=spire-server-app.service
 After=spire-server-app.service
 
 [Container]
-Image=ghcr.io/pdeslaur/oci-spire-entries:latest
+Image=ghcr.io/pdeslaur/spire-entries:latest
 AutoUpdate=registry
 ContainerName=spire-server-entries
 DropCapability=ALL

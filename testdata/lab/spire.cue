@@ -25,7 +25,7 @@ services: "spire-server": {
 		}
 	}
 	containers: entries: {
-		image:   "ghcr.io/pdeslaur/oci-spire-entries:latest"
+		image:   "ghcr.io/pdeslaur/spire-entries:latest"
 		oneshot: true
 		env: {
 			ENTRIES_FILE: "/etc/spire/entries.json"

@@ -7,7 +7,7 @@ import (
 )
 
 // #Entries renders the registration entries of the services that set spiffe,
-// as the reconciler (ghcr.io/pdeslaur/oci-spire-entries) in the server's pod
+// as the reconciler (ghcr.io/pdeslaur/spire-entries) in the server's pod
 // reads them. Each entry is parented on the agent of the host the service runs
 // on, so only that host's agent can obtain it, and selects the processes of
 // the service's user: rootless podman puts them all under its
