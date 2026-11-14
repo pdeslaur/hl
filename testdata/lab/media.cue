@@ -2,7 +2,8 @@ package lab
 
 // A media downloader behind SSO, with a SPIFFE ID, its traffic held in a VPN
 // container's tunnel: the app is bound to the VPN, which waits for its health
-// check.
+// check. Cloudflare reaches it through a locally-managed tunnel, and it sends
+// email, both through cloudflare-sts.
 services: media: {
 	uid:      2002
 	network:  "vpn"
@@ -12,6 +13,7 @@ services: media: {
 	https: {
 		port: 8000
 		domains: ["media.example.com"]
+		tunnel: id: "00000000-0000-4000-8000-000000000002"
 		auth: {
 			clientID: "00000000-0000-0000-0000-000000000001"
 			clientSecret: op: "Media/OIDC_CLIENT_SECRET"
@@ -30,6 +32,7 @@ services: media: {
 		{"download-dir": "/data/downloads"}
 
 		"""
+	smtp: {}
 	secrets: WIREGUARD_KEY: op: "Media/WIREGUARD_KEY"
 	noBackup: ["inter", "vpn"]
 	apparmor: {

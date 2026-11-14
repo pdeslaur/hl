@@ -19,6 +19,10 @@ services: [Name=string]: S=(service.#Service & {
 		url:      "https://spire-server.example.com:8443"
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/spire-server"
 	}
+	cloudflareSTS: {
+		url:      "https://cloudflare-sts.example.com"
+		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Name)"
+	}
 	https?: dns01proxy: _acme.dns01proxy
 	https?: auth?: issuer: _pocketid.issuer
 	// The IDs of mTLS callers, and where callees are: their DHCP names. A

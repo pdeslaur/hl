@@ -95,6 +95,22 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 		spiffe: {}
 	}
 
+	// cloudflare-sts, which a tunnel with an id and smtp act through with the
+	// service's JWT-SVIDs, for the broker's profiles named
+	// <spiffeID>:tunnel and <spiffeID>:email.
+	cloudflareSTS?: {
+		url: =~"^https://"
+		// The service's own SPIFFE ID.
+		spiffeID: =~"^spiffe://"
+	}
+	// Sends the app's email through cloudflare-sts: an smtp-relay sidecar
+	// listens on 127.0.0.1:2525, without authentication, and sends as the
+	// broker's <spiffeID>:email profile. Implies spiffe.
+	smtp?: {}
+	if smtp != _|_ || https.tunnel.id != _|_ {
+		spiffe: {}
+	}
+
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".
 	// Containers don't set TZ themselves.
 	timeZone?: string
@@ -159,10 +175,14 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	}]
 	auth?: #Auth
 	// Connects the service to a Cloudflare tunnel through a cloudflared
-	// sidecar, the tunnel's token in a podman secret. The tunnel's public
-	// hostnames, and where they point in the pod, are configured in
-	// Cloudflare.
-	tunnel?: token: schema.#Secret
+	// sidecar, either:
+	// - token: the tunnel's token in a podman secret, its public hostnames,
+	//   and where they point in the pod, configured in Cloudflare;
+	// - id: a locally-managed tunnel, whose credentials the sidecar gets
+	//   from cloudflare-sts for the broker's <spiffeID>:tunnel profile at
+	//   each start, and whose ingress sends each of domains to the Caddy
+	//   sidecar. Implies spiffe.
+	tunnel?: {token: schema.#Secret} | {id: =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
 }
 
 // #Auth puts the service behind PocketID SSO. Each service registers its own

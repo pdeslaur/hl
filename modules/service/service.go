@@ -37,11 +37,13 @@ type Service struct {
 	AppArmor *AppArmor               `json:"apparmor,omitempty"`
 	TimeZone string                  `json:"timeZone,omitempty"`
 	// Spiffe renders nothing here: spire.#Entries reads it.
-	Spiffe     *struct{}            `json:"spiffe,omitempty"`
-	MTLS       *MTLS                `json:"mtls,omitempty"`
-	Calls      map[string]Call      `json:"calls"`
-	Keybroker  *Keybroker           `json:"keybroker,omitempty"`
-	Containers map[string]Container `json:"containers"`
+	Spiffe        *struct{}            `json:"spiffe,omitempty"`
+	MTLS          *MTLS                `json:"mtls,omitempty"`
+	Calls         map[string]Call      `json:"calls"`
+	Keybroker     *Keybroker           `json:"keybroker,omitempty"`
+	CloudflareSTS *CloudflareSTS       `json:"cloudflareSTS,omitempty"`
+	SMTP          *struct{}            `json:"smtp,omitempty"`
+	Containers    map[string]Container `json:"containers"`
 }
 
 // Keybroker mirrors #Service.keybroker.
@@ -108,10 +110,23 @@ type HTTPS struct {
 	Tunnel *Tunnel `json:"tunnel,omitempty"`
 }
 
-// Tunnel mirrors #HTTPS.tunnel.
+// Tunnel mirrors #HTTPS.tunnel: a token or an id.
 type Tunnel struct {
-	Token modules.Secret `json:"token"`
+	Token *modules.Secret `json:"token,omitempty"`
+	ID    string          `json:"id,omitempty"`
 }
+
+// CloudflareSTS mirrors #Service.cloudflareSTS.
+type CloudflareSTS struct {
+	URL      string `json:"url"`
+	SPIFFEID string `json:"spiffeID"`
+}
+
+// The sidecars acting through cloudflare-sts.
+const (
+	cloudflaredSVIDImage = "ghcr.io/pdeslaur/cloudflared-svid:latest"
+	smtpRelayImage       = "ghcr.io/pdeslaur/smtp-relay:latest"
+)
 
 // Route mirrors #HTTPS.routes.
 type Route struct {
@@ -648,21 +663,54 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			if _, ok := s.Containers["cloudflared"]; ok {
 				return fmt.Errorf("%s: container cloudflared has the name of the tunnel's sidecar", s.Name)
 			}
-			token := s.Name + "-tunnel-token"
-			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Op}}}})
-			quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
-				image:           "docker.io/cloudflare/cloudflared:latest",
-				autoUpdate:      "registry",
-				containerName:   s.Name + "-cloudflared",
-				dropCapability:  []string{"ALL"},
-				exec:            "tunnel --no-autoupdate run",
-				group:           "10001",
-				noNewPrivileges: true,
-				pod:             s.Name + ".pod",
-				secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
-				user:            "10001",
-			}))
+			if t.Token != nil {
+				token := s.Name + "-tunnel-token"
+				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Op}}}})
+				quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
+					image:           "docker.io/cloudflare/cloudflared:latest",
+					autoUpdate:      "registry",
+					containerName:   s.Name + "-cloudflared",
+					dropCapability:  []string{"ALL"},
+					exec:            "tunnel --no-autoupdate run",
+					group:           "10001",
+					noNewPrivileges: true,
+					pod:             s.Name + ".pod",
+					secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
+					user:            "10001",
+				}))
+			} else {
+				sts, err := s.cloudflareSTS()
+				if err != nil {
+					return err
+				}
+				text, err := cloudflaredConfig(s.HTTPS.Domains)
+				if err != nil {
+					return err
+				}
+				r.file(p.Config+"/cloudflared.yml", r.owner, text, p.Pod, nil)
+				// The credentials live on a tmpfs of the container's own,
+				// owned by its user.
+				spec := s.workloadSidecar("cloudflared", cloudflaredSVIDImage, sts.SPIFFEID+":tunnel")
+				spec.environment = append(spec.environment,
+					"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
+					"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")
+				spec.mount = []string{"type=tmpfs,destination=/run/cloudflared,tmpfs-mode=0700,U=true"}
+				spec.volume = append(spec.volume, p.Config+"/cloudflared.yml:/etc/cloudflared/config.yml:ro,z")
+				quadlet(s.Name+"-cloudflared.container", s.containerUnit(spec))
+			}
 		}
+	}
+
+	if s.SMTP != nil {
+		if _, ok := s.Containers["smtp"]; ok {
+			return fmt.Errorf("%s: container smtp has the name of the SMTP relay", s.Name)
+		}
+		sts, err := s.cloudflareSTS()
+		if err != nil {
+			return err
+		}
+		spec := s.workloadSidecar("smtp", smtpRelayImage, sts.SPIFFEID+":email")
+		quadlet(s.Name+"-smtp.container", s.containerUnit(spec))
 	}
 
 	tunnels, err := s.tunnels()
@@ -731,6 +779,69 @@ func (s *Service) tunnel(name string, args []string) containerSpec {
 		user:       "10001",
 		volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
 	}
+}
+
+// cloudflareSTS returns the broker the service's sidecars act through, which
+// needs spiffe.
+func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
+	if s.CloudflareSTS == nil {
+		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its tunnel or smtp acts through", s.Name)
+	}
+	if s.Spiffe == nil {
+		return nil, fmt.Errorf("%s: sets no spiffe, which its tunnel or smtp acts through cloudflare-sts with", s.Name)
+	}
+	return s.CloudflareSTS, nil
+}
+
+// workloadSidecar returns a sidecar running image, acting through
+// cloudflare-sts as profile with the service's JWT-SVIDs, which it fetches
+// from the host's SPIRE agent, through the socket's directory mounted
+// read-only and not relabeled.
+func (s *Service) workloadSidecar(name, image, profile string) containerSpec {
+	return containerSpec{
+		image:          image,
+		autoUpdate:     "registry",
+		containerName:  s.Name + "-" + name,
+		dropCapability: []string{"ALL"},
+		environment: []string{
+			"BROKER_URL=" + s.CloudflareSTS.URL,
+			quoteEnv("PROFILE=" + profile),
+			"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
+		},
+		group:           "10001",
+		noNewPrivileges: true,
+		pod:             s.Name + ".pod",
+		// It exits when the broker refuses it, so it retries slower than
+		// systemd's start limit, 5 starts in 10s.
+		restartSec: "5s",
+		user:       "10001",
+		volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+	}
+}
+
+// cloudflaredConfig returns the config of a locally-managed tunnel's
+// cloudflared: each of domains to the Caddy sidecar, which serves it with its
+// certificate, and a 404 for anything else.
+func cloudflaredConfig(domains []string) (string, error) {
+	type originRequest struct {
+		OriginServerName string `json:"originServerName"`
+	}
+	type rule struct {
+		Hostname      string         `json:"hostname,omitempty"`
+		Service       string         `json:"service"`
+		OriginRequest *originRequest `json:"originRequest,omitempty"`
+	}
+	var ingress []rule
+	for _, d := range domains {
+		ingress = append(ingress, rule{Hostname: d, Service: "https://localhost:443", OriginRequest: &originRequest{d}})
+	}
+	ingress = append(ingress, rule{Service: "http_status:404"})
+	b, err := json.MarshalIndent(map[string]any{"ingress": ingress}, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	// YAML is a superset of JSON.
+	return string(b) + "\n", nil
 }
 
 // secretsDir holds the env files of the service's derived secrets, on tmpfs.

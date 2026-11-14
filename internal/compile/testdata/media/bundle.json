@@ -314,6 +314,35 @@
       "contents": "files/home/media/.config/containers/systemd/media-proxy.container"
     },
     {
+      "path": "/home/media/.config/cloudflared.yml",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "contents": "files/home/media/.config/cloudflared.yml"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-cloudflared.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-cloudflared.container"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-smtp.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-smtp.container"
+    },
+    {
       "path": "/home/media/.config/containers/systemd/media-mtls-site.container",
       "owner": "media:media",
       "mode": "0644",

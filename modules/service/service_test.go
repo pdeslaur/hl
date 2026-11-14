@@ -26,6 +26,13 @@ func derive(s *Service, name string, secret PodmanSecret) {
 	s.Keybroker = &Keybroker{URL: "https://broker:8443", SPIFFEID: "spiffe://td/svc/broker"}
 }
 
+// cloudflareSTS adds what the sidecars acting through cloudflare-sts need to
+// s.
+func cloudflareSTS(s *Service) {
+	s.Spiffe = &struct{}{}
+	s.CloudflareSTS = &CloudflareSTS{URL: "https://cloudflare-sts.example", SPIFFEID: "spiffe://td/svc/svc"}
+}
+
 func TestReferencesAreChecked(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -147,9 +154,32 @@ func TestReferencesAreChecked(t *testing.T) {
 		name: "container named as the tunnel's sidecar",
 		edit: func(s *Service) {
 			s.Containers["cloudflared"] = Container{Image: "x.io/a"}
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{Token: modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}}
 		},
 		want: "container cloudflared has the name of the tunnel's sidecar",
+	}, {
+		name: "container named as the SMTP relay",
+		edit: func(s *Service) {
+			s.Containers["smtp"] = Container{Image: "x.io/a"}
+			cloudflareSTS(s)
+			s.SMTP = &struct{}{}
+		},
+		want: "container smtp has the name of the SMTP relay",
+	}, {
+		name: "smtp without cloudflareSTS",
+		edit: func(s *Service) {
+			s.Spiffe = &struct{}{}
+			s.SMTP = &struct{}{}
+		},
+		want: "sets no cloudflareSTS",
+	}, {
+		name: "tunnel id without spiffe",
+		edit: func(s *Service) {
+			cloudflareSTS(s)
+			s.Spiffe = nil
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{ID: "00000000-0000-4000-8000-000000000001"}}
+		},
+		want: "sets no spiffe",
 	}, {
 		name: "derived secret mounted",
 		edit: func(s *Service) {
