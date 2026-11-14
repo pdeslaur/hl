@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strconv"
+	"strings"
 )
 
 // Init is a host's init system.
@@ -109,6 +110,20 @@ func (f File) Sensitive() bool {
 		}
 	}
 	return false
+}
+
+// Redacted returns the file's contents with each secret part replaced by
+// REDACTED, for diffs of sensitive files.
+func (f File) Redacted() string {
+	var b strings.Builder
+	for _, p := range f.Parts {
+		if p.Secret != nil {
+			b.WriteString("REDACTED")
+		} else {
+			b.WriteString(p.Text)
+		}
+	}
+	return b.String()
 }
 
 // Part is literal text or a secret.

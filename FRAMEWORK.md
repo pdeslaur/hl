@@ -583,7 +583,10 @@ type Unit struct {
 ```
 
 A file with a secret part is sensitive: its contents never appear in logs, diffs or
-snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:kvm01»`.
+snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:kvm01»`. Its diffs
+compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them
+with the file, and the agent keeps them in its manifest, so a later plan never
+reads the file from disk. A file changed on the host gets no diff.
 
 Before sending, the CLI resolves every secret of the host in one `ResolveAll` call,
 fetches artifacts into `.cache/artifacts/<sha256>/` (checked against the archive's
@@ -840,7 +843,7 @@ All of it runs with `go test ./...` in `hl/`, without hosts or 1Password:
 - **End to end**: `internal/deploy` drives a real agent, built into a temp
   directory, over a local transport, with a fake 1Password and a local download
   server: plan, apply, plan again, a second apply sending no blobs, the agent
-  installed once, a firmware wipe restored, diffs hiding sensitive files.
+  installed once, a firmware wipe restored, diffs redacting sensitive files.
 
 `testdata/lab/` is a made-up homelab, independent of `../homelab/`: a JetKVM and
 two Pis whose services together use every module and service option. A module or

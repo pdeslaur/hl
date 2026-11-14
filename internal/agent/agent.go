@@ -322,8 +322,12 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			if managed && st.SHA256 != prev.SHA256 {
 				c.Reason = "content, modified on host"
 			}
-			if !f.Sensitive {
+			switch {
+			case !f.Sensitive:
 				c.Old = a.readSmallText(f.Path)
+			case managed && st.SHA256 == prev.SHA256 && prev.Redacted != "":
+				// Never read from disk: it holds the secrets.
+				c.Old = []byte(prev.Redacted)
 			}
 		case st.Mode.Perm() != f.Mode.Perm() || st.uid != uid || st.gid != gid:
 			op.attrs, c.Kind, c.Reason = true, bundle.Update, attrsReason(st, f.Owner, uid, gid, f.Mode)
@@ -443,11 +447,13 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 }
 
 func manifestFile(f bundle.ResolvedFile, scope string) bundle.ManifestFile {
-	return bundle.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope}
+	return bundle.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope, Redacted: f.Redacted}
 }
 
-// sameEntry compares manifest entries by value.
+// sameEntry compares manifest entries by value, but not their redacted
+// contents: the next apply records them, without adopting every sensitive file.
 func sameEntry(a, b bundle.ManifestFile) bool {
+	a.Redacted, b.Redacted = "", ""
 	ra, rb := a.Reloads, b.Reloads
 	a.Reloads, b.Reloads = nil, nil
 	return a == b && (ra == nil) == (rb == nil) && (ra == nil || *ra == *rb)

@@ -55,6 +55,9 @@ type ResolvedFile struct {
 	SHA256    string   `json:"sha256"`
 	Size      int64    `json:"size"`
 	Sensitive bool     `json:"sensitive,omitempty"`
+	// Redacted is a sensitive file's contents with its secrets replaced, for
+	// diffs: the agent keeps it in its manifest.
+	Redacted string `json:"redacted,omitempty"`
 }
 
 // ResolvedSecret is a PodmanSecret whose value travels as a blob.
@@ -92,6 +95,9 @@ type ManifestFile struct {
 	Unit    string   `json:"unit,omitempty"`
 	Reloads *Manager `json:"reloads,omitempty"`
 	Scope   string   `json:"scope"`
+	// Redacted is the ResolvedFile's, so a later plan can diff a sensitive
+	// file without reading its secrets from disk.
+	Redacted string `json:"redacted,omitempty"`
 }
 
 // ManifestUnit is a unit the agent started.
@@ -138,8 +144,9 @@ type Change struct {
 	Kind   ChangeKind `json:"kind"`
 	Path   string     `json:"path"`
 	Reason string     `json:"reason,omitempty"`
-	// Old holds the previous contents of a changed text file that isn't
-	// sensitive and is small, so hl can show a diff.
+	// Old holds the previous contents of a changed text file that is small,
+	// so hl can show a diff. For a sensitive file, it's the redacted contents
+	// the agent last wrote, and only if the file hasn't changed on the host since.
 	Old []byte `json:"old,omitempty"`
 }
 

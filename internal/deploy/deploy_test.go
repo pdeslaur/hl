@@ -368,6 +368,51 @@ func TestPrintShowsDiff(t *testing.T) {
 	}
 }
 
+func TestPrintShowsRedactedDiff(t *testing.T) {
+	h := newHarness(t)
+	h.apply()
+	env := &h.b.Files[1]
+	env.Parts = append(env.Parts, bundle.Text("USER=tool\n"))
+
+	plan := func() string {
+		t.Helper()
+		s, m := h.session()
+		reps, err := s.Plan(context.Background(), []*Materialized{m})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		Print(&out, "test", m, reps[0], false)
+		return out.String()
+	}
+	secret := secrets.Derive("test-key", "kvm01")
+
+	got := plan()
+	for _, want := range []string{
+		"~ update  /opt/tool/tool.env  (content)",
+		"  PASSWORD=REDACTED",
+		"+ USER=tool",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, secret) {
+		t.Errorf("output reveals a secret:\n%s", got)
+	}
+
+	// A rotated secret changes the file, but not its redacted contents.
+	h.apply()
+	h.sec.values["KEY"] = "rotated-key"
+	got = plan()
+	if !strings.Contains(got, "~ update  /opt/tool/tool.env  (content)") {
+		t.Errorf("output lacks the rotation:\n%s", got)
+	}
+	if strings.Contains(got, "PASSWORD") || strings.Contains(got, secret) || strings.Contains(got, secrets.Derive("rotated-key", "kvm01")) {
+		t.Errorf("output reveals a sensitive file:\n%s", got)
+	}
+}
+
 func TestSecretsResolvedOnce(t *testing.T) {
 	h := newHarness(t)
 	h.b.Files = append(h.b.Files, bundle.File{Path: "/opt/tool/other.env", Owner: h.b.Files[0].Owner, Mode: 0o600,

@@ -42,8 +42,8 @@ type Deployer struct {
 type Materialized struct {
 	Resolved *bundle.Resolved
 	blobs    map[string]bundle.Blob
-	// text holds the contents of files that aren't sensitive or artifacts,
-	// for diffs.
+	// text holds the contents of files that aren't artifacts, for diffs:
+	// redacted if they're sensitive.
 	text map[string][]byte
 }
 
@@ -95,7 +95,10 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 				return nil, fmt.Errorf("%s: %w", f.Path, err)
 			}
 			blob = bytesBlob(data)
-			if !rf.Sensitive {
+			if rf.Sensitive {
+				rf.Redacted = f.Redacted()
+				m.text[f.Path] = []byte(rf.Redacted)
+			} else {
 				m.text[f.Path] = data
 			}
 		}
