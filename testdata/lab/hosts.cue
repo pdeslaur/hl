@@ -7,6 +7,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/bastions/oci"
 	"github.com/pdeslaur/home-infra/hl/schema"
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
+	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
 	"github.com/pdeslaur/home-infra/hl/modules/lego"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
@@ -107,7 +108,8 @@ hosts: pi02: {
 	services: ["exitnode", "spire-server"]
 }
 
-// A cloud instance with no public SSH, reached through its provider's bastion.
+// A cloud instance with no public SSH, reached through its provider's bastion,
+// forwarding HTTPS to a peer over WireGuard.
 hosts: vps01: {
 	platform: schema.#VPS
 	ssh: {
@@ -117,5 +119,15 @@ hosts: vps01: {
 			id:     "ocid1.bastion.oc1.phx.example"
 			region: "us-phoenix-1"
 		}
+	}
+	modules: "forwarder": forwarder.#Forwarder & {
+		address: {ipv4: "10.99.0.1", ipv6: "fd00:99::1"}
+		peers: media: {
+			publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
+			ipv4:      "10.99.7.211"
+			ipv6:      "fd00:99::7d3"
+		}
+		ports: tcp: "443": "media"
+		sshFrom: ["10.0.1.0/24"]
 	}
 }

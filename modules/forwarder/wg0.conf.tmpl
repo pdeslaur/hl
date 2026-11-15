@@ -1,0 +1,11 @@
+[Interface]
+ListenPort = {{.ListenPort}}
+Address = {{.Address.IPv4}}/32, {{.Address.IPv6}}/128
+MTU = 1420
+PostUp = wg set %i private-key {{.Key}}
+{{range .Peers}}{{$p := index $.PeerOf .}}
+[Peer]
+# {{.}}
+PublicKey = {{$p.PublicKey}}
+AllowedIPs = {{$p.IPv4}}/32, {{$p.IPv6}}/128
+{{end -}}

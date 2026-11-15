@@ -6,6 +6,7 @@ package registry
 import (
 	"github.com/pdeslaur/home-infra/hl/modules"
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
+	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
 	"github.com/pdeslaur/home-infra/hl/modules/lego"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
@@ -20,6 +21,7 @@ import (
 var Modules = modules.Table{
 	"lego":             func() modules.Module { return new(lego.Lego) },
 	"cockpit.tls":      func() modules.Module { return new(cockpit.TLS) },
+	"forwarder":        func() modules.Module { return new(forwarder.Forwarder) },
 	"jetkvm.tls":       func() modules.Module { return new(jetkvm.TLS) },
 	"jetkvm.blockHTTP": func() modules.Module { return new(jetkvm.BlockHTTP) },
 	"netplan":          func() modules.Module { return new(netplan.Netplan) },

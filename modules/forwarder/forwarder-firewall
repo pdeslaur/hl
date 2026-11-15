@@ -1,0 +1,47 @@
+#!/bin/sh
+# forwarder-firewall load|save|reset: loads the forwarder's ruleset, keeping
+# its egress quota's count across reloads and reboots.
+#   load   load the ruleset, its count the live one, else the saved one
+#   save   save the live count
+#   reset  zero the count, live and saved
+set -eu
+
+ruleset=/etc/forwarder/ruleset.nft
+state=/var/lib/forwarder/egress-used
+
+# live prints the quota's count in bytes, nothing while it isn't loaded.
+live() {
+	nft -j list quota inet forwarder egress 2>/dev/null |
+		sed -n 's/.*"used": *\([0-9][0-9]*\).*/\1/p'
+}
+
+store() {
+	mkdir -p "${state%/*}"
+	echo "$1" >"$state.tmp"
+	mv "$state.tmp" "$state"
+}
+
+case "${1:-}" in
+load)
+	used=$(live)
+	if [ -z "$used" ]; then
+		used=$(cat "$state" 2>/dev/null || echo 0)
+	fi
+	sed "s/@USED@/$used/" "$ruleset" | nft -f -
+	store "$used"
+	;;
+save)
+	used=$(live)
+	if [ -n "$used" ]; then
+		store "$used"
+	fi
+	;;
+reset)
+	nft reset quota inet forwarder egress >/dev/null
+	store 0
+	;;
+*)
+	echo "usage: $0 load|save|reset" >&2
+	exit 2
+	;;
+esac

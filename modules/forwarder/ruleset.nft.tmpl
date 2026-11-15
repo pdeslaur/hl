@@ -1,0 +1,63 @@
+# The host's whole firewall, replacing the image's iptables rules.
+# forwarder-firewall loads it, filling in the egress quota's count.
+flush ruleset
+
+table inet forwarder {
+	# What the public interface sends a calendar month, in UTC: over it, the
+	# rest is dropped. forwarder-egress-reset.timer resets it on the 1st.
+	quota egress { over {{.EgressCapMiB}} mbytes used @USED@ bytes }
+
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+{{- range .Forwards}}
+		iifname "{{$.Interface}}" meta nfproto ipv4 {{.Proto}} dport {{.Port}} dnat ip to {{.IPv4}} comment "{{.Peer}}"
+		iifname "{{$.Interface}}" meta nfproto ipv6 {{.Proto}} dport {{.Port}} dnat ip6 to {{.IPv6}} comment "{{.Peer}}"
+{{- end}}
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		ct state invalid drop
+		iifname "lo" accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		udp sport 67 udp dport 68 accept comment "DHCP"
+		udp sport 547 udp dport 546 accept comment "DHCPv6"
+		iifname "{{.Interface}}" udp dport {{.ListenPort}} accept comment "WireGuard"
+		ip saddr { {{.SSHFrom}} } tcp dport 22 accept comment "SSH"
+	}
+
+	# Only forwarded ports reach the tunnel, and nothing leaves it but replies.
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu
+		ct state established,related accept
+		iifname "{{.Interface}}" oifname "wg0" ct status dnat accept
+	}
+
+	# The image's InstanceServices rules: only root reaches the boot volume's
+	# iSCSI targets and 169.254.0.3, and the rest of the link-local services
+	# Oracle lists; anything else there is refused.
+	chain output {
+		type filter hook output priority filter; policy accept;
+		ip daddr 169.254.0.0/16 jump instance_services
+	}
+
+	chain instance_services {
+		ip daddr { 169.254.0.2, 169.254.2.0/24, 169.254.4.0/24, 169.254.5.0/24 } tcp dport 3260 meta skuid 0 accept
+		ip daddr 169.254.0.2 tcp dport 80 accept
+		ip daddr 169.254.169.254 udp dport 53 accept
+		ip daddr 169.254.169.254 tcp dport 53 accept
+		ip daddr 169.254.0.3 tcp dport 80 meta skuid 0 accept
+		ip daddr 169.254.0.4 tcp dport 80 accept
+		ip daddr 169.254.169.254 tcp dport 80 accept
+		ip daddr 169.254.169.254 udp dport { 67, 69, 123 } accept
+		meta l4proto tcp reject with tcp reset
+		meta l4proto udp reject with icmpx type port-unreachable
+	}
+
+	chain postrouting {
+		type filter hook postrouting priority filter; policy accept;
+		oifname "{{.Interface}}" quota name "egress" drop
+	}
+}

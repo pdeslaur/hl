@@ -1,0 +1,44 @@
+package forwarder
+
+// #Forwarder forwards public ports to peers over WireGuard, without
+// terminating them: nftables DNATs each port to its peer's tunnel address,
+// without masquerading, so peers see viewers' own addresses and reply through
+// the tunnel. Its ruleset is the host's whole firewall, the image's iptables
+// rules replaced, and it caps what the public interface sends each calendar
+// month, in UTC.
+//
+// The host generates its WireGuard key, /etc/wireguard/wg0.key, before the
+// tunnel first starts, and keeps it: the private key never leaves it.
+#Forwarder: {
+	module: "forwarder"
+	// The public interface: ports are forwarded from it, and what it sends is
+	// capped.
+	interface: *"enp0s6" | =~"^[a-z0-9]+$"
+	// The host's public key, for its peers, once it has generated it:
+	// sudo wg show wg0 public-key.
+	publicKey?: #Key
+	listenPort: *51820 | int & >0 & <65536
+	// The forwarder's own tunnel addresses.
+	address: {
+		ipv4: string
+		ipv6: string
+	}
+	// The tunnel's peers, by name.
+	peers: [string]: {
+		publicKey: #Key
+		ipv4:      string
+		ipv6:      string
+	}
+	// Ports forwarded to a peer, by protocol and port, each to one peer by
+	// name: a port can't be forwarded twice.
+	ports: tcp: [=~"^[0-9]+$"]: string
+	// A port's peer must be declared: one that isn't is incomplete.
+	for _, p in ports.tcp {peers: (p): _}
+	// GiB the interface sends a month before the forwarder drops the rest.
+	egressCap: *9000 | int & >0
+	// The addresses SSH is accepted from, such as the bastion's subnet.
+	sshFrom: [string, ...string]
+}
+
+// #Key is a WireGuard public key: 32 bytes in base64.
+#Key: =~"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"

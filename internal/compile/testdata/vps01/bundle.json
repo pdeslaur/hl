@@ -7,7 +7,141 @@
     "init": "systemd",
     "sudo": true
   },
+  "packages": [
+    "wireguard-tools",
+    "nftables"
+  ],
   "dirs": null,
-  "files": null,
-  "units": null
+  "files": [
+    {
+      "path": "/etc/iptables/rules.v4",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/iptables/rules.v4"
+    },
+    {
+      "path": "/etc/forwarder/ruleset.nft",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "forwarder-firewall.service",
+      "contents": "files/etc/forwarder/ruleset.nft"
+    },
+    {
+      "path": "/usr/local/sbin/forwarder-firewall",
+      "owner": "root:root",
+      "mode": "0755",
+      "unit": "forwarder-firewall.service",
+      "contents": "files/usr/local/sbin/forwarder-firewall"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-firewall.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "forwarder-firewall.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-firewall.service"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-egress-save.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-egress-save.service"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-egress-save.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "forwarder-egress-save.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-egress-save.timer"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-egress-reset.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-egress-reset.service"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-egress-reset.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "forwarder-egress-reset.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-egress-reset.timer"
+    },
+    {
+      "path": "/etc/systemd/system/wg-quick@wg0.service.d/key.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "wg-quick@wg0.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/wg-quick@wg0.service.d/key.conf"
+    },
+    {
+      "path": "/etc/wireguard/wg0.conf",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "wg-quick@wg0.service",
+      "contents": "files/etc/wireguard/wg0.conf"
+    },
+    {
+      "path": "/etc/sysctl.d/60-forwarder.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "sysctl",
+        "-p",
+        "/etc/sysctl.d/60-forwarder.conf"
+      ],
+      "contents": "files/etc/sysctl.d/60-forwarder.conf"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "forwarder-firewall.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "forwarder-egress-save.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "forwarder-egress-reset.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "wg-quick@wg0.service",
+      "onChange": "restart",
+      "enable": true
+    }
+  ]
 }
