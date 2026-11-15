@@ -303,8 +303,8 @@ references; downloads stay `bundle.Artifact` references.
 | `netns` | `netns-pin`, with which services' network units pin a namespace into root-owned `/run/hl/<svc>`; `netns-dhclient-script`, which their DHCP units run, and its AppArmor override; for each link in `shims`, a bridge-mode macvlan `shim-<link>` in systemd-networkd through which the host reaches the services on that link's untagged network, as a link can't reach its own macvlans |
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use) |
 | `restic` | `restic-succeeded@` and `restic-failed@` units the backups run, pushing the result to a Gatus external endpoint when `report` is set |
-| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (handed over with `LoadCredential=`), a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public` |
-| `spire.#Entries` | CUE only: the registration entries of the services that set `spiffe`, for a reconciler in the SPIRE server's pod, each parented on its host's agent and selecting `systemd:id:user@<uid>.service` |
+| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (handed over with `LoadCredential=`), a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public`; `gcp-svid`, printing a JWT-SVID as Google's executable-sourced credentials expect |
+| `spire.#Entries` | CUE only: the registration entries of the services that set `spiffe`, for a reconciler in the SPIRE server's pod, each parented on its host's agent and selecting `systemd:id:user@<uid>.service`; and of those copying backups offsite, `spiffe://<trust domain>/backup/<svc>`, selecting `systemd:id:<svc>-offsite.service` |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
 A module needing a program declares its Debian package with `b.Package(...)`.
@@ -406,7 +406,10 @@ services: media: {
 - **Backups.** Restic every 6 hours of the named volumes and `~/.config`, into
   the service's own repository with its own derived password, skipping
   `noBackup` volumes; a restore unit (see [Restoring and moving
-  services](#restoring-and-moving-services)).
+  services](#restoring-and-moving-services)). `backup.offsite` copies the
+  repository daily to its folder of a Cloud Storage bucket, as
+  `spiffe://<trust domain>/backup/<svc>` through workload identity federation,
+  forgetting old snapshots on every run and pruning on Sundays.
 - **HTTPS.** `https` adds a Caddy sidecar terminating TLS for `domains`, its
   certificates through dns01proxy, proxying to `port` on localhost, or `routes`
   to other ports. `https.auth` puts it behind PocketID SSO with the

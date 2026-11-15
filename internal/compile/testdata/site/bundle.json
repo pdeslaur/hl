@@ -183,6 +183,36 @@
       "contents": "files/etc/systemd/system/site-restore@.service"
     },
     {
+      "path": "/etc/restic-site-offsite.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-site-offsite.env"
+    },
+    {
+      "path": "/etc/restic-site-gcp.json",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/restic-site-gcp.json"
+    },
+    {
+      "path": "/etc/systemd/system/site-offsite.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/site-offsite.service"
+    },
+    {
+      "path": "/etc/systemd/system/site-offsite.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/site-offsite.timer"
+    },
+    {
       "path": "/home/site/.config/Caddyfile",
       "owner": "site:site",
       "mode": "0644",
@@ -525,6 +555,14 @@
       },
       "name": "podman-auto-update.timer",
       "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "site-offsite.timer",
+      "onChange": "start",
       "enable": true
     }
   ]

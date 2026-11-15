@@ -9,10 +9,15 @@ package lab
 // OIDC relay.
 // The exit node calls the API over mTLS, the media service only a GET of its
 // health and version paths, and Cloudflare reaches the site through its own tunnel.
+// Its backups are copied offsite.
 services: site: {
 	uid:     2001
 	network: "lan"
 	noBackup: ["keys"]
+	backup: offsite: {
+		bucket:   "example-backups"
+		audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire"
+	}
 	oidcRelay: issuer: "https://id.example.com"
 	mtls: {
 		port:   9443

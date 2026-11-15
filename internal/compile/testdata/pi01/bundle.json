@@ -10,7 +10,8 @@
   "packages": [
     "curl",
     "isc-dhcp-client",
-    "nfs-common"
+    "nfs-common",
+    "jq"
   ],
   "users": [
     {
@@ -29,6 +30,11 @@
     },
     {
       "path": "/etc/spire-agent",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
+      "path": "/usr/local/libexec/spire",
       "owner": "root:root",
       "mode": "0755"
     }
@@ -230,6 +236,12 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/spire-agent.service"
+    },
+    {
+      "path": "/usr/local/libexec/spire/gcp-svid",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/libexec/spire/gcp-svid"
     },
     {
       "path": "/var/lib/lego/install-cert",

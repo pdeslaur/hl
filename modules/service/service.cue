@@ -34,6 +34,17 @@ import (
 		// Directory the service's user creates its repository in.
 		repository: =~"^/"
 		password:   schema.#Secret
+		// Copies the repository daily to the managed folder <name>/ of bucket,
+		// with the same password, authenticating to Cloud Storage as
+		// spiffe://<trust domain>/backup/<name> through workload identity
+		// federation: spire.#Entries renders its registration entry. Forgets
+		// old snapshots on every run, and prunes on Sundays.
+		offsite?: {
+			bucket: =~"^[a-z0-9][a-z0-9_.-]+$"
+			// The workload identity provider, as credential configurations
+			// name it: //iam.googleapis.com/projects/<number>/locations/...
+			audience: =~"^//iam\\.googleapis\\.com/"
+		}
 	}
 	// Named volumes restic skips, such as downloads in progress.
 	noBackup: *[] | [...=~"^[a-z0-9-]+$"]

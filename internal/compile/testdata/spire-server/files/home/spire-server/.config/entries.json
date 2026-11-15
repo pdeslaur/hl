@@ -30,5 +30,13 @@
     "selectors": [
       "systemd:id:user@2001.service"
     ]
+  },
+  {
+    "id": "hl-backup-site",
+    "spiffeID": "spiffe://example.com/backup/site",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",
+    "selectors": [
+      "systemd:id:site-offsite.service"
+    ]
   }
 ]

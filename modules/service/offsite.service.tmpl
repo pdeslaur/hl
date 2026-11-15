@@ -1,0 +1,32 @@
+[Unit]
+Description=Offsite copy of {{.Name}}'s restic repository
+After=network-online.target mnt-nas-backups.mount
+Wants=network-online.target
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@{{.Name}}-offsite.service
+OnFailure=restic-failed@{{.Name}}-offsite.service
+
+[Service]
+Type=oneshot
+User={{.Name}}
+EnvironmentFile={{.OffsiteEnv}}
+Environment="XDG_CACHE_HOME=/tmp/{{.Name}}"
+# Creates the copy on its first run, with the source's chunker parameters, so
+# that it deduplicates as the source does.
+ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-params'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=restic copy --retry-lock 1h --tag {{.Name}}
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag {{.Name}} \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --keep-monthly 6
+# Prunes on Sundays only: pruning downloads packs to repack them, and Cloud
+# Storage bills the egress.
+ExecStartPost=sh -c '[ "$$(date +%%u)" = 7 ] || exit 0; exec restic prune --retry-lock 1h'
+# The first copy uploads the whole repository.
+TimeoutStartSec=12h
+SyslogIdentifier={{.Name}}-offsite

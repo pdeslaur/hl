@@ -117,6 +117,13 @@ type Network struct {
 type Backup struct {
 	Repository string         `json:"repository"`
 	Password   modules.Secret `json:"password"`
+	Offsite    *Offsite       `json:"offsite,omitempty"`
+}
+
+// Offsite mirrors #Service.backup.offsite.
+type Offsite struct {
+	Bucket   string `json:"bucket"`
+	Audience string `json:"audience"`
 }
 
 // HTTPS mirrors #HTTPS.
@@ -355,6 +362,7 @@ type paths struct {
 	DHCPScript, Shim             string
 	ReadyService, ReadyPath, Pod string
 	ResticEnv, Repository        string
+	OffsiteEnv, GCPCredentials   string
 }
 
 func (s *Service) paths(host string) paths {
@@ -385,12 +393,14 @@ func (s *Service) paths(host string) paths {
 		// A shim on the link, if the host has one, routes the host to the
 		// service: the link alone can't. A VLAN's services are reached
 		// through the router.
-		Shim:         netns.Shim(s.Net.Link),
-		ReadyService: s.Name + "-network-ready.service",
-		ReadyPath:    s.Name + "-network-ready.path",
-		Pod:          s.Name + "-pod.service",
-		ResticEnv:    "/etc/restic-" + s.Name + ".env",
-		Repository:   s.Backup.Repository + "/" + s.Name,
+		Shim:           netns.Shim(s.Net.Link),
+		ReadyService:   s.Name + "-network-ready.service",
+		ReadyPath:      s.Name + "-network-ready.path",
+		Pod:            s.Name + "-pod.service",
+		ResticEnv:      "/etc/restic-" + s.Name + ".env",
+		Repository:     s.Backup.Repository + "/" + s.Name,
+		OffsiteEnv:     "/etc/restic-" + s.Name + "-offsite.env",
+		GCPCredentials: "/etc/restic-" + s.Name + "-gcp.json",
 	}
 	if s.Net.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
@@ -461,6 +471,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
 	s.renderRestore(&r, &systemMgr)
+	if s.Backup.Offsite != nil {
+		s.renderOffsite(&r, &systemMgr)
+	}
 
 	// Files for the containers, then the pod and its containers.
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
@@ -509,6 +522,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		// Quadlet generates the pod's unit; its [Install] section enables it.
 		{Manager: userMgr, Name: p.Pod, OnChange: bundle.Restart, Main: true},
 		{Manager: userMgr, Name: "podman-auto-update.timer", OnChange: bundle.Restart, Enable: true},
+	}
+	if s.Backup.Offsite != nil {
+		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-offsite.timer", OnChange: bundle.Start, Enable: true})
 	}
 	for _, u := range units {
 		b.Unit(u)
@@ -1392,6 +1408,45 @@ func RestoreUnit(name, snapshot string) bundle.Unit {
 // RestoreUnitFile is the path of the template of a service's restore units.
 func RestoreUnitFile(name string) string {
 	return "/etc/systemd/system/" + name + "-restore@.service"
+}
+
+// renderOffsite renders the daily copy of the service's repository to its
+// folder of a Cloud Storage bucket. The repository's environment, root's
+// alone, holds the password for both ends. Google's client runs gcp-svid for
+// a JWT-SVID whenever it needs credentials, so they outlast the SVID's
+// minutes, and none are written to disk; the configuration holds no secret.
+func (s *Service) renderOffsite(r *renderer, systemMgr *bundle.Manager) {
+	p, o := r.p, s.Backup.Offsite
+	password := func() bundle.Part {
+		return bundle.Part{Secret: &bundle.Secret{Ref: s.Backup.Password.Op, HMAC: s.Name}}
+	}
+	r.b.File(bundle.File{Path: p.OffsiteEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
+		bundle.Text("RESTIC_REPOSITORY=gs:" + o.Bucket + ":/" + s.Name + "\nRESTIC_PASSWORD="),
+		password(),
+		bundle.Text("\nRESTIC_FROM_REPOSITORY=" + p.Repository + "\nRESTIC_FROM_PASSWORD="),
+		password(),
+		bundle.Text("\nGOOGLE_APPLICATION_CREDENTIALS=" + p.GCPCredentials +
+			"\nGOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES=1\n"),
+	}})
+	// The SVID's audience is the provider's default allowed audience: its
+	// name, as an https URL.
+	creds, err := json.MarshalIndent(map[string]any{
+		"type":               "external_account",
+		"audience":           o.Audience,
+		"subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+		"token_url":          "https://sts.googleapis.com/v1/token",
+		"credential_source": map[string]any{"executable": map[string]any{
+			"command":        spire.GCPSVID + " https:" + o.Audience,
+			"timeout_millis": 30000,
+		}},
+	}, "", "  ")
+	if err != nil {
+		r.fail(err)
+		return
+	}
+	r.file(p.GCPCredentials, modules.RootOwner, string(creds)+"\n", "", nil)
+	r.system("/etc/systemd/system/"+s.Name+"-offsite.service", "offsite.service.tmpl", "", systemMgr)
+	r.system("/etc/systemd/system/"+s.Name+"-offsite.timer", "offsite.timer.tmpl", "", systemMgr)
 }
 
 // renderRestore renders the restore unit template, for the volumes backups
