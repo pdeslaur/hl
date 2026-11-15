@@ -23,11 +23,10 @@ _names: {
 	for n, _ in services {(n): "service"}
 }
 
-// Both ends declare each mTLS edge: a callee's callers, its health callers
-// included, call it, and a caller's callees list it among their callers.
-// Keys name the edge.
+// Both ends declare each mTLS edge: a callee's callers call it, and a
+// caller's callees list it among their callers. Keys name the edge.
 _mtlsCallers: {for n, cs in _callers for c in cs {"\(c)->\(n)": services[c].calls[n]}}
 _mtlsCalls: {for n, s in services for c, _ in s.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
 _callers: {for n, s in services if s.mtls != _|_ {
-	(n): list.Concat([s.mtls.callers, [if s.mtls.health != _|_ for c in s.mtls.health.callers {c}]])
+	(n): [for c, _ in s.mtls.callers {c}]
 }}

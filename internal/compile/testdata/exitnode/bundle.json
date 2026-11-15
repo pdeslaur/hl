@@ -211,6 +211,17 @@
       "contents": "files/home/exitnode/.config/containers/systemd/exitnode-node.container"
     },
     {
+      "path": "/home/exitnode/.config/containers/systemd/exitnode-mtls-media.container",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "exitnode-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/containers/systemd/exitnode-mtls-media.container"
+    },
+    {
       "path": "/home/exitnode/.config/containers/systemd/exitnode-mtls-site.container",
       "owner": "exitnode:exitnode",
       "mode": "0644",

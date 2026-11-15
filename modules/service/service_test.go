@@ -101,60 +101,88 @@ func TestReferencesAreChecked(t *testing.T) {
 		want: "allows no callers",
 	}, {
 		name: "mtls to itself",
-		edit: func(s *Service) { s.MTLS = &MTLS{Port: 9443, Target: 9443, Allow: []string{"spiffe://td/svc/a"}} },
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 9443, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
+		},
 		want: "forwards port 9443 to itself",
 	}, {
 		name: "mtls on the app's port",
 		edit: func(s *Service) {
 			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
-			s.MTLS = &MTLS{Port: 8080, Target: 9000, Allow: []string{"spiffe://td/svc/a"}}
+			s.MTLS = &MTLS{Port: 8080, Target: 9000, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
 		},
 		want: "mtls.port is port 8080, which https.port uses",
 	}, {
 		name: "call on mtls port",
 		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
 			s.Calls = map[string]Call{"b": {LocalPort: 9443, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
 		},
 		want: "calls.b.localPort is port 9443, which mtls.port uses",
 	}, {
 		name: "call on the app's port",
 		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
 			s.Calls = map[string]Call{"b": {LocalPort: 8080, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
 		},
 		want: "calls.b.localPort is port 8080, which mtls.target uses",
 	}, {
-		name: "health without https",
+		name: "get without https",
 		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"},
-				Health: &MTLSHealth{Port: 9444, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
-		want: "mtls.health needs https",
+		want: "mtls.callers.g sets get, which needs https",
 	}, {
-		name: "health caller with full access",
-		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"},
-				Health: &MTLSHealth{Port: 9444, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
-		},
-		want: "g is in both mtls.callers and mtls.health.callers",
-	}, {
-		name: "health on the mtls port",
+		name: "get without a port",
 		edit: func(s *Service) {
 			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Allow: []string{"spiffe://td/svc/a"},
-				Health: &MTLSHealth{Port: 9443, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Get: []string{"/ping"}}}}
 		},
-		want: "mtls.health.port is port 9443, which mtls.port uses",
+		want: "mtls.callers.g sets get without a port",
 	}, {
-		name: "app on the health listener",
+		name: "port without get",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Port: 9444}}}
+		},
+		want: "mtls.callers.a sets a port without get",
+	}, {
+		name: "full callers without a port",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
+		},
+		want: "mtls.port is unset",
+	}, {
+		name: "port without full callers",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
+		},
+		want: "mtls.port is set, but every caller sets get",
+	}, {
+		name: "get on the mtls port",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{
+				"a": {ID: "spiffe://td/svc/a"},
+				"g": {ID: "spiffe://td/svc/g", Port: 9443, Get: []string{"/ping"}},
+			}}
+		},
+		want: "mtls.callers.g.port is port 9443, which mtls.port uses",
+	}, {
+		name: "app on the get listener",
 		edit: func(s *Service) {
 			s.HTTPS = &HTTPS{Port: 2020, Domains: []string{"svc.example"}}
-			s.MTLS = &MTLS{Port: 9443, Target: 2020, Allow: []string{"spiffe://td/svc/a"},
-				Health: &MTLSHealth{Port: 9444, Path: "/ping", Callers: []string{"g"}, Allow: []string{"spiffe://td/svc/g"}}}
+			s.MTLS = &MTLS{Target: 2020, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
 		want: "is port 2020, which https.port uses",
+	}, {
+		name: "call to a limited caller",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
+			s.Calls = map[string]Call{"g": {LocalPort: 19000, Address: "g:9443", SPIFFEID: "spiffe://td/svc/g"}}
+		},
+		want: "both sidecars would be mtls-g",
 	}, {
 		name: "container named as a sidecar",
 		edit: func(s *Service) {

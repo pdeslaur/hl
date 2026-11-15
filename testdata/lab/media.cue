@@ -10,6 +10,12 @@ services: media: {
 	timeZone: "UTC"
 	// It checks the site's API.
 	calls: site: {}
+	// The exit node may only GET its ping path. No caller has full access,
+	// so it sets no port.
+	mtls: {
+		target: 8000
+		callers: exitnode: {port: 9444, get: ["/ping"]}
+	}
 	https: {
 		port: 8000
 		domains: ["media.example.com"]

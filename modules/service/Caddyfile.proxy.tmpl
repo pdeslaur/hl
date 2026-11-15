@@ -131,22 +131,24 @@
         propagation_timeout 60m
     }
 }
-{{- if .Health}}
+{{- range $l := .Limited}}
 
-# mtls.health's callers, through their own ghostunnel sidecar: a GET of the
-# path alone, without a body, sent on as exactly that path, without a query.
-http://:{{.Health.Listen}} {
+# {{$l.Caller}}, through its own ghostunnel sidecar: a GET of one of its paths
+# alone, without a body, sent on as exactly that path, without a query.
+http://:{{$l.Listen}} {
     bind 127.0.0.1
-    @health {
+{{- range $i, $p := $l.Get}}
+    @get{{$i}} {
         method GET
-        path {{.Health.Path}}
+        path {{$p}}
         header !Content-Length
         header !Transfer-Encoding
     }
-    handle @health {
-        rewrite * {{.Health.Path}}?
-        reverse_proxy localhost:{{.Health.Target}}
+    handle @get{{$i}} {
+        rewrite * {{$p}}?
+        reverse_proxy localhost:{{$l.Target}}
     }
+{{- end}}
     handle {
         respond 403
     }

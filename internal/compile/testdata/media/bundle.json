@@ -365,6 +365,17 @@
       "contents": "files/home/media/.config/containers/systemd/media-smtp.container"
     },
     {
+      "path": "/home/media/.config/containers/systemd/media-mtls-exitnode.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-mtls-exitnode.container"
+    },
+    {
       "path": "/home/media/.config/containers/systemd/media-mtls-site.container",
       "owner": "media:media",
       "mode": "0644",

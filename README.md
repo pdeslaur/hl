@@ -420,10 +420,11 @@ services: media: {
   to the Caddy sidecar.
 - **SPIFFE.** `spiffe` gives the service a SPIFFE ID; the service module renders
   nothing for it, `spire.#Entries` reads it. `mtls` adds a ghostunnel server
-  accepting its `callers`' SPIFFE IDs and forwarding to `target`, and
-  `mtls.health` a second one passing only a bodiless GET of one path, for health
-  checks. `calls` adds a ghostunnel client per callee on `127.0.0.1:<localPort>`,
-  which the pod resolves under the callee's name. A container whose app fetches
+  accepting its `callers`' SPIFFE IDs and forwarding to `target`; a caller
+  setting `get` gets a server of its own instead, on its own `port`, through
+  which the Caddy sidecar passes only a bodiless GET of those paths. `calls`
+  adds a ghostunnel client per callee on `127.0.0.1:<localPort>`, which the pod
+  resolves under the callee's name. A container whose app fetches
   SVIDs itself sets `workloadAPI`, which mounts the agent's socket and sets
   `SPIFFE_ENDPOINT_SOCKET`.
 - **Sidecars from elsewhere,** each with the Workload API: `smtp` adds

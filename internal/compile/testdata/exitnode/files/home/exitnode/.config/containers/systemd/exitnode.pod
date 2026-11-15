@@ -5,6 +5,7 @@ After=exitnode-network-ready.service
 [Pod]
 Network=ns:/run/hl/exitnode/net
 PodName=exitnode
+AddHost=media:127.0.0.1
 AddHost=site:127.0.0.1
 
 [Install]

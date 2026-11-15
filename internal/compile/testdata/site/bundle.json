@@ -367,7 +367,7 @@
       "contents": "files/home/site/.config/containers/systemd/site-mtls.container"
     },
     {
-      "path": "/home/site/.config/containers/systemd/site-mtls-health.container",
+      "path": "/home/site/.config/containers/systemd/site-mtls-media.container",
       "owner": "site:site",
       "mode": "0644",
       "unit": "site-pod.service",
@@ -375,7 +375,7 @@
         "init": "systemd",
         "user": "site"
       },
-      "contents": "files/home/site/.config/containers/systemd/site-mtls-health.container"
+      "contents": "files/home/site/.config/containers/systemd/site-mtls-media.container"
     },
     {
       "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",

@@ -7,8 +7,8 @@ package lab
 // at each start, and a tunnel whose credentials join two secrets. The API
 // signs users in through the issuer itself, its client authenticated by the
 // OIDC relay.
-// The exit node calls the API over mTLS, the media service only its health
-// check, and Cloudflare reaches the site through its own tunnel.
+// The exit node calls the API over mTLS, the media service only a GET of its
+// health and version paths, and Cloudflare reaches the site through its own tunnel.
 services: site: {
 	uid:     2001
 	network: "lan"
@@ -17,11 +17,9 @@ services: site: {
 	mtls: {
 		port:   9443
 		target: 9000
-		callers: ["exitnode"]
-		health: {
-			port: 9444
-			path: "/healthz"
-			callers: ["media"]
+		callers: {
+			exitnode: {}
+			media: {port: 9444, get: ["/healthz", "/api/version"]}
 		}
 	}
 	https: {

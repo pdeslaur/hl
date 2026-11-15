@@ -86,3 +86,22 @@ media.example.com {
         propagation_timeout 60m
     }
 }
+
+# exitnode, through its own ghostunnel sidecar: a GET of one of its paths
+# alone, without a body, sent on as exactly that path, without a query.
+http://:2020 {
+    bind 127.0.0.1
+    @get0 {
+        method GET
+        path /ping
+        header !Content-Length
+        header !Transfer-Encoding
+    }
+    handle @get0 {
+        rewrite * /ping?
+        reverse_proxy localhost:8000
+    }
+    handle {
+        respond 403
+    }
+}

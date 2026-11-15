@@ -46,27 +46,26 @@ import (
 	// Gives the service's processes a SPIFFE ID, spiffe://<trust
 	// domain>/svc/<name>: spire.#Entries renders its registration entry.
 	spiffe?: {}
-	// Accepts mTLS from callers, the services allowed to call this one, which
-	// list it in their calls: a ghostunnel sidecar listens on port,
-	// authenticates them by their SPIFFE IDs, and forwards to target on
+	// Accepts mTLS from callers, the services allowed to call this one, by
+	// name, each listing it in its calls: a ghostunnel sidecar listens on
+	// port, authenticates them by their SPIFFE IDs, and forwards to target on
 	// 127.0.0.1. Implies spiffe.
+	//
+	// A caller setting get is allowed only a GET of those paths: its own
+	// sidecar, mtls-<caller>, listens on its port instead and forwards to
+	// the Caddy sidecar, which sends target that request alone, its path
+	// exactly one of get, without a query or a body, and refuses anything
+	// else. Needs https, for the Caddy sidecar, and the service can't call
+	// that caller too: the sidecars would share the name. port is needed
+	// only for the callers without get.
 	mtls?: {
-		port:   int & >=1024 & <65536
+		port?:  int & >=1024 & <65536
 		target: int & >0 & <65536
-		callers: [string, ...string]
-		// The callers' SPIFFE IDs, which the spec derives.
-		allow: [string, ...string]
-		// Callers allowed only a GET of path, such as a health check: a
-		// second ghostunnel sidecar, mtls-health, listens on port and forwards
-		// to the Caddy sidecar, which sends target that request alone, its
-		// path exactly path, without a query or a body, and refuses anything
-		// else. Its callers list this service in their calls too, and reach it
-		// on this port instead. Needs https, for the sidecar.
-		health?: {
-			port: int & >=1024 & <65536
-			path: =~"^/[A-Za-z0-9/._-]*$"
-			callers: [string, ...string]
-			allow: [string, ...string]
+		callers: [string]: {
+			// The caller's SPIFFE ID, which the spec derives.
+			id: =~"^spiffe://"
+			port?: int & >=1024 & <65536
+			get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
 		}
 	}
 	// Services this one calls over mTLS, by name, each listing it in its

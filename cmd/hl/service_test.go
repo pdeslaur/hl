@@ -27,8 +27,8 @@ func TestLogsCommand(t *testing.T) {
 		want: `sudo -n journalctl --no-pager -n 10 -f --since '-1h' _UID="$(id -u 'gatus')"`,
 	}, {
 		name: "one container",
-		opts: logsOptions{lines: 20, container: "mtls-health"},
-		want: `journalctl --no-pager -n 20 _UID="$(id -u 'gatus')" _SYSTEMD_USER_UNIT='gatus-mtls-health.service' + _UID="$(id -u 'gatus')" USER_UNIT='gatus-mtls-health.service'`,
+		opts: logsOptions{lines: 20, container: "mtls-radarr"},
+		want: `journalctl --no-pager -n 20 _UID="$(id -u 'gatus')" _SYSTEMD_USER_UNIT='gatus-mtls-radarr.service' + _UID="$(id -u 'gatus')" USER_UNIT='gatus-mtls-radarr.service'`,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := logsCommand("gatus", tc.sudo, tc.opts); got != tc.want {

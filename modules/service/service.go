@@ -59,25 +59,45 @@ const keybrokerImage = "ghcr.io/pdeslaur/keybroker:latest"
 
 // MTLS mirrors #Service.mtls.
 type MTLS struct {
-	Port   int `json:"port"`
+	Port   int `json:"port,omitempty"`
 	Target int `json:"target"`
-	// Callers are the services' names; ghostunnel allows their IDs.
-	Callers []string    `json:"callers"`
-	Allow   []string    `json:"allow"`
-	Health  *MTLSHealth `json:"health,omitempty"`
+	// Callers are keyed by the services' names; ghostunnel allows their IDs.
+	Callers map[string]Caller `json:"callers"`
 }
 
-// MTLSHealth mirrors #Service.mtls.health.
-type MTLSHealth struct {
-	Port    int      `json:"port"`
-	Path    string   `json:"path"`
-	Callers []string `json:"callers"`
-	Allow   []string `json:"allow"`
+// Caller mirrors an entry of #Service.mtls.callers.
+type Caller struct {
+	ID   string   `json:"id"`
+	Port int      `json:"port,omitempty"`
+	Get  []string `json:"get,omitempty"`
 }
 
-// healthPort is where the Caddy sidecar serves mtls.health's callers, on
-// 127.0.0.1.
-const healthPort = 2020
+// getPort is the first port the Caddy sidecar serves the callers setting get
+// on, on 127.0.0.1: the i-th of limited on getPort+i.
+const getPort = 2020
+
+// allow returns the SPIFFE IDs of the callers without get, which the mtls
+// sidecar accepts.
+func (m *MTLS) allow() []string {
+	var ids []string
+	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+		if len(m.Callers[c].Get) == 0 {
+			ids = append(ids, m.Callers[c].ID)
+		}
+	}
+	return ids
+}
+
+// limited returns the names of the callers setting get, sorted.
+func (m *MTLS) limited() []string {
+	var names []string
+	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+		if len(m.Callers[c].Get) > 0 {
+			names = append(names, c)
+		}
+	}
+	return names
+}
 
 // Call mirrors an entry of #Service.calls.
 type Call struct {
@@ -741,7 +761,8 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 }
 
 // tunnels returns the ghostunnel sidecars: a server if the service accepts
-// mTLS, forwarding to its app on 127.0.0.1, and a client listening on
+// mTLS, forwarding to its app on 127.0.0.1, one more for each caller limited
+// to get, forwarding to the Caddy sidecar, and a client listening on
 // 127.0.0.1 for each service it calls.
 func (s *Service) tunnels() ([]containerSpec, error) {
 	if err := s.checkTunnels(); err != nil {
@@ -749,9 +770,11 @@ func (s *Service) tunnels() ([]containerSpec, error) {
 	}
 	var specs []containerSpec
 	if m := s.MTLS; m != nil {
-		specs = append(specs, s.tunnel("mtls", serverArgs(m.Port, m.Target, m.Allow)))
-		if h := m.Health; h != nil {
-			specs = append(specs, s.tunnel("mtls-health", serverArgs(h.Port, healthPort, h.Allow)))
+		if allow := m.allow(); len(allow) > 0 {
+			specs = append(specs, s.tunnel("mtls", serverArgs(m.Port, m.Target, allow)))
+		}
+		for i, c := range m.limited() {
+			specs = append(specs, s.tunnel("mtls-"+c, serverArgs(m.Callers[c].Port, getPort+i, []string{m.Callers[c].ID})))
 		}
 	}
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
@@ -958,30 +981,26 @@ func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map
 	return nil
 }
 
-// checkHealth checks mtls.health: the Caddy sidecar serves it, and its
-// callers get nothing more, which they would as mtls.callers too.
-func (s *Service) checkHealth(h *MTLSHealth, claim func(int, string) error, sidecar func(string) error) error {
+// checkLimited checks the i-th caller limited to get: the Caddy sidecar
+// serves it, through a sidecar and on a port of its own.
+func (s *Service) checkLimited(name string, i int, claim func(int, string) error, sidecar func(string) error) error {
+	c := s.MTLS.Callers[name]
 	if s.HTTPS == nil {
-		return fmt.Errorf("%s: mtls.health needs https, for the Caddy sidecar", s.Name)
+		return fmt.Errorf("%s: mtls.callers.%s sets get, which needs https, for the Caddy sidecar", s.Name, name)
 	}
-	if len(h.Allow) == 0 {
-		return fmt.Errorf("%s: mtls.health allows no callers", s.Name)
+	if c.Port == 0 {
+		return fmt.Errorf("%s: mtls.callers.%s sets get without a port", s.Name, name)
 	}
-	for _, c := range h.Callers {
-		if slices.Contains(s.MTLS.Callers, c) {
-			return fmt.Errorf("%s: %s is in both mtls.callers and mtls.health.callers", s.Name, c)
-		}
+	if _, ok := s.Calls[name]; ok {
+		return fmt.Errorf("%s: calls %s, which mtls.callers limits to get: both sidecars would be mtls-%s", s.Name, name, name)
 	}
-	if _, ok := s.Calls["health"]; ok {
-		return fmt.Errorf("%s: calling a service named health collides with the mtls-health sidecar", s.Name)
-	}
-	if err := sidecar("mtls-health"); err != nil {
+	if err := sidecar("mtls-" + name); err != nil {
 		return err
 	}
-	if err := claim(h.Port, "mtls.health.port"); err != nil {
+	if err := claim(c.Port, "mtls.callers."+name+".port"); err != nil {
 		return err
 	}
-	return claim(healthPort, "the Caddy sidecar's health listener")
+	return claim(getPort+i, "the Caddy sidecar's listener for "+name)
 }
 
 // checkTunnels checks that the ghostunnel sidecars have names and ports of
@@ -1012,24 +1031,36 @@ func (s *Service) checkTunnels() error {
 		return nil
 	}
 	if m := s.MTLS; m != nil {
-		if len(m.Allow) == 0 {
+		if len(m.Callers) == 0 {
 			return fmt.Errorf("%s: mtls allows no callers", s.Name)
 		}
-		if m.Target == m.Port {
-			return fmt.Errorf("%s: mtls forwards port %d to itself", s.Name, m.Port)
+		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+			if m.Callers[c].Port != 0 && len(m.Callers[c].Get) == 0 {
+				return fmt.Errorf("%s: mtls.callers.%s sets a port without get", s.Name, c)
+			}
 		}
-		if err := sidecar("mtls"); err != nil {
-			return err
-		}
-		if err := claim(m.Port, "mtls.port"); err != nil {
-			return err
+		if len(m.allow()) > 0 {
+			if m.Port == 0 {
+				return fmt.Errorf("%s: mtls.port is unset, which callers without get need", s.Name)
+			}
+			if m.Target == m.Port {
+				return fmt.Errorf("%s: mtls forwards port %d to itself", s.Name, m.Port)
+			}
+			if err := sidecar("mtls"); err != nil {
+				return err
+			}
+			if err := claim(m.Port, "mtls.port"); err != nil {
+				return err
+			}
+		} else if m.Port != 0 {
+			return fmt.Errorf("%s: mtls.port is set, but every caller sets get", s.Name)
 		}
 		// The app listens on target, often https.port too.
 		if _, ok := taken[m.Target]; !ok {
 			taken[m.Target] = "mtls.target"
 		}
-		if h := m.Health; h != nil {
-			if err := s.checkHealth(h, claim, sidecar); err != nil {
+		for i, c := range m.limited() {
+			if err := s.checkLimited(c, i, claim, sidecar); err != nil {
 				return err
 			}
 		}
@@ -1271,17 +1302,20 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 	for _, rt := range h.Routes {
 		routes = append(routes, route{rt.Port, strings.Join(rt.Paths, " ")})
 	}
-	type health struct {
+	type limited struct {
+		Caller         string
 		Listen, Target int
-		Path           string
+		Get            []string
 	}
-	var hc *health
-	if m != nil && m.Health != nil {
-		hc = &health{Listen: healthPort, Target: m.Target, Path: m.Health.Path}
+	var limits []limited
+	if m != nil {
+		for i, c := range m.limited() {
+			limits = append(limits, limited{c, getPort + i, m.Target, m.Callers[c].Get})
+		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":          auth,
-		"Health":        hc,
+		"Limited":       limits,
 		"Domains":       strings.Join(h.Domains, ", "),
 		"Port":          h.Port,
 		"Routes":        routes,
