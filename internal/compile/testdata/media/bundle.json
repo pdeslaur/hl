@@ -10,7 +10,9 @@
   "packages": [
     "podman",
     "isc-dhcp-client",
-    "restic"
+    "restic",
+    "wireguard-tools",
+    "nftables"
   ],
   "users": [
     {
@@ -153,6 +155,30 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/media-netns-bind.service"
+    },
+    {
+      "path": "/etc/wireguard/media.conf",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "media-wireguard.service",
+      "contents": "files/etc/wireguard/media.conf"
+    },
+    {
+      "path": "/etc/wireguard/media.nft",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "media-wireguard.service",
+      "contents": "files/etc/wireguard/media.nft"
+    },
+    {
+      "path": "/etc/systemd/system/media-wireguard.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "media-wireguard.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/media-wireguard.service"
     },
     {
       "path": "/etc/restic-media.env",
@@ -489,6 +515,14 @@
         "user": "media"
       },
       "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "media-wireguard.service",
       "onChange": "restart",
       "enable": true
     }

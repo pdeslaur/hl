@@ -23,7 +23,9 @@ var tmpl = modules.Templates(files)
 type Forwarder struct {
 	Interface string `json:"interface"`
 	// PublicKey is for the spec, which gives it to the peers.
-	PublicKey  string          `json:"publicKey,omitempty"`
+	PublicKey string `json:"publicKey,omitempty"`
+	// Endpoint is for the spec, which gives it to the peers.
+	Endpoint   string          `json:"endpoint,omitempty"`
 	ListenPort int             `json:"listenPort"`
 	Address    Address         `json:"address"`
 	Peers      map[string]Peer `json:"peers"`
@@ -40,7 +42,7 @@ type Address struct {
 
 // Peer is a WireGuard peer, a destination of forwarded ports.
 type Peer struct {
-	PublicKey string `json:"publicKey"`
+	PublicKey string `json:"publicKey,omitempty"`
 	IPv4      string `json:"ipv4"`
 	IPv6      string `json:"ipv6"`
 }

@@ -443,6 +443,17 @@ services: media: {
   [oidc-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/oidc-relay) on
   `127.0.0.1:8095`, authenticating an app's own OIDC client with the service's
   JWT-SVID.
+- **Forwarded ports.** `wireguard` receives the ports a `forwarder` host
+  forwards to the service: a root `<svc>-wireguard.service`, bound to the
+  network unit, creates `wg0` inside the namespace, so it dials the forwarder
+  from the service's macvlan, its key generated on the host and never leaving
+  it. Source routing sends back through the tunnel only what came through it;
+  the service's own traffic keeps its network's route. Its peer allows any
+  source, as clients' addresses arrive unchanged, so nftables in the namespace
+  accepts only the forwarded ports on `wg0`. A 25-second keepalive holds a NAT
+  open, and the namespace uses BBR. The spec wires both ends: the forwarder
+  names the service in its `ports`, and the service gets the forwarder as its
+  peer; it sets only `wireguard.publicKey`, once its host generated the key.
 - **The rest.** An AppArmor local profile, reloaded when it changes; `timeZone`
   for every container; `sysctls` and `devices` per container.
 

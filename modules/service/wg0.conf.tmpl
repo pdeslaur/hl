@@ -1,0 +1,10 @@
+# {{.Name}}'s peer, its forwarder: wg setconf loads it, the private key
+# apart. It allows any source, as viewers' addresses arrive unchanged, and
+# its keepalive holds the house's NAT open for the forwarder.
+[Interface]
+
+[Peer]
+PublicKey = {{.WG.Peer.PublicKey}}
+Endpoint = {{.WG.Peer.Endpoint}}
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25

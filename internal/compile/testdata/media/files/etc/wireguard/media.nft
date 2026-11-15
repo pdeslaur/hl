@@ -1,0 +1,15 @@
+# On wg0, only the ports the forwarder forwards to media: its peer allows
+# any source, so anything else listening in the namespace stays out of reach.
+table inet wireguard
+delete table inet wireguard
+
+table inet wireguard {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifname != "wg0" accept
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		tcp dport { 443 } accept
+		drop
+	}
+}

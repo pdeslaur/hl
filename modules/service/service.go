@@ -45,6 +45,7 @@ type Service struct {
 	Matrix        *Matrix              `json:"matrix,omitempty"`
 	OIDCRelay     *OIDCRelay           `json:"oidcRelay,omitempty"`
 	SMTP          *struct{}            `json:"smtp,omitempty"`
+	WireGuard     *WireGuard           `json:"wireguard,omitempty"`
 	Containers    map[string]Container `json:"containers"`
 }
 
@@ -461,6 +462,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
 	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
+	if s.WireGuard != nil {
+		s.renderWireGuard(&r, &systemMgr)
+	}
 	// The repository's environment, which systemd reads as root for the
 	// backup and restore units. Its password is the service's own.
 	b.File(bundle.File{Path: p.ResticEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
@@ -525,6 +529,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	}
 	if s.Backup.Offsite != nil {
 		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-offsite.timer", OnChange: bundle.Start, Enable: true})
+	}
+	if s.WireGuard != nil {
+		units = append(units, bundle.Unit{Manager: systemMgr, Name: wireGuardUnit(s.Name), OnChange: bundle.Restart, Enable: true})
 	}
 	for _, u := range units {
 		b.Unit(u)

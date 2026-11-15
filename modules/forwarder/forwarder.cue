@@ -1,5 +1,7 @@
 package forwarder
 
+import "github.com/pdeslaur/home-infra/hl/schema"
+
 // #Forwarder forwards public ports to peers over WireGuard, without
 // terminating them: nftables DNATs each port to its peer's tunnel address,
 // without masquerading, so peers see viewers' own addresses and reply through
@@ -16,18 +18,22 @@ package forwarder
 	interface: *"enp0s6" | =~"^[a-z0-9]+$"
 	// The host's public key, for its peers, once it has generated it:
 	// sudo wg show wg0 public-key.
-	publicKey?: #Key
+	publicKey?: schema.#WireGuardKey
+	// The public IPv4 its peers dial, for the spec to give them.
+	endpoint?: =~"^[0-9.]+$"
 	listenPort: *51820 | int & >0 & <65536
 	// The forwarder's own tunnel addresses.
 	address: {
 		ipv4: string
 		ipv6: string
 	}
-	// The tunnel's peers, by name.
+	// The tunnel's peers, by name. A peer without its public key yet, which
+	// its host generates on its first apply, is forwarded to but not in the
+	// tunnel.
 	peers: [string]: {
-		publicKey: #Key
-		ipv4:      string
-		ipv6:      string
+		publicKey?: schema.#WireGuardKey
+		ipv4:       string
+		ipv6:       string
 	}
 	// Ports forwarded to a peer, by protocol and port, each to one peer by
 	// name: a port can't be forwarded twice.
@@ -39,6 +45,3 @@ package forwarder
 	// The addresses SSH is accepted from, such as the bastion's subnet.
 	sshFrom: [string, ...string]
 }
-
-// #Key is a WireGuard public key: 32 bytes in base64.
-#Key: =~"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"

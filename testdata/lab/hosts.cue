@@ -121,13 +121,11 @@ hosts: vps01: {
 		}
 	}
 	modules: "forwarder": forwarder.#Forwarder & {
-		address: {ipv4: "10.99.0.1", ipv6: "fd00:99::1"}
-		peers: media: {
-			publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
-			ipv4:      "10.99.7.211"
-			ipv6:      "fd00:99::7d3"
-		}
+		publicKey: "CgOB1DE1ihySgv9UN5UdwUBeAP8Vx6IEE7gMs8uv7kI="
+		endpoint:  "203.0.113.10"
 		ports: tcp: "443": "media"
+		address: _wireguard.forwarder
+		peers: {for _, svc in ports.tcp {(svc): _wireguard.peer[svc]}}
 		sshFrom: ["10.0.1.0/24"]
 	}
 }

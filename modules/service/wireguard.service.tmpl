@@ -1,0 +1,41 @@
+[Unit]
+Description=WireGuard tunnel of {{.Name}} to its forwarder
+After={{.NetworkService}}
+BindsTo={{.NetworkService}}
+PartOf={{.NetworkService}}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The key is the host's: generated once, it never leaves.
+ExecStartPre=/bin/sh -c 'umask 077; [ -s {{.Key}} ] || wg genkey >{{.Key}}'
+ExecStartPre=/sbin/modprobe tcp_bbr
+# The firewall first; wg0 is created in the namespace, so it dials from the
+# service's macvlan. Only what comes from the tunnel's address goes back
+# through it: the service's own traffic keeps its network's default route.
+ExecStart=/bin/bash -ec '\
+  nsenter --net={{.NetNS}} -- nft -f {{.Firewall}}; \
+  nsenter --net={{.NetNS}} -- ip link del wg0 2>/dev/null || true; \
+  nsenter --net={{.NetNS}} -- ip rule del priority {{.RulePriority}} 2>/dev/null || true; \
+  nsenter --net={{.NetNS}} -- ip -6 rule del priority {{.RulePriority}} 2>/dev/null || true; \
+  nsenter --net={{.NetNS}} -- ip link add wg0 type wireguard; \
+  nsenter --net={{.NetNS}} -- wg setconf wg0 {{.Conf}}; \
+  nsenter --net={{.NetNS}} -- wg set wg0 private-key {{.Key}}; \
+  nsenter --net={{.NetNS}} -- ip address add {{.WG.Address.IPv4}}/32 dev wg0; \
+  nsenter --net={{.NetNS}} -- ip address add {{.WG.Address.IPv6}}/128 dev wg0; \
+  nsenter --net={{.NetNS}} -- ip link set wg0 mtu 1420 up; \
+  nsenter --net={{.NetNS}} -- ip route replace default dev wg0 table {{.Table}}; \
+  nsenter --net={{.NetNS}} -- ip -6 route replace default dev wg0 table {{.Table}}; \
+  nsenter --net={{.NetNS}} -- ip rule add from {{.WG.Address.IPv4}} table {{.Table}} priority {{.RulePriority}}; \
+  nsenter --net={{.NetNS}} -- ip -6 rule add from {{.WG.Address.IPv6}} table {{.Table}} priority {{.RulePriority}}; \
+  nsenter --net={{.NetNS}} -- sysctl -qw net.ipv4.tcp_congestion_control=bbr; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net={{.NetNS}} -- ip link del wg0; \
+  nsenter --net={{.NetNS}} -- ip rule del priority {{.RulePriority}}; \
+  nsenter --net={{.NetNS}} -- ip -6 rule del priority {{.RulePriority}}; \
+  nsenter --net={{.NetNS}} -- nft delete table inet wireguard; \
+'
+
+[Install]
+WantedBy=multi-user.target

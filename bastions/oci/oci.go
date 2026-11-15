@@ -7,8 +7,10 @@ package oci
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,6 +60,13 @@ func (b *Bastion) Dial(ctx context.Context, addr string, auth bastions.SSH) (net
 	}
 	s, err := session(ctx, api, b.ID, addr, keys, time.Now, 5*time.Second)
 	if err != nil {
+		// Session tokens last an hour, and refresh for a day.
+		var failure common.ServiceError
+		if errors.As(err, &failure) && failure.GetHTTPStatusCode() == http.StatusUnauthorized {
+			return nil, fmt.Errorf("OCI profile %s's session token is expired or invalid: "+
+				"oci session refresh --profile %[1]s, or after a day, oci session authenticate --profile-name %[1]s: %w",
+				b.Profile, err)
+		}
 		return nil, err
 	}
 	// A session's key reaches the bastion host some seconds after it's

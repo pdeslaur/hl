@@ -66,3 +66,6 @@ package schema
 	// Path of the file inside a .tar.gz.
 	extract?: string
 }
+
+// #WireGuardKey is a WireGuard public key: 32 bytes in base64.
+#WireGuardKey: =~"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"

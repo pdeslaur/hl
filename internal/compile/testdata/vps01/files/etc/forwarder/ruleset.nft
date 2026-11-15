@@ -9,8 +9,8 @@ table inet forwarder {
 
 	chain prerouting {
 		type nat hook prerouting priority dstnat; policy accept;
-		iifname "enp0s6" meta nfproto ipv4 tcp dport 443 dnat ip to 10.99.7.211 comment "media"
-		iifname "enp0s6" meta nfproto ipv6 tcp dport 443 dnat ip6 to fd00:99::7d3 comment "media"
+		iifname "enp0s6" meta nfproto ipv4 tcp dport 443 dnat ip to 10.99.7.210 comment "media"
+		iifname "enp0s6" meta nfproto ipv6 tcp dport 443 dnat ip6 to fd00:99::7d2 comment "media"
 	}
 
 	chain input {
