@@ -138,6 +138,7 @@ type HTTPS struct {
 	Routes []Route `json:"routes"`
 	Auth   *Auth   `json:"auth,omitempty"`
 	Tunnel *Tunnel `json:"tunnel,omitempty"`
+	HTTP3  bool    `json:"http3"`
 }
 
 // Tunnel mirrors #HTTPS.tunnel: a token or an id.
@@ -1338,6 +1339,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":          auth,
+		"HTTP3":         h.HTTP3,
 		"Limited":       limits,
 		"Domains":       strings.Join(h.Domains, ", "),
 		"Port":          h.Port,

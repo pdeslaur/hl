@@ -1,3 +1,11 @@
+{{if not .HTTP3 -}}
+{
+    servers {
+        protocols h1 h2
+    }
+}
+
+{{end -}}
 {{.Domains}} {
 {{- if .Auth}}{{if .Auth.Bypass}}
 {{- if .Auth.TouchIcon}}

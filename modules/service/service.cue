@@ -268,6 +268,9 @@ import (
 		port: int & >0 & <65536
 		paths: [string, ...string]
 	}]
+	// Serves HTTP/3, over UDP on the same port, and advertises it; without
+	// it, only HTTP/1.1 and HTTP/2, as behind a forwarder of TCP alone.
+	http3: *true | bool
 	auth?: #Auth
 	// Connects the service to a Cloudflare tunnel through a cloudflared
 	// sidecar, either:
