@@ -13,8 +13,11 @@ Group=spire-agent
 StateDirectory=spire-agent
 StateDirectoryMode=0700
 # Every service's sidecars connect to the socket; the agent opens it to all.
+# Containers bind-mount the directory, so it outlives the agent: one created
+# again on restart would leave them the deleted one, without a socket.
 RuntimeDirectory=spire/agent/public
 RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
 LoadCredential=x509pop.key:/etc/spire-agent/x509pop.key
 
 # Attestation reads /proc and asks systemd over the system bus; nothing more.
