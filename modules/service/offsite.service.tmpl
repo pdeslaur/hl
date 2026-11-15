@@ -17,13 +17,16 @@ ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-p
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=restic copy --retry-lock 1h --tag {{.Name}}
+# The long history the NAS doesn't keep: dense for two months, then monthly
+# for two years, then yearly.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --tag {{.Name}} \
   --group-by tags \
   --keep-daily 7 \
-  --keep-weekly 4 \
-  --keep-monthly 6
+  --keep-weekly 8 \
+  --keep-monthly 24 \
+  --keep-yearly 10
 # Prunes on Sundays only: pruning downloads packs to repack them, and Cloud
 # Storage bills the egress.
 ExecStartPost=sh -c '[ "$$(date +%%u)" = 7 ] || exit 0; exec restic prune --retry-lock 1h'
