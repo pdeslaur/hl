@@ -17,12 +17,19 @@ package schema
 
 #RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
 
+// #VPS is a cloud instance running Ubuntu, reached as its default user.
+#VPS: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
+
 #Host: {
 	platform: #Platform
 	ssh: {
+		// With a bastion, the address the bastion reaches, such as a private IP.
 		host: string
 		// Defaults to User in ~/.ssh/config, then the local user.
 		user?: string
+		// Reaches the host's SSH through a provider's managed access service,
+		// for a host with no public SSH.
+		bastion?: #Bastion
 	}
 	// Certificate the host obtains through dns01proxy for its own UI.
 	// dns01proxy gets one account per host.
@@ -38,6 +45,14 @@ package schema
 
 #Module: {
 	module: string
+	...
+}
+
+// #Bastion is a provider's managed access service. `provider` names the Go
+// provider in hl/bastions that opens the way through it; the rest are its
+// options, defined beside it.
+#Bastion: {
+	provider: string
 	...
 }
 

@@ -42,6 +42,9 @@ type SSH struct {
 	Host string `json:"host"`
 	// User is empty to connect as the local user.
 	User string `json:"user,omitempty"`
+	// Bastion holds the bastion's options, decoded by its provider; empty
+	// for a host reached directly.
+	Bastion json.RawMessage `json:"bastion,omitempty"`
 }
 
 // Cert lists the domains of the certificate a host obtains for its own UI.

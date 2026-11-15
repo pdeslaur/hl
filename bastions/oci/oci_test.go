@@ -1,0 +1,198 @@
+package oci
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oracle/oci-go-sdk/v65/bastion"
+	"github.com/oracle/oci-go-sdk/v65/common"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+
+	"github.com/pdeslaur/home-infra/hl/bastions"
+)
+
+var now = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+
+// fake is a bastion holding sessions, which become active after a number of
+// reads.
+type fake struct {
+	sessions map[string]*bastion.Session
+	order    []string
+	// reads is how many reads a new session stays CREATING for.
+	reads   int
+	created []bastion.CreateSessionDetails
+}
+
+func (f *fake) add(s bastion.Session) {
+	if f.sessions == nil {
+		f.sessions = map[string]*bastion.Session{}
+	}
+	f.sessions[*s.Id] = &s
+	f.order = append(f.order, *s.Id)
+}
+
+func (f *fake) ListSessions(_ context.Context, r bastion.ListSessionsRequest) (bastion.ListSessionsResponse, error) {
+	var resp bastion.ListSessionsResponse
+	for _, id := range f.order {
+		s := f.sessions[id]
+		if *s.DisplayName != *r.DisplayName || string(s.LifecycleState) != string(r.SessionLifecycleState) {
+			continue
+		}
+		resp.Items = append(resp.Items, bastion.SessionSummary{
+			Id: s.Id, DisplayName: s.DisplayName, TargetResourceDetails: s.TargetResourceDetails,
+			TimeCreated: s.TimeCreated, LifecycleState: s.LifecycleState, SessionTtlInSeconds: s.SessionTtlInSeconds,
+		})
+	}
+	return resp, nil
+}
+
+func (f *fake) GetSession(_ context.Context, r bastion.GetSessionRequest) (bastion.GetSessionResponse, error) {
+	s := f.sessions[*r.SessionId]
+	if s.LifecycleState == bastion.SessionLifecycleStateCreating {
+		if f.reads == 0 {
+			s.LifecycleState = bastion.SessionLifecycleStateActive
+		}
+		f.reads--
+	}
+	return bastion.GetSessionResponse{Session: *s}, nil
+}
+
+func (f *fake) CreateSession(_ context.Context, r bastion.CreateSessionRequest) (bastion.CreateSessionResponse, error) {
+	d := r.CreateSessionDetails
+	f.created = append(f.created, d)
+	t := d.TargetResourceDetails.(bastion.CreatePortForwardingSessionTargetResourceDetails)
+	s := bastion.Session{
+		Id:              new("ocid1.bastionsession.new"),
+		BastionUserName: new("ocid1.bastionsession.new"),
+		DisplayName:     d.DisplayName,
+		KeyDetails:      d.KeyDetails,
+		TargetResourceDetails: bastion.PortForwardingSessionTargetResourceDetails{
+			TargetResourcePrivateIpAddress: t.TargetResourcePrivateIpAddress,
+			TargetResourcePort:             t.TargetResourcePort,
+		},
+		TimeCreated:         &common.SDKTime{Time: now},
+		SessionTtlInSeconds: d.SessionTtlInSeconds,
+		LifecycleState:      bastion.SessionLifecycleStateCreating,
+	}
+	f.add(s)
+	return bastion.CreateSessionResponse{Session: s}, nil
+}
+
+func key(t *testing.T, comment string) *agent.Key {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &agent.Key{Format: sp.Type(), Blob: sp.Marshal(), Comment: comment}
+}
+
+// existing is an active session hl opened to ip:port with k, created ago.
+func existing(id, ip string, port int, k *agent.Key, ago time.Duration) bastion.Session {
+	return bastion.Session{
+		Id:              new(id),
+		BastionUserName: new(id),
+		DisplayName:     new(displayName),
+		KeyDetails:      &bastion.PublicKeyDetails{PublicKeyContent: new(k.String())},
+		TargetResourceDetails: bastion.PortForwardingSessionTargetResourceDetails{
+			TargetResourcePrivateIpAddress: new(ip),
+			TargetResourcePort:             new(port),
+		},
+		TimeCreated:         &common.SDKTime{Time: now.Add(-ago)},
+		SessionTtlInSeconds: common.Int(int(ttl / time.Second)),
+		LifecycleState:      bastion.SessionLifecycleStateActive,
+	}
+}
+
+func TestSessionReusesAMatchingOne(t *testing.T) {
+	mine, other := key(t, "mine"), key(t, "other")
+	f := &fake{}
+	f.add(existing("other-key", "10.0.1.10", 22, other, time.Minute))
+	f.add(existing("other-ip", "10.0.1.11", 22, mine, time.Minute))
+	f.add(existing("other-port", "10.0.1.10", 2222, mine, time.Minute))
+	f.add(existing("expiring", "10.0.1.10", 22, mine, ttl-10*time.Minute))
+	f.add(existing("match", "10.0.1.10", 22, mine, time.Hour))
+
+	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.0.1.10:22",
+		[]*agent.Key{mine}, func() time.Time { return now }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *s.Id != "match" {
+		t.Errorf("reused %s, want match", *s.Id)
+	}
+	if len(f.created) != 0 {
+		t.Errorf("created %d sessions, want none", len(f.created))
+	}
+}
+
+func TestSessionCreatesOneAndWaits(t *testing.T) {
+	first, second := key(t, "first"), key(t, "second")
+	f := &fake{reads: 2}
+	f.add(existing("expiring", "10.0.1.10", 22, first, ttl-10*time.Minute))
+
+	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.0.1.10:22",
+		[]*agent.Key{first, second}, func() time.Time { return now }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.LifecycleState != bastion.SessionLifecycleStateActive {
+		t.Errorf("returned a %s session", s.LifecycleState)
+	}
+	if len(f.created) != 1 {
+		t.Fatalf("created %d sessions, want 1", len(f.created))
+	}
+	d := f.created[0]
+	if *d.BastionId != "ocid1.bastion.x" || *d.DisplayName != displayName || *d.SessionTtlInSeconds != 10800 {
+		t.Errorf("created %s %q for %ds", *d.BastionId, *d.DisplayName, *d.SessionTtlInSeconds)
+	}
+	if got := *d.KeyDetails.PublicKeyContent; got != first.String() {
+		t.Errorf("created with key %q, want the agent's first, %q", got, first.String())
+	}
+	target := d.TargetResourceDetails.(bastion.CreatePortForwardingSessionTargetResourceDetails)
+	if *target.TargetResourcePrivateIpAddress != "10.0.1.10" || *target.TargetResourcePort != 22 {
+		t.Errorf("created to %s:%d", *target.TargetResourcePrivateIpAddress, *target.TargetResourcePort)
+	}
+}
+
+func TestSessionNeedsAKey(t *testing.T) {
+	_, err := session(context.Background(), &fake{}, "ocid1.bastion.x", "10.0.1.10:22",
+		nil, func() time.Time { return now }, 0)
+	if err == nil || !strings.Contains(err.Error(), "no keys") {
+		t.Errorf("got %v, want an error about the agent having no keys", err)
+	}
+}
+
+func TestDecode(t *testing.T) {
+	raw := json.RawMessage(`{"provider":"oci","id":"ocid1.bastion.oc1.phx.x","region":"us-phoenix-1","profile":"DEFAULT"}`)
+	table := bastions.Table{"oci": func() bastions.Bastion { return new(Bastion) }}
+	b, err := table.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := *b.(*Bastion)
+	want := Bastion{ID: "ocid1.bastion.oc1.phx.x", Region: "us-phoenix-1", Profile: "DEFAULT"}
+	if got != want {
+		t.Errorf("decoded %+v, want %+v", got, want)
+	}
+
+	if _, err := table.Decode(json.RawMessage(`{"provider":"oci","id":"x","zone":"a"}`)); err == nil {
+		t.Error("decoded an unknown option")
+	}
+	if _, err := table.Decode(json.RawMessage(`{"provider":"gcp"}`)); err == nil {
+		t.Error("decoded an unknown provider")
+	}
+	if b, err := table.Decode(nil); b != nil || err != nil {
+		t.Errorf("decoded no bastion as %v, %v", b, err)
+	}
+}

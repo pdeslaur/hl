@@ -23,8 +23,18 @@ func TestLoadLab(t *testing.T) {
 	if want := (bundle.Platform{Arch: "arm", StateDir: "/userdata/hl", Init: bundle.InitD}); kvm01.Platform != want {
 		t.Errorf("platform = %+v, want %+v", kvm01.Platform, want)
 	}
-	if want := (SSH{Host: "kvm01.example.com", User: "root"}); kvm01.SSH != want {
-		t.Errorf("ssh = %+v, want %+v", kvm01.SSH, want)
+	if kvm01.SSH.Host != "kvm01.example.com" || kvm01.SSH.User != "root" || kvm01.SSH.Bastion != nil {
+		t.Errorf("ssh = %+v, want root@kvm01.example.com, without a bastion", kvm01.SSH)
+	}
+
+	// A bastion's options stay raw, for its provider to decode.
+	vps01, ok := s.Hosts["vps01"]
+	if !ok {
+		t.Fatalf("no vps01 in %v", s.HostNames())
+	}
+	want := `{"provider":"oci","id":"ocid1.bastion.oc1.phx.example","region":"us-phoenix-1","profile":"DEFAULT"}`
+	if got := string(vps01.SSH.Bastion); got != want {
+		t.Errorf("vps01's bastion = %s, want %s", got, want)
 	}
 	if got := strings.Join(kvm01.Cert.Domains, ","); got != "kvm01.example.com" {
 		t.Errorf("cert domains = %s", got)

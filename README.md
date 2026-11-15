@@ -128,6 +128,7 @@ release is a CUE edit.
 cue.mod/module.cue          one CUE module for the repository
 hl/schema/                  package schema: #Host, #Platform, #Secret, #Artifact, #Network
 hl/modules/<name>/          package <name>: the module's CUE definitions, next to its Go code
+hl/bastions/<provider>/     package <provider>: the bastion's CUE definition, next to its Go code
 <spec>/                     your spec, one package: hosts, networks, services, checks
   <service>/                data files a service embeds
 ```
@@ -152,12 +153,14 @@ their own. Using `hl` from another repository would mean publishing them.
 
 #JetKVM:      #Platform & {arch: "arm", stateDir: "/userdata/hl", init: "initd"}
 #RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
+#VPS:         #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
 
 #Host: {
 	platform: #Platform
 	ssh: {
-		host:  string
-		user?: string // default: User in ~/.ssh/config, then the local user
+		host:     string   // with a bastion, the address it reaches
+		user?:    string   // default: User in ~/.ssh/config, then the local user
+		bastion?: #Bastion // `provider` names the Go provider in hl/bastions
 	}
 	cert: domains: [...string] // the host's own certificate, through dns01proxy
 	services: *[] | [...string]
@@ -167,6 +170,7 @@ their own. Using `hl` from another repository would mean publishing them.
 
 #Secret:   {op: string} // a 1Password reference, relative to op://Personal/HomeInfra/
 #Artifact: {url: string, sha256: =~"^[0-9a-f]{64}$", extract?: string}
+#Bastion:  {provider: string, ...}
 ```
 
 ### Hosts and module instances
@@ -459,16 +463,19 @@ only their own options and host (`testdata/lab/dns01proxy.cue`,
 
 ## Platforms
 
-| | `schema.#RaspberryPi` | `schema.#JetKVM` |
-|-|---------|----------|
-| Architecture | linux/arm64 | linux/arm/v7 |
-| Access | SSH, then sudo | SSH as root (Developer Mode) |
-| Init | systemd | BusyBox init, `/etc/init.d/S*` scripts |
-| Packages | apt | none: binaries ship in the bundle |
-| Persistent storage | everything | `/userdata` only; firmware updates replace the root filesystem |
-| File transfer | stdin over an exec session | same; no sftp-server needed |
-| Agent state | `/var/lib/hl` | `/userdata/hl` |
-| Services | yes | no |
+| | `schema.#RaspberryPi` | `schema.#VPS` | `schema.#JetKVM` |
+|-|---------|-----|----------|
+| Architecture | linux/arm64 | linux/arm64 | linux/arm/v7 |
+| Access | SSH, then sudo | SSH through a bastion, then sudo | SSH as root (Developer Mode) |
+| Init | systemd | systemd | BusyBox init, `/etc/init.d/S*` scripts |
+| Packages | apt | apt | none: binaries ship in the bundle |
+| Persistent storage | everything | everything | `/userdata` only; firmware updates replace the root filesystem |
+| File transfer | stdin over an exec session | same | same; no sftp-server needed |
+| Agent state | `/var/lib/hl` | `/var/lib/hl` | `/userdata/hl` |
+| Services | yes | yes | no |
+
+`#VPS` is a cloud instance running Ubuntu, such as an OCI Ampere A1; its fields
+are a Pi's, and it names no provider: its bastion does.
 
 The platform picks the agent binary, its state directory and the agent's init
 driver:
@@ -651,6 +658,8 @@ hl service restart <svc...>          restart the pod; -c restarts some of its co
 hl service restore <svc> [snapshot]  apply it, then replace its volumes with a restic snapshot
 hl service move    <svc>             move it, with its data, to the host the spec now places it on
 hl service remove  <svc>             stop it and delete its files wherever the spec doesn't place it
+
+hl ssh-proxy <host>              connect stdin and stdout to the host's SSH port: ssh's ProxyCommand
 ```
 
 Commands acting on one host or one service are grouped under `hl host` and
@@ -680,6 +689,45 @@ out of `hl apply` means a service deploy can never run `netplan apply`.
 from `User` there when the spec has none. Host keys are checked against
 `~/.ssh/known_hosts`, offering only the key types listed there for the host.
 Logging uses `log/slog` through `clog`.
+
+### Bastions
+
+A host with no public SSH sets `ssh.bastion`, a provider's managed access
+service, and `ssh.host` to the address the bastion reaches, such as a private
+IP. `transport.Dial` then speaks SSH over the connection the provider returns,
+checking the host's key as it would without one:
+
+```go
+// bastions.Bastion
+type Bastion interface {
+	Dial(ctx context.Context, addr string, auth SSH) (net.Conn, error)
+}
+```
+
+`auth` holds the agent's keys and a client configuration checking host keys
+against `~/.ssh/known_hosts`, for a provider reached over SSH itself. Providers
+live in `hl/bastions/<provider>/`, their CUE options beside their Go code, and
+`hl/bastions/registry` lists them, the way modules are listed; its test checks
+each provider's options in Go and CUE match. The bastion's own host key must be
+in `known_hosts` too.
+
+- **`oci`** (`oci.#Bastion & {id, region}`): an OCI Bastion. hl reuses an active
+  port-forwarding session named `hl` to the host's port 22, made with one of the
+  agent's keys and lasting 30 minutes more, or creates one for 3 hours with the
+  agent's first key and waits for it, about a minute. A session's key reaches
+  the bastion host seconds after the session is active, so logging in to a
+  session less than two minutes old is retried every 5 seconds. It logs in to
+  `host.bastion.<region>.oci.oraclecloud.com` as the session and opens a
+  `direct-tcpip` channel to the host. It signs API requests with the session
+  token of `~/.oci/config`'s profile (`profile`, `DEFAULT` by default), which
+  `oci session authenticate` writes; no API key.
+
+`hl ssh-proxy <host>` gives plain `ssh` the same connection:
+
+```
+Host 10.0.1.10
+  ProxyCommand hl ssh-proxy vps01
+```
 
 ## Restoring and moving services
 
@@ -757,6 +805,9 @@ schema/               framework CUE schema
 modules/              Module, Table, Builder
 modules/registry/     every module, and the Go/CUE option test
 modules/<name>/       one module: Go, CUE definitions, templates
+bastions/             Bastion, Table
+bastions/registry/    every bastion provider, and the Go/CUE option test
+bastions/<provider>/  one provider: Go, CUE definition
 internal/spec/        spec structs, CUE loading and validation
 internal/compile/     host → bundles by rendering its instances; golden snapshots
 internal/bundle/      Bundle, Resolved, Manifest, Report, tar encoding (stdlib only)

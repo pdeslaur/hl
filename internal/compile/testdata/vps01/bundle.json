@@ -1,0 +1,13 @@
+{
+  "host": "vps01",
+  "scope": "host",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true
+  },
+  "dirs": null,
+  "files": null,
+  "units": null
+}

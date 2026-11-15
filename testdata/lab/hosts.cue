@@ -4,6 +4,7 @@
 package lab
 
 import (
+	"github.com/pdeslaur/home-infra/hl/bastions/oci"
 	"github.com/pdeslaur/home-infra/hl/schema"
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
@@ -104,4 +105,17 @@ hosts: pi02: {
 	// Backups reporting nowhere.
 	modules: backup: restic.#Restic
 	services: ["exitnode", "spire-server"]
+}
+
+// A cloud instance with no public SSH, reached through its provider's bastion.
+hosts: vps01: {
+	platform: schema.#VPS
+	ssh: {
+		host: "10.0.1.10"
+		user: "ubuntu"
+		bastion: oci.#Bastion & {
+			id:     "ocid1.bastion.oc1.phx.example"
+			region: "us-phoenix-1"
+		}
+	}
 }

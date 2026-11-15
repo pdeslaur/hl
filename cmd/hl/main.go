@@ -60,7 +60,7 @@ func main() {
 
 	host := &cobra.Command{Use: "host", Short: "Manage a host's own layer"}
 	host.AddCommand(hostAddCmd(&cfg), hostApplyCmd(&cfg))
-	root.AddCommand(checkCmd(&cfg), planCmd(&cfg), applyCmd(&cfg), statusCmd(&cfg), host, serviceCmd(&cfg))
+	root.AddCommand(checkCmd(&cfg), planCmd(&cfg), applyCmd(&cfg), statusCmd(&cfg), host, serviceCmd(&cfg), sshProxyCmd(&cfg))
 
 	if err := root.ExecuteContext(ctx); err != nil {
 		clog.FromContext(ctx).Error(err.Error())

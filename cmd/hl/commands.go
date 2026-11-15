@@ -14,6 +14,7 @@ import (
 	"github.com/chainguard-dev/clog"
 	"github.com/spf13/cobra"
 
+	bastionRegistry "github.com/pdeslaur/home-infra/hl/bastions/registry"
 	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 	"github.com/pdeslaur/home-infra/hl/internal/compile"
@@ -35,6 +36,9 @@ func checkCmd(cfg *config) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			for _, name := range s.HostNames() {
+				if _, err := bastionRegistry.Bastions.Decode(s.Hosts[name].SSH.Bastion); err != nil {
+					return fmt.Errorf("%s: %w", name, err)
+				}
 				b, err := compile.Host(s, name)
 				if err != nil {
 					return err
@@ -274,7 +278,7 @@ func eachHost(ctx context.Context, hosts []string, f func(host string, out io.Wr
 func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, host string,
 	f func(*deploy.Session) error) error {
 	h := s.Hosts[host]
-	conn, err := transport.Dial(ctx, h.SSH.Host, h.SSH.User, cfg.SSHAuthSock)
+	conn, err := dialHost(ctx, cfg, h)
 	if err != nil {
 		return err
 	}
@@ -284,6 +288,65 @@ func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 		return err
 	}
 	return f(sess)
+}
+
+// dialHost connects to a host over SSH, through its bastion if it has one.
+func dialHost(ctx context.Context, cfg *config, h spec.Host) (*transport.SSH, error) {
+	b, err := bastionRegistry.Bastions.Decode(h.SSH.Bastion)
+	if err != nil {
+		return nil, err
+	}
+	return transport.Dial(ctx, h.SSH.Host, h.SSH.User, cfg.SSHAuthSock, b)
+}
+
+func sshProxyCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "ssh-proxy <host>",
+		Short: "Connect stdin and stdout to a host's SSH port, through its bastion: ssh's ProxyCommand",
+		Long: `Connect stdin and stdout to a host's SSH port, through its bastion if it has
+one, for ssh to speak over. In ~/.ssh/config:
+
+  Host 10.0.1.10
+    ProxyCommand hl ssh-proxy vps01`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			h, ok := s.Hosts[args[0]]
+			if !ok {
+				return fmt.Errorf("no host %q (hosts: %v)", args[0], s.HostNames())
+			}
+			b, err := bastionRegistry.Bastions.Decode(h.SSH.Bastion)
+			if err != nil {
+				return err
+			}
+			conn, err := transport.Proxy(ctx, h.SSH.Host, cfg.SSHAuthSock, b)
+			if err != nil {
+				return err
+			}
+			defer conn.Close()
+
+			// ssh closes stdin when it's done; the host closes the connection.
+			done := make(chan error, 2)
+			go func() {
+				_, err := io.Copy(conn, cmd.InOrStdin())
+				done <- err
+			}()
+			go func() {
+				_, err := io.Copy(cmd.OutOrStdout(), conn)
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				return err
+			case <-ctx.Done():
+				return nil
+			}
+		},
+	}
 }
 
 // printReports prints each bundle's report; reps is empty when the agent

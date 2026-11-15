@@ -16,6 +16,8 @@ import (
 	"github.com/skeema/knownhosts"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
+
+	"github.com/pdeslaur/home-infra/hl/bastions"
 )
 
 // Conn runs shell commands on one host.
@@ -37,18 +39,11 @@ type SSH struct {
 }
 
 // Dial connects to host as username, checking the host key against
-// ~/.ssh/known_hosts. Like ssh, it takes the SSH agent from IdentityAgent in
-// ~/.ssh/config, else from envSock ($SSH_AUTH_SOCK), and an empty username
-// from User in ~/.ssh/config, else the local user.
-func Dial(ctx context.Context, host, username, envSock string) (*SSH, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	agentSock := agentSocket(home, host, envSock)
-	if agentSock == "" {
-		return nil, fmt.Errorf("no SSH agent for %s: set IdentityAgent in ~/.ssh/config or SSH_AUTH_SOCK", host)
-	}
+// ~/.ssh/known_hosts, through b when it isn't nil. Like ssh, it takes the SSH
+// agent from IdentityAgent in ~/.ssh/config, else from envSock
+// ($SSH_AUTH_SOCK), and an empty username from User in ~/.ssh/config, else
+// the local user.
+func Dial(ctx context.Context, host, username, envSock string, b bastions.Bastion) (*SSH, error) {
 	if username == "" {
 		username = ssh_config.Get(host, "User")
 	}
@@ -59,44 +54,88 @@ func Dial(ctx context.Context, host, username, envSock string) (*SSH, error) {
 		}
 		username = u.Username
 	}
+	auth, done, err := authenticate(ctx, host, envSock)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
+	addr := net.JoinHostPort(host, "22")
+	conn, err := dial(ctx, addr, b, auth)
+	if err != nil {
+		return nil, err
+	}
+	c, chans, reqs, err := ssh.NewClientConn(conn, addr, auth.Config(username, addr))
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("ssh %s@%s: %w", username, host, err)
+	}
+	return &SSH{client: ssh.NewClient(c, chans, reqs)}, nil
+}
+
+// Proxy connects to host's SSH port, through b when it isn't nil, for ssh to
+// speak over: hl ssh-proxy is its ProxyCommand.
+func Proxy(ctx context.Context, host, envSock string, b bastions.Bastion) (net.Conn, error) {
+	auth, done, err := authenticate(ctx, host, envSock)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return dial(ctx, net.JoinHostPort(host, "22"), b, auth)
+}
+
+func dial(ctx context.Context, addr string, b bastions.Bastion, auth bastions.SSH) (net.Conn, error) {
+	if b != nil {
+		return b.Dial(ctx, addr, auth)
+	}
+	var d net.Dialer
+	return d.DialContext(ctx, "tcp", addr)
+}
+
+// authenticate connects to the SSH agent ssh would use for host, and reads
+// ~/.ssh/known_hosts. done disconnects from the agent, once every handshake
+// using it is over.
+func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH, done func(), err error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return auth, nil, err
+	}
+	agentSock := agentSocket(home, host, envSock)
+	if agentSock == "" {
+		return auth, nil, fmt.Errorf("no SSH agent for %s: set IdentityAgent in ~/.ssh/config or SSH_AUTH_SOCK", host)
+	}
 	kh, err := knownhosts.NewDB(filepath.Join(home, ".ssh", "known_hosts"))
 	if err != nil {
-		return nil, fmt.Errorf("reading known_hosts: %w", err)
+		return auth, nil, fmt.Errorf("reading known_hosts: %w", err)
 	}
 
 	var d net.Dialer
 	agentConn, err := d.DialContext(ctx, "unix", agentSock)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to the SSH agent: %w", err)
+		return auth, nil, fmt.Errorf("connecting to the SSH agent: %w", err)
 	}
-	defer agentConn.Close()
+	keys := agent.NewClient(agentConn)
 
-	addr := net.JoinHostPort(host, "22")
-	cfg := &ssh.ClientConfig{
-		User: username,
-		Auth: []ssh.AuthMethod{ssh.PublicKeysCallback(agent.NewClient(agentConn).Signers)},
-		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
-			err := kh.HostKeyCallback()(hostname, remote, key)
-			if knownhosts.IsHostUnknown(err) {
-				return fmt.Errorf("%s is not in ~/.ssh/known_hosts: connect once with ssh to add it", host)
+	auth = bastions.SSH{
+		Config: func(user, addr string) *ssh.ClientConfig {
+			return &ssh.ClientConfig{
+				User: user,
+				Auth: []ssh.AuthMethod{ssh.PublicKeysCallback(keys.Signers)},
+				HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+					err := kh.HostKeyCallback()(hostname, remote, key)
+					if knownhosts.IsHostUnknown(err) {
+						return fmt.Errorf("%s is not in ~/.ssh/known_hosts: connect once with ssh to add it", hostname)
+					}
+					return err
+				},
+				// Offer only the key types known_hosts has for this host, so the
+				// server doesn't pick one that can't be verified.
+				HostKeyAlgorithms: kh.HostKeyAlgorithms(addr),
 			}
-			return err
 		},
-		// Offer only the key types known_hosts has for this host, so the
-		// server doesn't pick one that can't be verified.
-		HostKeyAlgorithms: kh.HostKeyAlgorithms(addr),
+		Keys: keys.List,
 	}
-
-	tcp, err := d.DialContext(ctx, "tcp", addr)
-	if err != nil {
-		return nil, err
-	}
-	c, chans, reqs, err := ssh.NewClientConn(tcp, addr, cfg)
-	if err != nil {
-		tcp.Close()
-		return nil, fmt.Errorf("ssh %s@%s: %w", username, host, err)
-	}
-	return &SSH{client: ssh.NewClient(c, chans, reqs)}, nil
+	return auth, func() { agentConn.Close() }, nil
 }
 
 // Run runs cmd in a new session.
