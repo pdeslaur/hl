@@ -299,7 +299,7 @@ references; downloads stay `bundle.Artifact` references.
 | `jetkvm.tls` | a lego deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `jetkvm.blockHTTP` | an init script rejecting port 80 from the network |
 | `cockpit.tls` | a lego deploy hook copying the certificate into `/etc/cockpit/ws-certs.d` and restarting Cockpit if it runs |
-| `netplan` | `/etc/netplan/60-vlans.yaml`, a VLAN per tagged network, `netplan apply` as its trigger |
+| `netplan` | `/etc/netplan/60-vlans.yaml`, a VLAN per tagged network without addresses of its own, `netplan apply` as its trigger |
 | `netns` | `netns-pin`, with which services' network units pin a namespace into root-owned `/run/hl/<svc>`; `netns-dhclient-script`, which their DHCP units run, and its AppArmor override; for each link in `shims`, a bridge-mode macvlan `shim-<link>` in systemd-networkd through which the host reaches the services on that link's untagged network, as a link can't reach its own macvlans |
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use) |
 | `restic` | `restic-succeeded@` and `restic-failed@` units the backups run, pushing the result to a Gatus external endpoint when `report` is set |

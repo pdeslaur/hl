@@ -4,4 +4,6 @@ network:
     {{.Link}}.{{.ID}}:
       id: {{.ID}}
       link: {{.Link}}{{if .MTU}}
-      mtu: {{.MTU}}{{end}}{{end}}
+      mtu: {{.MTU}}{{end}}
+      accept-ra: false
+      link-local: []{{end}}

@@ -4,7 +4,11 @@ network:
     eth0.10:
       id: 10
       link: eth0
+      accept-ra: false
+      link-local: []
     eth0.20:
       id: 20
       link: eth0
       mtu: 1384
+      accept-ra: false
+      link-local: []
