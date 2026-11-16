@@ -10,7 +10,7 @@ Pod=site.pod
 Pull=newer
 User=10001
 Volume=/home/site/.config/Caddyfile:/etc/caddy/Caddyfile:ro,z
-Volume=/home/site/.config/index.html:/srv/index.html:ro,z
+Volume=/home/site/.config/www:/srv:ro,z
 
 [Service]
 Restart=always

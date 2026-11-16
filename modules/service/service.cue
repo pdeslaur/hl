@@ -22,8 +22,12 @@ import (
 	https?:  #HTTPS
 	// Files in ~/.config by name, e.g. an app's config for a container to
 	// mount as "~/.config/<name>": text, or parts joining text and secrets
-	// like a podman secret's. A change restarts the pod.
-	files: [=~"^[A-Za-z0-9._-]+$"]: string | {parts: [#SecretPart, ...#SecretPart]}
+	// like a podman secret's. A name may be in a directory of ~/.config,
+	// "<dir>/<file>", which hl creates. A change restarts the pod, unless
+	// restart is false: for a file the app watches. It must then mount the
+	// directory, not the file: hl replaces a file, and a container that
+	// mounted it keeps the old one.
+	files: [=~"^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$"]: string | #File
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
@@ -74,7 +78,7 @@ import (
 		target: int & >0 & <65536
 		callers: [string]: {
 			// The caller's SPIFFE ID, which the spec derives.
-			id: =~"^spiffe://"
+			id:    =~"^spiffe://"
 			port?: int & >=1024 & <65536
 			get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
 		}
@@ -219,6 +223,16 @@ import (
 // parts: [{op: "X/KEY"}, {text: ": "}, {op: "X/SECRET"}], or a secret the key
 // broker derives (see #Derive). A value joins derived secrets with text only,
 // never with 1Password fields.
+// #File is a file's text, or its parts, and whether a change restarts the
+// pod.
+#File: {
+	text:    string
+	restart: *true | bool
+} | {
+	parts: [#SecretPart, ...#SecretPart]
+	restart: *true | bool
+}
+
 #PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]} | {
 	derive: #Derive
 	// The secret's key in secrets, which a derived secret's name defaults to.
@@ -294,6 +308,7 @@ import (
 	issuer:   string
 	clientID: string
 	{clientSecret: schema.#Secret} | {clientAssertion: "spiffe"}
+
 	// Paths that skip auth, e.g. "/api/v3/*".
 	bypassPaths: *[] | [...string]
 	// Query parameters that skip auth when they have these values.

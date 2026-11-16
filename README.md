@@ -399,10 +399,13 @@ services: media: {
   reloaded each time that one starts. `oneshot` runs once per pod start, like a
   migration. Every quadlet file restarts the pod. Podman's API socket and
   service are masked.
-- **Files and secrets.** Data files in `~/.config`, text or `parts` joining text
-  and secrets, embedded with CUE's `@embed` so a config stays a plain file; they
-  live in `<spec>/<service>/`, as embedded files must sit under the CUE file's
-  directory. Podman secrets scoped to the user: a 1Password field, or `parts`
+- **Files and secrets.** Data files in `~/.config`, or a directory of it, text
+  or `parts` joining text and secrets, embedded with CUE's `@embed` so a config
+  stays a plain file; they live in `<spec>/<service>/`, as embedded files must
+  sit under the CUE file's directory. A file changing restarts the pod, unless
+  `restart: false` for one the app watches, which it mounts by its directory:
+  hl replaces the file, and a container that mounted the file itself keeps the
+  old one. Podman secrets scoped to the user: a 1Password field, or `parts`
   joining fields and text, where a part may be the HMAC of a field or its bcrypt
   hash. `derive: {}` asks the key broker for a secret derived from the service's
   SPIFFE ID, which no one stores: a `<svc>-secrets` oneshot outside the pod

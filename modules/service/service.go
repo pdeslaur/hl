@@ -248,20 +248,27 @@ func (s PodmanSecret) parts() ([]bundle.Part, error) {
 type File struct {
 	Text  string
 	Parts []SecretPart
+	// NoRestart leaves the pod running when the file changes: the app
+	// watches it.
+	NoRestart bool
 }
 
-// UnmarshalJSON decodes a string, or an object holding parts.
+// UnmarshalJSON decodes a string, or an object holding text or parts and
+// restart.
 func (f *File) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &f.Text); err == nil {
 		return nil
 	}
-	var v struct {
-		Parts []SecretPart `json:"parts"`
-	}
+	v := struct {
+		Text    string       `json:"text"`
+		Parts   []SecretPart `json:"parts"`
+		Restart *bool        `json:"restart"`
+	}{}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	f.Parts = v.Parts
+	f.Text, f.Parts = v.Text, v.Parts
+	f.NoRestart = v.Restart != nil && !*v.Restart
 	return nil
 }
 
@@ -482,11 +489,19 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 
 	// Files for the containers, then the pod and its containers.
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
-		parts, err := s.Files[name].parts()
+		f := s.Files[name]
+		parts, err := f.parts()
 		if err != nil {
 			return fmt.Errorf("%s: file %s: %w", s.Name, name, err)
 		}
-		r.file(p.Config+"/"+name, r.owner, "", p.Pod, nil, parts...)
+		if dir, _, ok := strings.Cut(name, "/"); ok {
+			b.Dir(bundle.Dir{Path: p.Config + "/" + dir, Owner: r.owner, Mode: 0o755})
+		}
+		unit := p.Pod
+		if f.NoRestart {
+			unit = ""
+		}
+		r.file(p.Config+"/"+name, r.owner, "", unit, nil, parts...)
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Secrets)) {
 		// The fetch unit writes derived secrets; see renderFetch.

@@ -64,6 +64,11 @@
       "mode": "0755"
     },
     {
+      "path": "/home/site/.config/www",
+      "owner": "site:site",
+      "mode": "0755"
+    },
+    {
       "path": "/home/site/.local/share/containers/storage/volumes/site-keys",
       "owner": "site:site",
       "mode": "0700"
@@ -227,11 +232,10 @@
       "contents": "files/home/site/.config/api.env"
     },
     {
-      "path": "/home/site/.config/index.html",
+      "path": "/home/site/.config/www/index.html",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
-      "contents": "files/home/site/.config/index.html"
+      "contents": "files/home/site/.config/www/index.html"
     },
     {
       "path": "/home/site/.config/containers/systemd/site-keys.volume",

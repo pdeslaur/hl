@@ -35,7 +35,12 @@ services: site: {
 	}
 	files: {
 		"Caddyfile":  _ @embed(file=site/Caddyfile, type=text)
-		"index.html": _ @embed(file=site/index.html, type=text)
+		// Served from disk: a new page needs no restart. The directory is
+		// mounted, as hl replaces the file.
+		"www/index.html": {
+			text:    _ @embed(file=site/index.html, type=text)
+			restart: false
+		}
 		"api.env": parts: [{text: "API_TOKEN="}, {op: "Site/API_TOKEN"}, {text: "\n"}]
 	}
 	secrets: {
@@ -48,7 +53,7 @@ services: site: {
 		exec:  "caddy run --config /etc/caddy/Caddyfile"
 		volumes: {
 			"/etc/caddy/Caddyfile": "~/.config/Caddyfile:ro"
-			"/srv/index.html":      "~/.config/index.html:ro"
+			"/srv":                 "~/.config/www:ro"
 		}
 	}
 	containers: api: {
