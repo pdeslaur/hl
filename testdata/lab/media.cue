@@ -23,6 +23,12 @@ services: media: {
 		domains: ["media.example.com"]
 		// Its forwarder carries TCP alone.
 		http3: false
+		// The VPN's DNS lags behind the zone's.
+		acmeDNS: {
+			resolvers: ["1.1.1.1"]
+			propagationDelay:   "2m"
+			propagationTimeout: "60m"
+		}
 		tunnel: id: "00000000-0000-4000-8000-000000000002"
 		auth: {
 			clientID:        "00000000-0000-0000-0000-000000000001"

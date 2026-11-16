@@ -281,6 +281,15 @@ import (
 	// Serves HTTP/3, over UDP on the same port, and advertises it; without
 	// it, only HTTP/1.1 and HTTP/2, as behind a forwarder of TCP alone.
 	http3: *true | bool
+	// Caddy's DNS-01 settings, its tls block's directives of the same names.
+	// Without them, Caddy asks the zone's nameservers for a challenge's TXT
+	// record every 2 seconds, for up to 2 minutes, before Let's Encrypt
+	// looks: a network whose DNS lags behind the zone's needs more time.
+	acmeDNS?: {
+		resolvers?: [string, ...string]
+		propagationDelay?:   =~"^[0-9]+[smh]$"
+		propagationTimeout?: =~"^([0-9]+[smh]|-1)$"
+	}
 	auth?: #Auth
 	// Connects the service to a Cloudflare tunnel through a cloudflared
 	// sidecar, either:

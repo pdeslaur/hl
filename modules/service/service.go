@@ -109,10 +109,9 @@ type Call struct {
 
 // Network mirrors schema.#Network.
 type Network struct {
-	VLAN                 int    `json:"vlan,omitempty"`
-	MTU                  int    `json:"mtu,omitempty"`
-	Link                 string `json:"link"`
-	ACMEPropagationDelay string `json:"acmePropagationDelay,omitempty"`
+	VLAN int    `json:"vlan,omitempty"`
+	MTU  int    `json:"mtu,omitempty"`
+	Link string `json:"link"`
 }
 
 // Backup mirrors #Service.backup.
@@ -136,6 +135,14 @@ type HTTPS struct {
 	Auth    *Auth    `json:"auth,omitempty"`
 	Tunnel  *Tunnel  `json:"tunnel,omitempty"`
 	HTTP3   bool     `json:"http3"`
+	ACMEDNS *ACMEDNS `json:"acmeDNS,omitempty"`
+}
+
+// ACMEDNS mirrors #HTTPS.acmeDNS.
+type ACMEDNS struct {
+	Resolvers          []string `json:"resolvers"`
+	PropagationDelay   string   `json:"propagationDelay"`
+	PropagationTimeout string   `json:"propagationTimeout"`
 }
 
 // Tunnel mirrors #HTTPS.tunnel: a token or an id.
@@ -698,7 +705,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		if err != nil {
 			return err
 		}
-		r.caddy(s.HTTPS, s.MTLS, sts, s.Net.ACMEPropagationDelay)
+		r.caddy(s.HTTPS, s.MTLS, sts)
 		var secrets []string
 		// The Workload API, as a container's workloadAPI gives it, for
 		// cloudflare-sts and a client assertion.
@@ -1297,7 +1304,7 @@ type caddyAuth struct {
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
 
-func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS, propagationDelay string) {
+func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 	var sp secretParts
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
@@ -1356,16 +1363,16 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS, propagationDelay
 		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
-		"Auth":             auth,
-		"HTTP3":            h.HTTP3,
-		"Limited":          limits,
-		"Domains":          strings.Join(h.Domains, ", "),
-		"Port":             h.Port,
-		"Routes":           routes,
-		"Name":             r.p.Name,
-		"BrokerURL":        sts.URL,
-		"ACMEProfile":      sts.SPIFFEID + ":acme",
-		"PropagationDelay": propagationDelay,
+		"Auth":        auth,
+		"HTTP3":       h.HTTP3,
+		"Limited":     limits,
+		"Domains":     strings.Join(h.Domains, ", "),
+		"Port":        h.Port,
+		"Routes":      routes,
+		"Name":        r.p.Name,
+		"BrokerURL":   sts.URL,
+		"ACMEProfile": sts.SPIFFEID + ":acme",
+		"ACMEDNS":     h.ACMEDNS,
 	})
 	if err != nil {
 		r.fail(err)

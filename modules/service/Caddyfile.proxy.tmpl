@@ -134,11 +134,13 @@
             url {{.BrokerURL}}
             profile {{.ACMEProfile}}
         }
-{{- if .PropagationDelay}}
-        resolvers 1.1.1.1
+{{- with .ACMEDNS}}{{if .Resolvers}}
+        resolvers{{range .Resolvers}} {{.}}{{end}}
+{{- end}}{{if .PropagationDelay}}
         propagation_delay {{.PropagationDelay}}
-        propagation_timeout 60m
-{{- end}}
+{{- end}}{{if .PropagationTimeout}}
+        propagation_timeout {{.PropagationTimeout}}
+{{- end}}{{end}}
     }
 }
 {{- range $l := .Limited}}
