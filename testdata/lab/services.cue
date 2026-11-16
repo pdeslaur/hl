@@ -19,7 +19,6 @@ services: [Name=string]: S=(service.#Service & {
 		url:      "https://cloudflare-sts.example.com"
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Name)"
 	}
-	https?: dns01proxy: _acme.dns01proxy
 	https?: auth?: issuer: _pocketid.issuer
 	// The IDs of mTLS callers, and where callees are: their DHCP names. A
 	// caller reaches a callee on the callee's own port, or on its own if the

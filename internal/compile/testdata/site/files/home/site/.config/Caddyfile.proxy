@@ -61,9 +61,9 @@ www.example.org, example.org {
 </html>` {http.error.status_code}
     }
     tls {
-        dns acmeproxy https://dns01proxy.example.com {
-            username site
-            password «op:DNS01_PROXY_KEY hmac:site»
+        dns cloudflare_sts {
+            url https://cloudflare-sts.example.com
+            profile spiffe://example.com/svc/site:acme
         }
         resolvers 1.1.1.1
         propagation_delay 2m

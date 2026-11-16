@@ -113,9 +113,9 @@ import (
 		spiffe: {}
 	}
 
-	// cloudflare-sts, which a tunnel with an id and smtp act through with the
-	// service's JWT-SVIDs, for the broker's profiles named
-	// <spiffeID>:tunnel and <spiffeID>:email.
+	// cloudflare-sts, which https, a tunnel with an id and smtp act through
+	// with the service's JWT-SVIDs, for the broker's profiles named
+	// <spiffeID>:acme, <spiffeID>:tunnel and <spiffeID>:email.
 	cloudflareSTS?: {
 		url: =~"^https://"
 		// The service's own SPIFFE ID.
@@ -125,7 +125,7 @@ import (
 	// listens on 127.0.0.1:2525, without authentication, and sends as the
 	// broker's <spiffeID>:email profile. Implies spiffe.
 	smtp?: {}
-	if smtp != _|_ || https.tunnel.id != _|_ || https.auth.clientAssertion != _|_ || oidcRelay != _|_ {
+	if smtp != _|_ || https != _|_ || oidcRelay != _|_ {
 		spiffe: {}
 	}
 
@@ -264,18 +264,14 @@ import (
 	encoding: *"hex" | "base64"
 }
 
-// #HTTPS adds a Caddy sidecar obtaining certificates for domains through
-// dns01proxy and proxying them to port on localhost, and optionally a
-// cloudflared sidecar connecting the pod to a Cloudflare tunnel.
+// #HTTPS adds a Caddy sidecar obtaining certificates for domains and
+// proxying them to port on localhost, and optionally a cloudflared sidecar
+// connecting the pod to a Cloudflare tunnel. Caddy answers the certificates'
+// ACME DNS-01 challenges through cloudflare-sts, as the broker's
+// <spiffeID>:acme profile allows. Implies spiffe.
 #HTTPS: {
 	port: int & >0 & <65536
 	domains: [string, ...string]
-	// The sidecar's account is the service's name; its password is
-	// HMAC(key, name).
-	dns01proxy: {
-		url: string
-		key: schema.#Secret
-	}
 	// Paths the sidecar sends to other ports of the pod rather than port, in
 	// order. Not with auth, which they would bypass.
 	routes: *[] | [...{

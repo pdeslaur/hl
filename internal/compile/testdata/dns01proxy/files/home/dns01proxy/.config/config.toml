@@ -7,11 +7,6 @@ password = "«op:DNS01_PROXY_KEY hmac:kvm01 bcrypt»"
 allow_domains = ["kvm01.example.com"]
 
 [[accounts]]
-user_id = "media"
-password = "«op:DNS01_PROXY_KEY hmac:media bcrypt»"
-allow_domains = ["media.example.com"]
-
-[[accounts]]
 user_id = "pi01"
 password = "«op:DNS01_PROXY_KEY hmac:pi01 bcrypt»"
 allow_domains = ["pi01.example.com"]
@@ -20,8 +15,3 @@ allow_domains = ["pi01.example.com"]
 user_id = "pi02"
 password = "«op:DNS01_PROXY_KEY hmac:pi02 bcrypt»"
 allow_domains = ["pi02.example.com", "cockpit.example.com"]
-
-[[accounts]]
-user_id = "site"
-password = "«op:DNS01_PROXY_KEY hmac:site bcrypt»"
-allow_domains = ["www.example.org", "example.org"]

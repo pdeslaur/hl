@@ -58,7 +58,10 @@ func TestReferencesAreChecked(t *testing.T) {
 		want: `reloads "app", which sets no reloadSignal`,
 	}, {
 		name: "workload API without spiffe",
-		edit: func(s *Service) { s.Containers["app"] = Container{Image: "x.io/a", WorkloadAPI: true} },
+		edit: func(s *Service) {
+			s.Spiffe = nil
+			s.Containers["app"] = Container{Image: "x.io/a", WorkloadAPI: true}
+		},
 		want: "uses the Workload API, but svc sets no spiffe",
 	}, {
 		name: "unknown secret",
@@ -78,11 +81,19 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "routes would bypass auth",
 	}, {
-		name: "client assertion without spiffe",
+		name: "https without spiffe",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id", ClientAssertion: "spiffe"}}
+			s.Spiffe = nil
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}}
 		},
-		want: "uses a client assertion, but svc sets no spiffe",
+		want: "sets no spiffe, which its https",
+	}, {
+		name: "https without cloudflareSTS",
+		edit: func(s *Service) {
+			s.CloudflareSTS = nil
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}}
+		},
+		want: "sets no cloudflareSTS, which its https",
 	}, {
 		name: "auth without client authentication",
 		edit: func(s *Service) {
@@ -208,7 +219,7 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "smtp without cloudflareSTS",
 		edit: func(s *Service) {
-			s.Spiffe = &struct{}{}
+			s.CloudflareSTS = nil
 			s.SMTP = &struct{}{}
 		},
 		want: "sets no cloudflareSTS",
@@ -259,6 +270,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Link: "eth0"},
 				Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+			cloudflareSTS(s)
 			tc.edit(s)
 			if err := renderService(t, s); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want %q", err, tc.want)

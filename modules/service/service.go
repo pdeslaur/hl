@@ -129,16 +129,12 @@ type Offsite struct {
 
 // HTTPS mirrors #HTTPS.
 type HTTPS struct {
-	Port       int      `json:"port"`
-	Domains    []string `json:"domains"`
-	DNS01Proxy struct {
-		URL string         `json:"url"`
-		Key modules.Secret `json:"key"`
-	} `json:"dns01proxy"`
-	Routes []Route `json:"routes"`
-	Auth   *Auth   `json:"auth,omitempty"`
-	Tunnel *Tunnel `json:"tunnel,omitempty"`
-	HTTP3  bool    `json:"http3"`
+	Port    int      `json:"port"`
+	Domains []string `json:"domains"`
+	Routes  []Route  `json:"routes"`
+	Auth    *Auth    `json:"auth,omitempty"`
+	Tunnel  *Tunnel  `json:"tunnel,omitempty"`
+	HTTP3   bool     `json:"http3"`
 }
 
 // Tunnel mirrors #HTTPS.tunnel: a token or an id.
@@ -696,12 +692,23 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	}
 
 	if s.HTTPS != nil {
-		r.caddy(s.HTTPS, s.MTLS)
+		// Caddy answers its certificates' challenges through cloudflare-sts.
+		sts, err := s.cloudflareSTS()
+		if err != nil {
+			return err
+		}
+		r.caddy(s.HTTPS, s.MTLS, sts)
 		var secrets []string
-		env := []string{"XDG_DATA_HOME=/data"}
+		// The Workload API, as a container's workloadAPI gives it, for
+		// cloudflare-sts and a client assertion.
+		env := []string{
+			"XDG_DATA_HOME=/data",
+			"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
+		}
 		vols := []string{
 			p.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
 			s.Name + "-caddy.volume:/data:z",
+			spire.SocketDir + ":" + spire.SocketDir + ":ro",
 		}
 		if a := s.HTTPS.Auth; a != nil {
 			switch {
@@ -710,12 +717,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.ClientSecret.Op}}}})
 				secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
 			case a.ClientAssertion != "":
-				if s.Spiffe == nil {
-					return fmt.Errorf("%s: https.auth uses a client assertion, but %s sets no spiffe", s.Name, s.Name)
-				}
-				// The Workload API, as a container's workloadAPI gives it.
-				vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
-				env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
+				// Signed with the JWT-SVIDs Caddy already fetches.
 			default:
 				return fmt.Errorf("%s: https.auth sets neither clientSecret nor clientAssertion", s.Name)
 			}
@@ -864,10 +866,10 @@ func (s *Service) tunnel(name string, args []string) containerSpec {
 // needs spiffe.
 func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
 	if s.CloudflareSTS == nil {
-		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its tunnel or smtp acts through", s.Name)
+		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its https, tunnel or smtp acts through", s.Name)
 	}
 	if s.Spiffe == nil {
-		return nil, fmt.Errorf("%s: sets no spiffe, which its tunnel or smtp acts through cloudflare-sts with", s.Name)
+		return nil, fmt.Errorf("%s: sets no spiffe, which its https, tunnel or smtp acts through cloudflare-sts with", s.Name)
 	}
 	return s.CloudflareSTS, nil
 }
@@ -1294,7 +1296,7 @@ type caddyAuth struct {
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
 
-func (r *renderer) caddy(h *HTTPS, m *MTLS) {
+func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 	var sp secretParts
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
@@ -1353,15 +1355,15 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS) {
 		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
-		"Auth":          auth,
-		"HTTP3":         h.HTTP3,
-		"Limited":       limits,
-		"Domains":       strings.Join(h.Domains, ", "),
-		"Port":          h.Port,
-		"Routes":        routes,
-		"Name":          r.p.Name,
-		"DNS01ProxyURL": h.DNS01Proxy.URL,
-		"Password":      sp.mark(bundle.Secret{Ref: h.DNS01Proxy.Key.Op, HMAC: r.p.Name}),
+		"Auth":        auth,
+		"HTTP3":       h.HTTP3,
+		"Limited":     limits,
+		"Domains":     strings.Join(h.Domains, ", "),
+		"Port":        h.Port,
+		"Routes":      routes,
+		"Name":        r.p.Name,
+		"BrokerURL":   sts.URL,
+		"ACMEProfile": sts.SPIFFEID + ":acme",
 	})
 	if err != nil {
 		r.fail(err)

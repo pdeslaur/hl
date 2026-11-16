@@ -335,7 +335,6 @@ services: [Name=string]: S=(service.#Service & {
 		repository: "/mnt/nas/backups/services"
 		password: op: "RESTIC_PASSWORD"
 	}
-	https?: dns01proxy: _acme.dns01proxy
 	https?: auth?: issuer: _pocketid.issuer
 })
 ```
@@ -419,7 +418,8 @@ services: media: {
   `spiffe://<trust domain>/backup/<svc>` through workload identity federation,
   forgetting old snapshots on every run and pruning on Sundays.
 - **HTTPS.** `https` adds a Caddy sidecar terminating TLS for `domains`, its
-  certificates through dns01proxy, proxying to `port` on localhost, or `routes`
+  certificates through cloudflare-sts, as its `<spiffeID>:acme` profile allows
+  (implying `spiffe`), proxying to `port` on localhost, or `routes`
   to other ports; `http3: false` keeps it to HTTP/1.1 and HTTP/2, without
   advertising HTTP/3, for a service behind a forwarder of TCP alone.
   `https.auth` puts it behind PocketID SSO with the
@@ -471,8 +471,8 @@ sidecar's name.
 
 ### Fleet-wide data
 
-Some services need the whole fleet: dns01proxy needs an account per service
-with `https` and per host `cert`, the SPIRE server an entry per service setting
+Some services need the whole fleet: dns01proxy needs an account per host
+`cert`, the SPIRE server an entry per service setting
 `spiffe`. CUE computes these with comprehensions over `hosts` and `services` and
 passes them as options of the instance that renders them, so modules keep seeing
 only their own options and host (`testdata/lab/dns01proxy.cue`,

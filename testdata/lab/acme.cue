@@ -1,7 +1,7 @@
 package lab
 
-// Certificates come through dns01proxy. Each client's password is
-// HMAC(key, its user).
+// Hosts running lego get certificates through dns01proxy. Each one's password
+// is HMAC(key, its user).
 _acme: {
 	email: "admin@example.com"
 	dns01proxy: {

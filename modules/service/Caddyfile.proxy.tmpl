@@ -130,9 +130,9 @@
 </html>` {http.error.status_code}
     }
     tls {
-        dns acmeproxy {{.DNS01ProxyURL}} {
-            username {{.Name}}
-            password {{.Password}}
+        dns cloudflare_sts {
+            url {{.BrokerURL}}
+            profile {{.ACMEProfile}}
         }
         resolvers 1.1.1.1
         propagation_delay 2m

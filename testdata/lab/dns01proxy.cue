@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The ACME DNS-01 proxy: one account per service with https and per host,
+// The ACME DNS-01 proxy: one account per host running lego,
 // each holding the bcrypt hash of its derived password.
 services: dns01proxy: {
 	uid:     2000
@@ -38,6 +38,5 @@ services: dns01proxy: {
 }
 
 _dns01proxyAccounts: {
-	for name, s in services if s.https != _|_ {(name): s.https.domains}
 	for name, h in hosts if h.modules.lego != _|_ {(name): h.cert.domains}
 }
