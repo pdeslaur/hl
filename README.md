@@ -419,8 +419,9 @@ services: media: {
   forgetting old snapshots on every run and pruning on Sundays.
 - **HTTPS.** `https` adds a Caddy sidecar terminating TLS for `domains`, its
   certificates through cloudflare-sts, as its `<spiffeID>:acme` profile allows
-  (implying `spiffe`), proxying to `port` on localhost, or `routes`
-  to other ports; `http3: false` keeps it to HTTP/1.1 and HTTP/2, without
+  (implying `spiffe`); on a network setting `acmePropagationDelay`, Caddy waits
+  that long before looking for a challenge's TXT record. It proxies to `port`
+  on localhost, or `routes` to other ports; `http3: false` keeps it to HTTP/1.1 and HTTP/2, without
   advertising HTTP/3, for a service behind a forwarder of TCP alone.
   `https.auth` puts it behind PocketID SSO with the
   caddy-pocketid plugin, its client authenticated either with a `clientSecret`

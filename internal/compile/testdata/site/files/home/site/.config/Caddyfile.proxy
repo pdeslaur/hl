@@ -65,9 +65,6 @@ www.example.org, example.org {
             url https://cloudflare-sts.example.com
             profile spiffe://example.com/svc/site:acme
         }
-        resolvers 1.1.1.1
-        propagation_delay 2m
-        propagation_timeout 60m
     }
 }
 

@@ -109,9 +109,10 @@ type Call struct {
 
 // Network mirrors schema.#Network.
 type Network struct {
-	VLAN int    `json:"vlan,omitempty"`
-	MTU  int    `json:"mtu,omitempty"`
-	Link string `json:"link"`
+	VLAN                 int    `json:"vlan,omitempty"`
+	MTU                  int    `json:"mtu,omitempty"`
+	Link                 string `json:"link"`
+	ACMEPropagationDelay string `json:"acmePropagationDelay,omitempty"`
 }
 
 // Backup mirrors #Service.backup.
@@ -697,7 +698,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		if err != nil {
 			return err
 		}
-		r.caddy(s.HTTPS, s.MTLS, sts)
+		r.caddy(s.HTTPS, s.MTLS, sts, s.Net.ACMEPropagationDelay)
 		var secrets []string
 		// The Workload API, as a container's workloadAPI gives it, for
 		// cloudflare-sts and a client assertion.
@@ -1296,7 +1297,7 @@ type caddyAuth struct {
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
 
-func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
+func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS, propagationDelay string) {
 	var sp secretParts
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
@@ -1355,15 +1356,16 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
-		"Auth":        auth,
-		"HTTP3":       h.HTTP3,
-		"Limited":     limits,
-		"Domains":     strings.Join(h.Domains, ", "),
-		"Port":        h.Port,
-		"Routes":      routes,
-		"Name":        r.p.Name,
-		"BrokerURL":   sts.URL,
-		"ACMEProfile": sts.SPIFFEID + ":acme",
+		"Auth":             auth,
+		"HTTP3":            h.HTTP3,
+		"Limited":          limits,
+		"Domains":          strings.Join(h.Domains, ", "),
+		"Port":             h.Port,
+		"Routes":           routes,
+		"Name":             r.p.Name,
+		"BrokerURL":        sts.URL,
+		"ACMEProfile":      sts.SPIFFEID + ":acme",
+		"PropagationDelay": propagationDelay,
 	})
 	if err != nil {
 		r.fail(err)

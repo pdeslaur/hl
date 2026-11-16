@@ -54,9 +54,10 @@ type Cert struct {
 
 // Network is a macvlan network. VLAN is 0 for the untagged LAN.
 type Network struct {
-	VLAN int    `json:"vlan,omitempty"`
-	MTU  int    `json:"mtu,omitempty"`
-	Link string `json:"link"`
+	VLAN                 int    `json:"vlan,omitempty"`
+	MTU                  int    `json:"mtu,omitempty"`
+	Link                 string `json:"link"`
+	ACMEPropagationDelay string `json:"acmePropagationDelay,omitempty"`
 }
 
 // HostNames returns the hosts' names, sorted.
