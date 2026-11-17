@@ -581,7 +581,12 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		return err
 	}
 
-	pod := []kv{{"Network", "ns:" + p.NetNS}, {"PodName", s.Name}}
+	// Quadlet stops a pod once its last container exits, which stops the
+	// containers' units rather than letting Restart= bring them back: a
+	// service with a single container would stay down. PodmanArgs= follows
+	// quadlet's own --exit-policy, so it wins on any podman, unlike the
+	// ExitPolicy= key, which older quadlets reject.
+	pod := []kv{{"Network", "ns:" + p.NetNS}, {"PodName", s.Name}, {"PodmanArgs", "--exit-policy=continue"}}
 	// Callees resolve to the loopback their tunnels listen on.
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
 		pod = append(pod, kv{"AddHost", callee + ":127.0.0.1"})

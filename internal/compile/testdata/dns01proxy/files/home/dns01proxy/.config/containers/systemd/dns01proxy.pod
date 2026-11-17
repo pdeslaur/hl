@@ -7,6 +7,7 @@ After=dns01proxy-secrets.service
 [Pod]
 Network=ns:/run/hl/dns01proxy/net
 PodName=dns01proxy
+PodmanArgs=--exit-policy=continue
 
 [Install]
 WantedBy=default.target

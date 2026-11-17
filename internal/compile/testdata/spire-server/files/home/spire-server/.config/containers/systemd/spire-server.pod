@@ -5,6 +5,7 @@ After=spire-server-network-ready.service
 [Pod]
 Network=ns:/run/hl/spire-server/net
 PodName=spire-server
+PodmanArgs=--exit-policy=continue
 
 [Install]
 WantedBy=default.target

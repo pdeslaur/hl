@@ -466,7 +466,9 @@ services: media: {
   names the service in its `ports`, and the service gets the forwarder as its
   peer; it sets only `wireguard.publicKey`, once its host generated the key.
 - **The rest.** An AppArmor local profile, reloaded when it changes; `timeZone`
-  for every container; `sysctls` and `devices` per container.
+  for every container; `sysctls` and `devices` per container. Pods keep
+  running when their last container exits (`--exit-policy=continue`, not
+  quadlet's `stop`), so `Restart=` brings a lone container back.
 
 Every option that fetches SVIDs implies `spiffe`. The module checks references
 when it renders, so `hl check` catches them: container dependencies and
