@@ -308,7 +308,7 @@ references; downloads stay `bundle.Artifact` references.
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use) |
 | `forwarder` | WireGuard (`wg-quick@wg0`) to `peers`, its key generated on the host before it first starts and never leaving it, and the host's whole firewall in nftables: `ports` DNATed to a peer's tunnel addresses without masquerading, only replies leaving the tunnel, TCP MSS clamped, SSH from `sshFrom`, a monthly egress quota on `interface`, and the image's `InstanceServices` rules; `forwarder-firewall.service` loads it, keeping the quota's count across reloads and reboots, with timers saving it every 10 minutes and resetting it on the 1st (UTC). The image's `rules.v4` emptied, and forwarding on with `accept_ra = 2` |
 | `restic` | `restic-succeeded@` and `restic-failed@` units the backups run, pushing the result to a Gatus external endpoint when `report` is set |
-| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (handed over with `LoadCredential=`), a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public`; `gcp-svid`, printing a JWT-SVID as Google's executable-sourced credentials expect |
+| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's x509pop certificate and key (handed over with `LoadCredential=`), a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public`; `gcp-svid`, printing a JWT-SVID as Google's executable-sourced credentials expect; `jwt-svid`, writing one to a file |
 | `spire.#Entries` | CUE only: the registration entries of the services that set `spiffe`, for a reconciler in the SPIRE server's pod, each parented on its host's agent and selecting `systemd:id:user@<uid>.service`; and of those copying backups offsite, `spiffe://<trust domain>/backup/<svc>`, selecting `systemd:id:<svc>-offsite.service` |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
@@ -442,7 +442,10 @@ services: media: {
   adds a ghostunnel client per callee on `127.0.0.1:<localPort>`, which the pod
   resolves under the callee's name. A container whose app fetches
   SVIDs itself sets `workloadAPI`, which mounts the agent's socket and sets
-  `SPIFFE_ENDPOINT_SOCKET`.
+  `SPIFFE_ENDPOINT_SOCKET`; one whose app reads a token from a file at start
+  sets `jwtSVID`, whose `ExecStartPre=` runs the host's `jwt-svid` before each
+  start, writing a JWT-SVID for its `audience` to tmpfs, mounted read-only at
+  its `path`.
 - **Sidecars from elsewhere,** each with the Workload API: `smtp` adds
   [smtp-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/smtp-relay) on
   `127.0.0.1:2525`, sending through cloudflare-sts; `matrix` adds
@@ -468,9 +471,9 @@ services: media: {
 Every option that fetches SVIDs implies `spiffe`. The module checks references
 when it renders, so `hl check` catches them: container dependencies and
 `reloads` name other containers, a container's secrets are the service's,
-`noBackup` names a mounted volume, `workloadAPI` and client assertions need
-`spiffe`, the sidecars' ports are free in the pod, and no container takes a
-sidecar's name.
+`noBackup` names a mounted volume, `workloadAPI`, `jwtSVID` and client
+assertions need `spiffe`, the sidecars' ports are free in the pod, and no
+container takes a sidecar's name.
 
 ### Fleet-wide data
 

@@ -64,6 +64,13 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "uses the Workload API, but svc sets no spiffe",
 	}, {
+		name: "JWT-SVID without spiffe",
+		edit: func(s *Service) {
+			s.Spiffe = nil
+			s.Containers["app"] = Container{Image: "x.io/a", JWTSVID: &JWTSVID{Audience: "aud", Path: "/run/token"}}
+		},
+		want: "sets jwtSVID, but svc sets no spiffe",
+	}, {
 		name: "unknown secret",
 		edit: func(s *Service) {
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"TOKEN,type=env"}}

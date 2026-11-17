@@ -1,8 +1,9 @@
 package lab
 
 // A VPN exit node: no domain, and a container running as root that
-// forwards packets. It calls the site's API over mTLS, and the media
-// service only for a GET of its ping path.
+// forwards packets, joining its network with a JWT-SVID it reads from a
+// file. It calls the site's API over mTLS, and the media service only for a
+// GET of its ping path.
 services: exitnode: {
 	uid:     2003
 	network: "dmz"
@@ -10,7 +11,6 @@ services: exitnode: {
 		site: {}
 		media: {}
 	}
-	secrets: AUTHKEY: op: "ExitNode/AUTHKEY"
 	containers: node: {
 		image: "docker.io/example/exitnode:latest"
 		user:  ""
@@ -20,7 +20,11 @@ services: exitnode: {
 			add: ["NET_ADMIN", "NET_RAW"]
 		}
 		devices: ["/dev/net/tun"]
-		secrets: ["AUTHKEY,type=env,target=NODE_AUTHKEY"]
+		env: NODE_ID_TOKEN: "file:/run/node/id-token"
+		jwtSVID: {
+			audience: "vpn.example"
+			path:     "/run/node/id-token"
+		}
 		sysctls: [
 			"net.ipv4.ip_forward=1",
 			"net.ipv6.conf.all.forwarding=1",

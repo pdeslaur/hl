@@ -357,9 +357,16 @@ type Container struct {
 	ReloadSignal    string   `json:"reloadSignal,omitempty"`
 	Reloads         []string `json:"reloads"`
 	WorkloadAPI     bool     `json:"workloadAPI"`
+	JWTSVID         *JWTSVID `json:"jwtSVID,omitempty"`
 	StartTimeout    string   `json:"startTimeout,omitempty"`
 	Relabel         bool     `json:"relabel"`
 	Volumes         Ordered  `json:"volumes"`
+}
+
+// JWTSVID mirrors #Container.jwtSVID.
+type JWTSVID struct {
+	Audience string `json:"audience"`
+	Path     string `json:"path"`
 }
 
 // paths are the names and locations derived from the service's name and uid.
@@ -651,6 +658,12 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
 			env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
 		}
+		// Written by ExecStartPre=, before podman creates the container, so
+		// the mount's source exists, and fresh each start.
+		svid := s.svidFile(n)
+		if c.JWTSVID != nil {
+			vols = append(vols, svid+":"+c.JWTSVID.Path+":ro")
+		}
 		spec := containerSpec{
 			image:           c.Image,
 			addCapability:   c.Caps.Add,
@@ -675,6 +688,9 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			volume:          vols,
 		}
 		u := s.containerUnit(spec)
+		if c.JWTSVID != nil {
+			u.service = append(u.service, kv{"ExecStartPre", spire.JWTSVID + " " + c.JWTSVID.Audience + " " + svid})
+		}
 		units := func(key string, containers []string) {
 			for _, d := range containers {
 				u.unit = append(u.unit, kv{key, s.Name + "-" + d + ".service"})
@@ -936,6 +952,12 @@ func cloudflaredConfig(domains []string) (string, error) {
 // secretsDir holds the env files of the service's derived secrets, on tmpfs.
 func (s *Service) secretsDir() string {
 	return fmt.Sprintf("/run/user/%d/secrets", s.UID)
+}
+
+// svidFile is where a container setting jwtSVID has its JWT-SVID written, on
+// tmpfs.
+func (s *Service) svidFile(container string) string {
+	return fmt.Sprintf("/run/user/%d/svids/%s.jwt", s.UID, container)
 }
 
 // derivedEnvFile returns the env file a container listing a derived secret
@@ -1398,6 +1420,9 @@ func (s *Service) checkContainer(name string, c Container) error {
 	}
 	if c.WorkloadAPI && s.Spiffe == nil {
 		return fmt.Errorf("container %s uses the Workload API, but %s sets no spiffe", name, s.Name)
+	}
+	if c.JWTSVID != nil && s.Spiffe == nil {
+		return fmt.Errorf("container %s sets jwtSVID, but %s sets no spiffe", name, s.Name)
 	}
 	for _, line := range c.Secrets {
 		secret, _, _ := strings.Cut(line, ",")

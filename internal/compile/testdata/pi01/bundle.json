@@ -244,6 +244,12 @@
       "contents": "files/usr/local/libexec/spire/gcp-svid"
     },
     {
+      "path": "/usr/local/libexec/spire/jwt-svid",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/libexec/spire/jwt-svid"
+    },
+    {
       "path": "/var/lib/lego/install-cert",
       "owner": "root:root",
       "mode": "0755",

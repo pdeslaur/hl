@@ -5,16 +5,18 @@ AddCapability=NET_RAW
 AddDevice=/dev/net/tun
 AutoUpdate=registry
 ContainerName=exitnode-node
+Environment=NODE_ID_TOKEN=file:/run/node/id-token
 NoNewPrivileges=true
 Pod=exitnode.pod
 Pull=newer
-Secret=AUTHKEY,type=env,target=NODE_AUTHKEY
 Sysctl=net.ipv4.ip_forward=1
 Sysctl=net.ipv6.conf.all.forwarding=1
 Volume=exitnode-state.volume:/var/lib/node:z
+Volume=/run/user/2003/svids/node.jwt:/run/node/id-token:ro
 
 [Service]
 Restart=always
+ExecStartPre=/usr/local/libexec/spire/jwt-svid vpn.example /run/user/2003/svids/node.jwt
 
 [Install]
 WantedBy=default.target

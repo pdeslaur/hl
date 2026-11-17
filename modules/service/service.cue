@@ -394,6 +394,14 @@ import (
 	// read-only and not relabeled, and SPIFFE_ENDPOINT_SOCKET pointing at
 	// it. Needs spiffe.
 	workloadAPI: *false | bool
+	// Writes a JWT-SVID of the service for audience each time the container
+	// starts, fetched from the host SPIRE agent before the container is
+	// created, and mounts it read-only at path: for an app reading a token
+	// from a file at start, which can't fetch it itself. Needs spiffe.
+	jwtSVID?: {
+		audience: =~"^[A-Za-z0-9._:/-]+$"
+		path:     =~"^/"
+	}
 	// systemd's TimeoutStartSec, e.g. "5min".
 	startTimeout?: string
 	// Mount target → a named volume of the service, a path on the host, or a

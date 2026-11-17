@@ -254,20 +254,6 @@
       "contents": "files/home/exitnode/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
-  "secrets": [
-    {
-      "user": "exitnode",
-      "name": "AUTHKEY",
-      "unit": "exitnode-pod.service",
-      "parts": [
-        {
-          "secret": {
-            "ref": "ExitNode/AUTHKEY"
-          }
-        }
-      ]
-    }
-  ],
   "units": [
     {
       "manager": {

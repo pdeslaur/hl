@@ -26,6 +26,8 @@ const (
 	// GCPSVID prints a JWT-SVID for the audience it is given, as Google's
 	// executable-sourced credentials expect.
 	GCPSVID = "/usr/local/libexec/spire/gcp-svid"
+	// JWTSVID writes a JWT-SVID for the audience it is given to a file.
+	JWTSVID = "/usr/local/libexec/spire/jwt-svid"
 )
 
 // Agent mirrors #Agent.
@@ -49,7 +51,8 @@ type Agent struct {
 // and key, and its systemd service, restarted when any of them changes.
 // systemd creates the data directory and the socket's directory; the key,
 // readable only by root, reaches the agent's user as a credential.
-// It also installs gcp-svid, for units fetching GCP credentials with their SVIDs.
+// It also installs gcp-svid, for units fetching GCP credentials with their
+// SVIDs, and jwt-svid, for containers reading their JWT-SVIDs from files.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("spire.agent doesn't support %s's init, %s", h.Name, h.Platform.Init)
@@ -82,9 +85,17 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Restart, Enable: true})
 
 	// For services authenticating to GCP with their SVIDs, such as offsite
-	// backups.
+	// backups, and containers reading their JWT-SVIDs from files.
 	b.Package("jq")
 	b.Dir(bundle.Dir{Path: "/usr/local/libexec/spire", Owner: modules.RootOwner, Mode: 0o755})
-	svid := bundle.File{Path: GCPSVID, Owner: modules.RootOwner, Mode: 0o755}
-	return b.Template(svid, tmpl, "gcp-svid.tmpl", map[string]string{"Bin": bin, "Socket": SocketDir + "/api.sock"})
+	args := map[string]string{"Bin": bin, "Socket": SocketDir + "/api.sock"}
+	for _, f := range []struct{ path, tmpl string }{
+		{GCPSVID, "gcp-svid.tmpl"},
+		{JWTSVID, "jwt-svid.tmpl"},
+	} {
+		if err := b.Template(bundle.File{Path: f.path, Owner: modules.RootOwner, Mode: 0o755}, tmpl, f.tmpl, args); err != nil {
+			return err
+		}
+	}
+	return nil
 }
