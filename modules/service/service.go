@@ -326,6 +326,7 @@ type Auth struct {
 	BypassHeaders   map[string]modules.Secret `json:"bypassHeaders"`
 	SetHeaders      map[string]modules.Secret `json:"setHeaders"`
 	CookieDomain    string                    `json:"cookieDomain,omitempty"`
+	Refresh         bool                      `json:"refresh"`
 	TouchIcon       string                    `json:"touchIcon,omitempty"`
 }
 
@@ -1322,6 +1323,7 @@ var touchIconPaths = []string{"/apple-touch-icon.png", "/apple-touch-icon-precom
 type caddyAuth struct {
 	Issuer, ClientID, CookieDomain string
 	ClientAssertion                string
+	Refresh                        bool
 	TouchIcon, TouchIconPaths      string
 	BypassPaths, BypassQuery       string
 	BypassHeaders, SetHeaders      []caddyHeader
@@ -1353,6 +1355,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 			ClientID:        a.ClientID,
 			ClientAssertion: a.ClientAssertion,
 			CookieDomain:    a.CookieDomain,
+			Refresh:         a.Refresh,
 			TouchIcon:       a.TouchIcon,
 			TouchIconPaths:  iconPaths,
 			BypassPaths:     strings.Join(bypassPaths, " "),

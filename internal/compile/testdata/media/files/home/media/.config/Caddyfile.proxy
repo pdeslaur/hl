@@ -20,6 +20,7 @@ media.example.com {
             client_id     00000000-0000-0000-0000-000000000001
             client_assertion spiffe
             cookie_domain media.example.com
+            refresh
             set_header Authorization "«op:Media/AUTHORIZATION»"
         }
         reverse_proxy localhost:8000

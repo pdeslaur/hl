@@ -35,6 +35,8 @@
 {{- end}}
 {{- if .Auth.CookieDomain}}
             cookie_domain {{.Auth.CookieDomain}}
+{{- end}}{{if .Auth.Refresh}}
+            refresh
 {{- end}}{{range .Auth.SetHeaders}}
             set_header {{.Name}} "{{.Value}}"
 {{- end}}
@@ -58,6 +60,8 @@
 {{- end}}
 {{- if .Auth.CookieDomain}}
         cookie_domain {{.Auth.CookieDomain}}
+{{- end}}{{if .Auth.Refresh}}
+        refresh
 {{- end}}{{range .Auth.SetHeaders}}
         set_header {{.Name}} "{{.Value}}"
 {{- end}}

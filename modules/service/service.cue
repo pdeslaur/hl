@@ -325,6 +325,10 @@ import (
 	setHeaders: [string]: schema.#Secret
 	// Shares the session cookie with sibling domains, e.g. nzbget.philde.net.
 	cookieDomain?: string
+	// Renews an expired session with PocketID's refresh token instead of
+	// redirecting to log in, which breaks the app's fetches, form posts and
+	// WebSockets.
+	refresh: *true | bool
 	// The app's icon, e.g. "/img/icon.png", served without SSO at
 	// /apple-touch-icon.png, for apps whose pages don't name one: Safari asks
 	// there for its favorites' icons, and would get PocketID's.
