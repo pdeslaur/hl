@@ -676,13 +676,16 @@ func TestPrintColors(t *testing.T) {
 		{Kind: bundle.Create, Path: "/a"},
 		{Kind: bundle.Remove, Path: "/b"},
 		{Kind: bundle.Adopt, Path: "/c"},
+		{Kind: bundle.Record, Path: "/d"},
 	}}
 	var out bytes.Buffer
 	Print(&out, "test", nil, rep, true)
 	for _, want := range []string{
+		"test: 2 changes, 0 unit actions applied (1 files adopted) (1 files recorded)\n",
 		"\x1b[32m  + create  /a\x1b[0m\n",
 		"\x1b[31m  - remove  /b\x1b[0m\n",
 		"\n  = adopt   /c\n",
+		"\n  = record  /d\n",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%q", want, out.String())

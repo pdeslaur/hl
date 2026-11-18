@@ -331,8 +331,10 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			}
 		case st.Mode.Perm() != f.Mode.Perm() || st.uid != uid || st.gid != gid:
 			op.attrs, c.Kind, c.Reason = true, bundle.Update, attrsReason(st, f.Owner, uid, gid, f.Mode)
-		case !managed || !sameEntry(prev, manifestFile(f, res.Scope)):
+		case !managed || prev.Scope != res.Scope:
 			c.Kind = bundle.Adopt
+		case !sameEntry(prev, manifestFile(f, res.Scope)):
+			c.Kind = bundle.Record
 		default:
 			continue
 		}

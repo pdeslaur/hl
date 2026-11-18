@@ -136,6 +136,9 @@ const (
 	Restore ChangeKind = "restore"
 	// Adopt records a file that already matches without writing it.
 	Adopt ChangeKind = "adopt"
+	// Record updates the manifest's entry of a file that already matches,
+	// e.g. the unit it restarts, without writing it.
+	Record ChangeKind = "record"
 	// Remove deletes a file of the bundle's scope that left the bundle.
 	Remove ChangeKind = "remove"
 )
@@ -152,7 +155,7 @@ type Change struct {
 }
 
 // Writes reports whether the change modifies the host.
-func (c Change) Writes() bool { return c.Kind != Adopt }
+func (c Change) Writes() bool { return c.Kind != Adopt && c.Kind != Record }
 
 // Action is a unit command the agent runs or would run.
 type Action struct {

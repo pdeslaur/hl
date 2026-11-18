@@ -269,6 +269,21 @@ func TestAdoptExistingFiles(t *testing.T) {
 	assertEqual(t, "changes after adopting", changes(rep), []string(nil))
 }
 
+func TestRecordChangedEntry(t *testing.T) {
+	fx := newFixture(t)
+	s := fx.baseSpec()
+	fx.apply(s, false)
+	fx.units()
+
+	s.files["/data/tool.conf"] = file{data: "a=1\n", mode: 0o644, unit: "S15firewall"}
+	rep := fx.apply(s, false)
+	assertEqual(t, "changes", changes(rep), []string{"record /data/tool.conf"})
+	assertEqual(t, "units", fx.units(), []string{"S99tool start", "S15firewall start"})
+
+	rep = fx.apply(s, false)
+	assertEqual(t, "changes after recording", changes(rep), []string(nil))
+}
+
 func TestDriftAndRestore(t *testing.T) {
 	fx := newFixture(t)
 	s := fx.baseSpec()

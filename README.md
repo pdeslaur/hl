@@ -611,7 +611,10 @@ hold up the rest. Steps that don't apply to a platform are skipped:
    - *create* a missing file; *restore* one the manifest lists but that is missing;
    - *update* one whose contents differ (noted "modified on host" when disk also
      differs from the manifest) or whose owner or mode differ;
-   - *adopt* one that already matches but isn't in the manifest, without writing it;
+   - *adopt* one that already matches but isn't in the manifest, or is another
+     scope's, without writing it;
+   - *record* one that already matches but whose manifest entry differs, e.g. the
+     unit it restarts, without writing it;
    - *remove* a manifest entry of the bundle's scope that left the bundle, unless
      another bundle of the exchange claims it: a file moving scope is handed over.
 4. **Dirs**: create and chmod/chown. Missing parents are created 0755 with the

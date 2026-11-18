@@ -14,6 +14,7 @@ var symbols = map[bundle.ChangeKind]string{
 	bundle.Update:  "~",
 	bundle.Restore: "+",
 	bundle.Adopt:   "=",
+	bundle.Record:  "=",
 	bundle.Remove:  "-",
 }
 
@@ -61,13 +62,16 @@ func paintDiff(diff string) string {
 // is set. Starting a unit that is already running is not shown: only
 // restarts and stops are.
 func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report, color bool) {
-	var writes, adopts, actions int
+	var writes, adopts, records, actions int
 	var body strings.Builder
 	for _, c := range rep.Changes {
-		if c.Writes() {
+		switch {
+		case c.Writes():
 			writes++
-		} else {
+		case c.Kind == bundle.Adopt:
 			adopts++
+		default:
+			records++
 		}
 		line := fmt.Sprintf("  %s %-7s %s", symbols[c.Kind], c.Kind, c.Path)
 		if c.Reason != "" {
@@ -108,6 +112,9 @@ func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report, color 
 	}
 	if adopts > 0 {
 		fmt.Fprintf(w, " (%d files adopted)", adopts)
+	}
+	if records > 0 {
+		fmt.Fprintf(w, " (%d files recorded)", records)
 	}
 	fmt.Fprintln(w)
 	io.WriteString(w, body.String())
