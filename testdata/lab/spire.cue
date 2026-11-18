@@ -48,8 +48,8 @@ _entries: spire.#Entries & {
 	"hosts": {for n, h in hosts {(n): services: h.services}}
 	agents: {
 		pi01: [
-			(spire.#X509PopAgentID & {trustDomain: _spire.trustDomain, host: "pi01"}).id,
 			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01}).id,
+			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01Next}).id,
 		]
 		pi02: [(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi02}).id]
 	}
@@ -60,8 +60,9 @@ _entries: spire.#Entries & {
 	}}}
 }
 
-// DevID certificates made by hl host devid: pi01 is moving to tpm_devid, so
-// its services' entries are repeated for both of its agent's IDs.
+// DevID certificates made by hl host devid. pi01's is being replaced, as
+// after its TPM was cleared, so its services' entries are repeated for both
+// of its agent's IDs until it attests with the new one.
 _devid: {
 	pi01: """
 		-----BEGIN CERTIFICATE-----
@@ -85,6 +86,18 @@ _devid: {
 		BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQDF5m4z3LC6Bz7HT7To
 		GyZ2wCx7zFl9UuzZ2Fu4OR1p7gIhAIuwexpmxW9bO7F0tvmPueT95bJ9td6RYkoD
 		KglUMQw2
+		-----END CERTIFICATE-----
+		"""
+	pi01Next: """
+		-----BEGIN CERTIFICATE-----
+		MIIBUTCB+KADAgECAhRZSSsHA5J1N7h6YBvDdce5Dntz/jAKBggqhkjOPQQDAjAP
+		MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxNDgwMloXDTI2MTExOTIxNDgwMlow
+		DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDcu6gy2
+		JPf3pevVBNYW9DSsG64ZLLRcp4F51tWAU1rA5t2GOZwyzJT5hTkUsG9yD9mMPi8S
+		9/E4ll1VDc7jWh6jMjAwMB0GA1UdDgQWBBSU6dZKQOuGHCm2BYjbnFa8BA+gqTAP
+		BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIQCR3v87FOx+uIWKmhMS
+		HoxShJYs+T9i4F7tdL4bYksXCQIgK9fMVfl594u18TkOS3Ik/iUpdiCXnH3Kame9
+		AdGKIGE=
 		-----END CERTIFICATE-----
 		"""
 }

@@ -1,5 +1,3 @@
-| `spire.#Entries` ||
-| `spire.#X509PopAgentID`, `spire.#DevIDAgentID` | CUE only: an agent's ID from its host's name, or from its DevID certificate's SHA-1 |
 # hl
 
 `hl` (short for "homelab") deploys a homelab from a spec written in CUE. It
@@ -310,9 +308,9 @@ references; downloads stay `bundle.Artifact` references.
 | `nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use) |
 | `forwarder` | WireGuard (`wg-quick@wg0`) to `peers`, its key generated on the host before it first starts and never leaving it, and the host's whole firewall in nftables: `ports` DNATed to a peer's tunnel addresses without masquerading, only replies leaving the tunnel, TCP MSS clamped, SSH from `sshFrom`, a monthly egress quota on `interface`, and the image's `InstanceServices` rules; `forwarder-firewall.service` loads it, keeping the quota's count across reloads and reboots, with timers saving it every 10 minutes and resetting it on the 1st (UTC). The image's `rules.v4` emptied, and forwarding on with `accept_ra = 2` |
 | `restic` | `restic-succeeded@` and `restic-failed@` units the backups run, pushing the result to a Gatus external endpoint when `report` is set |
-| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's identity: an x509pop certificate and key (handed over with `LoadCredential=`), or a DevID's certificate and TPM blobs from `hl host devid`, with `tpm-udev`, the unit reaching `/dev/tpmrm0` as its only device beyond the pseudo-devices (`DevicePolicy=closed`, group `tss`); a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public`; `gcp-svid`, printing a JWT-SVID as Google's executable-sourced credentials expect; `jwt-svid`, writing one to a file |
+| `spire.agent` | the SPIRE agent from a pinned release, its config and the host's DevID certificate and TPM blobs from `hl host devid`, attesting with `tpm_devid`; `tpm-udev`, the unit reaching `/dev/tpmrm0` as its only device beyond the pseudo-devices (`DevicePolicy=closed`, group `tss`); a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public`; `gcp-svid`, printing a JWT-SVID as Google's executable-sourced credentials expect; `jwt-svid`, writing one to a file |
 | `spire.#Entries` | CUE only: the registration entries of the services that set `spiffe`, for a reconciler in the SPIRE server's pod, each parented on its host's agent, repeated for each ID it may hold (`-1`, `-2`... after the first), and selecting `systemd:id:user@<uid>.service`; and of those copying backups offsite, `spiffe://<trust domain>/backup/<svc>`, selecting `systemd:id:<svc>-offsite.service` |
-| `spire.#X509PopAgentID`, `spire.#DevIDAgentID` | CUE only: an agent's ID, from its host's name, or from the SHA-1 of its DevID certificate |
+| `spire.#DevIDAgentID` | CUE only: an agent's ID, from the SHA-1 of its DevID certificate |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
 A module needing a program declares its Debian package with `b.Package(...)`.

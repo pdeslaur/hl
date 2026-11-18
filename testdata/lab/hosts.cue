@@ -91,9 +91,10 @@ hosts: pi01: {
 			trustDomain: "example.com"
 			server: address: "spire-server.example.com"
 			trustBundleURL: "https://oidc.example.com/keys"
-			x509pop: {
-				certificate: "-----BEGIN CERTIFICATE-----\npi01\n-----END CERTIFICATE-----\n"
-				key: op: "SPIRE/PI01_X509POP_KEY"
+			tpmDevID: {
+				certificate: _devid.pi01
+				public:      '\x00\x23\x00\x0b\x00\x04\x00\x72\x01'
+				private:     '\x00\x20\xca\xfe'
 			}
 		}
 	}

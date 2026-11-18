@@ -15,14 +15,6 @@ agent {
 }
 
 plugins {
-{{- if .X509Pop}}
-    NodeAttestor "x509pop" {
-        plugin_data {
-            certificate_path = "/etc/spire-agent/x509pop.pem"
-            private_key_path = "/run/credentials/spire-agent.service/x509pop.key"
-        }
-    }
-{{- else}}
     # The DevID key lives in the TPM; its blobs load only there.
     NodeAttestor "tpm_devid" {
         plugin_data {
@@ -32,7 +24,6 @@ plugins {
             devid_priv_path = "/etc/spire-agent/devid.priv"
         }
     }
-{{- end}}
 
     # Persists the agent's SVID, so a restart needs neither the internet nor
     # a new attestation.

@@ -34,7 +34,7 @@ services: site: {
 		tunnel: token: op: "Site/CLOUDFLARE_TUNNEL_TOKEN"
 	}
 	files: {
-		"Caddyfile":  _ @embed(file=site/Caddyfile, type=text)
+		"Caddyfile": _ @embed(file=site/Caddyfile, type=text)
 		// Served from disk: a new page needs no restart. The directory is
 		// mounted, as hl replaces the file.
 		"www/index.html": {

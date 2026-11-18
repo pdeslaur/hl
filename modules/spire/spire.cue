@@ -53,14 +53,6 @@ import (
 	]}], 1)
 }
 
-// #X509PopAgentID is the ID of an agent attesting with x509pop, its
-// certificate's common name being the host's name.
-#X509PopAgentID: {
-	trustDomain: string
-	host:        string
-	id:          "spiffe://\(trustDomain)/spire/agent/x509pop/\(host)"
-}
-
 // #DevIDAgentID is the ID of an agent attesting with tpm_devid: it ends with
 // the hex SHA-1 of the DevID certificate's DER.
 #DevIDAgentID: {
@@ -72,9 +64,9 @@ import (
 }
 
 // #Agent runs the SPIRE agent as a hardened systemd service with its own
-// user. It attests the host with x509pop or tpm_devid, and serves the
-// Workload API to every service at /run/spire/agent/public/api.sock,
-// attesting workloads by their systemd unit and unix user.
+// user. It attests the host with tpm_devid, and serves the Workload API to
+// every service at /run/spire/agent/public/api.sock, attesting workloads by
+// their systemd unit and unix user.
 #Agent: {
 	module: "spire.agent"
 	// The agent's user and group: static, since the system bus refuses
@@ -90,17 +82,10 @@ import (
 	// The server's bundle in the spiffe format, fetched only when the agent
 	// has none saved: on first start, or after losing its data directory.
 	trustBundleURL: =~"^https://"
-	// The host's identity, proven with one of two node attestors. x509pop: a
-	// self-signed certificate whose common name is the host's name, listed in
-	// the server's agents.pem, and its private key.
-	x509pop?: {
-		certificate: string
-		key:         schema.#Secret
-	}
-	// tpm_devid: a DevID made in the host's TPM by `hl host devid`, its
+	// The host's identity: a DevID made in its TPM by `hl host devid`, its
 	// certificate listed in the server's DevID bundle, and the key's blobs,
 	// which only that TPM can load.
-	tpmDevID?: {
+	tpmDevID: {
 		certificate: string
 		public:      bytes
 		private:     bytes

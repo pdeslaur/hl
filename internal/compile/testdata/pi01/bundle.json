@@ -11,6 +11,7 @@
     "curl",
     "isc-dhcp-client",
     "nfs-common",
+    "tpm-udev",
     "jq"
   ],
   "users": [
@@ -207,18 +208,25 @@
       }
     },
     {
-      "path": "/etc/spire-agent/x509pop.pem",
+      "path": "/etc/spire-agent/devid.pem",
       "owner": "root:root",
       "mode": "0644",
       "unit": "spire-agent.service",
-      "contents": "files/etc/spire-agent/x509pop.pem"
+      "contents": "files/etc/spire-agent/devid.pem"
     },
     {
-      "path": "/etc/spire-agent/x509pop.key",
+      "path": "/etc/spire-agent/devid.pub",
       "owner": "root:root",
-      "mode": "0600",
+      "mode": "0644",
       "unit": "spire-agent.service",
-      "contents": "files/etc/spire-agent/x509pop.key"
+      "contents": "files/etc/spire-agent/devid.pub"
+    },
+    {
+      "path": "/etc/spire-agent/devid.priv",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/devid.priv"
     },
     {
       "path": "/etc/spire-agent/agent.conf",

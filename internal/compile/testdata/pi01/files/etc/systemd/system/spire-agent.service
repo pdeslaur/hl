@@ -18,7 +18,8 @@ StateDirectoryMode=0700
 RuntimeDirectory=spire/agent/public
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
-LoadCredential=x509pop.key:/etc/spire-agent/x509pop.key
+# tpm-udev gives /dev/tpmrm0 to tss.
+SupplementaryGroups=tss
 
 # Attestation reads /proc and asks systemd over the system bus, and the
 # DevID needs the TPM; nothing more.
@@ -27,7 +28,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# PrivateDevices= would hide the TPM: the pseudo-devices and it alone.
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
