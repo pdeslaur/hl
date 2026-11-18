@@ -40,17 +40,24 @@ type Agent struct {
 		Port    int    `json:"port"`
 	} `json:"server"`
 	TrustBundleURL string `json:"trustBundleURL"`
-	X509Pop        struct {
+	X509Pop        *struct {
 		Certificate string         `json:"certificate"`
 		Key         modules.Secret `json:"key"`
 	} `json:"x509pop"`
+	TPMDevID *struct {
+		Certificate string `json:"certificate"`
+		Public      []byte `json:"public"`
+		Private     []byte `json:"private"`
+	} `json:"tpmDevID"`
 	AvailabilityTarget string `json:"availabilityTarget"`
 }
 
-// Render adds the agent's user, binary, config, the host's x509pop certificate
-// and key, and its systemd service, restarted when any of them changes.
-// systemd creates the data directory and the socket's directory; the key,
-// readable only by root, reaches the agent's user as a credential.
+// Render adds the agent's user, binary, config, the host's identity and its
+// systemd service, restarted when any of them changes. systemd creates the
+// data directory and the socket's directory. An x509pop key, readable only by
+// root, reaches the agent's user as a credential; a DevID's blobs are useless
+// off the TPM, which the agent opens through the tss group, and tpm-udev
+// gives /dev/tpmrm0 to that group.
 // It also installs gcp-svid, for units fetching GCP credentials with their
 // SVIDs, and jwt-svid, for containers reading their JWT-SVIDs from files.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
@@ -65,10 +72,28 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	b.File(bundle.File{Path: bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
 	b.Dir(bundle.Dir{Path: conf, Owner: modules.RootOwner, Mode: 0o755})
-	b.File(bundle.File{Path: conf + "/x509pop.pem", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
-		Parts: []bundle.Part{bundle.Text(a.X509Pop.Certificate)}})
-	b.File(bundle.File{Path: conf + "/x509pop.key", Owner: modules.RootOwner, Mode: 0o600, Unit: unit,
-		Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.X509Pop.Key.Op}}, bundle.Text("\n")}})
+	switch {
+	case a.X509Pop != nil && a.TPMDevID == nil:
+		b.File(bundle.File{Path: conf + "/x509pop.pem", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
+			Parts: []bundle.Part{bundle.Text(a.X509Pop.Certificate)}})
+		b.File(bundle.File{Path: conf + "/x509pop.key", Owner: modules.RootOwner, Mode: 0o600, Unit: unit,
+			Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.X509Pop.Key.Op}}, bundle.Text("\n")}})
+	case a.TPMDevID != nil && a.X509Pop == nil:
+		b.Package("tpm-udev")
+		for _, f := range []struct {
+			name string
+			part bundle.Part
+		}{
+			{"devid.pem", bundle.Text(a.TPMDevID.Certificate)},
+			{"devid.pub", bundle.Bytes(a.TPMDevID.Public)},
+			{"devid.priv", bundle.Bytes(a.TPMDevID.Private)},
+		} {
+			b.File(bundle.File{Path: conf + "/" + f.name, Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
+				Parts: []bundle.Part{f.part}})
+		}
+	default:
+		return fmt.Errorf("spire.agent on %s needs one of x509pop and tpmDevID", h.Name)
+	}
 
 	for _, f := range []struct {
 		path, tmpl string

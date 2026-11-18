@@ -73,6 +73,7 @@ func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 					continue
 				}
 				buf.WriteString(p.Text)
+				buf.Write(p.Data)
 			}
 			sf.Contents = "files" + f.Path
 			out[sf.Contents] = buf.Bytes()

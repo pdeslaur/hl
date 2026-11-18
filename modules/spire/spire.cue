@@ -1,7 +1,11 @@
 package spire
 
 import (
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/hex"
 	"list"
+	"strings"
 
 	"github.com/pdeslaur/home-infra/hl/schema"
 )
@@ -15,35 +19,62 @@ import (
 // spiffe://<trust domain>/backup/<name>, selecting its offsite unit: a system
 // unit, so the service's own processes can't obtain it. Sorted by service, so
 // a move changes only its entries.
+//
+// A host's agent may hold one of several IDs, as while it moves to another
+// node attestor: each entry is then repeated for each ID. The first keeps the
+// entry's ID, the others get -1, -2...: once a host has one again, its
+// entries keep their IDs and the reconciler only changes their parents.
 #Entries: {
 	trustDomain: string
 	// Where services run, and their uids.
 	hosts: [string]: services: [...string]
 	services: [string]: {uid: int, spiffe?: {}, offsite?: {}}
+	// The IDs each host's agent may hold.
+	agents: [string]: [string, ...string]
 
 	// The prefix of the entry IDs the reconciler owns.
 	prefix: "hl-"
 	_placement: {for h, host in hosts for s in host.services {(s): h}}
 	entries: list.FlattenN([for s in list.SortStrings([for s, _ in _placement {s}]) {[
-		if services[s].spiffe != _|_ {
-			id:       "\(prefix)svc-\(s)"
+		for i, parent in agents[_placement[s]] if services[s].spiffe != _|_ {
+			if i == 0 {id: "\(prefix)svc-\(s)"}
+			if i > 0 {id: "\(prefix)svc-\(s)-\(i)"}
 			spiffeID: "spiffe://\(trustDomain)/svc/\(s)"
-			parentID: "spiffe://\(trustDomain)/spire/agent/x509pop/\(_placement[s])"
+			parentID: parent
 			selectors: ["systemd:id:user@\(services[s].uid).service"]
 		},
-		if services[s].offsite != _|_ {
-			id:       "\(prefix)backup-\(s)"
+		for i, parent in agents[_placement[s]] if services[s].offsite != _|_ {
+			if i == 0 {id: "\(prefix)backup-\(s)"}
+			if i > 0 {id: "\(prefix)backup-\(s)-\(i)"}
 			spiffeID: "spiffe://\(trustDomain)/backup/\(s)"
-			parentID: "spiffe://\(trustDomain)/spire/agent/x509pop/\(_placement[s])"
+			parentID: parent
 			selectors: ["systemd:id:\(s)-offsite.service"]
 		},
 	]}], 1)
 }
 
+// #X509PopAgentID is the ID of an agent attesting with x509pop, its
+// certificate's common name being the host's name.
+#X509PopAgentID: {
+	trustDomain: string
+	host:        string
+	id:          "spiffe://\(trustDomain)/spire/agent/x509pop/\(host)"
+}
+
+// #DevIDAgentID is the ID of an agent attesting with tpm_devid: it ends with
+// the hex SHA-1 of the DevID certificate's DER.
+#DevIDAgentID: {
+	trustDomain: string
+	// The DevID certificate, in PEM.
+	certificate: string
+	_body: strings.Join([for l in strings.Split(strings.TrimSpace(certificate), "\n") if !strings.HasPrefix(l, "-----") {l}], "")
+	id: "spiffe://\(trustDomain)/spire/agent/tpm_devid/\(hex.Encode(sha1.Sum(base64.Decode(null, _body))))"
+}
+
 // #Agent runs the SPIRE agent as a hardened systemd service with its own
-// user. It attests the host with x509pop, and serves the Workload API to every
-// service at /run/spire/agent/public/api.sock, attesting workloads by their
-// systemd unit and unix user.
+// user. It attests the host with x509pop or tpm_devid, and serves the
+// Workload API to every service at /run/spire/agent/public/api.sock,
+// attesting workloads by their systemd unit and unix user.
 #Agent: {
 	module: "spire.agent"
 	// The agent's user and group: static, since the system bus refuses
@@ -59,11 +90,20 @@ import (
 	// The server's bundle in the spiffe format, fetched only when the agent
 	// has none saved: on first start, or after losing its data directory.
 	trustBundleURL: =~"^https://"
-	// The host's identity: a self-signed certificate whose common name is the
-	// host's name, listed in the server's agents.pem, and its private key.
-	x509pop: {
+	// The host's identity, proven with one of two node attestors. x509pop: a
+	// self-signed certificate whose common name is the host's name, listed in
+	// the server's agents.pem, and its private key.
+	x509pop?: {
 		certificate: string
 		key:         schema.#Secret
+	}
+	// tpm_devid: a DevID made in the host's TPM by `hl host devid`, its
+	// certificate listed in the server's DevID bundle, and the key's blobs,
+	// which only that TPM can load.
+	tpmDevID?: {
+		certificate: string
+		public:      bytes
+		private:     bytes
 	}
 	// How long SVIDs must outlast an outage of the server; at least 24h.
 	availabilityTarget: *"24h" | =~"^[0-9]+h$"

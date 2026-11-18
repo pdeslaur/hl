@@ -153,7 +153,7 @@ func render(parts []bundle.Part, values map[string]string) ([]byte, error) {
 	var wg sync.WaitGroup
 	for i, p := range parts {
 		if p.Secret == nil {
-			out[i] = p.Text
+			out[i] = p.Text + string(p.Data)
 			continue
 		}
 		v, ok := values[p.Secret.Ref]

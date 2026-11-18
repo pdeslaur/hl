@@ -20,7 +20,8 @@ RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 LoadCredential=x509pop.key:/etc/spire-agent/x509pop.key
 
-# Attestation reads /proc and asks systemd over the system bus; nothing more.
+# Attestation reads /proc and asks systemd over the system bus, and the
+# DevID needs the TPM; nothing more.
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

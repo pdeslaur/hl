@@ -105,6 +105,13 @@ func compare(path string, v cue.Value, typ reflect.Type, skip map[string]bool) [
 		}
 		return nil
 	}
+	// encoding/json decodes []byte from base64, as CUE exports bytes.
+	if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
+		if kind&cue.BytesKind == 0 {
+			return []string{fmt.Sprintf("%s: Go %s, CUE %s", label(path), typ, kind)}
+		}
+		return nil
+	}
 	want := map[reflect.Kind]cue.Kind{
 		reflect.String: cue.StringKind,
 		reflect.Bool:   cue.BoolKind,

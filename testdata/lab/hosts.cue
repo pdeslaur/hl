@@ -103,8 +103,26 @@ hosts: pi01: {
 hosts: pi02: {
 	// A certificate with more than one domain.
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
-	// Backups reporting nowhere.
-	modules: backup: restic.#Restic
+	modules: {
+		// Backups reporting nowhere.
+		backup: restic.#Restic
+		// Attesting with a DevID in the TPM.
+		"spire": spire.#Agent & {
+			release: {
+				url:     "https://example.com/spire-linux-arm64.tar.gz"
+				sha256:  "3333333333333333333333333333333333333333333333333333333333333333"
+				extract: "spire/bin/spire-agent"
+			}
+			trustDomain: "example.com"
+			server: address: "spire-server.example.com"
+			trustBundleURL: "https://oidc.example.com/keys"
+			tpmDevID: {
+				certificate: _devid.pi02
+				public:      '\x00\x23\x00\x0b\x00\x04\x00\x72'
+				private:     '\x00\x20\xde\xad\xbe\xef'
+			}
+		}
+	}
 	services: ["exitnode", "spire-server"]
 }
 

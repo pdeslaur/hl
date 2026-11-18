@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -521,6 +522,27 @@ func TestRenderBcrypt(t *testing.T) {
 	}
 	if want := "password = \"" + secrets.Bcrypt("test-key", "anki") + "\"\n"; string(got) != want {
 		t.Errorf("render = %q, want %q", got, want)
+	}
+}
+
+// TestRenderBytes renders bytes that aren't UTF-8, such as a TPM key's
+// blobs, unchanged after the bundle's trip through JSON.
+func TestRenderBytes(t *testing.T) {
+	blob := []byte{0x00, 0x20, 0xde, 0xad, 0xbe, 0xef, 0xff}
+	j, err := json.Marshal([]bundle.Part{bundle.Bytes(blob)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parts []bundle.Part
+	if err := json.Unmarshal(j, &parts); err != nil {
+		t.Fatal(err)
+	}
+	got, err := render(parts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, blob) {
+		t.Errorf("render = %x, want %x", got, blob)
 	}
 }
 

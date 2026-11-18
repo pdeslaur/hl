@@ -9,18 +9,30 @@ agent {
     trust_bundle_url = "{{.TrustBundleURL}}"
     trust_bundle_format = "spiffe"
     # After 10 minutes of not trusting the server, as when it lost its keys,
-    # fetches the bundle and attests again, if x509pop supports it.
+    # fetches the bundle and attests again, if its node attestor supports it.
     rebootstrap_mode = "auto"
     availability_target = "{{.AvailabilityTarget}}"
 }
 
 plugins {
+{{- if .X509Pop}}
     NodeAttestor "x509pop" {
         plugin_data {
             certificate_path = "/etc/spire-agent/x509pop.pem"
             private_key_path = "/run/credentials/spire-agent.service/x509pop.key"
         }
     }
+{{- else}}
+    # The DevID key lives in the TPM; its blobs load only there.
+    NodeAttestor "tpm_devid" {
+        plugin_data {
+            tpm_device_path = "/dev/tpmrm0"
+            devid_cert_path = "/etc/spire-agent/devid.pem"
+            devid_pub_path = "/etc/spire-agent/devid.pub"
+            devid_priv_path = "/etc/spire-agent/devid.priv"
+        }
+    }
+{{- end}}
 
     # Persists the agent's SVID, so a restart needs neither the internet nor
     # a new attestation.

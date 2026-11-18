@@ -121,19 +121,25 @@ func (f File) Redacted() string {
 			b.WriteString("REDACTED")
 		} else {
 			b.WriteString(p.Text)
+			b.Write(p.Data)
 		}
 	}
 	return b.String()
 }
 
-// Part is literal text or a secret.
+// Part is literal text, literal bytes or a secret. Bytes travel in base64,
+// since text that isn't UTF-8 wouldn't survive JSON.
 type Part struct {
 	Text   string  `json:"text,omitempty"`
+	Data   []byte  `json:"data,omitempty"`
 	Secret *Secret `json:"secret,omitempty"`
 }
 
 // Text returns a Part holding s.
 func Text(s string) Part { return Part{Text: s} }
+
+// Bytes returns a Part holding b.
+func Bytes(b []byte) Part { return Part{Data: b} }
 
 // Secret is a 1Password secret.
 type Secret struct {

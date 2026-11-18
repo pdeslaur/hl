@@ -8,9 +8,17 @@
     ]
   },
   {
+    "id": "hl-svc-dns01proxy-1",
+    "spiffeID": "spiffe://example.com/svc/dns01proxy",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2000.service"
+    ]
+  },
+  {
     "id": "hl-svc-exitnode",
     "spiffeID": "spiffe://example.com/svc/exitnode",
-    "parentID": "spiffe://example.com/spire/agent/x509pop/pi02",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
     "selectors": [
       "systemd:id:user@2003.service"
     ]
@@ -24,6 +32,14 @@
     ]
   },
   {
+    "id": "hl-svc-media-1",
+    "spiffeID": "spiffe://example.com/svc/media",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2002.service"
+    ]
+  },
+  {
     "id": "hl-svc-site",
     "spiffeID": "spiffe://example.com/svc/site",
     "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",
@@ -32,9 +48,25 @@
     ]
   },
   {
+    "id": "hl-svc-site-1",
+    "spiffeID": "spiffe://example.com/svc/site",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2001.service"
+    ]
+  },
+  {
     "id": "hl-backup-site",
     "spiffeID": "spiffe://example.com/backup/site",
     "parentID": "spiffe://example.com/spire/agent/x509pop/pi01",
+    "selectors": [
+      "systemd:id:site-offsite.service"
+    ]
+  },
+  {
+    "id": "hl-backup-site-1",
+    "spiffeID": "spiffe://example.com/backup/site",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
     "selectors": [
       "systemd:id:site-offsite.service"
     ]
