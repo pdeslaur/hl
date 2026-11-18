@@ -573,7 +573,8 @@ own scope left behind.
 ## Agent
 
 `hl-agent` is a separate binary from `hl`: no CUE, no 1Password SDK, no SSH
-client, so it stays small enough for a JetKVM (about 2.8 MB for armv7).
+client, so it stays small enough for a JetKVM (about 5.4 MB for armv7, a third
+of it go-tpm and crypto/x509 for `hl-agent devid`).
 `go generate ./internal/agentbin` builds it for linux/arm64 and linux/arm/v7, and
 `hl` embeds both.
 
@@ -671,6 +672,10 @@ The other agent commands:
 - `hl-agent run-stopped` stops a scope's `Main` units, starts a unit and waits for
   it, then starts the `Main` units again unless `KeepStopped`. If the unit fails,
   they stay stopped.
+- `hl-agent devid` makes a DevID key in the TPM, through the kernel's resource
+  manager `/dev/tpmrm0`, and returns its public area, its private part encrypted
+  to the TPM, and a certificate the key signed for itself. It writes nothing on
+  the host.
 
 ## CLI
 
@@ -682,6 +687,7 @@ hl status [host|service...]      units hl applied that aren't active; -a for all
 
 hl host add   <host>             first apply of a host's layer
 hl host apply <host>             apply the host's layer again
+hl host devid <host>             make a DevID in its TPM for SPIRE's tpm_devid; writes it under the spec
 
 hl service logs    <svc>             its journal, units and containers; -f follows, -c one container, --since, -n
 hl service exec    <svc> -- <cmd>    run a command in its app container; -c picks another
@@ -703,6 +709,12 @@ out of `hl apply` means a service deploy can never run `netplan apply`.
   concurrently.
 - `host add` refuses a host whose layer was already applied, and `host apply` one
   whose layer never was, so the first apply of a host layer is always deliberate.
+- `host devid` writes `spire/devid/<host>.pem`, `.pub` and `.priv` under the
+  spec (`--dir` changes it) and prints the certificate's SHA-1 fingerprint, the
+  end of the agent's SPIFFE ID. The key is ECDSA P-256, created under SPIRE's
+  high-range ECC storage root key and bound to the TPM (`fixedTPM`,
+  `fixedParent`), and the certificate names the host and never expires. A new
+  DevID is a new agent ID, so it refuses to overwrite one without `--replace`.
 - `service remove` plans an empty bundle of the service's scope on every host but
   the one the spec places it on, and applies it where that changes something; it
   also cleans up after a service moved by hand. A service removed from the spec,
@@ -846,6 +858,7 @@ internal/agent/       reconcile, users; initd and systemd drivers
 internal/agentbin/    embedded agent builds
 internal/transport/   SSH and local command execution
 internal/secrets/     1Password resolution, HMAC and bcrypt derivation
+internal/devid/       DevID keys made in a TPM, self-signed certificates
 internal/artifact/    download, checksum, cache
 internal/deploy/      materialize, agent install, the exchanges, report printing
 testdata/lab/         a made-up homelab the tests compile
@@ -873,13 +886,16 @@ All of it runs with `go test ./...` in `hl/`, without hosts or 1Password:
   directory, over a local transport, with a fake 1Password and a local download
   server: plan, apply, plan again, a second apply sending no blobs, the agent
   installed once, a firmware wipe restored, diffs redacting sensitive files.
+- **DevID**: against go-tpm-tools' TPM simulator (cgo): the certificate is
+  signed by the TPM key, the key carries its attributes, and the blobs load under
+  a storage root key recreated from the template, as SPIRE's agent loads them.
 
 `testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services
 together use every module and service option. A module or option added to `hl`
 gets a use there, so its output has a golden snapshot.
 
-What needs a real host: x/crypto/ssh against the JetKVM's dropbear, and 1Password
-desktop auth.
+What needs a real host: x/crypto/ssh against the JetKVM's dropbear, 1Password
+desktop auth, and a real TPM.
 
 Also run:
 

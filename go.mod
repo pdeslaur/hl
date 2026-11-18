@@ -6,6 +6,8 @@ require (
 	cuelang.org/go v0.17.1
 	github.com/1password/onepassword-sdk-go v0.4.1
 	github.com/chainguard-dev/clog v1.8.1
+	github.com/google/go-tpm v0.9.8
+	github.com/google/go-tpm-tools v0.4.11
 	github.com/kevinburke/ssh_config v1.6.0
 	github.com/oracle/oci-go-sdk/v65 v65.130.0
 	github.com/sethvargo/go-envconfig v1.4.3
@@ -43,5 +45,5 @@ require (
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 )

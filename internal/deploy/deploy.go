@@ -22,6 +22,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
 	"github.com/pdeslaur/home-infra/hl/internal/artifact"
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/devid"
 	"github.com/pdeslaur/home-infra/hl/internal/secrets"
 	"github.com/pdeslaur/home-infra/hl/internal/transport"
 )
@@ -375,6 +376,16 @@ func (s *Session) Restart(ctx context.Context, scopes []string) error {
 // RunStopped runs a unit with its scope's main units stopped.
 func (s *Session) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
 	return s.call(ctx, "run-stopped", r, nil)
+}
+
+// DevID makes a DevID key in the host's TPM and returns it with the
+// certificate the key signed for itself.
+func (s *Session) DevID(ctx context.Context, r devid.Request) (*devid.Credential, error) {
+	var c devid.Credential
+	if err := s.call(ctx, "devid", r, &c); err != nil {
+		return nil, err
+	}
+	return &c, nil
 }
 
 // call runs the agent's sub command with in, encoded as JSON, on its standard

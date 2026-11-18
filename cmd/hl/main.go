@@ -59,7 +59,7 @@ func main() {
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "log debug messages")
 
 	host := &cobra.Command{Use: "host", Short: "Manage a host's own layer"}
-	host.AddCommand(hostAddCmd(&cfg), hostApplyCmd(&cfg))
+	host.AddCommand(hostAddCmd(&cfg), hostApplyCmd(&cfg), hostDevIDCmd(&cfg))
 	root.AddCommand(checkCmd(&cfg), planCmd(&cfg), applyCmd(&cfg), statusCmd(&cfg), host, serviceCmd(&cfg), sshProxyCmd(&cfg))
 
 	if err := root.ExecuteContext(ctx); err != nil {

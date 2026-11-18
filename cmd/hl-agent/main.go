@@ -5,6 +5,7 @@
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of bundle.Status
 //	hl-agent restart --state DIR    stdin: JSON list of scopes
 //	hl-agent run-stopped --state DIR  stdin: bundle.StoppedRun
+//	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
 //
 // Logs go to stderr as JSON lines, which hl relays.
 package main
@@ -23,11 +24,13 @@ import (
 	"syscall"
 
 	"github.com/chainguard-dev/clog"
+	"github.com/google/go-tpm/legacy/tpm2"
 
 	"github.com/pdeslaur/home-infra/hl/internal/agent"
 	"github.com/pdeslaur/home-infra/hl/internal/agent/initd"
 	"github.com/pdeslaur/home-infra/hl/internal/agent/systemd"
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/home-infra/hl/internal/devid"
 )
 
 func main() {
@@ -41,8 +44,12 @@ func main() {
 	}
 }
 
+// tpmDevice is the kernel's resource manager, which flushes what a client
+// leaves loaded.
+const tpmDevice = "/dev/tpmrm0"
+
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|run-stopped --state DIR [--root DIR] [--dry-run]")
+	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|run-stopped|devid --state DIR [--root DIR] [--dry-run]")
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -112,6 +119,22 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return fmt.Errorf("decoding the unit to run: %w", err)
 		}
 		return a.RunStopped(ctx, r)
+
+	case "devid":
+		var r devid.Request
+		if err := json.NewDecoder(stdin).Decode(&r); err != nil {
+			return fmt.Errorf("decoding the DevID request: %w", err)
+		}
+		tpm, err := tpm2.OpenTPM(tpmDevice)
+		if err != nil {
+			return fmt.Errorf("opening the TPM: %w", err)
+		}
+		defer tpm.Close()
+		c, err := devid.Provision(tpm, r)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(c)
 
 	case "apply":
 		bundles, blobs, err := bundle.ReadApply(stdin)
