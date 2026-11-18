@@ -206,7 +206,7 @@
       "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-secrets.container",
       "owner": "dns01proxy:dns01proxy",
       "mode": "0644",
-      "unit": "dns01proxy-pod.service",
+      "unit": "dns01proxy-secrets.service",
       "reloads": {
         "init": "systemd",
         "user": "dns01proxy"
@@ -228,7 +228,7 @@
       "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-app.container",
       "owner": "dns01proxy:dns01proxy",
       "mode": "0644",
-      "unit": "dns01proxy-pod.service",
+      "unit": "dns01proxy-app.service",
       "reloads": {
         "init": "systemd",
         "user": "dns01proxy"
@@ -340,6 +340,24 @@
       "name": "podman-auto-update.timer",
       "onChange": "restart",
       "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "name": "dns01proxy-secrets.service",
+      "onChange": "restart",
+      "partOf": "dns01proxy-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "name": "dns01proxy-app.service",
+      "onChange": "restart",
+      "partOf": "dns01proxy-pod.service"
     }
   ]
 }

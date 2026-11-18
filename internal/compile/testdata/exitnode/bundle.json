@@ -203,7 +203,7 @@
       "path": "/home/exitnode/.config/containers/systemd/exitnode-node.container",
       "owner": "exitnode:exitnode",
       "mode": "0644",
-      "unit": "exitnode-pod.service",
+      "unit": "exitnode-node.service",
       "reloads": {
         "init": "systemd",
         "user": "exitnode"
@@ -214,7 +214,7 @@
       "path": "/home/exitnode/.config/containers/systemd/exitnode-mtls-media.container",
       "owner": "exitnode:exitnode",
       "mode": "0644",
-      "unit": "exitnode-pod.service",
+      "unit": "exitnode-mtls-media.service",
       "reloads": {
         "init": "systemd",
         "user": "exitnode"
@@ -225,7 +225,7 @@
       "path": "/home/exitnode/.config/containers/systemd/exitnode-mtls-site.container",
       "owner": "exitnode:exitnode",
       "mode": "0644",
-      "unit": "exitnode-pod.service",
+      "unit": "exitnode-mtls-site.service",
       "reloads": {
         "init": "systemd",
         "user": "exitnode"
@@ -323,6 +323,33 @@
       "name": "podman-auto-update.timer",
       "onChange": "restart",
       "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "exitnode-node.service",
+      "onChange": "restart",
+      "partOf": "exitnode-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "exitnode-mtls-media.service",
+      "onChange": "restart",
+      "partOf": "exitnode-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "name": "exitnode-mtls-site.service",
+      "onChange": "restart",
+      "partOf": "exitnode-pod.service"
     }
   ]
 }

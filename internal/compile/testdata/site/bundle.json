@@ -265,7 +265,7 @@
       "path": "/home/site/.config/containers/systemd/site-secrets.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-secrets.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -287,7 +287,7 @@
       "path": "/home/site/.config/containers/systemd/site-api.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-api.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -298,7 +298,7 @@
       "path": "/home/site/.config/containers/systemd/site-keys.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-keys.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -309,7 +309,7 @@
       "path": "/home/site/.config/containers/systemd/site-migrate.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-migrate.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -320,7 +320,7 @@
       "path": "/home/site/.config/containers/systemd/site-oidc.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-oidc.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -331,7 +331,7 @@
       "path": "/home/site/.config/containers/systemd/site-tunnel.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-tunnel.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -342,7 +342,7 @@
       "path": "/home/site/.config/containers/systemd/site-web.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-web.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -353,7 +353,7 @@
       "path": "/home/site/.config/Caddyfile.proxy",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-proxy.service",
       "contents": "files/home/site/.config/Caddyfile.proxy"
     },
     {
@@ -371,7 +371,7 @@
       "path": "/home/site/.config/containers/systemd/site-proxy.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-proxy.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -382,7 +382,7 @@
       "path": "/home/site/.config/containers/systemd/site-cloudflared.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-cloudflared.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -393,7 +393,7 @@
       "path": "/home/site/.config/containers/systemd/site-mtls.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-mtls.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -404,7 +404,7 @@
       "path": "/home/site/.config/containers/systemd/site-mtls-media.container",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-pod.service",
+      "unit": "site-mtls-media.service",
       "reloads": {
         "init": "systemd",
         "user": "site"
@@ -560,6 +560,105 @@
       "name": "podman-auto-update.timer",
       "onChange": "restart",
       "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-secrets.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-api.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-keys.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-migrate.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-oidc.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-tunnel.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-web.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-proxy.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-cloudflared.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-mtls.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-mtls-media.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
     },
     {
       "manager": {

@@ -188,6 +188,10 @@ type Unit struct {
 	IgnoreFailure bool `json:"ignoreFailure,omitempty"`
 	// Main marks what restarting the scope restarts, e.g. a service's pod.
 	Main bool `json:"main,omitempty"`
+	// PartOf is the unit that starts and restarts this one, e.g. the pod a
+	// container runs in. This unit is restarted when its files changed,
+	// unless PartOf is too, and never started on its own.
+	PartOf string `json:"partOf,omitempty"`
 }
 
 // Mode is a permission mode that reads as octal in JSON.

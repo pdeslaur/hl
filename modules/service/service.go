@@ -555,6 +555,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		{Manager: userMgr, Name: p.Pod, OnChange: bundle.Restart, Main: true},
 		{Manager: userMgr, Name: "podman-auto-update.timer", OnChange: bundle.Restart, Enable: true},
 	}
+	for _, c := range r.containers {
+		units = append(units, bundle.Unit{Manager: userMgr, Name: c, OnChange: bundle.Restart, PartOf: p.Pod})
+	}
 	if s.Backup.Offsite != nil {
 		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-offsite.timer", OnChange: bundle.Start, Enable: true})
 	}
@@ -569,8 +572,15 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 
 func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	p := r.p
+	// A container's file restarts its own unit, within the running pod; the
+	// pod's and the volumes' restart the pod.
 	quadlet := func(file string, u unit) {
-		r.file(p.QuadletDir+"/"+file, r.owner, u.String(), p.Pod, userMgr)
+		unit := p.Pod
+		if name, ok := strings.CutSuffix(file, ".container"); ok {
+			unit = name + ".service"
+			r.containers = append(r.containers, unit)
+		}
+		r.file(p.QuadletDir+"/"+file, r.owner, u.String(), unit, userMgr)
 	}
 
 	names := s.containerNames()
@@ -795,7 +805,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				if err != nil {
 					return err
 				}
-				r.file(p.Config+"/cloudflared.yml", r.owner, text, p.Pod, nil)
+				r.file(p.Config+"/cloudflared.yml", r.owner, text, s.Name+"-cloudflared.service", nil)
 				// The credentials live on a tmpfs of the container's own,
 				// owned by its user.
 				spec := s.workloadSidecar("cloudflared", cloudflaredSVIDImage, sts.SPIFFEID+":tunnel")
@@ -1259,7 +1269,9 @@ type renderer struct {
 	b     *modules.Builder
 	p     paths
 	owner string
-	err   error
+	// containers are the units of the pod's containers.
+	containers []string
+	err        error
 }
 
 // fail keeps err unless the renderer already failed.
@@ -1408,7 +1420,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 		r.fail(err)
 		return
 	}
-	r.file(r.p.Config+"/Caddyfile.proxy", r.owner, "", r.p.Pod, nil, sp.parts(text)...)
+	r.file(r.p.Config+"/Caddyfile.proxy", r.owner, "", r.p.Name+"-proxy.service", nil, sp.parts(text)...)
 }
 
 // checkContainer checks that a container's references name containers and

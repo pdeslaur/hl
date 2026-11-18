@@ -243,7 +243,7 @@
       "path": "/home/spire-server/.config/containers/systemd/spire-server-app.container",
       "owner": "spire-server:spire-server",
       "mode": "0644",
-      "unit": "spire-server-pod.service",
+      "unit": "spire-server-app.service",
       "reloads": {
         "init": "systemd",
         "user": "spire-server"
@@ -254,7 +254,7 @@
       "path": "/home/spire-server/.config/containers/systemd/spire-server-entries.container",
       "owner": "spire-server:spire-server",
       "mode": "0644",
-      "unit": "spire-server-pod.service",
+      "unit": "spire-server-entries.service",
       "reloads": {
         "init": "systemd",
         "user": "spire-server"
@@ -352,6 +352,24 @@
       "name": "podman-auto-update.timer",
       "onChange": "restart",
       "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spire-server"
+      },
+      "name": "spire-server-app.service",
+      "onChange": "restart",
+      "partOf": "spire-server-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spire-server"
+      },
+      "name": "spire-server-entries.service",
+      "onChange": "restart",
+      "partOf": "spire-server-pod.service"
     }
   ]
 }

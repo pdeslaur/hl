@@ -647,7 +647,10 @@ hold up the rest. Steps that don't apply to a platform are skipped:
 11. **Units**: `enable` the units that ask for it, then `restart` a unit whose
     files changed if its `OnChange` is restart, and `start` it otherwise. Starting
     is idempotent: systemd ignores a running unit, init scripts check their pid
-    file. A bundle marked `HoldMain` leaves its `Main` units alone.
+    file. A unit `PartOf` another, like a container of a pod, is only ever
+    restarted, when its files changed and its `PartOf` unit's didn't: starting
+    or restarting the pod does the container's too. A bundle marked `HoldMain`
+    leaves its `Main` units, and the units part of them, alone.
 
 An apply is a no-op when it writes no file and restarts nothing; units are still
 started. User managers are driven with `systemctl --user -M <user>@.host` and

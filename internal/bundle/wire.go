@@ -33,7 +33,8 @@ type Resolved struct {
 	// bundle removes users.
 	RemoveUsers []string `json:"removeUsers,omitempty"`
 	// HoldMain applies the bundle without starting or restarting its main
-	// units: a move starts them once it restored the scope's data.
+	// units, or the units part of them: a move starts them once it restored
+	// the scope's data.
 	HoldMain bool `json:"holdMain,omitempty"`
 }
 
