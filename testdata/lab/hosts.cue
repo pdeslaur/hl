@@ -118,8 +118,8 @@ hosts: pi02: {
 				if n.mtu != _|_ {mtu: n.mtu}
 			}]
 		}
-		// SELinux, not AppArmor, confines dhclient.
-		dhclient: netns.#Netns & {apparmor: false}
+		// SELinux, not AppArmor, confines dhclient and the namespaces' tools.
+		dhclient: netns.#Netns & {apparmor: false, selinux: true}
 		// Under MicroOS's read-only /mnt.
 		nas: nfs.#NFS & {
 			server: "nas.example.com"

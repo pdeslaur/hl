@@ -16,4 +16,10 @@ package netns
 	// Adds the rule letting dhclient run the script, for a host confining it
 	// with AppArmor, as Debian does.
 	apparmor: *true | bool
+	// Adds a policy module, loaded with semodule, giving the tools that set
+	// up the services' namespaces their capabilities in them, and containers
+	// the SPIRE agent's socket, for a host enforcing SELinux, as MicroOS does.
+	// It also loads macvlan at boot, which the policy forbids ip to. Turned
+	// off, the module stays loaded until semodule -r hl-netns.
+	selinux: *false | bool
 }

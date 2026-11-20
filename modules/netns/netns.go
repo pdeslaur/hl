@@ -23,6 +23,10 @@ const DHCPScript = "/usr/local/sbin/netns-dhclient-script"
 // units then enter the namespaces by those paths and never trust the PID.
 const PinScript = "/usr/local/sbin/netns-pin"
 
+// SELinuxModule holds the rules hl's services need on a host enforcing
+// SELinux; semodule names the module after the file.
+const SELinuxModule = "/usr/local/share/selinux/hl-netns.cil"
+
 // CredentialsScript decrypts a service's credential, sealed to the host's
 // TPM, into a file in memory only one of its containers' users reads.
 const CredentialsScript = "/usr/local/sbin/hl-credentials"
@@ -39,6 +43,8 @@ var (
 	pinScript string
 	//go:embed hl-credentials
 	credentialsScript string
+	//go:embed hl-netns.cil
+	selinuxModule string
 	//go:embed *.tmpl
 	files embed.FS
 )
@@ -49,11 +55,12 @@ var tmpl = modules.Templates(files)
 type Netns struct {
 	Shims    []string `json:"shims"`
 	AppArmor bool     `json:"apparmor"`
+	SELinux  bool     `json:"selinux"`
 }
 
 // Render adds the scripts, an AppArmor rule letting dhclient run its own on a
-// host with AppArmor (the stock profile only allows /sbin/dhclient-script),
-// and the shims.
+// host with AppArmor (the stock profile only allows /sbin/dhclient-script), a
+// policy module on a host with SELinux, and the shims.
 func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("isc-dhcp-client")
 	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
@@ -63,6 +70,17 @@ func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 		b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: modules.RootOwner, Mode: 0o644,
 			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/sbin.dhclient"},
 			Parts:   []bundle.Part{bundle.Text(DHCPScript + " mrPUx,\n")}})
+	}
+	if n.SELinux {
+		b.Dir(bundle.Dir{Path: "/usr/local/share/selinux", Owner: modules.RootOwner, Mode: 0o755})
+		b.File(bundle.File{Path: SELinuxModule, Owner: modules.RootOwner, Mode: 0o644,
+			Trigger: []string{"semodule", "-i", SELinuxModule},
+			Parts:   []bundle.Part{bundle.Text(selinuxModule)}})
+		// Loaded at boot, so ip doesn't try to: the policy denies it
+		// loading modules.
+		b.File(bundle.File{Path: "/etc/modules-load.d/hl-macvlan.conf", Owner: modules.RootOwner, Mode: 0o644,
+			Trigger: []string{"modprobe", "macvlan"},
+			Parts:   []bundle.Part{bundle.Text("macvlan\n")}})
 	}
 	for _, link := range n.Shims {
 		if err := renderShim(h, b, link); err != nil {

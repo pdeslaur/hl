@@ -26,6 +26,11 @@
   ],
   "dirs": [
     {
+      "path": "/usr/local/share/selinux",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
       "path": "/var/lib/lego/bin",
       "owner": "root:root",
       "mode": "0700"
@@ -77,6 +82,27 @@
       "owner": "root:root",
       "mode": "0755",
       "contents": "files/usr/local/sbin/hl-credentials"
+    },
+    {
+      "path": "/usr/local/share/selinux/hl-netns.cil",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "semodule",
+        "-i",
+        "/usr/local/share/selinux/hl-netns.cil"
+      ],
+      "contents": "files/usr/local/share/selinux/hl-netns.cil"
+    },
+    {
+      "path": "/etc/modules-load.d/hl-macvlan.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "modprobe",
+        "macvlan"
+      ],
+      "contents": "files/etc/modules-load.d/hl-macvlan.conf"
     },
     {
       "path": "/var/lib/lego/bin/lego",
