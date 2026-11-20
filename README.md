@@ -416,7 +416,13 @@ services: media: {
   hash. `derive: {}` asks the key broker for a secret derived from the service's
   SPIFFE ID, which no one stores: a `<svc>-secrets` oneshot outside the pod
   fetches it, as the service's SVID, into an env file on tmpfs before the pod
-  starts.
+  starts. `credentials` are secrets sealed by hand to the host's TPM with
+  `systemd-creds`, as `/etc/credstore.encrypted/<svc>-<name>.cred`: a
+  `<svc>-credentials` system unit decrypts each into `/run/hl/<svc>/credentials`
+  before `<svc>-netns-bind` marks the namespace ready, readable by its
+  container's user alone, mapped onto the service's subordinate ids, and
+  mounted read-only. The pod doesn't start without them, and they're never
+  backed up.
 - **Backups.** Restic every 6 hours of the named volumes and `~/.config`, into
   the service's own repository with its own derived password, skipping
   `noBackup` volumes; a restore unit (see [Restoring and moving

@@ -71,6 +71,12 @@
       "contents": "files/usr/local/sbin/netns-pin"
     },
     {
+      "path": "/usr/local/sbin/hl-credentials",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/hl-credentials"
+    },
+    {
       "path": "/var/lib/lego/bin/lego",
       "owner": "root:root",
       "mode": "0755",

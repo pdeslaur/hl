@@ -4,6 +4,9 @@ After=network-spire-server-identity.service
 After=dhcp-spire-server-identity.service
 BindsTo=network-spire-server-identity.service
 Wants=dhcp-spire-server-identity.service
+# The pod waits for the ready mark, so it never starts without them.
+After=spire-server-credentials.service
+Requires=spire-server-credentials.service
 
 [Service]
 Type=oneshot

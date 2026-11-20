@@ -142,6 +142,15 @@
       "contents": "files/etc/systemd/system/dhcp-spire-server-identity.service"
     },
     {
+      "path": "/etc/systemd/system/spire-server-credentials.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spire-server-credentials.service"
+    },
+    {
       "path": "/etc/systemd/system/spire-server-netns-bind.service",
       "owner": "root:root",
       "mode": "0644",
@@ -263,6 +272,17 @@
       "contents": "files/home/spire-server/.config/containers/systemd/spire-server-entries.container"
     },
     {
+      "path": "/home/spire-server/.config/containers/systemd/spire-server-keybroker.container",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "unit": "spire-server-keybroker.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "spire-server"
+      },
+      "contents": "files/home/spire-server/.config/containers/systemd/spire-server-keybroker.container"
+    },
+    {
       "path": "/home/spire-server/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
       "owner": "spire-server:spire-server",
       "mode": "0644",
@@ -323,6 +343,14 @@
       "manager": {
         "init": "systemd"
       },
+      "name": "spire-server-credentials.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
       "name": "spire-server-netns-bind.service",
       "onChange": "start",
       "enable": true,
@@ -369,6 +397,15 @@
         "user": "spire-server"
       },
       "name": "spire-server-entries.service",
+      "onChange": "restart",
+      "partOf": "spire-server-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "spire-server"
+      },
+      "name": "spire-server-keybroker.service",
       "onChange": "restart",
       "partOf": "spire-server-pod.service"
     }

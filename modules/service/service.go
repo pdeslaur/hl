@@ -25,17 +25,18 @@ var tmpl = modules.Templates(files)
 
 // Service mirrors #Service.
 type Service struct {
-	Name     string                  `json:"name"`
-	UID      int                     `json:"uid"`
-	Network  string                  `json:"network"`
-	Net      Network                 `json:"net"`
-	HTTPS    *HTTPS                  `json:"https,omitempty"`
-	Files    map[string]File         `json:"files"`
-	Secrets  map[string]PodmanSecret `json:"secrets"`
-	Backup   Backup                  `json:"backup"`
-	NoBackup []string                `json:"noBackup"`
-	AppArmor *AppArmor               `json:"apparmor,omitempty"`
-	TimeZone string                  `json:"timeZone,omitempty"`
+	Name        string                  `json:"name"`
+	UID         int                     `json:"uid"`
+	Network     string                  `json:"network"`
+	Net         Network                 `json:"net"`
+	HTTPS       *HTTPS                  `json:"https,omitempty"`
+	Files       map[string]File         `json:"files"`
+	Secrets     map[string]PodmanSecret `json:"secrets"`
+	Backup      Backup                  `json:"backup"`
+	NoBackup    []string                `json:"noBackup"`
+	Credentials map[string]Credential   `json:"credentials"`
+	AppArmor    *AppArmor               `json:"apparmor,omitempty"`
+	TimeZone    string                  `json:"timeZone,omitempty"`
 	// Spiffe renders nothing here: spire.#Entries reads it.
 	Spiffe        *struct{}            `json:"spiffe,omitempty"`
 	MTLS          *MTLS                `json:"mtls,omitempty"`
@@ -47,6 +48,13 @@ type Service struct {
 	SMTP          *struct{}            `json:"smtp,omitempty"`
 	WireGuard     *WireGuard           `json:"wireguard,omitempty"`
 	Containers    map[string]Container `json:"containers"`
+}
+
+// Credential mirrors #Service.credentials: a secret sealed to the host's TPM,
+// decrypted into memory for one container.
+type Credential struct {
+	Container string `json:"container"`
+	Path      string `json:"path"`
 }
 
 // Keybroker mirrors #Service.keybroker.
@@ -383,6 +391,15 @@ type paths struct {
 	ReadyService, ReadyPath, Pod string
 	ResticEnv, Repository        string
 	OffsiteEnv, GCPCredentials   string
+	// The service's TPM-sealed credentials, decrypted into CredentialsDir by
+	// CredentialsService before the namespace is marked ready.
+	CredentialsDir, CredentialsService, CredentialsScript string
+	Credentials                                           []credentialLine
+}
+
+// credentialLine is a credential and the container ids that read it.
+type credentialLine struct {
+	Name, UID, GID string
 }
 
 func (s *Service) paths(h modules.Host) paths {
@@ -413,14 +430,17 @@ func (s *Service) paths(h modules.Host) paths {
 		// A shim on the link, if the host has one, routes the host to the
 		// service: the link alone can't. A VLAN's services are reached
 		// through the router.
-		Shim:           netns.Shim(h.Link),
-		ReadyService:   s.Name + "-network-ready.service",
-		ReadyPath:      s.Name + "-network-ready.path",
-		Pod:            s.Name + "-pod.service",
-		ResticEnv:      "/etc/restic-" + s.Name + ".env",
-		Repository:     s.Backup.Repository + "/" + s.Name,
-		OffsiteEnv:     "/etc/restic-" + s.Name + "-offsite.env",
-		GCPCredentials: "/etc/restic-" + s.Name + "-gcp.json",
+		Shim:               netns.Shim(h.Link),
+		ReadyService:       s.Name + "-network-ready.service",
+		ReadyPath:          s.Name + "-network-ready.path",
+		Pod:                s.Name + "-pod.service",
+		ResticEnv:          "/etc/restic-" + s.Name + ".env",
+		Repository:         s.Backup.Repository + "/" + s.Name,
+		OffsiteEnv:         "/etc/restic-" + s.Name + "-offsite.env",
+		GCPCredentials:     "/etc/restic-" + s.Name + "-gcp.json",
+		CredentialsDir:     dir + "/credentials",
+		CredentialsService: s.Name + "-credentials.service",
+		CredentialsScript:  netns.CredentialsScript,
 	}
 	if s.Net.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
@@ -442,6 +462,11 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
 	}
 	p := s.paths(h)
+	creds, err := s.credentialLines()
+	if err != nil {
+		return err
+	}
+	p.Credentials = creds
 	r := renderer{b: b, p: p, owner: s.Name + ":" + s.Name}
 	userMgr := bundle.Manager{Init: bundle.Systemd, User: s.Name}
 	systemMgr := bundle.Manager{Init: bundle.Systemd}
@@ -480,6 +505,11 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	// Its macvlan and DHCP client, run by the system manager.
 	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
+	// Its credentials, decrypted before the namespace is marked ready, so the
+	// pod never starts without them.
+	if len(p.Credentials) > 0 {
+		r.system("/etc/systemd/system/"+p.CredentialsService, "credentials.service.tmpl", "", &systemMgr)
+	}
 	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	if s.WireGuard != nil {
 		s.renderWireGuard(&r, &systemMgr)
@@ -547,13 +577,18 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		{Manager: userMgr, Name: p.ReadyPath, OnChange: bundle.Start, Enable: true},
 		{Manager: systemMgr, Name: p.NetworkService, OnChange: bundle.Restart, Enable: true},
 		{Manager: systemMgr, Name: p.DHCPService, OnChange: bundle.Restart, Enable: true},
+	}
+	if len(p.Credentials) > 0 {
+		units = append(units, bundle.Unit{Manager: systemMgr, Name: p.CredentialsService, OnChange: bundle.Restart, Enable: true})
+	}
+	units = append(units, []bundle.Unit{
 		// Fails until the holder and DHCP are up; the ready path waits for it.
 		{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true},
 		{Manager: systemMgr, Name: s.Name + "-backup.timer", OnChange: bundle.Start, Enable: true},
 		// Quadlet generates the pod's unit; its [Install] section enables it.
 		{Manager: userMgr, Name: p.Pod, OnChange: bundle.Restart, Main: true},
 		{Manager: userMgr, Name: "podman-auto-update.timer", OnChange: bundle.Restart, Enable: true},
-	}
+	}...)
 	for _, c := range r.containers {
 		units = append(units, bundle.Unit{Manager: userMgr, Name: c, OnChange: bundle.Restart, PartOf: p.Pod})
 	}
@@ -662,6 +697,15 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				line += ":" + strings.Join(opts, ",")
 			}
 			vols = append(vols, line)
+		}
+		for _, name := range slices.Sorted(maps.Keys(s.Credentials)) {
+			if cred := s.Credentials[name]; cred.Container == n {
+				line := p.CredentialsDir + "/" + name + ":" + cred.Path + ":ro"
+				if c.Relabel {
+					line += ",z"
+				}
+				vols = append(vols, line)
+			}
 		}
 		var env []string
 		for _, e := range c.Env {
@@ -1588,4 +1632,25 @@ type Matrix struct {
 // adds its sidecar to the service's containers.
 type OIDCRelay struct {
 	Issuer string `json:"issuer"`
+}
+
+// credentialLines lists the service's credentials with the ids of the
+// container reading each. They must be numeric: the host maps them onto the
+// service's subordinate ids.
+func (s *Service) credentialLines() ([]credentialLine, error) {
+	var lines []credentialLine
+	for _, name := range slices.Sorted(maps.Keys(s.Credentials)) {
+		cred := s.Credentials[name]
+		c, ok := s.Containers[cred.Container]
+		if !ok {
+			return nil, fmt.Errorf("%s: credential %s: no container %s", s.Name, name, cred.Container)
+		}
+		for _, id := range []string{c.User, c.Group} {
+			if _, err := strconv.Atoi(id); err != nil {
+				return nil, fmt.Errorf("%s: credential %s: container %s's user and group must be numeric, not %q", s.Name, name, cred.Container, id)
+			}
+		}
+		lines = append(lines, credentialLine{Name: name, UID: c.User, GID: c.Group})
+	}
+	return lines, nil
 }

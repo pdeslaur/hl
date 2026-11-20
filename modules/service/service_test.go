@@ -273,6 +273,19 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env"}}
 		},
 		want: "derived secrets need keybroker",
+	}, {
+		name: "credential for a missing container",
+		edit: func(s *Service) {
+			s.Credentials = map[string]Credential{"master": {Container: "broker", Path: "/master"}}
+		},
+		want: "credential master: no container broker",
+	}, {
+		name: "credential for a named user",
+		edit: func(s *Service) {
+			s.Containers["app"] = Container{Image: "x.io/a", User: "app", Group: "10001"}
+			s.Credentials = map[string]Credential{"master": {Container: "app", Path: "/master"}}
+		},
+		want: `user and group must be numeric, not "app"`,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{Name: "svc", UID: 2099, Network: "internal",

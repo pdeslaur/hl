@@ -39,6 +39,16 @@ services: "spire-server": {
 		requires: ["app"]
 		after: ["app"]
 	}
+	// Its master, sealed to the host's TPM, decrypted into memory at boot.
+	credentials: master: {container: "keybroker", path: "/var/lib/keybroker/master"}
+	containers: keybroker: {
+		image: "ghcr.io/pdeslaur/keybroker:latest"
+		exec:  "serve"
+		env: {
+			MASTER_FILE:   "/var/lib/keybroker/master"
+			MASTER_CREATE: "false"
+		}
+	}
 }
 
 _spire: trustDomain: "example.com"

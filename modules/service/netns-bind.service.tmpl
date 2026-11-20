@@ -4,6 +4,11 @@ After={{.NetworkService}}
 After={{.DHCPService}}
 BindsTo={{.NetworkService}}
 Wants={{.DHCPService}}
+{{- if .Credentials}}
+# The pod waits for the ready mark, so it never starts without them.
+After={{.CredentialsService}}
+Requires={{.CredentialsService}}
+{{- end}}
 
 [Service]
 Type=oneshot

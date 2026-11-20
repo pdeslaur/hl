@@ -79,6 +79,12 @@
       "contents": "files/usr/local/sbin/netns-pin"
     },
     {
+      "path": "/usr/local/sbin/hl-credentials",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/hl-credentials"
+    },
+    {
       "path": "/etc/apparmor.d/local/sbin.dhclient",
       "owner": "root:root",
       "mode": "0644",

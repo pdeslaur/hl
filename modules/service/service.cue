@@ -52,6 +52,16 @@ import (
 	}
 	// Named volumes restic skips, such as downloads in progress.
 	noBackup: *[] | [...=~"^[a-z0-9-]+$"]
+	// Secrets sealed to the host's TPM, by name: made by hand, once, with
+	// `systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=<name> -
+	// /etc/credstore.encrypted/<service>-<name>.cred`. At boot, before the
+	// pod starts, each is decrypted into memory and mounted read-only at path
+	// in container, readable by its user alone; the pod doesn't start without
+	// it. Nothing about it is backed up: keep a recovery copy elsewhere.
+	credentials: [=~"^[a-z0-9-]+$"]: {
+		container: string
+		path:      =~"^/"
+	}
 	// Rules added to a host AppArmor profile through /etc/apparmor.d/local/,
 	// reloaded with apparmor_parser when they change.
 	apparmor?: {
