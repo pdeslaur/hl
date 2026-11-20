@@ -76,11 +76,11 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	return b, nil
 }
 
-// checkPackages rejects packages on a host without apt: the JetKVM's
-// binaries ship in the bundle.
+// checkPackages rejects packages on a host without a package manager: the
+// JetKVM's binaries ship in the bundle.
 func checkPackages(b *bundle.Bundle) error {
-	if len(b.Packages) > 0 && b.Platform.Init != bundle.Systemd {
-		return fmt.Errorf("packages %v need apt, which a %s host doesn't have", b.Packages, b.Platform.Init)
+	if len(b.Packages) > 0 && b.Platform.Packages == "" {
+		return fmt.Errorf("packages %v need a package manager, which %s's platform doesn't have", b.Packages, b.Host)
 	}
 	return nil
 }

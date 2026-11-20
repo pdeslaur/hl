@@ -4,6 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 
@@ -12,8 +16,28 @@ import (
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
 )
 
-// installedPackages returns the Debian packages dpkg reports installed.
-func (a *Agent) installedPackages(ctx context.Context) (map[string]bool, error) {
+// rebootNeeded is where transactional-update marks a snapshot waiting for a
+// reboot.
+const rebootNeeded = "/run/reboot-needed"
+
+// ErrReboot stops an apply that installed packages into a new snapshot: they
+// are there once the host boots into it.
+var ErrReboot = errors.New("reboot the host, then apply again")
+
+// installedPackages returns the packages the package manager reports
+// installed.
+func (a *Agent) installedPackages(ctx context.Context, pm bundle.PackageManager) (map[string]bool, error) {
+	switch pm {
+	case bundle.Apt:
+		return a.dpkgPackages(ctx)
+	case bundle.Transactional:
+		return a.rpmPackages(ctx)
+	}
+	return nil, fmt.Errorf("no package manager to install packages with")
+}
+
+// dpkgPackages returns the Debian packages dpkg reports installed.
+func (a *Agent) dpkgPackages(ctx context.Context) (map[string]bool, error) {
 	out, err := a.System.Command(ctx, nil, "dpkg-query", "-W", "-f", "${Package}\t${db:Status-Status}\n")
 	if err != nil {
 		return nil, err
@@ -30,9 +54,23 @@ func (a *Agent) installedPackages(ctx context.Context) (map[string]bool, error) 
 	return installed, s.Err()
 }
 
+// rpmPackages returns the packages rpm reports installed in the running
+// snapshot.
+func (a *Agent) rpmPackages(ctx context.Context) (map[string]bool, error) {
+	out, err := a.System.Command(ctx, nil, "rpm", "-qa", "--qf", "%{NAME}\n")
+	if err != nil {
+		return nil, err
+	}
+	installed := map[string]bool{}
+	for name := range strings.Lines(string(out)) {
+		installed[strings.TrimSpace(name)] = true
+	}
+	return installed, nil
+}
+
 // planPackages adds to each plan the packages its bundle needs that aren't
-// installed, asking dpkg once. A package several bundles need is installed
-// and reported with the first.
+// installed, asking the package manager once. A package several bundles need
+// is installed and reported with the first.
 func (a *Agent) planPackages(ctx context.Context, bundles []*bundle.Resolved, plans []*plan) error {
 	var needed bool
 	for _, res := range bundles {
@@ -41,7 +79,7 @@ func (a *Agent) planPackages(ctx context.Context, bundles []*bundle.Resolved, pl
 	if !needed {
 		return nil
 	}
-	installed, err := a.installedPackages(ctx)
+	installed, err := a.installedPackages(ctx, bundles[0].Platform.Packages)
 	if err != nil {
 		return err
 	}
@@ -60,17 +98,34 @@ func (a *Agent) planPackages(ctx context.Context, bundles []*bundle.Resolved, pl
 	return nil
 }
 
-// installPackages installs packages with apt-get, refreshing its lists first.
-func (a *Agent) installPackages(ctx context.Context, packages []string) error {
-	if len(packages) == 0 {
-		return nil
-	}
-	apt := []string{"DEBIAN_FRONTEND=noninteractive", "apt-get", "-q"}
-	if err := a.System.Run(ctx, "env", slices.Concat(apt, []string{"update"})...); err != nil {
-		return err
-	}
-	if err := a.System.Run(ctx, "env", slices.Concat(apt, []string{"install", "-y"}, packages)...); err != nil {
-		return err
+// installPackages installs packages with the platform's package manager.
+// Installed with transactional-update, they are in a snapshot the running
+// system doesn't see, so it returns ErrReboot.
+func (a *Agent) installPackages(ctx context.Context, pm bundle.PackageManager, packages []string) error {
+	switch pm {
+	case bundle.Apt:
+		apt := []string{"DEBIAN_FRONTEND=noninteractive", "apt-get", "-q"}
+		if err := a.System.Run(ctx, "env", slices.Concat(apt, []string{"update"})...); err != nil {
+			return err
+		}
+		if err := a.System.Run(ctx, "env", slices.Concat(apt, []string{"install", "-y"}, packages)...); err != nil {
+			return err
+		}
+	case bundle.Transactional:
+		// Another snapshot would start from the running one, without the
+		// waiting snapshot's packages.
+		if _, err := os.Stat(a.path(rebootNeeded)); err == nil {
+			return fmt.Errorf("a snapshot is waiting for a reboot, without %v: %w", packages, ErrReboot)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := a.System.Run(ctx, "transactional-update", slices.Concat([]string{"--non-interactive", "pkg", "install"}, packages)...); err != nil {
+			return err
+		}
+		clog.FromContext(ctx).Info("installed packages into a new snapshot", "packages", packages)
+		return fmt.Errorf("installed %v into a new snapshot: %w", packages, ErrReboot)
+	default:
+		return fmt.Errorf("no package manager to install %v with", packages)
 	}
 	clog.FromContext(ctx).Info("installed packages", "packages", packages)
 	return nil

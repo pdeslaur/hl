@@ -5,11 +5,11 @@
     "arch": "arm64",
     "stateDir": "/var/lib/hl",
     "init": "systemd",
-    "sudo": true
+    "sudo": true,
+    "packages": "transactional"
   },
   "packages": [
-    "isc-dhcp-client",
-    "tpm-udev",
+    "dhcp-client",
     "jq"
   ],
   "users": [
@@ -234,16 +234,6 @@
       "owner": "root:root",
       "mode": "0755",
       "contents": "files/var/lib/lego/install-cert"
-    },
-    {
-      "path": "/etc/netplan/60-vlans.yaml",
-      "owner": "root:root",
-      "mode": "0600",
-      "trigger": [
-        "netplan",
-        "apply"
-      ],
-      "contents": "files/etc/netplan/60-vlans.yaml"
     }
   ],
   "units": [

@@ -10,15 +10,23 @@ package schema
 	init:     "initd" | "systemd"
 	// Run the agent through sudo, for hosts reached as a regular user.
 	sudo: *false | bool
+	// Installs the packages modules need: apt-get, or transactional-update into
+	// the snapshot booted next. Absent on a host without a package manager.
+	packages?: "apt" | "transactional"
 }
 
 // #JetKVM keeps the agent in /userdata: firmware updates replace the rest.
 #JetKVM: #Platform & {arch: "arm", stateDir: "/userdata/hl", init: "initd"}
 
-#RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
+#RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt"}
 
 // #VPS is a cloud instance running Ubuntu, reached as its default user.
-#VPS: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
+#VPS: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt"}
+
+// #MicroOS is openSUSE MicroOS, whose root is read-only: packages are
+// installed into a new snapshot, there once the host reboots. The host sets
+// its arch.
+#MicroOS: #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "transactional"}
 
 #Host: {
 	platform: #Platform

@@ -149,11 +149,13 @@ their own. Using `hl` from another repository would mean publishing them.
 	stateDir: =~"^/"          // agent binary, lock and manifest
 	init:     "initd" | "systemd"
 	sudo:     *false | bool   // run the agent through sudo
+	packages?: "apt" | "transactional" // absent: no package manager
 }
 
 #JetKVM:      #Platform & {arch: "arm", stateDir: "/userdata/hl", init: "initd"}
-#RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
-#VPS:         #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true}
+#RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt"}
+#VPS:         #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt"}
+#MicroOS:     #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "transactional"}
 
 #Host: {
 	platform: #Platform
@@ -313,9 +315,10 @@ references; downloads stay `bundle.Artifact` references.
 | `spire.#DevIDAgentID` | CUE only: an agent's ID, from the SHA-1 of its DevID certificate |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
-A module needing a program declares its Debian package with `b.Package(...)`.
-Packages are installed when missing and never removed. Declaring a package on an
-init.d host fails compilation: the JetKVM has no apt.
+A module needing a program declares its Debian package with `b.Package(...)`,
+renamed for a host installing openSUSE's where the names differ. Packages are
+installed when missing and never removed. Declaring a package on a platform
+without a package manager fails compilation: the JetKVM has none.
 
 ## Services
 
@@ -489,19 +492,25 @@ only their own options and host (`testdata/lab/dns01proxy.cue`,
 
 ## Platforms
 
-| | `schema.#RaspberryPi` | `schema.#VPS` | `schema.#JetKVM` |
-|-|---------|-----|----------|
-| Architecture | linux/arm64 | linux/arm64 | linux/arm/v7 |
-| Access | SSH, then sudo | SSH through a bastion, then sudo | SSH as root (Developer Mode) |
-| Init | systemd | systemd | BusyBox init, `/etc/init.d/S*` scripts |
-| Packages | apt | apt | none: binaries ship in the bundle |
-| Persistent storage | everything | everything | `/userdata` only; firmware updates replace the root filesystem |
-| File transfer | stdin over an exec session | same | same; no sftp-server needed |
-| Agent state | `/var/lib/hl` | `/var/lib/hl` | `/userdata/hl` |
-| Services | yes | yes | no |
+| | `schema.#RaspberryPi` | `schema.#VPS` | `schema.#MicroOS` | `schema.#JetKVM` |
+|-|---------|-----|---------|----------|
+| Architecture | linux/arm64 | linux/arm64 | the host's | linux/arm/v7 |
+| Access | SSH, then sudo | SSH through a bastion, then sudo | SSH, then sudo | SSH as root (Developer Mode) |
+| Init | systemd | systemd | systemd | BusyBox init, `/etc/init.d/S*` scripts |
+| Packages | apt | apt | transactional-update, after a reboot | none: binaries ship in the bundle |
+| Persistent storage | everything | everything | everything but the read-only root | `/userdata` only; firmware updates replace the root filesystem |
+| File transfer | stdin over an exec session | same | same | same; no sftp-server needed |
+| Agent state | `/var/lib/hl` | `/var/lib/hl` | `/var/lib/hl` | `/userdata/hl` |
+| Services | yes | yes | yes | no |
 
 `#VPS` is a cloud instance running Ubuntu, such as an OCI Ampere A1; its fields
 are a Pi's, and it names no provider: its bastion does.
+
+`#MicroOS` is openSUSE MicroOS. Its root is read-only and updated in snapshots:
+packages go into a new snapshot with `transactional-update`, there only once the
+host boots into it, so an apply that installs one stops after installing, and
+asks for a reboot, as does one finding a snapshot already waiting
+(`/run/reboot-needed`). The host sets its `arch`.
 
 The platform picks the agent binary, its state directory and the agent's init
 driver:
@@ -525,7 +534,7 @@ type Bundle struct {
 	Host     string
 	Scope    string   // "host" for the host layer, or a service name
 	Platform Platform // Arch, StateDir, Init, Sudo
-	Packages []string // Debian packages, installed when missing; never removed
+	Packages []string // named for the platform's package manager, installed when missing; never removed
 	Users    []User   // name, uid, gid, home, shell, linger; removed only by hl service remove --purge
 	Dirs     []Dir    // path, owner "user:group", mode; parents are 0755
 	Files    []File
@@ -605,7 +614,8 @@ per manager across bundles, and units: the host layer's start first, then every
 service's concurrently, each service's in order, so a slow pod restart doesn't
 hold up the rest. Steps that don't apply to a platform are skipped:
 
-1. **Packages**: `dpkg-query` once; `apt-get install` the missing ones.
+1. **Packages**: `dpkg-query` or `rpm -qa` once; `apt-get install` the missing
+   ones, or `transactional-update pkg install` them and stop until a reboot.
 2. **Users**: create missing users and groups; a user that exists with another
    uid or gid fails the apply. Enable lingering if needed and wait for
    `user@<uid>.service`.

@@ -20,6 +20,17 @@ const (
 	Systemd Init = "systemd"
 )
 
+// PackageManager installs a host's packages.
+type PackageManager string
+
+const (
+	// Apt installs Debian packages with apt-get.
+	Apt PackageManager = "apt"
+	// Transactional installs openSUSE packages with transactional-update, into
+	// a snapshot the host boots into next.
+	Transactional PackageManager = "transactional"
+)
+
 // InitDDir holds BusyBox init scripts. A script's presence enables it:
 // init runs every S* script at boot.
 const InitDDir = "/etc/init.d"
@@ -33,6 +44,9 @@ type Platform struct {
 	Init     Init   `json:"init"`
 	// Sudo runs the agent through sudo, for hosts reached as a regular user.
 	Sudo bool `json:"sudo,omitempty"`
+	// Packages installs the packages bundles need; empty on a host without a
+	// package manager.
+	Packages PackageManager `json:"packages,omitempty"`
 }
 
 // Bundle is everything hl installs on one host, with secrets and downloaded
@@ -42,8 +56,8 @@ type Bundle struct {
 	// Scope is ScopeHost for the host layer, or a service's name.
 	Scope    string   `json:"scope"`
 	Platform Platform `json:"platform"`
-	// Packages are Debian packages the agent installs with apt-get when
-	// missing, and never removes.
+	// Packages are named for the platform's package manager, which the agent
+	// installs them with when missing; it never removes them.
 	Packages []string       `json:"packages,omitempty"`
 	Users    []User         `json:"users,omitempty"`
 	Dirs     []Dir          `json:"dirs"`

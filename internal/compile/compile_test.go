@@ -194,13 +194,15 @@ func TestHostErrors(t *testing.T) {
 	}
 }
 
-func TestPackagesNeedApt(t *testing.T) {
-	b := &bundle.Bundle{Platform: bundle.Platform{Init: bundle.InitD}, Packages: []string{"restic"}}
-	if err := checkPackages(b); err == nil || !strings.Contains(err.Error(), "need apt") {
-		t.Errorf("checkPackages on initd = %v, want an error", err)
+func TestPackagesNeedPackageManager(t *testing.T) {
+	b := &bundle.Bundle{Host: "kvm", Platform: bundle.Platform{Init: bundle.InitD}, Packages: []string{"restic"}}
+	if err := checkPackages(b); err == nil || !strings.Contains(err.Error(), "need a package manager") {
+		t.Errorf("checkPackages without a package manager = %v, want an error", err)
 	}
-	b.Platform.Init = bundle.Systemd
-	if err := checkPackages(b); err != nil {
-		t.Errorf("checkPackages on systemd = %v", err)
+	for _, pm := range []bundle.PackageManager{bundle.Apt, bundle.Transactional} {
+		b.Platform.Packages = pm
+		if err := checkPackages(b); err != nil {
+			t.Errorf("checkPackages with %s = %v", pm, err)
+		}
 	}
 }

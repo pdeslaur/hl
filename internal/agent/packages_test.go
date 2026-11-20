@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -27,8 +30,10 @@ func apts(cmds []string) []string {
 func TestPackages(t *testing.T) {
 	fx, sys := newSystemdFixture(t)
 	sys.packages["podman"] = true
-	host := &bundle.Resolved{Host: "test", Scope: bundle.ScopeHost, Packages: []string{"nfs-common", "restic"}}
+	apt := bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}
+	host := &bundle.Resolved{Host: "test", Scope: bundle.ScopeHost, Platform: apt, Packages: []string{"nfs-common", "restic"}}
 	svc, b := svcSpec()
+	svc.Platform = apt
 	svc.Packages = []string{"podman", "restic"}
 	bundles := []*bundle.Resolved{host, svc}
 
@@ -73,5 +78,65 @@ func TestNoPackages(t *testing.T) {
 	}
 	if slices.Contains(sys.take(), dpkgQuery) {
 		t.Error("asked dpkg without packages")
+	}
+}
+
+// transactionalUpdates returns the transactional-update commands among cmds.
+func transactionalUpdates(cmds []string) []string {
+	var out []string
+	for _, c := range cmds {
+		if strings.HasPrefix(c, "transactional-update") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// On MicroOS, missing packages go into a new snapshot and stop the apply
+// before anything else changes, and a snapshot waiting for a reboot installs
+// nothing more; once the host boots into it, the apply goes through.
+func TestTransactionalPackages(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	sys.packages["podman"] = true
+	svc, b := svcSpec()
+	svc.Platform = bundle.Platform{Init: bundle.Systemd, Packages: bundle.Transactional}
+	svc.Packages = []string{"podman", "restic", "dhcp-client"}
+
+	report, err := fx.reconcile(svc, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "changes", changes(report)[:2], []string{"create package restic", "create package dhcp-client"})
+	if got := sys.take(); !slices.Contains(got, "rpm -qa --qf %{NAME}\n") {
+		t.Errorf("dry run ran %q, want an rpm query", got)
+	}
+
+	if _, err := fx.reconcile(svc, b, false); !errors.Is(err, ErrReboot) {
+		t.Fatalf("apply = %v, want ErrReboot", err)
+	}
+	cmds := sys.take()
+	assertEqual(t, "commands", transactionalUpdates(cmds), []string{"transactional-update --non-interactive pkg install restic dhcp-client"})
+	if slices.ContainsFunc(cmds, func(c string) bool { return strings.HasPrefix(c, "useradd") }) {
+		t.Errorf("ran %q before the reboot", cmds)
+	}
+
+	fx.write(rebootNeeded, "", 0o644)
+	if _, err := fx.reconcile(svc, b, false); !errors.Is(err, ErrReboot) {
+		t.Fatalf("apply with a snapshot waiting = %v, want ErrReboot", err)
+	}
+	if got := transactionalUpdates(sys.take()); got != nil {
+		t.Errorf("ran %q with a snapshot waiting", got)
+	}
+
+	// The host booted into the snapshot.
+	if err := os.Remove(filepath.Join(fx.root, rebootNeeded)); err != nil {
+		t.Fatal(err)
+	}
+	sys.packages["restic"], sys.packages["dhcp-client"] = true, true
+	if _, err := fx.reconcile(svc, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := transactionalUpdates(sys.take()); got != nil {
+		t.Errorf("ran %q with every package installed", got)
 	}
 }

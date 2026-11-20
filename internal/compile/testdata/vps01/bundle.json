@@ -5,7 +5,8 @@
     "arch": "arm64",
     "stateDir": "/var/lib/hl",
     "init": "systemd",
-    "sudo": true
+    "sudo": true,
+    "packages": "apt"
   },
   "packages": [
     "wireguard-tools",

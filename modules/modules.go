@@ -101,11 +101,25 @@ func (b *Builder) claim(path string) bool {
 	return true
 }
 
-// Package adds Debian packages the instance needs. Instances and bundles may
-// share them.
+// zypperNames maps the Debian packages modules name to openSUSE's, where they
+// differ. An empty name is a package openSUSE doesn't need.
+var zypperNames = map[string]string{
+	"isc-dhcp-client": "dhcp-client",
+	"nfs-common":      "nfs-client",
+	// openSUSE's udev rules already give /dev/tpmrm0 to tss.
+	"tpm-udev": "",
+}
+
+// Package adds packages the instance needs, by their Debian names, renamed
+// for a host installing openSUSE's. Instances and bundles may share them.
 func (b *Builder) Package(names ...string) {
 	for _, n := range names {
-		if !slices.Contains(b.b.Packages, n) {
+		if b.b.Platform.Packages == bundle.Transactional {
+			if z, ok := zypperNames[n]; ok {
+				n = z
+			}
+		}
+		if n != "" && !slices.Contains(b.b.Packages, n) {
 			b.b.Packages = append(b.b.Packages, n)
 		}
 	}

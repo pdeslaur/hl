@@ -37,20 +37,12 @@ hosts: kvm01: {
 	}
 }
 
-// pi01 has every host module; pi02 only its certificate and the services'
-// networking.
+// pi01 has every host module; pi02, on MicroOS, its certificate and the
+// services' shim.
 for name in ["pi01", "pi02"] {
 	hosts: (name): {
-		platform: schema.#RaspberryPi
 		ssh: host: "\(name).example.com"
 		modules: {
-			vlans: netplan.#Netplan & {
-				vlans: [for n in networks if n.vlan != _|_ {
-					id:   n.vlan
-					link: n.link
-					if n.mtu != _|_ {mtu: n.mtu}
-				}]
-			}
 			// The untagged networks' link: the host reaches their services through
 			// the shim.
 			dhclient: netns.#Netns & {shims: ["eth0"]}
@@ -68,7 +60,15 @@ for name in ["pi01", "pi02"] {
 }
 
 hosts: pi01: {
+	platform: schema.#RaspberryPi
 	modules: {
+		vlans: netplan.#Netplan & {
+			vlans: [for n in networks if n.vlan != _|_ {
+				id:   n.vlan
+				link: n.link
+				if n.mtu != _|_ {mtu: n.mtu}
+			}]
+		}
 		nas: nfs.#NFS & {
 			server: "nas.example.com"
 			mounts: {
@@ -102,6 +102,7 @@ hosts: pi01: {
 }
 
 hosts: pi02: {
+	platform: schema.#MicroOS & {arch: "arm64"}
 	// A certificate with more than one domain.
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
 	modules: {

@@ -27,7 +27,7 @@ type fakeSystem struct {
 	secrets map[string]string
 	// values maps "user/name" to the values podman secrets were created with.
 	values map[string]string
-	// packages holds the installed Debian packages.
+	// packages holds the installed packages.
 	packages map[string]bool
 	// running, when set, is called with each command before it's recorded,
 	// outside the lock, as a command would run.
@@ -89,6 +89,13 @@ func (f *fakeSystem) Command(_ context.Context, stdin io.Reader, name string, ar
 			fmt.Fprintf(&out, "%s\tinstalled\n", p)
 		}
 		out.WriteString("removed\tconfig-files\n")
+		return []byte(out.String()), nil
+	}
+	if name == "rpm" {
+		var out strings.Builder
+		for p := range f.packages {
+			fmt.Fprintln(&out, p)
+		}
 		return []byte(out.String()), nil
 	}
 	user := args[1]

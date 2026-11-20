@@ -607,13 +607,16 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 	}
 	log := clog.FromContext(ctx)
 
-	// Packages come first: units and triggers may run their programs.
+	// Packages come first: units and triggers may run their programs. Those
+	// installed into a new snapshot stop the apply until the host reboots.
 	var packages []string
 	for _, p := range plans {
 		packages = append(packages, p.packages...)
 	}
-	if err := a.installPackages(ctx, packages); err != nil {
-		return nil, fmt.Errorf("packages: %w", err)
+	if len(packages) > 0 {
+		if err := a.installPackages(ctx, bundles[0].Platform.Packages, packages); err != nil {
+			return nil, fmt.Errorf("packages: %w", err)
+		}
 	}
 
 	var files []fileOp

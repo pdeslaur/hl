@@ -5,11 +5,12 @@
     "arch": "arm64",
     "stateDir": "/var/lib/hl",
     "init": "systemd",
-    "sudo": true
+    "sudo": true,
+    "packages": "transactional"
   },
   "packages": [
     "podman",
-    "isc-dhcp-client",
+    "dhcp-client",
     "restic"
   ],
   "users": [
