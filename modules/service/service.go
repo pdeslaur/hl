@@ -1481,6 +1481,11 @@ func (s *Service) checkContainer(name string, c Container) error {
 			return fmt.Errorf("container %s reloads %q, which sets no reloadSignal", name, d)
 		}
 	}
+	// Podman's auto-update follows tags: a digest would pin it while it
+	// seemed to update.
+	if strings.Contains(c.Image, "@sha256:") && c.AutoUpdate != "off" {
+		return fmt.Errorf("container %s pins its image by digest: set autoUpdate: \"off\"", name)
+	}
 	if c.WorkloadAPI && s.Spiffe == nil {
 		return fmt.Errorf("container %s uses the Workload API, but %s sets no spiffe", name, s.Name)
 	}

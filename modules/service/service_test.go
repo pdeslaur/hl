@@ -286,6 +286,12 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.Credentials = map[string]Credential{"master": {Container: "app", Path: "/master"}}
 		},
 		want: `user and group must be numeric, not "app"`,
+	}, {
+		name: "image pinned by digest, auto-updated",
+		edit: func(s *Service) {
+			s.Containers["app"] = Container{Image: "x.io/a:latest@sha256:0123", AutoUpdate: "registry"}
+		},
+		want: `pins its image by digest: set autoUpdate: "off"`,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{Name: "svc", UID: 2099, Network: "internal",
