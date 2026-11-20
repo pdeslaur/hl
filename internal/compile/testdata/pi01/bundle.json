@@ -9,6 +9,7 @@
     "packages": "apt"
   },
   "packages": [
+    "restic",
     "curl",
     "isc-dhcp-client",
     "nfs-common",

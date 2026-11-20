@@ -36,9 +36,11 @@ type Report struct {
 	Token modules.Secret `json:"token"`
 }
 
-// Render adds the report units, and their environment file if they report
-// anywhere.
+// Render installs restic, which the services' backups run, so a host has it
+// before its first service arrives, and adds the report units and their
+// environment file if they report anywhere.
 func (r *Restic) Render(_ modules.Host, b *modules.Builder) error {
+	b.Package("restic")
 	if r.Report != nil {
 		b.Package("curl")
 		b.File(bundle.File{Path: Env, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{

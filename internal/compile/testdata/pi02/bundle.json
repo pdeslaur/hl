@@ -9,6 +9,7 @@
     "packages": "transactional"
   },
   "packages": [
+    "restic",
     "dhcp-client",
     "nfs-client",
     "jq",
