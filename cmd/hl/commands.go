@@ -59,13 +59,11 @@ func checkCmd(cfg *config) *cobra.Command {
 
 func planCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
-		Use:   "plan [host|service...]",
-		Short: "Show what applying would change, without changing anything",
-		Long: `Show what applying would change, without changing anything.
-
-A host plans its own layer and every service on it; a service plans only
-itself. Without arguments, every host is planned. The agent is installed or
-upgraded first, since it isn't managed state.`,
+		Use:   "plan [service...]",
+		Short: "Show what applying services would change, without changing anything",
+		Long: `Show what applying services would change, without changing anything,
+every service by default. A host's own layer is planned with hl host plan.
+The agent is installed or upgraded first, since it isn't managed state.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			s, err := spec.Load(ctx, cfg.Spec)
@@ -73,9 +71,14 @@ upgraded first, since it isn't managed state.`,
 				return err
 			}
 			if len(args) == 0 {
-				args = s.HostNames()
+				args = serviceNames(s)
 			}
-			targets, err := resolve(s, args, true)
+			for _, a := range args {
+				if _, ok := s.Hosts[a]; ok {
+					return fmt.Errorf("%q is a host: use hl host plan", a)
+				}
+			}
+			targets, err := resolve(s, args)
 			if err != nil {
 				return err
 			}
@@ -112,7 +115,7 @@ host's networking.`,
 					return fmt.Errorf("%q is not a service in the spec", a)
 				}
 			}
-			targets, err := resolve(s, args, false)
+			targets, err := resolve(s, args)
 			if err != nil {
 				return err
 			}
@@ -154,6 +157,41 @@ func hostApplyCmd(cfg *config) *cobra.Command {
 	}
 }
 
+func hostPlanCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "plan [host...]",
+		Short: "Show what applying a host's own layer would change, without changing anything",
+		Long: `Show what applying hosts' own layers would change, without changing
+anything, every host by default. Their services are planned with hl plan.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			if len(args) == 0 {
+				args = s.HostNames()
+			}
+			targets := map[string][]*bundle.Bundle{}
+			for _, a := range args {
+				if _, ok := s.Hosts[a]; !ok {
+					return fmt.Errorf("%q is not a host in the spec", a)
+				}
+				b, err := compile.Host(s, a)
+				if err != nil {
+					return err
+				}
+				targets[a] = []*bundle.Bundle{b}
+			}
+			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+				reps, err := sess.Plan(ctx, ms)
+				printReports(out, ms, reps)
+				return err
+			})
+		},
+	}
+}
+
 func applyHost(ctx context.Context, cfg *config, name string, add bool) error {
 	s, err := spec.Load(ctx, cfg.Spec)
 	if err != nil {
@@ -189,45 +227,23 @@ func applyHost(ctx context.Context, cfg *config, name string, add bool) error {
 	})
 }
 
-// resolve compiles the bundles named by args, grouped by host. A host name
-// stands for its layer, and with withServices for its services too.
-func resolve(s *spec.Spec, args []string, withServices bool) (map[string][]*bundle.Bundle, error) {
+// resolve compiles the services named by args, grouped by host.
+func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
 	targets := map[string][]*bundle.Bundle{}
 	seen := map[string]bool{}
-	addService := func(name string) error {
-		if seen[name] {
-			return nil
+	for _, a := range args {
+		if s.Services[a] == nil {
+			return nil, fmt.Errorf("%q is not a service in the spec", a)
 		}
-		seen[name] = true
-		b, err := compile.Service(s, name)
+		if seen[a] {
+			continue
+		}
+		seen[a] = true
+		b, err := compile.Service(s, a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		targets[b.Host] = append(targets[b.Host], b)
-		return nil
-	}
-	for _, a := range args {
-		switch {
-		case s.Hosts[a].Platform.Arch != "":
-			b, err := compile.Host(s, a)
-			if err != nil {
-				return nil, err
-			}
-			targets[a] = append(targets[a], b)
-			if withServices {
-				for _, svc := range s.Hosts[a].Services {
-					if err := addService(svc); err != nil {
-						return nil, err
-					}
-				}
-			}
-		case s.Services[a] != nil:
-			if err := addService(a); err != nil {
-				return nil, err
-			}
-		default:
-			return nil, fmt.Errorf("%q is neither a host nor a service in the spec", a)
-		}
 	}
 	return targets, nil
 }

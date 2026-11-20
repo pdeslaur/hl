@@ -83,7 +83,8 @@ it natively, not cross-compiled. Run it from the directory holding the spec:
 
 ```bash
 hl check                     # load and validate the spec, compile everything, no network
-hl plan [host|service...]    # what applying would change; a host includes its services
+hl plan [service...]         # what applying services would change; all by default
+hl host plan [host...]       # what applying hosts' own layers would change; all by default
 hl apply <service...>        # apply services; never a host's own layer
 hl host add <host>           # first apply of a host's layer
 hl host apply <host>         # apply a host's own layer
@@ -523,7 +524,7 @@ driver:
 
 Because the agent's state lives in `/userdata`, a firmware update that wipes
 `/etc/init.d` shows up as drift: the manifest lists `S99lego-renew` but the file
-is gone. `hl plan` reports it as a restore and `hl host apply kvm01` writes it
+is gone. `hl host plan` reports it as a restore and `hl host apply kvm01` writes it
 back.
 
 ## Bundle
@@ -694,7 +695,8 @@ The other agent commands:
 
 ```
 hl check                         load and validate the spec, render every host, no network
-hl plan   [host|service...]      render, dry-run on the hosts, print the diff; all hosts by default
+hl plan   [service...]           render services, dry-run on their hosts, print the diff; all by default
+hl host plan [host...]           the same for hosts' own layers
 hl apply  <service...>           render and apply services; never touches the host layer
 hl status [host|service...]      units hl applied that aren't active; -a for all
 
