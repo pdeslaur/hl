@@ -7,6 +7,9 @@ package nfs
 	server: string
 	// Mount options of every share.
 	options: *"soft,timeo=30,_netdev" | string
+	// A directory of a read-only root, such as MicroOS's /mnt, every mount
+	// point is under: a tmpfs mounted on it first lets systemd create them.
+	tmpfs?: =~"^(/[a-z0-9_]+)+$"
 	// Shares by mount point. The unit is named after it, so it may only hold
 	// characters systemd doesn't escape.
 	mounts: [=~"^(/[a-z0-9_]+)+$"]: {

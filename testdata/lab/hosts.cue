@@ -117,6 +117,12 @@ hosts: pi02: {
 		}
 		// SELinux, not AppArmor, confines dhclient.
 		dhclient: netns.#Netns & {apparmor: false}
+		// Under MicroOS's read-only /mnt.
+		nas: nfs.#NFS & {
+			server: "nas.example.com"
+			tmpfs:  "/mnt"
+			mounts: "/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
+		}
 		// Backups reporting nowhere.
 		backup: restic.#Restic
 		// Attesting with a DevID in the TPM.

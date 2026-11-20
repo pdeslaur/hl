@@ -1,0 +1,13 @@
+[Unit]
+Description=NAS backups share
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What=nas.example.com:/export/backups
+Where=/mnt/nas/backups
+Type=nfs
+Options=soft,timeo=30,_netdev
+
+[Install]
+WantedBy=multi-user.target

@@ -10,6 +10,7 @@
   },
   "packages": [
     "dhcp-client",
+    "nfs-client",
     "jq"
   ],
   "users": [
@@ -122,6 +123,26 @@
       "contents": "files/etc/systemd/system/lego-renew.timer"
     },
     {
+      "path": "/etc/systemd/system/mnt.mount",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "mnt.mount",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/mnt.mount"
+    },
+    {
+      "path": "/etc/systemd/system/mnt-nas-backups.mount",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "mnt-nas-backups.mount",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/mnt-nas-backups.mount"
+    },
+    {
       "path": "/usr/local/bin/spire-agent",
       "owner": "root:root",
       "mode": "0755",
@@ -229,6 +250,22 @@
       },
       "name": "lego-renew.timer",
       "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "mnt.mount",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "mnt-nas-backups.mount",
+      "onChange": "start",
       "enable": true
     },
     {
