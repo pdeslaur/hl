@@ -12,6 +12,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/lego"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
 	"github.com/pdeslaur/home-infra/hl/modules/netplan"
+	"github.com/pdeslaur/home-infra/hl/modules/networkmanager"
 	"github.com/pdeslaur/home-infra/hl/modules/nfs"
 	"github.com/pdeslaur/home-infra/hl/modules/restic"
 	"github.com/pdeslaur/home-infra/hl/modules/spire"
@@ -38,14 +39,12 @@ hosts: kvm01: {
 }
 
 // pi01 has every host module; pi02, on MicroOS, its certificate and the
-// services' shim.
+// services' networking, without a shim: none of its services is on its
+// untagged network.
 for name in ["pi01", "pi02"] {
 	hosts: (name): {
 		ssh: host: "\(name).example.com"
 		modules: {
-			// The untagged networks' link: the host reaches their services through
-			// the shim.
-			dhclient: netns.#Netns & {shims: ["eth0"]}
 			"lego": lego.#Lego & {
 				home:    "/var/lib/lego"
 				domains: hosts[name].cert.domains
@@ -69,6 +68,9 @@ hosts: pi01: {
 				if n.mtu != _|_ {mtu: n.mtu}
 			}]
 		}
+		// The untagged networks' link: the host reaches their services through
+		// the shim.
+		dhclient: netns.#Netns & {shims: ["eth0"]}
 		nas: nfs.#NFS & {
 			server: "nas.example.com"
 			mounts: {
@@ -106,6 +108,15 @@ hosts: pi02: {
 	// A certificate with more than one domain.
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
 	modules: {
+		vlans: networkmanager.#NetworkManager & {
+			vlans: [for n in networks if n.vlan != _|_ {
+				id:   n.vlan
+				link: n.link
+				if n.mtu != _|_ {mtu: n.mtu}
+			}]
+		}
+		// SELinux, not AppArmor, confines dhclient.
+		dhclient: netns.#Netns & {apparmor: false}
 		// Backups reporting nowhere.
 		backup: restic.#Restic
 		// Attesting with a DevID in the TPM.

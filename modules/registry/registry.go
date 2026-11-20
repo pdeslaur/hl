@@ -11,6 +11,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/lego"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
 	"github.com/pdeslaur/home-infra/hl/modules/netplan"
+	"github.com/pdeslaur/home-infra/hl/modules/networkmanager"
 	"github.com/pdeslaur/home-infra/hl/modules/nfs"
 	"github.com/pdeslaur/home-infra/hl/modules/restic"
 	"github.com/pdeslaur/home-infra/hl/modules/service"
@@ -25,6 +26,7 @@ var Modules = modules.Table{
 	"jetkvm.tls":       func() modules.Module { return new(jetkvm.TLS) },
 	"jetkvm.blockHTTP": func() modules.Module { return new(jetkvm.BlockHTTP) },
 	"netplan":          func() modules.Module { return new(netplan.Netplan) },
+	"networkmanager":   func() modules.Module { return new(networkmanager.NetworkManager) },
 	"netns":            func() modules.Module { return new(netns.Netns) },
 	"nfs":              func() modules.Module { return new(nfs.NFS) },
 	"restic":           func() modules.Module { return new(restic.Restic) },

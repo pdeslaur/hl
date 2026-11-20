@@ -1,9 +1,9 @@
 [Unit]
 Description=spire-server netns ready
-After=network-spire-server-lan.service
-After=dhcp-spire-server-lan.service
-BindsTo=network-spire-server-lan.service
-Wants=dhcp-spire-server-lan.service
+After=network-spire-server-identity.service
+After=dhcp-spire-server-identity.service
+BindsTo=network-spire-server-identity.service
+Wants=dhcp-spire-server-identity.service
 
 [Service]
 Type=oneshot

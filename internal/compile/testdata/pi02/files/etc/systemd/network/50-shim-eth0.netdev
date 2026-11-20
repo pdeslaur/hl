@@ -1,8 +1,0 @@
-# The host's shim on eth0: macvlans in bridge mode reach each other, so
-# the host reaches its services' macvlans on eth0 through it.
-[NetDev]
-Name=shim-eth0
-Kind=macvlan
-
-[MACVLAN]
-Mode=bridge

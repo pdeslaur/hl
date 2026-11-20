@@ -41,18 +41,22 @@ var tmpl = modules.Templates(files)
 
 // Netns mirrors #Netns.
 type Netns struct {
-	Shims []string `json:"shims"`
+	Shims    []string `json:"shims"`
+	AppArmor bool     `json:"apparmor"`
 }
 
-// Render adds the scripts, an AppArmor rule letting dhclient run its own (the
-// stock profile only allows /sbin/dhclient-script), and the shims.
+// Render adds the scripts, an AppArmor rule letting dhclient run its own on a
+// host with AppArmor (the stock profile only allows /sbin/dhclient-script),
+// and the shims.
 func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("isc-dhcp-client")
 	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
 	b.File(bundle.File{Path: PinScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})
-	b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: modules.RootOwner, Mode: 0o644,
-		Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/sbin.dhclient"},
-		Parts:   []bundle.Part{bundle.Text(DHCPScript + " mrPUx,\n")}})
+	if n.AppArmor {
+		b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: modules.RootOwner, Mode: 0o644,
+			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/sbin.dhclient"},
+			Parts:   []bundle.Part{bundle.Text(DHCPScript + " mrPUx,\n")}})
+	}
 	for _, link := range n.Shims {
 		if err := renderShim(h, b, link); err != nil {
 			return err

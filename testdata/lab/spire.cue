@@ -10,7 +10,7 @@ import (
 // spiffe, applied by a one-shot reconciler once the server is healthy.
 services: "spire-server": {
 	uid:     2004
-	network: "lan"
+	network: "identity"
 	noBackup: ["keys"]
 	files: "entries.json": json.Indent(json.Marshal(_entries.entries), "", "  ") + "\n"
 	containers: app: {

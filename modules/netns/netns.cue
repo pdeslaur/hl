@@ -13,4 +13,7 @@ package netns
 	// routes the service's addresses through it. The link's netplan id must
 	// be its name: the shim attaches through a drop-in for netplan's file.
 	shims: *[] | [...string]
+	// Adds the rule letting dhclient run the script, for a host confining it
+	// with AppArmor, as Debian does.
+	apparmor: *true | bool
 }

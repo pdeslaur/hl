@@ -1,0 +1,20 @@
+# Carries the services' macvlans on VLAN {{.ID}}, without an address of its
+# own, not even link-local: the host would otherwise sit on the VLAN, its SSH
+# reachable from the services without crossing the firewall.
+[connection]
+id={{.Name}}
+type=vlan
+interface-name={{.Name}}
+
+[vlan]
+parent={{.Link}}
+id={{.ID}}
+{{if .MTU}}
+[ethernet]
+mtu={{.MTU}}
+{{end}}
+[ipv4]
+method=disabled
+
+[ipv6]
+method=disabled

@@ -122,24 +122,24 @@
       "contents": "files/home/spire-server/.config/systemd/user/podman.service"
     },
     {
-      "path": "/etc/systemd/system/network-spire-server-lan.service",
+      "path": "/etc/systemd/system/network-spire-server-identity.service",
       "owner": "root:root",
       "mode": "0644",
-      "unit": "network-spire-server-lan.service",
+      "unit": "network-spire-server-identity.service",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/network-spire-server-lan.service"
+      "contents": "files/etc/systemd/system/network-spire-server-identity.service"
     },
     {
-      "path": "/etc/systemd/system/dhcp-spire-server-lan.service",
+      "path": "/etc/systemd/system/dhcp-spire-server-identity.service",
       "owner": "root:root",
       "mode": "0644",
-      "unit": "dhcp-spire-server-lan.service",
+      "unit": "dhcp-spire-server-identity.service",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/dhcp-spire-server-lan.service"
+      "contents": "files/etc/systemd/system/dhcp-spire-server-identity.service"
     },
     {
       "path": "/etc/systemd/system/spire-server-netns-bind.service",
@@ -307,7 +307,7 @@
       "manager": {
         "init": "systemd"
       },
-      "name": "network-spire-server-lan.service",
+      "name": "network-spire-server-identity.service",
       "onChange": "restart",
       "enable": true
     },
@@ -315,7 +315,7 @@
       "manager": {
         "init": "systemd"
       },
-      "name": "dhcp-spire-server-lan.service",
+      "name": "dhcp-spire-server-identity.service",
       "onChange": "restart",
       "enable": true
     },
