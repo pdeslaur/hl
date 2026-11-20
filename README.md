@@ -511,9 +511,12 @@ are a Pi's, and it names no provider: its bastion does.
 
 `#MicroOS` is openSUSE MicroOS. Its root is read-only and updated in snapshots:
 packages go into a new snapshot with `transactional-update`, there only once the
-host boots into it, so an apply that installs one stops after installing, and
-asks for a reboot, as does one finding a snapshot already waiting
-(`/run/reboot-needed`). The host sets its `arch`.
+host boots into it, so an apply that installs one stops after installing, as
+does one finding a snapshot already waiting (`/run/reboot-needed`): the agent
+exits with status 75. `hl host add` and `hl host apply` then ask whether to
+reboot the host; on yes they reboot it, wait for its SSH to answer with a new
+boot ID, and apply again. Without a terminal to ask on, they stop. The host sets
+its `arch`.
 
 The platform picks the agent binary, its state directory and the agent's init
 driver:

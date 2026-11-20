@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -350,10 +351,31 @@ func (s *Session) apply(ctx context.Context, ms []*Materialized, blobs []bundle.
 			return nil, fmt.Errorf("%s: %d reports for %d bundles", s.host, len(reps), len(ms))
 		}
 	}
+	if exitStatus(runErr) == bundle.ExitReboot {
+		return reps, fmt.Errorf("%s: %w", s.host, ErrReboot)
+	}
 	if runErr != nil {
 		return reps, fmt.Errorf("%s: hl-agent apply: %w", s.host, runErr)
 	}
 	return reps, nil
+}
+
+// ErrReboot is an apply that installed packages into a snapshot the host
+// boots into next, and stopped there: applying again after a reboot goes on.
+var ErrReboot = errors.New("the host needs a reboot to finish installing packages")
+
+// exitStatus returns the remote command's exit status, or -1 when err isn't
+// one: SSH reports it with ExitStatus, a local command with ExitCode.
+func exitStatus(err error) int {
+	var remote interface{ ExitStatus() int }
+	if errors.As(err, &remote) {
+		return remote.ExitStatus()
+	}
+	var local interface{ ExitCode() int }
+	if errors.As(err, &local) {
+		return local.ExitCode()
+	}
+	return -1
 }
 
 // Status reports the state of the units each scope last applied.

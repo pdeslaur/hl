@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -192,39 +193,66 @@ anything, every host by default. Their services are planned with hl plan.`,
 	}
 }
 
+// applyHost applies a host's layer. When the host needs a reboot to finish
+// installing packages, it offers to reboot it, then applies again.
 func applyHost(ctx context.Context, cfg *config, name string, add bool) error {
 	s, err := spec.Load(ctx, cfg.Spec)
 	if err != nil {
 		return err
 	}
-	if _, ok := s.Hosts[name]; !ok {
+	h, ok := s.Hosts[name]
+	if !ok {
 		return fmt.Errorf("%q is not a host in the spec", name)
 	}
 	b, err := compile.Host(s, name)
 	if err != nil {
 		return err
 	}
-	targets := map[string][]*bundle.Bundle{name: {b}}
-	return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
-		obs, err := sess.Observe(ctx, ms)
-		if err != nil {
+	d := deployer(cfg)
+	ms, err := d.Materialize(ctx, []*bundle.Bundle{b})
+	if err != nil {
+		return err
+	}
+	for {
+		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
+			return applyHostLayer(ctx, sess, ms, name, add)
+		})
+		if !errors.Is(err, deploy.ErrReboot) {
 			return err
 		}
-		var applied bool
-		if obs.Manifest != nil {
-			_, applied = obs.Manifest.Scopes[bundle.ScopeHost]
+		if !confirm(fmt.Sprintf("%s needs a reboot to finish installing packages. Reboot it now?", name)) {
+			again := "hl host apply"
+			if add {
+				again = "hl host add"
+			}
+			return fmt.Errorf("%w: reboot %s, then %s %s", err, name, again, name)
 		}
-		switch {
-		case add && applied:
-			return fmt.Errorf("%s's layer was already applied: use hl host apply", name)
-		case !add && !applied:
-			return fmt.Errorf("%s's layer has never been applied: use hl host add", name)
+		if err := rebootHost(ctx, cfg, h, name); err != nil {
+			return err
 		}
+	}
+}
 
-		reps, err := sess.Apply(ctx, ms, obs)
-		printReports(out, ms, reps)
+// applyHostLayer applies the host's layer, once add or apply agrees with
+// whether it was applied before.
+func applyHostLayer(ctx context.Context, sess *deploy.Session, ms []*deploy.Materialized, name string, add bool) error {
+	obs, err := sess.Observe(ctx, ms)
+	if err != nil {
 		return err
-	})
+	}
+	var applied bool
+	if obs.Manifest != nil {
+		_, applied = obs.Manifest.Scopes[bundle.ScopeHost]
+	}
+	switch {
+	case add && applied:
+		return fmt.Errorf("%s's layer was already applied: use hl host apply", name)
+	case !add && !applied:
+		return fmt.Errorf("%s's layer has never been applied: use hl host add", name)
+	}
+	reps, err := sess.Apply(ctx, ms, obs)
+	printReports(os.Stdout, ms, reps)
+	return err
 }
 
 // resolve compiles the services named by args, grouped by host.

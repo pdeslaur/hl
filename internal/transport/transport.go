@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"time"
 	"path/filepath"
 	"strings"
 
@@ -65,11 +66,17 @@ func Dial(ctx context.Context, host, username, envSock string, b bastions.Bastio
 	if err != nil {
 		return nil, err
 	}
+	// The handshake ignores ctx: a host shutting down may accept the
+	// connection and never answer.
+	if deadline, ok := ctx.Deadline(); ok {
+		conn.SetDeadline(deadline)
+	}
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, auth.Config(username, addr))
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("ssh %s@%s: %w", username, host, err)
 	}
+	conn.SetDeadline(time.Time{})
 	return &SSH{client: ssh.NewClient(c, chans, reqs)}, nil
 }
 

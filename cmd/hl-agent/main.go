@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -39,6 +40,10 @@ func main() {
 	ctx = clog.WithLogger(ctx, clog.New(slog.NewJSONHandler(os.Stderr, nil)))
 
 	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		if errors.Is(err, agent.ErrReboot) {
+			clog.FromContext(ctx).Info("waiting for a reboot", "reason", err)
+			os.Exit(bundle.ExitReboot)
+		}
 		clog.FromContext(ctx).Error("hl-agent failed", "error", err)
 		os.Exit(1)
 	}

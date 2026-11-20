@@ -236,3 +236,8 @@ func (m *Mode) UnmarshalJSON(b []byte) error {
 	*m = Mode(v)
 	return nil
 }
+
+// ExitReboot is hl-agent apply's exit status when it installed packages into
+// a snapshot the host boots into next, and stopped there: the apply goes on
+// once the host reboots.
+const ExitReboot = 75

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -711,6 +712,24 @@ func TestPrintColors(t *testing.T) {
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%q", want, out.String())
+		}
+	}
+}
+
+// An agent stopping for a reboot is ErrReboot, not a failure; another exit
+// status stays the agent's error.
+func TestApplyReboot(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		want   error
+	}{{bundle.ExitReboot, ErrReboot}, {1, nil}} {
+		s := &Session{conn: transport.Local{}, host: "test", exe: fmt.Sprintf("exit %d;", tc.status), asRoot: func(c string) string { return c }}
+		_, err := s.Apply(context.Background(), nil, &bundle.Observed{})
+		switch {
+		case tc.want != nil && !errors.Is(err, tc.want):
+			t.Errorf("exit %d: err = %v, want %v", tc.status, err, tc.want)
+		case tc.want == nil && (err == nil || errors.Is(err, ErrReboot)):
+			t.Errorf("exit %d: err = %v, want the agent's failure", tc.status, err)
 		}
 	}
 }
