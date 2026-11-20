@@ -13,11 +13,14 @@ Environment="XDG_CACHE_HOME=/tmp/exitnode" "XDG_RUNTIME_DIR=/run/user/2003"
 ExecStartPre=podman volume create --ignore exitnode-state
 # Restores each volume on its own, so that --delete, removing what the
 # snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
-# backup is, it maps the containers' uids onto this host's subuids.
+# backup is, it maps the containers' uids onto this host's subuids. SELinux labels
+# are the host's, which podman relabels the volumes with: a snapshot from a
+# host without SELinux has none, and one from a host with it, the wrong ones.
 ExecStart=podman unshare restic restore %i:/home/exitnode/.local/share/containers/storage/volumes/exitnode-state \
   --retry-lock 1h \
   --tag exitnode \
   --target /home/exitnode/.local/share/containers/storage/volumes/exitnode-state \
+  --exclude-xattr security.selinux \
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=exitnode-restore

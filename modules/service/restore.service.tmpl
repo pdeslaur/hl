@@ -15,12 +15,15 @@ ExecStartPre=podman volume create --ignore {{.}}
 {{- end}}
 # Restores each volume on its own, so that --delete, removing what the
 # snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
-# backup is, it maps the containers' uids onto this host's subuids.
+# backup is, it maps the containers' uids onto this host's subuids. SELinux labels
+# are the host's, which podman relabels the volumes with: a snapshot from a
+# host without SELinux has none, and one from a host with it, the wrong ones.
 {{- range .Volumes}}
 ExecStart=podman unshare restic restore %i:{{$.VolumeDir}}/{{.}} \
   --retry-lock 1h \
   --tag {{$.Name}} \
   --target {{$.VolumeDir}}/{{.}} \
+  --exclude-xattr security.selinux \
   --delete
 {{- end}}
 TimeoutStartSec=3h

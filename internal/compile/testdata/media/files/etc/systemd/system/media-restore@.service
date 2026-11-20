@@ -15,21 +15,26 @@ ExecStartPre=podman volume create --ignore media-relay
 ExecStartPre=podman volume create --ignore media-caddy
 # Restores each volume on its own, so that --delete, removing what the
 # snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
-# backup is, it maps the containers' uids onto this host's subuids.
+# backup is, it maps the containers' uids onto this host's subuids. SELinux labels
+# are the host's, which podman relabels the volumes with: a snapshot from a
+# host without SELinux has none, and one from a host with it, the wrong ones.
 ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-config \
   --retry-lock 1h \
   --tag media \
   --target /home/media/.local/share/containers/storage/volumes/media-config \
+  --exclude-xattr security.selinux \
   --delete
 ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-relay \
   --retry-lock 1h \
   --tag media \
   --target /home/media/.local/share/containers/storage/volumes/media-relay \
+  --exclude-xattr security.selinux \
   --delete
 ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-caddy \
   --retry-lock 1h \
   --tag media \
   --target /home/media/.local/share/containers/storage/volumes/media-caddy \
+  --exclude-xattr security.selinux \
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=media-restore
