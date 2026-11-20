@@ -28,6 +28,9 @@ type Module interface {
 type Host struct {
 	Name     string
 	Platform bundle.Platform
+	// Link carries the services' networks: untagged ones directly, VLANs as
+	// <link>.<vlan>.
+	Link string
 }
 
 // Secret is a 1Password secret, as schema.#Secret.

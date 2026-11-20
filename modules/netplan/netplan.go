@@ -20,16 +20,15 @@ type Netplan struct {
 	VLANs []VLAN `json:"vlans"`
 }
 
-// VLAN is a tagged interface named <link>.<id>.
+// VLAN is a tagged interface on the host's link, named <link>.<id>.
 type VLAN struct {
-	ID   int    `json:"id"`
-	Link string `json:"link"`
-	MTU  int    `json:"mtu,omitempty"`
+	ID  int `json:"id"`
+	MTU int `json:"mtu,omitempty"`
 }
 
 // Render adds the netplan file, applied when it changes. netplan rejects
 // files others can read.
-func (n *Netplan) Render(_ modules.Host, b *modules.Builder) error {
+func (n *Netplan) Render(h modules.Host, b *modules.Builder) error {
 	f := bundle.File{Path: n.Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
-	return b.Template(f, tmpl, "vlans.yaml.tmpl", n)
+	return b.Template(f, tmpl, "vlans.yaml.tmpl", map[string]any{"Link": h.Link, "VLANs": n.VLANs})
 }

@@ -164,6 +164,7 @@ their own. Using `hl` from another repository would mean publishing them.
 		user?:    string   // default: User in ~/.ssh/config, then the local user
 		bastion?: #Bastion // `provider` names the Go provider in hl/bastions
 	}
+	link: *"eth0" | string     // carries its services' networks: untagged, or <link>.<vlan>
 	cert: domains: [...string] // the host's own certificate, through dns01proxy
 	services: *[] | [...string]
 	if platform.init == "initd" {services: []} // services run under systemd

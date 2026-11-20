@@ -1,17 +1,14 @@
-# Carries the services' macvlans on VLAN 20, without an address of its
+# Carries the services' macvlans on VLAN 10, without an address of its
 # own, not even link-local: the host would otherwise sit on the VLAN, its SSH
 # reachable from the services without crossing the firewall.
 [connection]
-id=eth0.20
+id=end0.10
 type=vlan
-interface-name=eth0.20
+interface-name=end0.10
 
 [vlan]
-parent=eth0
-id=20
-
-[ethernet]
-mtu=1384
+parent=end0
+id=10
 
 [ipv4]
 method=disabled

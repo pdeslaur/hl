@@ -1,9 +1,9 @@
 network:
   version: 2
   vlans:{{range .VLANs}}
-    {{.Link}}.{{.ID}}:
+    {{$.Link}}.{{.ID}}:
       id: {{.ID}}
-      link: {{.Link}}{{if .MTU}}
+      link: {{$.Link}}{{if .MTU}}
       mtu: {{.MTU}}{{end}}
       accept-ra: false
       link-local: []{{end}}

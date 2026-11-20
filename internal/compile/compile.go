@@ -32,7 +32,7 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 			return nil, fmt.Errorf("host %s, module %s: %w", name, inst, err)
 		}
 		bld := modules.NewBuilder(b, inst, owners)
-		if err := m.Render(modules.Host{Name: name, Platform: h.Platform}, bld); err != nil {
+		if err := m.Render(modules.Host{Name: name, Platform: h.Platform, Link: h.Link}, bld); err != nil {
 			return nil, fmt.Errorf("host %s, module %s: %w", name, inst, err)
 		}
 		if err := bld.Err(); err != nil {
@@ -64,7 +64,7 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	}
 	b := &bundle.Bundle{Host: host, Scope: name, Platform: h.Platform}
 	bld := modules.NewBuilder(b, name, map[string]string{})
-	if err := m.Render(modules.Host{Name: host, Platform: h.Platform}, bld); err != nil {
+	if err := m.Render(modules.Host{Name: host, Platform: h.Platform, Link: h.Link}, bld); err != nil {
 		return nil, fmt.Errorf("service %s: %w", name, err)
 	}
 	if err := bld.Err(); err != nil {

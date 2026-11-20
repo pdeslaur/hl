@@ -66,12 +66,17 @@ func TestLoadLab(t *testing.T) {
 	if err := json.Unmarshal(s.Services["site"], &site); err != nil {
 		t.Fatal(err)
 	}
-	if want := (Network{Link: "eth0"}); site.Name != "site" || site.Net != want {
+	if site.Name != "site" || site.Net != (Network{}) {
 		t.Errorf("site = %+v", site)
 	}
 
-	if got, want := s.Networks["vpn"], (Network{VLAN: 20, MTU: 1384, Link: "eth0"}); got != want {
+	if got, want := s.Networks["vpn"], (Network{VLAN: 20, MTU: 1384}); got != want {
 		t.Errorf("vpn = %+v, want %+v", got, want)
+	}
+
+	// A host's link defaults to eth0.
+	if pi01, pi02 := s.Hosts["pi01"].Link, s.Hosts["pi02"].Link; pi01 != "eth0" || pi02 != "end0" {
+		t.Errorf("links = %q, %q, want eth0, end0", pi01, pi02)
 	}
 }
 

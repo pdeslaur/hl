@@ -12,7 +12,7 @@ ExecStartPre=/bin/bash -ec '\
 ExecStart=/bin/bash -ec '\
   /usr/local/sbin/netns-pin 2003 /run/user/2003/netns-exitnode.pid /run/hl/exitnode; \
   nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link del eth10 2>/dev/null || true; \
-  ip link add eth10 link eth0.10 netns /run/hl/exitnode/net type macvlan mode bridge; \
+  ip link add eth10 link end0.10 netns /run/hl/exitnode/net type macvlan mode bridge; \
   nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link set eth10 address b2:3f:d8:00:20:03; \
   nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- hostname exitnode; \
   nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link set lo up; \

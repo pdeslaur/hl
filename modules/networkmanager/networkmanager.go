@@ -23,24 +23,23 @@ type NetworkManager struct {
 	VLANs []VLAN `json:"vlans"`
 }
 
-// VLAN is a tagged interface named <link>.<id>.
+// VLAN is a tagged interface on the host's link, named <link>.<id>.
 type VLAN struct {
-	ID   int    `json:"id"`
-	Link string `json:"link"`
-	MTU  int    `json:"mtu,omitempty"`
+	ID  int `json:"id"`
+	MTU int `json:"mtu,omitempty"`
 }
-
-// Name is the VLAN's interface, and its connection's id.
-func (v VLAN) Name() string { return fmt.Sprintf("%s.%d", v.Link, v.ID) }
 
 // Render adds a connection file per VLAN, loaded and brought up when it
 // changes. NetworkManager ignores connection files others can read.
-func (n *NetworkManager) Render(_ modules.Host, b *modules.Builder) error {
+func (n *NetworkManager) Render(h modules.Host, b *modules.Builder) error {
 	for _, v := range n.VLANs {
-		path := Dir + "/" + v.Name() + ".nmconnection"
+		// The interface, and its connection's id.
+		name := fmt.Sprintf("%s.%d", h.Link, v.ID)
+		path := Dir + "/" + name + ".nmconnection"
 		f := bundle.File{Path: path, Owner: modules.RootOwner, Mode: 0o600,
-			Trigger: []string{"sh", "-c", fmt.Sprintf("nmcli connection load %s && nmcli connection up %s", path, v.Name())}}
-		if err := b.Template(f, tmpl, "vlan.nmconnection.tmpl", v); err != nil {
+			Trigger: []string{"sh", "-c", fmt.Sprintf("nmcli connection load %s && nmcli connection up %s", path, name)}}
+		data := map[string]any{"Name": name, "Link": h.Link, "ID": v.ID, "MTU": v.MTU}
+		if err := b.Template(f, tmpl, "vlan.nmconnection.tmpl", data); err != nil {
 			return err
 		}
 	}

@@ -64,7 +64,6 @@ hosts: pi01: {
 		vlans: netplan.#Netplan & {
 			vlans: [for n in networks if n.vlan != _|_ {
 				id:   n.vlan
-				link: n.link
 				if n.mtu != _|_ {mtu: n.mtu}
 			}]
 		}
@@ -105,13 +104,14 @@ hosts: pi01: {
 
 hosts: pi02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
+	// systemd's name for a Pi's ethernet, from its device tree.
+	link: "end0"
 	// A certificate with more than one domain.
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
 	modules: {
 		vlans: networkmanager.#NetworkManager & {
 			vlans: [for n in networks if n.vlan != _|_ {
 				id:   n.vlan
-				link: n.link
 				if n.mtu != _|_ {mtu: n.mtu}
 			}]
 		}

@@ -109,9 +109,8 @@ type Call struct {
 
 // Network mirrors schema.#Network.
 type Network struct {
-	VLAN int    `json:"vlan,omitempty"`
-	MTU  int    `json:"mtu,omitempty"`
-	Link string `json:"link"`
+	VLAN int `json:"vlan,omitempty"`
+	MTU  int `json:"mtu,omitempty"`
 }
 
 // Backup mirrors #Service.backup.
@@ -386,13 +385,13 @@ type paths struct {
 	OffsiteEnv, GCPCredentials   string
 }
 
-func (s *Service) paths(host string) paths {
+func (s *Service) paths(h modules.Host) paths {
 	// The user writes the PID file. Root pins the namespaces it names into
 	// NetnsDir, which root owns, and only ever enters them by those paths.
 	dir := "/run/hl/" + s.Name
 	p := paths{
 		Name:           s.Name,
-		Host:           host,
+		Host:           h.Name,
 		UID:            s.UID,
 		Home:           "/home/" + s.Name,
 		Config:         "/home/" + s.Name + "/.config",
@@ -406,7 +405,7 @@ func (s *Service) paths(host string) paths {
 		PinScript:      netns.PinScript,
 		Network:        s.Network,
 		Iface:          "eth0",
-		Parent:         s.Net.Link,
+		Parent:         h.Link,
 		MAC:            fmt.Sprintf("b2:3f:d8:00:%02d:%02d", s.UID/100, s.UID%100),
 		NetworkService: fmt.Sprintf("network-%s-%s.service", s.Name, s.Network),
 		DHCPService:    fmt.Sprintf("dhcp-%s-%s.service", s.Name, s.Network),
@@ -414,7 +413,7 @@ func (s *Service) paths(host string) paths {
 		// A shim on the link, if the host has one, routes the host to the
 		// service: the link alone can't. A VLAN's services are reached
 		// through the router.
-		Shim:           netns.Shim(s.Net.Link),
+		Shim:           netns.Shim(h.Link),
 		ReadyService:   s.Name + "-network-ready.service",
 		ReadyPath:      s.Name + "-network-ready.path",
 		Pod:            s.Name + "-pod.service",
@@ -425,7 +424,7 @@ func (s *Service) paths(host string) paths {
 	}
 	if s.Net.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
-		p.Parent = fmt.Sprintf("%s.%d", s.Net.Link, s.Net.VLAN)
+		p.Parent = fmt.Sprintf("%s.%d", h.Link, s.Net.VLAN)
 		p.Shim = ""
 	}
 	return p
@@ -442,7 +441,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
 	}
-	p := s.paths(h.Name)
+	p := s.paths(h)
 	r := renderer{b: b, p: p, owner: s.Name + ":" + s.Name}
 	userMgr := bundle.Manager{Init: bundle.Systemd, User: s.Name}
 	systemMgr := bundle.Manager{Init: bundle.Systemd}

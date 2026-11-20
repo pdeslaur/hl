@@ -11,7 +11,7 @@ import (
 func renderService(t *testing.T, s *Service) error {
 	t.Helper()
 	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
 	mb := modules.NewBuilder(b, s.Name, map[string]string{})
 	if err := s.Render(h, mb); err != nil {
 		return err
@@ -275,7 +275,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		want: "derived secrets need keybroker",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Link: "eth0"},
+			s := &Service{Name: "svc", UID: 2099, Network: "internal",
 				Containers: map[string]Container{"app": {Image: "x.io/a"}}}
 			cloudflareSTS(s)
 			tc.edit(s)

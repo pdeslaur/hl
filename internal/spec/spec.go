@@ -31,8 +31,10 @@ type Spec struct {
 type Host struct {
 	Platform bundle.Platform `json:"platform"`
 	SSH      SSH             `json:"ssh"`
-	Cert     Cert            `json:"cert"`
-	Services []string        `json:"services"`
+	// Link carries its services' networks, untagged or as <link>.<vlan>.
+	Link     string   `json:"link"`
+	Cert     Cert     `json:"cert"`
+	Services []string `json:"services"`
 	// Modules holds module instances by name, decoded by package modules.
 	Modules map[string]json.RawMessage `json:"modules"`
 }
@@ -52,11 +54,11 @@ type Cert struct {
 	Domains []string `json:"domains"`
 }
 
-// Network is a macvlan network. VLAN is 0 for the untagged LAN.
+// Network is a macvlan network on its host's link. VLAN is 0 for the
+// untagged LAN.
 type Network struct {
-	VLAN int    `json:"vlan,omitempty"`
-	MTU  int    `json:"mtu,omitempty"`
-	Link string `json:"link"`
+	VLAN int `json:"vlan,omitempty"`
+	MTU  int `json:"mtu,omitempty"`
 }
 
 // HostNames returns the hosts' names, sorted.

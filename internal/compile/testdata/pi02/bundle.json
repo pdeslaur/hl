@@ -189,37 +189,37 @@
       "contents": "files/var/lib/lego/install-cert"
     },
     {
-      "path": "/etc/NetworkManager/system-connections/eth0.10.nmconnection",
+      "path": "/etc/NetworkManager/system-connections/end0.10.nmconnection",
       "owner": "root:root",
       "mode": "0600",
       "trigger": [
         "sh",
         "-c",
-        "nmcli connection load /etc/NetworkManager/system-connections/eth0.10.nmconnection \u0026\u0026 nmcli connection up eth0.10"
+        "nmcli connection load /etc/NetworkManager/system-connections/end0.10.nmconnection \u0026\u0026 nmcli connection up end0.10"
       ],
-      "contents": "files/etc/NetworkManager/system-connections/eth0.10.nmconnection"
+      "contents": "files/etc/NetworkManager/system-connections/end0.10.nmconnection"
     },
     {
-      "path": "/etc/NetworkManager/system-connections/eth0.20.nmconnection",
+      "path": "/etc/NetworkManager/system-connections/end0.20.nmconnection",
       "owner": "root:root",
       "mode": "0600",
       "trigger": [
         "sh",
         "-c",
-        "nmcli connection load /etc/NetworkManager/system-connections/eth0.20.nmconnection \u0026\u0026 nmcli connection up eth0.20"
+        "nmcli connection load /etc/NetworkManager/system-connections/end0.20.nmconnection \u0026\u0026 nmcli connection up end0.20"
       ],
-      "contents": "files/etc/NetworkManager/system-connections/eth0.20.nmconnection"
+      "contents": "files/etc/NetworkManager/system-connections/end0.20.nmconnection"
     },
     {
-      "path": "/etc/NetworkManager/system-connections/eth0.30.nmconnection",
+      "path": "/etc/NetworkManager/system-connections/end0.30.nmconnection",
       "owner": "root:root",
       "mode": "0600",
       "trigger": [
         "sh",
         "-c",
-        "nmcli connection load /etc/NetworkManager/system-connections/eth0.30.nmconnection \u0026\u0026 nmcli connection up eth0.30"
+        "nmcli connection load /etc/NetworkManager/system-connections/end0.30.nmconnection \u0026\u0026 nmcli connection up end0.30"
       ],
-      "contents": "files/etc/NetworkManager/system-connections/eth0.30.nmconnection"
+      "contents": "files/etc/NetworkManager/system-connections/end0.30.nmconnection"
     }
   ],
   "units": [
