@@ -5,6 +5,7 @@ package registry
 
 import (
 	"github.com/pdeslaur/home-infra/hl/modules"
+	"github.com/pdeslaur/home-infra/hl/modules/chrony"
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
 	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
@@ -20,6 +21,7 @@ import (
 
 // Modules is every module hl knows.
 var Modules = modules.Table{
+	"chrony":           func() modules.Module { return new(chrony.Chrony) },
 	"lego":             func() modules.Module { return new(lego.Lego) },
 	"cockpit.tls":      func() modules.Module { return new(cockpit.TLS) },
 	"forwarder":        func() modules.Module { return new(forwarder.Forwarder) },

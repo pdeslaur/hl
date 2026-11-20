@@ -13,7 +13,8 @@
     "isc-dhcp-client",
     "nfs-common",
     "tpm-udev",
-    "jq"
+    "jq",
+    "chrony"
   ],
   "users": [
     {
@@ -265,6 +266,13 @@
       "contents": "files/usr/local/libexec/spire/jwt-svid"
     },
     {
+      "path": "/etc/chrony/chrony.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "chrony.service",
+      "contents": "files/etc/chrony/chrony.conf"
+    },
+    {
       "path": "/var/lib/lego/install-cert",
       "owner": "root:root",
       "mode": "0755",
@@ -311,6 +319,14 @@
         "init": "systemd"
       },
       "name": "spire-agent.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "chrony.service",
       "onChange": "restart",
       "enable": true
     }

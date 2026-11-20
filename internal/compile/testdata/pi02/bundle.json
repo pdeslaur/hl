@@ -11,7 +11,8 @@
   "packages": [
     "dhcp-client",
     "nfs-client",
-    "jq"
+    "jq",
+    "chrony"
   ],
   "users": [
     {
@@ -210,6 +211,13 @@
       "contents": "files/usr/local/libexec/spire/jwt-svid"
     },
     {
+      "path": "/etc/chrony.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "chronyd.service",
+      "contents": "files/etc/chrony.conf"
+    },
+    {
       "path": "/var/lib/lego/install-cert",
       "owner": "root:root",
       "mode": "0755",
@@ -279,6 +287,14 @@
         "init": "systemd"
       },
       "name": "spire-agent.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "chronyd.service",
       "onChange": "restart",
       "enable": true
     }

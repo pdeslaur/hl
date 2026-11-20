@@ -6,6 +6,7 @@ package lab
 import (
 	"github.com/pdeslaur/home-infra/hl/bastions/oci"
 	"github.com/pdeslaur/home-infra/hl/schema"
+	"github.com/pdeslaur/home-infra/hl/modules/chrony"
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
 	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
@@ -54,6 +55,8 @@ for name in ["pi01", "pi02"] {
 				deployHook: modules.tls.hook
 			}
 			tls: cockpit.#TLS & {domain: hosts[name].cert.domains[0]}
+			// chrony's config at Ubuntu's path on pi01, openSUSE's on pi02.
+			time: chrony.#Chrony & {servers: ["time.example.com"]}
 		}
 	}
 }

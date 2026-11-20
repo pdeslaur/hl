@@ -303,6 +303,7 @@ references; downloads stay `bundle.Artifact` references.
 
 | Module | Renders |
 |--------|---------|
+| `chrony` | chrony, and its whole config: time from `servers` alone, each authenticated with NTS, stepping the clock after a boot and skipping the certificates' date check until the first update, for a Pi without a clock battery; at Ubuntu's `/etc/chrony/chrony.conf` or openSUSE's `/etc/chrony.conf`. On Ubuntu, installing chrony removes systemd-timesyncd |
 | `lego` | a lego release, the ISRG roots, dns01proxy credentials and a renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily |
 | `jetkvm.tls` | a lego deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `jetkvm.blockHTTP` | an init script rejecting port 80 from the network |
