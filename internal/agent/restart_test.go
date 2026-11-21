@@ -34,3 +34,31 @@ func TestRestartWithoutMainUnitRestartsNothing(t *testing.T) {
 	}
 	assertEqual(t, "units", fx.units(), []string(nil))
 }
+
+func TestStopStopsMainUnitsInReverse(t *testing.T) {
+	fx := newFixture(t)
+	s := fx.baseSpec()
+	s.units[0].Main = true
+	s.units[1].Main = true
+	fx.apply(s, false)
+	fx.units()
+
+	if err := fx.agent.Stop(context.Background(), []string{bundle.ScopeHost}); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "units", fx.units(), []string{"S15firewall stop", "S99tool stop"})
+}
+
+func TestStopWithoutMainUnitStopsNothing(t *testing.T) {
+	fx := newFixture(t)
+	s := fx.baseSpec()
+	s.units[0].Main = true
+	fx.apply(s, false)
+	fx.units()
+
+	err := fx.agent.Stop(context.Background(), []string{bundle.ScopeHost, "svc"})
+	if err == nil || !strings.Contains(err.Error(), "svc has no main unit to stop") {
+		t.Errorf("err = %v, want svc has no main unit to stop", err)
+	}
+	assertEqual(t, "units", fx.units(), []string(nil))
+}

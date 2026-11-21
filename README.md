@@ -693,6 +693,8 @@ The other agent commands:
   too: quadlet generates container units no bundle declares.
 - `hl-agent restart` restarts each scope's `Main` units, concurrently, under the
   apply lock.
+- `hl-agent stop` stops them the same way, each scope's in reverse order. They
+  stay stopped until a restart, an apply restarting them, or a reboot.
 - `hl-agent run-stopped` stops a scope's `Main` units, starts a unit and waits for
   it, then starts the `Main` units again unless `KeepStopped`. If the unit fails,
   they stay stopped.
@@ -717,6 +719,7 @@ hl host devid <host>             make a DevID in its TPM for SPIRE's tpm_devid; 
 hl service logs    <svc>             its journal, units and containers; -f follows, -c one container, --since, -n
 hl service exec    <svc> -- <cmd>    run a command in its app container; -c picks another
 hl service restart <svc...>          restart the pod; -c restarts some of its containers
+hl service stop    <svc...>          stop the pod until restart, an apply restarting it, or a reboot
 hl service restore <svc> [snapshot]  apply it, then replace its volumes with a restic snapshot
 hl service move    <svc>             move it, with its data, to the host the spec now places it on
 hl service remove  <svc>             stop it and delete its files wherever the spec doesn't place it
@@ -750,7 +753,7 @@ out of `hl apply` means a service deploy can never run `netplan apply`.
   `systemd-run --user -M <svc>@`, without stdin or a terminal, so it runs commands,
   not shells. `service restart -c` restarts containers through their units,
   which also starts a sidecar that failed. None of them needs the agent, except
-  `service restart` without `-c`.
+  `service restart` without `-c` and `service stop`.
 
 `hl` connects with `golang.org/x/crypto/ssh`. Like `ssh`, it takes the agent from
 `IdentityAgent` in `~/.ssh/config`, falling back to `SSH_AUTH_SOCK`, and the user

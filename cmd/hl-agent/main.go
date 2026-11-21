@@ -4,6 +4,7 @@
 //	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of bundle.Report
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of bundle.Status
 //	hl-agent restart --state DIR    stdin: JSON list of scopes
+//	hl-agent stop --state DIR       stdin: JSON list of scopes
 //	hl-agent run-stopped --state DIR  stdin: bundle.StoppedRun
 //	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
 //
@@ -54,7 +55,7 @@ func main() {
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|run-stopped|devid --state DIR [--root DIR] [--dry-run]")
+	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|stop|run-stopped|devid --state DIR [--root DIR] [--dry-run]")
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -117,6 +118,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return fmt.Errorf("decoding scopes: %w", err)
 		}
 		return a.Restart(ctx, scopes)
+
+	case "stop":
+		var scopes []string
+		if err := json.NewDecoder(stdin).Decode(&scopes); err != nil {
+			return fmt.Errorf("decoding scopes: %w", err)
+		}
+		return a.Stop(ctx, scopes)
 
 	case "run-stopped":
 		var r bundle.StoppedRun

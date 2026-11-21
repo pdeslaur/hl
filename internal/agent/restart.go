@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/pdeslaur/home-infra/hl/internal/bundle"
@@ -13,6 +14,17 @@ import (
 // records them: every scope concurrently, each one's units in order. It
 // fails before restarting anything if a scope has no main unit.
 func (a *Agent) Restart(ctx context.Context, scopes []string) error {
+	return a.runMains(ctx, scopes, "restart")
+}
+
+// Stop stops the main units each scope last applied, as Restart restarts
+// them, each one's units in reverse order. They stay stopped until a restart,
+// an apply that restarts them, or a reboot.
+func (a *Agent) Stop(ctx context.Context, scopes []string) error {
+	return a.runMains(ctx, scopes, "stop")
+}
+
+func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) error {
 	unlock, err := a.lock()
 	if err != nil {
 		return err
@@ -34,7 +46,10 @@ func (a *Agent) Restart(ctx context.Context, scopes []string) error {
 			}
 		}
 		if len(mains[i]) == 0 {
-			return fmt.Errorf("%s has no main unit to restart: hl apply it first", scope)
+			return fmt.Errorf("%s has no main unit to %s: hl apply it first", scope, verb)
+		}
+		if verb == "stop" {
+			slices.Reverse(mains[i])
 		}
 	}
 
@@ -45,10 +60,10 @@ func (a *Agent) Restart(ctx context.Context, scopes []string) error {
 			for _, u := range mains[i] {
 				d, err := a.driver(u.Manager.Init)
 				if err == nil {
-					err = d.Run(ctx, u, "restart")
+					err = d.Run(ctx, u, verb)
 				}
 				if err != nil {
-					errs[i] = errors.Join(errs[i], fmt.Errorf("%s restart: %w", u.Name, err))
+					errs[i] = errors.Join(errs[i], fmt.Errorf("%s %s: %w", u.Name, verb, err))
 				}
 			}
 		})

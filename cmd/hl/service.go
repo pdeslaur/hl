@@ -23,7 +23,7 @@ import (
 
 func serviceCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceExecCmd(cfg), serviceRestartCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
+	cmd.AddCommand(serviceLogsCmd(cfg), serviceExecCmd(cfg), serviceRestartCmd(cfg), serviceStopCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
 	return cmd
 }
 
@@ -222,15 +222,9 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			targets := map[string][]string{}
-			for _, a := range args {
-				host, err := serviceHost(s, a)
-				if err != nil {
-					return err
-				}
-				if !slices.Contains(targets[host], a) {
-					targets[host] = append(targets[host], a)
-				}
+			targets, err := serviceTargets(s, args)
+			if err != nil {
+				return err
 			}
 			if len(containers) > 0 {
 				return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
@@ -253,6 +247,38 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 	}
 	cmd.Flags().StringArrayVarP(&containers, "container", "c", nil, `restart only this container of each service, as the service names it, e.g. "mtls-prowlarr"; repeatable`)
 	return cmd
+}
+
+func serviceStopCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:     "stop <service...>",
+		Short:   "Stop services' pods until hl service restart, an apply restarting them, or a reboot",
+		Example: `  hl service stop homebox`,
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			targets, err := serviceTargets(s, args)
+			if err != nil {
+				return err
+			}
+			d := deployer(cfg)
+			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
+				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+					if err := sess.Stop(ctx, targets[h]); err != nil {
+						return err
+					}
+					for _, svc := range targets[h] {
+						fmt.Fprintf(out, "%s on %s: stopped\n", svc, h)
+					}
+					return nil
+				})
+			})
+		},
+	}
 }
 
 // restartContainers restarts the containers of each service on a host over SSH:
@@ -285,6 +311,21 @@ func restartCommand(service string, containers []string, sudo bool) string {
 		s = "sudo -n " + s
 	}
 	return s
+}
+
+// serviceTargets groups the services by the host that runs them, once each.
+func serviceTargets(s *spec.Spec, names []string) (map[string][]string, error) {
+	targets := map[string][]string{}
+	for _, name := range names {
+		host, err := serviceHost(s, name)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(targets[host], name) {
+			targets[host] = append(targets[host], name)
+		}
+	}
+	return targets, nil
 }
 
 // serviceHost returns the host that runs the service.

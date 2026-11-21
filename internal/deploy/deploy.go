@@ -395,6 +395,11 @@ func (s *Session) Restart(ctx context.Context, scopes []string) error {
 	return s.call(ctx, "restart", scopes, nil)
 }
 
+// Stop stops each scope's main units until they are restarted.
+func (s *Session) Stop(ctx context.Context, scopes []string) error {
+	return s.call(ctx, "stop", scopes, nil)
+}
+
 // RunStopped runs a unit with its scope's main units stopped.
 func (s *Session) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
 	return s.call(ctx, "run-stopped", r, nil)
