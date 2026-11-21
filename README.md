@@ -1,41 +1,23 @@
 # hl
 
-`hl` (short for "homelab") deploys a homelab from a spec written in CUE. It
-compiles the spec on your laptop into one bundle per host and per service, and
-an agent on each host reconciles it, over one SSH connection per host.
+`hl` (short for "homelab") deploys a homelab from a spec written in CUE. It compiles the spec on your laptop into one bundle per host and per service, and an agent on each host reconciles it, over one SSH connection per host.
 
-It's built around one **service model**: a service is a rootless podman pod
-with its own network identity on a VLAN, running as its own Linux user, with a
-TLS sidecar, optional SSO, scoped secrets, backed-up volumes and auto-updates.
-Hosts get a **host layer** too: VLANs, NFS mounts, certificates, a SPIRE agent.
+It's built around one **service model**: a service is a rootless podman pod with its own network identity on a VLAN, running as its own Linux user, with a TLS sidecar, optional SSO, scoped secrets, backed-up volumes and auto-updates. Hosts get a **host layer** too: VLANs, NFS mounts, certificates, a SPIRE agent.
 
-It lives in its own Go module, `github.com/pdeslaur/home-infra/hl`. Its CUE
-packages belong to the repository's CUE module (see [Layout](#layout)).
+It lives in its own Go module, `github.com/pdeslaur/home-infra/hl`. Its CUE packages belong to the repository's CUE module (see [Layout](#layout)).
 
 ## Why
 
-General-purpose tools like pyinfra or Ansible apply the same operations to many
-hosts, one operation at a time across all of them, each checking state with its
-own SSH round trips. Hosts running disjoint sets of services mostly wait on each
-other: a full deploy costs roughly the sum of the hosts, not the max.
+General-purpose tools like pyinfra or Ansible apply the same operations to many hosts, one operation at a time across all of them, each checking state with its own SSH round trips. Hosts running disjoint sets of services mostly wait on each other: a full deploy costs roughly the sum of the hosts, not the max.
 
-`hl` makes the service model the API instead, compiles it locally, and applies
-it with a fixed number of exchanges per host, however many services the host
-runs.
+`hl` makes the service model the API instead, compiles it locally, and applies it with a fixed number of exchanges per host, however many services the host runs.
 
 ## Constraints
 
-- **Rootless podman.** Each service has a dedicated Linux user, lingering, a
-  user systemd manager, user-scoped podman secrets and per-user auto-update
-  timers, in its own network namespace with a macvlan interface.
-- **Go.** `hl` is the CLI on the laptop; `hl-agent` is a small static binary on
-  each host.
-- **Not every host is a Pi.** A JetKVM runs no services, has no systemd, no sudo
-  and no package manager, and loses its root filesystem on firmware updates.
-  Hosts declare a platform, and nothing in the core assumes one.
-- **No secrets in the spec.** Secrets are 1Password references, resolved when
-  `hl` runs and sent only to the host that needs them, or derived by a key broker
-  from the service's SPIFFE ID.
+- **Rootless podman.** Each service has a dedicated Linux user, lingering, a user systemd manager, user-scoped podman secrets and per-user auto-update timers, in its own network namespace with a macvlan interface.
+- **Go.** `hl` is the CLI on the laptop; `hl-agent` is a small static binary on each host.
+- **Not every host is a Pi.** A JetKVM runs no services, has no systemd, no sudo and no package manager, and loses its root filesystem on firmware updates. Hosts declare a platform, and nothing in the core assumes one.
+- **No secrets in the spec.** Secrets are 1Password references, resolved when `hl` runs and sent only to the host that needs them, or derived by a key broker from the service's SPIFFE ID.
 
 ## Overview
 
@@ -54,21 +36,12 @@ runs.
 
 Four parts:
 
-1. **Spec**: what you write, in CUE. It declares hosts, their platform, which
-   module instances each host gets with which options, and the services each
-   host runs. Defaults, validation and the wiring between instances live here.
-2. **Modules**: Go packages, each rendering one concern (lego, a NFS mount, a
-   whole service) into files and units. A module's options are a CUE definition
-   next to its Go code. Pure, no I/O, snapshot-tested.
-3. **Core**: the bundle format, the compiler that runs a host's modules, the
-   CLI, transport, secrets and downloads. It knows nothing about JetKVMs, Pis or
-   services.
-4. **Agent**: runs on the host as root, reconciles a bundle against the last
-   applied manifest, and reports what it did.
+1. **Spec**: what you write, in CUE. It declares hosts, their platform, which module instances each host gets with which options, and the services each host runs. Defaults, validation and the wiring between instances live here.
+2. **Modules**: Go packages, each rendering one concern (lego, a NFS mount, a whole service) into files and units. A module's options are a CUE definition next to its Go code. Pure, no I/O, snapshot-tested.
+3. **Core**: the bundle format, the compiler that runs a host's modules, the CLI, transport, secrets and downloads. It knows nothing about JetKVMs, Pis or services.
+4. **Agent**: runs on the host as root, reconciles a bundle against the last applied manifest, and reports what it did.
 
-Anything that needs I/O (1Password, downloading a release binary) stays out of
-the modules: the bundle holds references, and the CLI resolves them before
-sending.
+Anything that needs I/O (1Password, downloading a release binary) stays out of the modules: the bundle holds references, and the CLI resolves them before sending.
 
 ## Getting started
 
@@ -78,8 +51,7 @@ sending.
 go -C hl generate ./internal/agentbin && go -C hl install ./cmd/hl
 ```
 
-`hl` uses the 1Password Go SDK through the desktop app, which needs cgo: build
-it natively, not cross-compiled. Run it from the directory holding the spec:
+`hl` uses the 1Password Go SDK through the desktop app, which needs cgo: build it natively, not cross-compiled. Run it from the directory holding the spec:
 
 ```bash
 hl check                     # load and validate the spec, compile everything, no network
@@ -114,14 +86,9 @@ Configuration comes from the environment:
 | Logic | limited on purpose | anything goes, config drifts into code |
 | Cost | another language; error messages can be terse | none |
 
-CUE says which modules a host gets, with which options, and how instances refer
-to each other. A module's Go code turns its options into files and units. CUE
-never builds file contents: no templates, no unit files. Logic stays in one
-language, which has a debugger.
+CUE says which modules a host gets, with which options, and how instances refer to each other. A module's Go code turns its options into files and units. CUE never builds file contents: no templates, no unit files. Logic stays in one language, which has a debugger.
 
-Adding a module means writing Go and a CUE definition, and rebuilding `hl`.
-Applying a module to another host, changing its options or bumping a pinned
-release is a CUE edit.
+Adding a module means writing Go and a CUE definition, and rebuilding `hl`. Applying a module to another host, changing its options or bumping a pinned release is a CUE edit.
 
 ### Layout
 
@@ -134,13 +101,9 @@ hl/bastions/<provider>/     package <provider>: the bastion's CUE definition, ne
   <service>/                data files a service embeds
 ```
 
-A CUE instance holds the files of one directory and its ancestors with the same
-package name, never its subdirectories. Shared definitions are therefore imported
-packages (`hl/schema`, `hl/modules/lego`), not files of the spec.
+A CUE instance holds the files of one directory and its ancestors with the same package name, never its subdirectories. Shared definitions are therefore imported packages (`hl/schema`, `hl/modules/lego`), not files of the spec.
 
-CUE modules can only depend on each other through a registry, so the CUE
-packages under `hl/` belong to the repository's CUE module rather than one of
-their own. Using `hl` from another repository would mean publishing them.
+CUE modules can only depend on each other through a registry, so the CUE packages under `hl/` belong to the repository's CUE module rather than one of their own. Using `hl` from another repository would mean publishing them.
 
 ### Schema
 
@@ -179,8 +142,7 @@ their own. Using `hl` from another repository would mean publishing them.
 
 ### Hosts and module instances
 
-A module's options are a CUE definition next to its Go code, its `module` field
-the id the Go registry knows it by. `modules/lego/lego.cue`:
+A module's options are a CUE definition next to its Go code, its `module` field the id the Go registry knows it by. `modules/lego/lego.cue`:
 
 ```cue
 #Lego: {
@@ -195,9 +157,7 @@ the id the Go registry knows it by. `modules/lego/lego.cue`:
 }
 ```
 
-A host composes instances, which wire into each other by reference, so the
-connection is visible in the spec rather than hidden in Go. From the lab
-(`testdata/lab/hosts.cue`):
+A host composes instances, which wire into each other by reference, so the connection is visible in the spec rather than hidden in Go. From the lab (`testdata/lab/hosts.cue`):
 
 ```cue
 hosts: [Name=string]: schema.#Host & {
@@ -223,16 +183,12 @@ hosts: kvm01: {
 
 CUE details that matter here:
 
-- A field label shadows an import of the same name: `lego: lego.#Lego` refers to
-  itself. Quote the label (`"lego":`) or alias the import.
-- A field that only exists through a pattern constraint (`hosts: [Name=string]: …`)
-  can't be referenced by its bare name from a literal; use the full path
-  (`hosts[name].cert.domains`).
+- A field label shadows an import of the same name: `lego: lego.#Lego` refers to itself. Quote the label (`"lego":`) or alias the import.
+- A field that only exists through a pattern constraint (`hosts: [Name=string]: …`) can't be referenced by its bare name from a literal; use the full path (`hosts[name].cert.domains`).
 
 ### Fleet-wide checks
 
-Invariants across hosts and services are unification too, in hidden fields
-(`testdata/lab/checks.cue`):
+Invariants across hosts and services are unification too, in hidden fields (`testdata/lab/checks.cue`):
 
 ```cue
 // Every enabled service exists: referencing a missing one is an evaluation error.
@@ -258,19 +214,9 @@ The lab's checks also require both ends of each mTLS edge to agree.
 
 ### Loading
 
-`hl` loads the spec with `cuelang.org/go/cue/load` and validates it with
-`cue.Concrete(true)`. `Value.Validate` doesn't descend into a package's hidden
-fields, so each top-level field, hidden ones included, is also validated on its
-own; otherwise the checks above would never run. The value is encoded as JSON
-and decoded into the spec's Go structs with unknown fields rejected. Each module
-instance stays raw JSON until the compiler hands it to its module.
+`hl` loads the spec with `cuelang.org/go/cue/load` and validates it with `cue.Concrete(true)`. `Value.Validate` doesn't descend into a package's hidden fields, so each top-level field, hidden ones included, is also validated on its own; otherwise the checks above would never run. The value is encoded as JSON and decoded into the spec's Go structs with unknown fields rejected. Each module instance stays raw JSON until the compiler hands it to its module.
 
-Each module's options exist twice, as a Go struct and as a CUE definition.
-Decoding rejects a CUE option Go lacks, but only once an instance sets it, and
-can't notice a Go field CUE lacks: it would silently stay empty. A test in
-`modules/registry` compares every module's definition with its Go struct in both
-directions, field by field and kind by kind, and checks that every registered
-module has a definition and vice versa.
+Each module's options exist twice, as a Go struct and as a CUE definition. Decoding rejects a CUE option Go lacks, but only once an instance sets it, and can't notice a Go field CUE lacks: it would silently stay empty. A test in `modules/registry` compares every module's definition with its Go struct in both directions, field by field and kind by kind, and checks that every registered module has a definition and vice versa.
 
 ## Modules
 
@@ -294,12 +240,7 @@ func (b *Builder) Secret(bundle.PodmanSecret)
 func (b *Builder) Unit(bundle.Unit)
 ```
 
-`modules/registry` is an explicit table from ids to constructors: every module
-is in this repository and this binary, so self-registration would gain nothing.
-The compiler renders a host's instances in the order of their names. A module
-embeds its templates (`text/template`) and data files, and renders only from its
-options and the host's name and platform. Secrets stay `bundle.Secret`
-references; downloads stay `bundle.Artifact` references.
+`modules/registry` is an explicit table from ids to constructors: every module is in this repository and this binary, so self-registration would gain nothing. The compiler renders a host's instances in the order of their names. A module embeds its templates (`text/template`) and data files, and renders only from its options and the host's name and platform. Secrets stay `bundle.Secret` references; downloads stay `bundle.Artifact` references.
 
 | Module | Renders |
 |--------|---------|
@@ -319,21 +260,13 @@ references; downloads stay `bundle.Artifact` references.
 | `spire.#DevIDAgentID` | CUE only: an agent's ID, from the SHA-1 of its DevID certificate |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
-A module needing a program declares its Debian package with `b.Package(...)`,
-renamed for a host installing openSUSE's where the names differ. Packages are
-installed when missing and never removed. Declaring a package on a platform
-without a package manager fails compilation: the JetKVM has none.
+A module needing a program declares its Debian package with `b.Package(...)`, renamed for a host installing openSUSE's where the names differ. Packages are installed when missing and never removed. Declaring a package on a platform without a package manager fails compilation: the JetKVM has none.
 
 ## Services
 
-A service is one instance of the `service` module, whose options are
-`#Service` (`modules/service/service.cue`, which documents each option). A host
-runs the services listed in its `services`; each is compiled into its own
-bundle, scoped to the service, so `hl apply media` touches media's files and
-units only.
+A service is one instance of the `service` module, whose options are `#Service` (`modules/service/service.cue`, which documents each option). A host runs the services listed in its `services`; each is compiled into its own bundle, scoped to the service, so `hl apply media` touches media's files and units only.
 
-The spec fills in what every service shares (`testdata/lab/services.cue`,
-abridged):
+The spec fills in what every service shares (`testdata/lab/services.cue`, abridged):
 
 ```cue
 services: [Name=string]: S=(service.#Service & {
@@ -347,8 +280,7 @@ services: [Name=string]: S=(service.#Service & {
 })
 ```
 
-A service behind SSO, its traffic held in a VPN container's tunnel
-(`testdata/lab/media.cue`, abridged):
+A service behind SSO, its traffic held in a VPN container's tunnel (`testdata/lab/media.cue`, abridged):
 
 ```cue
 services: media: {
@@ -392,113 +324,21 @@ services: media: {
 
 ### What a service gets
 
-- **A user and a network.** A Linux user and group named after the service, with
-  its uid, lingering; a network namespace with a macvlan on `network`, its MAC
-  derived from the uid (uid 2004 → `b2:3f:d8:00:20:04`), configured by DHCP. A
-  network or DHCP unit change restarts that unit, which re-creates the macvlan
-  inside the same namespace; the pod keeps running.
-- **A pod.** `.pod`, `.container` and `.volume` quadlets in the user's manager.
-  Containers default to `user: "10001"`, `caps.drop: ["ALL"]`,
-  `noNewPrivileges` and `autoUpdate: "registry"` with `Pull=newer`; a container
-  opts out of each. Container dependencies (`requires`, `bindsTo`, `upholds`,
-  `after`) name other containers. A container whose app re-reads its config on a
-  signal sets `reloadSignal`, and another listing it in `reloads` has it
-  reloaded each time that one starts. `oneshot` runs once per pod start, like a
-  migration. Every quadlet file restarts the pod. Podman's API socket and
-  service are masked.
-- **Files and secrets.** Data files in `~/.config`, or a directory of it, text
-  or `parts` joining text and secrets, embedded with CUE's `@embed` so a config
-  stays a plain file; they live in `<spec>/<service>/`, as embedded files must
-  sit under the CUE file's directory. A file changing restarts the pod, unless
-  `restart: false` for one the app watches, which it mounts by its directory:
-  hl replaces the file, and a container that mounted the file itself keeps the
-  old one. Podman secrets scoped to the user: a 1Password field, or `parts`
-  joining fields and text, where a part may be the HMAC of a field or its bcrypt
-  hash. `derive: {}` asks the key broker for a secret derived from the service's
-  SPIFFE ID, which no one stores: a `<svc>-secrets` oneshot outside the pod
-  fetches it, as the service's SVID, into an env file on tmpfs before the pod
-  starts. `credentials` are secrets sealed by hand to the host's TPM with
-  `systemd-creds`, as `/etc/credstore.encrypted/<svc>-<name>.cred`: a
-  `<svc>-credentials` system unit decrypts each into `/run/hl/<svc>/credentials`
-  before `<svc>-netns-bind` marks the namespace ready, readable by its
-  container's user alone, mapped onto the service's subordinate ids, and
-  mounted read-only. The pod doesn't start without them, and they're never
-  backed up.
-- **Backups.** Restic every 6 hours of the named volumes and `~/.config`, into
-  the service's own repository with its own derived password, skipping
-  `noBackup` volumes; a restore unit (see [Restoring and moving
-  services](#restoring-and-moving-services)). `backup.offsite` copies the
-  repository daily to its folder of a Cloud Storage bucket, as
-  `spiffe://<trust domain>/backup/<svc>` through workload identity federation,
-  forgetting old snapshots on every run and pruning on Sundays.
-- **HTTPS.** `https` adds a Caddy sidecar terminating TLS for `domains`, its
-  certificates through cloudflare-sts, as its `<spiffeID>:acme` profile allows
-  (implying `spiffe`), proxying to `port` on localhost, or `routes`
-  to other ports; `http3: false` keeps it to HTTP/1.1 and HTTP/2, without
-  advertising HTTP/3, for a service behind a forwarder of TCP alone.
-  `https.acmeDNS` sets Caddy's `resolvers`, `propagation_delay` and
-  `propagation_timeout` for its DNS-01 challenges, on a network whose DNS lags
-  behind the zone's; without it, Caddy's defaults.
-  `https.auth` puts it behind PocketID SSO with the
-  caddy-pocketid plugin, its client authenticated either with a `clientSecret`
-  from a podman secret or, with `clientAssertion: "spiffe"`, with the service's
-  JWT-SVID through the Workload API; `bypassPaths`, `bypassQuery` and
-  `bypassHeaders` skip it, and `setHeaders` injects headers from secrets.
-  `https.tunnel` adds a cloudflared sidecar: with `token`, the tunnel's token as
-  a podman secret; with `id`, a locally-managed tunnel whose credentials come
-  from cloudflare-sts as the service's SVID, and whose ingress sends each domain
-  to the Caddy sidecar.
-- **SPIFFE.** `spiffe` gives the service a SPIFFE ID; the service module renders
-  nothing for it, `spire.#Entries` reads it. `mtls` adds a ghostunnel server
-  accepting its `callers`' SPIFFE IDs and forwarding to `target`; a caller
-  setting `get` gets a server of its own instead, on its own `port`, through
-  which the Caddy sidecar passes only a bodiless GET of those paths. `calls`
-  adds a ghostunnel client per callee on `127.0.0.1:<localPort>`, which the pod
-  resolves under the callee's name. A container whose app fetches
-  SVIDs itself sets `workloadAPI`, which mounts the agent's socket and sets
-  `SPIFFE_ENDPOINT_SOCKET`; one whose app reads a token from a file at start
-  sets `jwtSVID`, whose `ExecStartPre=` runs the host's `jwt-svid` before each
-  start, writing a JWT-SVID for its `audience` to tmpfs, mounted read-only at
-  its `path`.
-- **Sidecars from elsewhere,** each with the Workload API: `smtp` adds
-  [smtp-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/smtp-relay) on
-  `127.0.0.1:2525`, sending through cloudflare-sts; `matrix` adds
-  [matrix-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/matrix-relay)
-  on `127.0.0.1:8090`, an end-to-end encrypted Matrix session; `oidcRelay` adds
-  [oidc-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/oidc-relay) on
-  `127.0.0.1:8095`, authenticating an app's own OIDC client with the service's
-  JWT-SVID.
-- **Forwarded ports.** `wireguard` receives the ports a `forwarder` host
-  forwards to the service: a root `<svc>-wireguard.service`, bound to the
-  network unit, creates `wg0` inside the namespace, so it dials the forwarder
-  from the service's macvlan, its key generated on the host and never leaving
-  it. Source routing sends back through the tunnel only what came through it;
-  the service's own traffic keeps its network's route. Its peer allows any
-  source, as clients' addresses arrive unchanged, so nftables in the namespace
-  accepts only the forwarded ports on `wg0`. A 25-second keepalive holds a NAT
-  open, and the namespace uses BBR. The spec wires both ends: the forwarder
-  names the service in its `ports`, and the service gets the forwarder as its
-  peer; it sets only `wireguard.publicKey`, once its host generated the key.
-- **The rest.** An AppArmor local profile, reloaded when it changes; `timeZone`
-  for every container; `sysctls` and `devices` per container. Pods keep
-  running when their last container exits (`--exit-policy=continue`, not
-  quadlet's `stop`), so `Restart=` brings a lone container back.
+- **A user and a network.** A Linux user and group named after the service, with its uid, lingering; a network namespace with a macvlan on `network`, its MAC derived from the uid (uid 2004 → `b2:3f:d8:00:20:04`), configured by DHCP. A network or DHCP unit change restarts that unit, which re-creates the macvlan inside the same namespace; the pod keeps running.
+- **A pod.** `.pod`, `.container` and `.volume` quadlets in the user's manager. Containers default to `user: "10001"`, `caps.drop: ["ALL"]`, `noNewPrivileges` and `autoUpdate: "registry"` with `Pull=newer`; a container opts out of each. Container dependencies (`requires`, `bindsTo`, `upholds`, `after`) name other containers. A container whose app re-reads its config on a signal sets `reloadSignal`, and another listing it in `reloads` has it reloaded each time that one starts. `oneshot` runs once per pod start, like a migration. Every quadlet file restarts the pod. Podman's API socket and service are masked.
+- **Files and secrets.** Data files in `~/.config`, or a directory of it, text or `parts` joining text and secrets, embedded with CUE's `@embed` so a config stays a plain file; they live in `<spec>/<service>/`, as embedded files must sit under the CUE file's directory. A file changing restarts the pod, unless `restart: false` for one the app watches, which it mounts by its directory: hl replaces the file, and a container that mounted the file itself keeps the old one. Podman secrets scoped to the user: a 1Password field, or `parts` joining fields and text, where a part may be the HMAC of a field or its bcrypt hash. `derive: {}` asks the key broker for a secret derived from the service's SPIFFE ID, which no one stores: a `<svc>-secrets` oneshot outside the pod fetches it, as the service's SVID, into an env file on tmpfs before the pod starts. `credentials` are secrets sealed by hand to the host's TPM with `systemd-creds`, as `/etc/credstore.encrypted/<svc>-<name>.cred`: a `<svc>-credentials` system unit decrypts each into `/run/hl/<svc>/credentials` before `<svc>-netns-bind` marks the namespace ready, readable by its container's user alone, mapped onto the service's subordinate ids, and mounted read-only. The pod doesn't start without them, and they're never backed up.
+- **Backups.** Restic every 6 hours of the named volumes and `~/.config`, into the service's own repository with its own derived password, skipping `noBackup` volumes; a restore unit (see [Restoring and moving services](#restoring-and-moving-services)). `backup.offsite` copies the repository daily to its folder of a Cloud Storage bucket, as `spiffe://<trust domain>/backup/<svc>` through workload identity federation, forgetting old snapshots on every run and pruning on Sundays.
+- **HTTPS.** `https` adds a Caddy sidecar terminating TLS for `domains`, its certificates through cloudflare-sts, as its `<spiffeID>:acme` profile allows (implying `spiffe`), proxying to `port` on localhost, or `routes` to other ports; `http3: false` keeps it to HTTP/1.1 and HTTP/2, without advertising HTTP/3, for a service behind a forwarder of TCP alone. `https.acmeDNS` sets Caddy's `resolvers`, `propagation_delay` and `propagation_timeout` for its DNS-01 challenges, on a network whose DNS lags behind the zone's; without it, Caddy's defaults. `https.auth` puts it behind PocketID SSO with the caddy-pocketid plugin, its client authenticated either with a `clientSecret` from a podman secret or, with `clientAssertion: "spiffe"`, with the service's JWT-SVID through the Workload API; `bypassPaths`, `bypassQuery` and `bypassHeaders` skip it, and `setHeaders` injects headers from secrets. `https.tunnel` adds a cloudflared sidecar: with `token`, the tunnel's token as a podman secret; with `id`, a locally-managed tunnel whose credentials come from cloudflare-sts as the service's SVID, and whose ingress sends each domain to the Caddy sidecar.
+- **SPIFFE.** `spiffe` gives the service a SPIFFE ID; the service module renders nothing for it, `spire.#Entries` reads it. `mtls` adds a ghostunnel server accepting its `callers`' SPIFFE IDs and forwarding to `target`; a caller setting `get` gets a server of its own instead, on its own `port`, through which the Caddy sidecar passes only a bodiless GET of those paths. `calls` adds a ghostunnel client per callee on `127.0.0.1:<localPort>`, which the pod resolves under the callee's name. A container whose app fetches SVIDs itself sets `workloadAPI`, which mounts the agent's socket and sets `SPIFFE_ENDPOINT_SOCKET`; one whose app reads a token from a file at start sets `jwtSVID`, whose `ExecStartPre=` runs the host's `jwt-svid` before each start, writing a JWT-SVID for its `audience` to tmpfs, mounted read-only at its `path`.
+- **Sidecars from elsewhere,** each with the Workload API: `smtp` adds [smtp-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/smtp-relay) on `127.0.0.1:2525`, sending through cloudflare-sts; `matrix` adds [matrix-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/matrix-relay) on `127.0.0.1:8090`, an end-to-end encrypted Matrix session; `oidcRelay` adds [oidc-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/oidc-relay) on `127.0.0.1:8095`, authenticating an app's own OIDC client with the service's JWT-SVID.
+- **Forwarded ports.** `wireguard` receives the ports a `forwarder` host forwards to the service: a root `<svc>-wireguard.service`, bound to the network unit, creates `wg0` inside the namespace, so it dials the forwarder from the service's macvlan, its key generated on the host and never leaving it. Source routing sends back through the tunnel only what came through it; the service's own traffic keeps its network's route. Its peer allows any source, as clients' addresses arrive unchanged, so nftables in the namespace accepts only the forwarded ports on `wg0`. A 25-second keepalive holds a NAT open, and the namespace uses BBR. The spec wires both ends: the forwarder names the service in its `ports`, and the service gets the forwarder as its peer; it sets only `wireguard.publicKey`, once its host generated the key.
+- **The rest.** An AppArmor local profile, reloaded when it changes; `timeZone` for every container; `sysctls` and `devices` per container. Pods keep running when their last container exits (`--exit-policy=continue`, not quadlet's `stop`), so `Restart=` brings a lone container back.
 
-Every option that fetches SVIDs implies `spiffe`. The module checks references
-when it renders, so `hl check` catches them: container dependencies and
-`reloads` name other containers, a container's secrets are the service's,
-`noBackup` names a mounted volume, `workloadAPI`, `jwtSVID` and client
-assertions need `spiffe`, the sidecars' ports are free in the pod, and no
-container takes a sidecar's name.
+Every option that fetches SVIDs implies `spiffe`. The module checks references when it renders, so `hl check` catches them: container dependencies and `reloads` name other containers, a container's secrets are the service's, `noBackup` names a mounted volume, `workloadAPI`, `jwtSVID` and client assertions need `spiffe`, the sidecars' ports are free in the pod, and no container takes a sidecar's name.
 
 ### Fleet-wide data
 
-Some services need the whole fleet: dns01proxy needs an account per host
-`cert`, the SPIRE server an entry per service setting
-`spiffe`. CUE computes these with comprehensions over `hosts` and `services` and
-passes them as options of the instance that renders them, so modules keep seeing
-only their own options and host (`testdata/lab/dns01proxy.cue`,
-`testdata/lab/spire.cue`).
+Some services need the whole fleet: dns01proxy needs an account per host `cert`, the SPIRE server an entry per service setting `spiffe`. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host (`testdata/lab/dns01proxy.cue`, `testdata/lab/spire.cue`).
 
 ## Platforms
 
@@ -513,34 +353,20 @@ only their own options and host (`testdata/lab/dns01proxy.cue`,
 | Agent state | `/var/lib/hl` | `/var/lib/hl` | `/var/lib/hl` | `/userdata/hl` |
 | Services | yes | yes | yes | no |
 
-`#VPS` is a cloud instance running Ubuntu, such as an OCI Ampere A1; its fields
-are a Pi's, and it names no provider: its bastion does.
+`#VPS` is a cloud instance running Ubuntu, such as an OCI Ampere A1; its fields are a Pi's, and it names no provider: its bastion does.
 
-`#MicroOS` is openSUSE MicroOS. Its root is read-only and updated in snapshots:
-packages go into a new snapshot with `transactional-update`, there only once the
-host boots into it, so an apply that installs one stops after installing, as
-does one finding a snapshot already waiting (`/run/reboot-needed`): the agent
-exits with status 75. `hl host add` and `hl host apply` then ask whether to
-reboot the host; on yes they reboot it, wait for its SSH to answer with a new
-boot ID, and apply again. Without a terminal to ask on, they stop. The host sets
-its `arch`.
+`#MicroOS` is openSUSE MicroOS. Its root is read-only and updated in snapshots: packages go into a new snapshot with `transactional-update`, there only once the host boots into it, so an apply that installs one stops after installing, as does one finding a snapshot already waiting (`/run/reboot-needed`): the agent exits with status 75. `hl host add` and `hl host apply` then ask whether to reboot the host; on yes they reboot it, wait for its SSH to answer with a new boot ID, and apply again. Without a terminal to ask on, they stop. The host sets its `arch`.
 
-The platform picks the agent binary, its state directory and the agent's init
-driver:
+The platform picks the agent binary, its state directory and the agent's init driver:
 
-- **initd**: `/etc/init.d/<name> start|restart|stop`. "Enabled" is the script
-  existing in `/etc/init.d`; there's no reload step.
+- **initd**: `/etc/init.d/<name> start|restart|stop`. "Enabled" is the script existing in `/etc/init.d`; there's no reload step.
 - **systemd**: the system manager, plus one user manager per service user.
 
-Because the agent's state lives in `/userdata`, a firmware update that wipes
-`/etc/init.d` shows up as drift: the manifest lists `S99lego-renew` but the file
-is gone. `hl host plan` reports it as a restore and `hl host apply kvm01` writes it
-back.
+Because the agent's state lives in `/userdata`, a firmware update that wipes `/etc/init.d` shows up as drift: the manifest lists `S99lego-renew` but the file is gone. `hl host plan` reports it as a restore and `hl host apply kvm01` writes it back.
 
 ## Bundle
 
-What the compiler produces for one scope of a host, with secrets and downloads
-as references:
+What the compiler produces for one scope of a host, with secrets and downloads as references:
 
 ```go
 type Bundle struct {
@@ -581,127 +407,50 @@ type Unit struct {
 }
 ```
 
-A file with a secret part is sensitive: its contents never appear in logs, diffs
-or snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:kvm01»`. Its diffs
-compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them
-with the file, and the agent keeps them in its manifest, so a later plan never
-reads the file from disk. A file changed on the host gets no diff.
+A file with a secret part is sensitive: its contents never appear in logs, diffs or snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:kvm01»`. Its diffs compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them with the file, and the agent keeps them in its manifest, so a later plan never reads the file from disk. A file changed on the host gets no diff.
 
-Before sending, the CLI resolves every secret of the host in one call, fetches
-artifacts into the cache (checked against their checksum, then extracted), and
-reduces each file to its sha256: the resolved bundle. Contents travel separately
-as blobs keyed by hash. The scope bounds removals: an apply only removes what its
-own scope left behind.
+Before sending, the CLI resolves every secret of the host in one call, fetches artifacts into the cache (checked against their checksum, then extracted), and reduces each file to its sha256: the resolved bundle. Contents travel separately as blobs keyed by hash. The scope bounds removals: an apply only removes what its own scope left behind.
 
 ## Agent
 
-`hl-agent` is a separate binary from `hl`: no CUE, no 1Password SDK, no SSH
-client, so it stays small enough for a JetKVM (about 5.4 MB for armv7, a third
-of it go-tpm and crypto/x509 for `hl-agent devid`).
-`go generate ./internal/agentbin` builds it for linux/arm64 and linux/arm/v7, and
-`hl` embeds both.
+`hl-agent` is a separate binary from `hl`: no CUE, no 1Password SDK, no SSH client, so it stays small enough for a JetKVM (about 5.4 MB for armv7, a third of it go-tpm and crypto/x509 for `hl-agent devid`). `go generate ./internal/agentbin` builds it for linux/arm64 and linux/arm/v7, and `hl` embeds both.
 
-An apply is three exchanges over one SSH connection, however many bundles (the
-host layer and its services) go to the host:
+An apply is three exchanges over one SSH connection, however many bundles (the host layer and its services) go to the host:
 
-1. **Agent**: `uname -m` and a check for `<state>/bin/hl-agent-<sha256>`. If it's
-   missing, stream the binary over stdin (`cat > ….tmp`, `chmod`, `mv`) and
-   delete other versions. This needs only `sh` and `cat`. Every command does this
-   first, `hl plan` included: the agent is tooling, not managed state.
-2. **Manifest**: `hl-agent manifest` takes the paths of every bundle and returns
-   the last manifest and the sha256, owner and mode on disk of those paths. The
-   CLI uses it to send only blobs whose contents differ.
-3. **Apply**: `hl-agent apply` with a tar on stdin: `bundles.json`, the resolved
-   bundles in the order they apply, then `blobs/<sha256>` for all of them. With
-   `sudo`, it runs through `sudo -n`. It returns a JSON report per bundle on
-   stdout and logs JSON lines on stderr, which `hl` relays with the host's name.
+1. **Agent**: `uname -m` and a check for `<state>/bin/hl-agent-<sha256>`. If it's missing, stream the binary over stdin (`cat > ….tmp`, `chmod`, `mv`) and delete other versions. This needs only `sh` and `cat`. Every command does this first, `hl plan` included: the agent is tooling, not managed state.
+2. **Manifest**: `hl-agent manifest` takes the paths of every bundle and returns the last manifest and the sha256, owner and mode on disk of those paths. The CLI uses it to send only blobs whose contents differ.
+3. **Apply**: `hl-agent apply` with a tar on stdin: `bundles.json`, the resolved bundles in the order they apply, then `blobs/<sha256>` for all of them. With `sudo`, it runs through `sudo -n`. It returns a JSON report per bundle on stdout and logs JSON lines on stderr, which `hl` relays with the host's name.
 
-`hl-agent apply --dry-run` takes only `bundles.json` and reports what an apply
-would do. That's `hl plan`, two exchanges.
+`hl-agent apply --dry-run` takes only `bundles.json` and reports what an apply would do. That's `hl plan`, two exchanges.
 
-Reconcile runs under one exclusive lock on the state directory, for all the
-bundles. Bundles may not share a scope, a user or a path. Every bundle is planned
-before anything changes, so an error in one leaves all of them unapplied. Each
-step then runs for every bundle in the order sent, except reloads, which run once
-per manager across bundles, and units: the host layer's start first, then every
-service's concurrently, each service's in order, so a slow pod restart doesn't
-hold up the rest. Steps that don't apply to a platform are skipped:
+Reconcile runs under one exclusive lock on the state directory, for all the bundles. Bundles may not share a scope, a user or a path. Every bundle is planned before anything changes, so an error in one leaves all of them unapplied. Each step then runs for every bundle in the order sent, except reloads, which run once per manager across bundles, and units: the host layer's start first, then every service's concurrently, each service's in order, so a slow pod restart doesn't hold up the rest. Steps that don't apply to a platform are skipped:
 
-1. **Packages**: `dpkg-query` or `rpm -qa` once; `apt-get install` the missing
-   ones, or `transactional-update pkg install` them and stop until a reboot.
-2. **Users**: create missing users and groups; a user that exists with another
-   uid or gid fails the apply. Enable lingering if needed and wait for
-   `user@<uid>.service`.
+1. **Packages**: `dpkg-query` or `rpm -qa` once; `apt-get install` the missing ones, or `transactional-update pkg install` them and stop until a reboot.
+2. **Users**: create missing users and groups; a user that exists with another uid or gid fails the apply. Enable lingering if needed and wait for `user@<uid>.service`.
 3. **Plan**: compare each directory and file with disk and the manifest:
    - *create* a missing file; *restore* one the manifest lists but that is missing;
-   - *update* one whose contents differ (noted "modified on host" when disk also
-     differs from the manifest) or whose owner or mode differ;
-   - *adopt* one that already matches but isn't in the manifest, or is another
-     scope's, without writing it;
-   - *record* one that already matches but whose manifest entry differs, e.g. the
-     unit it restarts, without writing it;
-   - *remove* a manifest entry of the bundle's scope that left the bundle, unless
-     another bundle of the exchange claims it: a file moving scope is handed over.
-4. **Dirs**: create and chmod/chown. Missing parents are created 0755 with the
-   directory's owner, so a volume directory under a new user's
-   `~/.local/share/containers` doesn't leave podman's storage owned by root.
-5. **Files**: stream every needed blob to `<path>.hl-tmp` next to its target,
-   checking its sha256, so large files never sit in memory. Only once every blob
-   has arrived and matched, set owner and mode and rename into place. A missing or
-   corrupt blob leaves every file untouched.
-6. **Removals**: stop units of the scope that left the bundle, disable those
-   enabled at boot, then delete their files. Entries of other scopes are never
-   touched, so a service apply can't remove host files. A bundle that declares
-   nothing removes its whole scope, which the manifest then forgets: that's
-   `hl service remove`, which deletes a service's macvlan before the same MAC
-   appears on another host.
-7. **Podman secrets**: `podman secret inspect` reads each secret's `hash` label,
-   the value's sha256; `podman secret create --replace` writes a changed one,
-   value on stdin, and its unit restarts. Values are held in memory, never
-   written to disk. A labelled secret its bundle no longer declares is removed
-   once the units have run; one without the label, created by hand, is left
-   alone.
-8. **Manifest**: write `manifest.json` (path → sha256, owner, mode, unit, scope;
-   units by scope; users by the scope that declared them) before any unit runs,
-   so a failing unit doesn't leave written files unaccounted for.
-9. **Reload**: `daemon-reload` once per manager whose unit, drop-in or quadlet
-   files were written or removed. Then delete the users an empty bundle lists in
-   `RemoveUsers`: `loginctl disable-linger`, stop `user@<uid>.service`, and
-   `userdel -r`. The agent only deletes a user it created for that scope, never a
-   uid below 1000, nor the owner of another scope's file.
-10. **Triggers**: a file may name a command (`apparmor_parser -r <profile>`,
-    `netplan apply`) that runs once, as root, after its contents change and before
-    units; plan lists it as `run`.
-11. **Units**: `enable` the units that ask for it, then `restart` a unit whose
-    files changed if its `OnChange` is restart, and `start` it otherwise. Starting
-    is idempotent: systemd ignores a running unit, init scripts check their pid
-    file. A unit `PartOf` another, like a container of a pod, is only ever
-    restarted, when its files changed and its `PartOf` unit's didn't: starting
-    or restarting the pod does the container's too. A bundle marked `HoldMain`
-    leaves its `Main` units, and the units part of them, alone.
+   - *update* one whose contents differ (noted "modified on host" when disk also differs from the manifest) or whose owner or mode differ;
+   - *adopt* one that already matches but isn't in the manifest, or is another scope's, without writing it;
+   - *record* one that already matches but whose manifest entry differs, e.g. the unit it restarts, without writing it;
+   - *remove* a manifest entry of the bundle's scope that left the bundle, unless another bundle of the exchange claims it: a file moving scope is handed over.
+4. **Dirs**: create and chmod/chown. Missing parents are created 0755 with the directory's owner, so a volume directory under a new user's `~/.local/share/containers` doesn't leave podman's storage owned by root.
+5. **Files**: stream every needed blob to `<path>.hl-tmp` next to its target, checking its sha256, so large files never sit in memory. Only once every blob has arrived and matched, set owner and mode and rename into place. A missing or corrupt blob leaves every file untouched.
+6. **Removals**: stop units of the scope that left the bundle, disable those enabled at boot, then delete their files. Entries of other scopes are never touched, so a service apply can't remove host files. A bundle that declares nothing removes its whole scope, which the manifest then forgets: that's `hl service remove`, which deletes a service's macvlan before the same MAC appears on another host.
+7. **Podman secrets**: `podman secret inspect` reads each secret's `hash` label, the value's sha256; `podman secret create --replace` writes a changed one, value on stdin, and its unit restarts. Values are held in memory, never written to disk. A labelled secret its bundle no longer declares is removed once the units have run; one without the label, created by hand, is left alone.
+8. **Manifest**: write `manifest.json` (path → sha256, owner, mode, unit, scope; units by scope; users by the scope that declared them) before any unit runs, so a failing unit doesn't leave written files unaccounted for.
+9. **Reload**: `daemon-reload` once per manager whose unit, drop-in or quadlet files were written or removed. Then delete the users an empty bundle lists in `RemoveUsers`: `loginctl disable-linger`, stop `user@<uid>.service`, and `userdel -r`. The agent only deletes a user it created for that scope, never a uid below 1000, nor the owner of another scope's file.
+10. **Triggers**: a file may name a command (`apparmor_parser -r <profile>`, `netplan apply`) that runs once, as root, after its contents change and before units; plan lists it as `run`.
+11. **Units**: `enable` the units that ask for it, then `restart` a unit whose files changed if its `OnChange` is restart, and `start` it otherwise. Starting is idempotent: systemd ignores a running unit, init scripts check their pid file. A unit `PartOf` another, like a container of a pod, is only ever restarted, when its files changed and its `PartOf` unit's didn't: starting or restarting the pod does the container's too. A bundle marked `HoldMain` leaves its `Main` units, and the units part of them, alone.
 
-An apply is a no-op when it writes no file and restarts nothing; units are still
-started. User managers are driven with `systemctl --user -M <user>@.host` and
-podman with `runuser -u <user>`, locally on the host, so their cost doesn't scale
-with SSH latency.
+An apply is a no-op when it writes no file and restarts nothing; units are still started. User managers are driven with `systemctl --user -M <user>@.host` and podman with `runuser -u <user>`, locally on the host, so their cost doesn't scale with SSH latency.
 
 The other agent commands:
 
-- `hl-agent status` reports, for each scope, when it was last applied and the
-  state of the units the manifest records for it, asking each manager once. A user
-  manager runs only its service's units, so its other failed units are reported
-  too: quadlet generates container units no bundle declares.
-- `hl-agent restart` restarts each scope's `Main` units, concurrently, under the
-  apply lock.
-- `hl-agent stop` stops them the same way, each scope's in reverse order. They
-  stay stopped until a restart, an apply restarting them, or a reboot.
-- `hl-agent run-stopped` stops a scope's `Main` units, starts a unit and waits for
-  it, then starts the `Main` units again unless `KeepStopped`. If the unit fails,
-  they stay stopped.
-- `hl-agent devid` makes a DevID key in the TPM, through the kernel's resource
-  manager `/dev/tpmrm0`, and returns its public area, its private part encrypted
-  to the TPM, and a certificate the key signed for itself. It writes nothing on
-  the host.
+- `hl-agent status` reports, for each scope, when it was last applied and the state of the units the manifest records for it, asking each manager once. A user manager runs only its service's units, so its other failed units are reported too: quadlet generates container units no bundle declares.
+- `hl-agent restart` restarts each scope's `Main` units, concurrently, under the apply lock.
+- `hl-agent stop` stops them the same way, each scope's in reverse order. They stay stopped until a restart, an apply restarting them, or a reboot.
+- `hl-agent run-stopped` stops a scope's `Main` units, starts a unit and waits for it, then starts the `Main` units again unless `KeepStopped`. If the unit fails, they stay stopped.
+- `hl-agent devid` makes a DevID key in the TPM, through the kernel's resource manager `/dev/tpmrm0`, and returns its public area, its private part encrypted to the TPM, and a certificate the key signed for itself. It writes nothing on the host.
 
 ## CLI
 
@@ -728,46 +477,19 @@ hl service remove  <svc>             stop it and delete its files wherever the s
 hl ssh-proxy <host>              connect stdin and stdout to the host's SSH port: ssh's ProxyCommand
 ```
 
-Commands acting on one host or one service are grouped under `hl host` and
-`hl service`; fleet-wide commands stay at the top level. Keeping the host layer
-out of `hl apply` means a service deploy can never run `netplan apply`.
+Commands acting on one host or one service are grouped under `hl host` and `hl service`; fleet-wide commands stay at the top level. Keeping the host layer out of `hl apply` means a service deploy can never run `netplan apply`.
 
-- `plan` arguments name hosts or services, which the spec keeps disjoint. A host
-  plans its layer and each of its services, a service only itself: each is a
-  separate bundle, planned over the host's one connection. Hosts are planned
-  concurrently.
-- `host add` refuses a host whose layer was already applied, and `host apply` one
-  whose layer never was, so the first apply of a host layer is always deliberate.
-- `host devid` writes `spire/devid/<host>.pem`, `.pub` and `.priv` under the
-  spec (`--dir` changes it) and prints the certificate's SHA-1 fingerprint, the
-  end of the agent's SPIFFE ID. The key is ECDSA P-256, created under SPIRE's
-  high-range ECC storage root key and bound to the TPM (`fixedTPM`,
-  `fixedParent`), and the certificate names the host and never expires. A new
-  DevID is a new agent ID, so it refuses to overwrite one without `--replace`.
-- `service remove` plans an empty bundle of the service's scope on every host but
-  the one the spec places it on, and applies it where that changes something; it
-  also cleans up after a service moved by hand. A service removed from the spec,
-  or renamed, keeps running until then. `--purge` also deletes its user, home and
-  volumes; `--dry-run` only plans.
-- `service logs` runs `journalctl _UID=<uid>` over SSH, since every process of a
-  service runs as its user. `service exec` runs `podman exec` through
-  `systemd-run --user -M <svc>@`, without stdin or a terminal, so it runs commands,
-  not shells. `service restart -c` restarts containers through their units,
-  which also starts a sidecar that failed. None of them needs the agent, except
-  `service restart` without `-c` and `service stop`.
+- `plan` arguments name hosts or services, which the spec keeps disjoint. A host plans its layer and each of its services, a service only itself: each is a separate bundle, planned over the host's one connection. Hosts are planned concurrently.
+- `host add` refuses a host whose layer was already applied, and `host apply` one whose layer never was, so the first apply of a host layer is always deliberate.
+- `host devid` writes `spire/devid/<host>.pem`, `.pub` and `.priv` under the spec (`--dir` changes it) and prints the certificate's SHA-1 fingerprint, the end of the agent's SPIFFE ID. The key is ECDSA P-256, created under SPIRE's high-range ECC storage root key and bound to the TPM (`fixedTPM`, `fixedParent`), and the certificate names the host and never expires. A new DevID is a new agent ID, so it refuses to overwrite one without `--replace`.
+- `service remove` plans an empty bundle of the service's scope on every host but the one the spec places it on, and applies it where that changes something; it also cleans up after a service moved by hand. A service removed from the spec, or renamed, keeps running until then. `--purge` also deletes its user, home and volumes; `--dry-run` only plans.
+- `service logs` runs `journalctl _UID=<uid>` over SSH, since every process of a service runs as its user. `service exec` runs `podman exec` through `systemd-run --user -M <svc>@`, without stdin or a terminal, so it runs commands, not shells. `service restart -c` restarts containers through their units, which also starts a sidecar that failed. None of them needs the agent, except `service restart` without `-c` and `service stop`.
 
-`hl` connects with `golang.org/x/crypto/ssh`. Like `ssh`, it takes the agent from
-`IdentityAgent` in `~/.ssh/config`, falling back to `SSH_AUTH_SOCK`, and the user
-from `User` there when the spec has none. Host keys are checked against
-`~/.ssh/known_hosts`, offering only the key types listed there for the host.
-Logging uses `log/slog` through `clog`.
+`hl` connects with `golang.org/x/crypto/ssh`. Like `ssh`, it takes the agent from `IdentityAgent` in `~/.ssh/config`, falling back to `SSH_AUTH_SOCK`, and the user from `User` there when the spec has none. Host keys are checked against `~/.ssh/known_hosts`, offering only the key types listed there for the host. Logging uses `log/slog` through `clog`.
 
 ### Bastions
 
-A host with no public SSH sets `ssh.bastion`, a provider's managed access
-service, and `ssh.host` to the address the bastion reaches, such as a private
-IP. `transport.Dial` then speaks SSH over the connection the provider returns,
-checking the host's key as it would without one:
+A host with no public SSH sets `ssh.bastion`, a provider's managed access service, and `ssh.host` to the address the bastion reaches, such as a private IP. `transport.Dial` then speaks SSH over the connection the provider returns, checking the host's key as it would without one:
 
 ```go
 // bastions.Bastion
@@ -776,23 +498,9 @@ type Bastion interface {
 }
 ```
 
-`auth` holds the agent's keys and a client configuration checking host keys
-against `~/.ssh/known_hosts`, for a provider reached over SSH itself. Providers
-live in `hl/bastions/<provider>/`, their CUE options beside their Go code, and
-`hl/bastions/registry` lists them, the way modules are listed; its test checks
-each provider's options in Go and CUE match. The bastion's own host key must be
-in `known_hosts` too.
+`auth` holds the agent's keys and a client configuration checking host keys against `~/.ssh/known_hosts`, for a provider reached over SSH itself. Providers live in `hl/bastions/<provider>/`, their CUE options beside their Go code, and `hl/bastions/registry` lists them, the way modules are listed; its test checks each provider's options in Go and CUE match. The bastion's own host key must be in `known_hosts` too.
 
-- **`oci`** (`oci.#Bastion & {id, region}`): an OCI Bastion. hl reuses an active
-  port-forwarding session named `hl` to the host's port 22, made with one of the
-  agent's keys and lasting 30 minutes more, or creates one for 3 hours with the
-  agent's first key and waits for it, about a minute. A session's key reaches
-  the bastion host seconds after the session is active, so logging in to a
-  session less than two minutes old is retried every 5 seconds. It logs in to
-  `host.bastion.<region>.oci.oraclecloud.com` as the session and opens a
-  `direct-tcpip` channel to the host. It signs API requests with the session
-  token of `~/.oci/config`'s profile (`profile`, `DEFAULT` by default), which
-  `oci session authenticate` writes; no API key.
+- **`oci`** (`oci.#Bastion & {id, region}`): an OCI Bastion. hl reuses an active port-forwarding session named `hl` to the host's port 22, made with one of the agent's keys and lasting 30 minutes more, or creates one for 3 hours with the agent's first key and waits for it, about a minute. A session's key reaches the bastion host seconds after the session is active, so logging in to a session less than two minutes old is retried every 5 seconds. It logs in to `host.bastion.<region>.oci.oraclecloud.com` as the session and opens a `direct-tcpip` channel to the host. It signs API requests with the session token of `~/.oci/config`'s profile (`profile`, `DEFAULT` by default), which `oci session authenticate` writes; no API key.
 
 `hl ssh-proxy <host>` gives plain `ssh` the same connection:
 
@@ -805,67 +513,29 @@ Host 10.0.1.10
 
 ### Restore
 
-`hl service restore <svc> [snapshot]` puts a service's volumes back from restic:
-`latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad
-upstream image that migrated data, a host that died.
+`hl service restore <svc> [snapshot]` puts a service's volumes back from restic: `latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad upstream image that migrated data, a host that died.
 
-The `service` module renders `<svc>-restore@.service`, a system unit template
-whose instance names the snapshot. As the service user, it runs `podman volume
-create --ignore` for each backed-up volume, as starting the pod would, then
-`podman unshare restic restore <snapshot>:<volume dir> --tag <svc> --target
-<volume dir> --delete` for each. Backups are taken inside `podman unshare`, so
-restoring the same way maps the container's uids onto whatever subuid range this
-host gives the user. `--delete` removes what the snapshot doesn't hold, such as a
-SQLite `-wal` file next to a database the snapshot replaces. `latest` is the
-latest snapshot tagged with the service, from whichever host took it.
+The `service` module renders `<svc>-restore@.service`, a system unit template whose instance names the snapshot. As the service user, it runs `podman volume create --ignore` for each backed-up volume, as starting the pod would, then `podman unshare restic restore <snapshot>:<volume dir> --tag <svc> --target <volume dir> --delete` for each. Backups are taken inside `podman unshare`, so restoring the same way maps the container's uids onto whatever subuid range this host gives the user. `--delete` removes what the snapshot doesn't hold, such as a SQLite `-wal` file next to a database the snapshot replaces. `latest` is the latest snapshot tagged with the service, from whichever host took it.
 
-`hl service restore` applies the service, so its restore unit and volumes match
-the spec, then runs `hl-agent run-stopped` with the restore unit. If the restore
-fails, the pod stays stopped: its volumes may be half restored.
+`hl service restore` applies the service, so its restore unit and volumes match the spec, then runs `hl-agent run-stopped` with the restore unit. If the restore fails, the pod stays stopped: its volumes may be half restored.
 
-Not restored: `noBackup` volumes; `~/.config`, which hl writes on every apply;
-secrets, which come from 1Password or the key broker; and NAS-backed paths, which
-every host mounts from the same share. A volume added since the snapshot fails
-the restore.
+Not restored: `noBackup` volumes; `~/.config`, which hl writes on every apply; secrets, which come from 1Password or the key broker; and NAS-backed paths, which every host mounts from the same share. A volume added since the snapshot fails the restore.
 
 ### Move
 
-Change the host a service is listed under, then run `hl service move <svc>`. It
-finds the one other host the service is on, as `hl service remove` does, and
-runs, in order:
+Change the host a service is listed under, then run `hl service move <svc>`. It finds the one other host the service is on, as `hl service remove` does, and runs, in order:
 
-1. **Old host**: `hl-agent run-stopped` with `<svc>-backup.service` and
-   `KeepStopped`: the pod stops, the backup runs, and the pod stays stopped, so
-   databases are consistent and nothing writes after the snapshot.
-2. **Old host**: the empty bundle, as `hl service remove` sends, which deletes the
-   macvlan before the same MAC appears elsewhere. The user, home and volumes stay,
-   until `hl service remove --purge`.
-3. **New host**: the service's bundle with `HoldMain`, so the pod doesn't start on
-   empty volumes, then `hl-agent run-stopped` with the restore unit and `latest`,
-   the snapshot from step 1. The pod starts once the restore succeeds.
+1. **Old host**: `hl-agent run-stopped` with `<svc>-backup.service` and `KeepStopped`: the pod stops, the backup runs, and the pod stays stopped, so databases are consistent and nothing writes after the snapshot.
+2. **Old host**: the empty bundle, as `hl service remove` sends, which deletes the macvlan before the same MAC appears elsewhere. The user, home and volumes stay, until `hl service remove --purge`.
+3. **New host**: the service's bundle with `HoldMain`, so the pod doesn't start on empty volumes, then `hl-agent run-stopped` with the restore unit and `latest`, the snapshot from step 1. The pod starts once the restore succeeds.
 
-A service whose volumes backups don't hold skips the backup and the restore.
-`--dry-run` plans steps 2 and 3. A failed backup leaves the pod stopped on the old
-host, and `hl service restart` starts it again; a failed restore leaves it
-stopped on the new host, and `hl service restore` retries. The MAC comes from the
-uid, so the service keeps its DHCP reservation, IP and DNS records; its Caddy
-volume is restored too, so certificates aren't re-issued.
+A service whose volumes backups don't hold skips the backup and the restore. `--dry-run` plans steps 2 and 3. A failed backup leaves the pod stopped on the old host, and `hl service restart` starts it again; a failed restore leaves it stopped on the new host, and `hl service restore` retries. The MAC comes from the uid, so the service keeps its DHCP reservation, IP and DNS records; its Caddy volume is restored too, so certificates aren't re-issued.
 
-If the old host is unreachable, `--old-host-gone` skips steps 1 and 2 and
-restores the latest snapshot, at most about 6 hours old: the disaster-recovery
-path. Once the old host is back, `hl service remove` cleans it up.
+If the old host is unreachable, `--old-host-gone` skips steps 1 and 2 and restores the latest snapshot, at most about 6 hours old: the disaster-recovery path. Once the old host is back, `hl service remove` cleans it up.
 
-A move is a command rather than something `hl apply` infers. Applying a service
-whose host changed would install it fresh on the new host while the old host
-still runs it: the same MAC twice on the network, empty volumes, and both hosts
-backing it up under one tag. So `hl apply` and `hl service restore` refuse a
-service never applied on its host that another host has applied, pointing at
-`hl service move`, and `hl plan` warns.
+A move is a command rather than something `hl apply` infers. Applying a service whose host changed would install it fresh on the new host while the old host still runs it: the same MAC twice on the network, empty volumes, and both hosts backing it up under one tag. So `hl apply` and `hl service restore` refuse a service never applied on its host that another host has applied, pointing at `hl service move`, and `hl plan` warns.
 
-This relies on backups grouping by service, not host: they forget with `restic
-forget --tag <svc> --group-by tags --prune`, so a service has one history
-wherever it ran; restores pick by tag only; and volume names derive from the
-service's name, so they're the same on every host.
+This relies on backups grouping by service, not host: they forget with `restic forget --tag <svc> --group-by tags --prune`, so a service has one history wherever it ran; restores pick by tag only; and volume names derive from the service's name, so they're the same on every host.
 
 ## Code layout
 
@@ -897,34 +567,16 @@ testdata/lab/         a made-up homelab the tests compile
 
 All of it runs with `go test ./...` in `hl/`, without hosts or 1Password:
 
-- **Spec**: the lab in `testdata/lab/` loads; fixtures under
-  `internal/spec/testdata/` must fail (services on an initd host, a domain outside
-  the hosts' pattern, an unknown field, an unknown init system, an enabled service
-  that doesn't exist).
-- **Modules**: every module's options match its CUE definition (see
-  [Loading](#loading)), and the `service` module refuses broken references.
-- **Compiler**: one golden snapshot per host and service of the lab under
-  `internal/compile/testdata/`, and none left over from removed ones:
-  `bundle.json` and every rendered file, secrets as placeholders.
-  `go test ./internal/compile -update` rewrites them; review the diff.
-- **Agent**: reconcile against a temp directory with init scripts that log their
-  calls: first apply then no changes, dry runs writing nothing, adopting, drift,
-  restoring, mode-only changes, removals within a scope, missing and corrupt
-  blobs, the lock.
-- **End to end**: `internal/deploy` drives a real agent, built into a temp
-  directory, over a local transport, with a fake 1Password and a local download
-  server: plan, apply, plan again, a second apply sending no blobs, the agent
-  installed once, a firmware wipe restored, diffs redacting sensitive files.
-- **DevID**: against go-tpm-tools' TPM simulator (cgo): the certificate is
-  signed by the TPM key, the key carries its attributes, and the blobs load under
-  a storage root key recreated from the template, as SPIRE's agent loads them.
+- **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an unknown init system, an enabled service that doesn't exist).
+- **Modules**: every module's options match its CUE definition (see [Loading](#loading)), and the `service` module refuses broken references.
+- **Compiler**: one golden snapshot per host and service of the lab under `internal/compile/testdata/`, and none left over from removed ones: `bundle.json` and every rendered file, secrets as placeholders. `go test ./internal/compile -update` rewrites them; review the diff.
+- **Agent**: reconcile against a temp directory with init scripts that log their calls: first apply then no changes, dry runs writing nothing, adopting, drift, restoring, mode-only changes, removals within a scope, missing and corrupt blobs, the lock.
+- **End to end**: `internal/deploy` drives a real agent, built into a temp directory, over a local transport, with a fake 1Password and a local download server: plan, apply, plan again, a second apply sending no blobs, the agent installed once, a firmware wipe restored, diffs redacting sensitive files.
+- **DevID**: against go-tpm-tools' TPM simulator (cgo): the certificate is signed by the TPM key, the key carries its attributes, and the blobs load under a storage root key recreated from the template, as SPIRE's agent loads them.
 
-`testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services
-together use every module and service option. A module or option added to `hl`
-gets a use there, so its output has a golden snapshot.
+`testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services together use every module and service option. A module or option added to `hl` gets a use there, so its output has a golden snapshot.
 
-What needs a real host: x/crypto/ssh against the JetKVM's dropbear, 1Password
-desktop auth, and a real TPM.
+What needs a real host: x/crypto/ssh against the JetKVM's dropbear, 1Password desktop auth, and a real TPM.
 
 Also run:
 
@@ -936,12 +588,7 @@ go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@latest ./..
 
 ## Limits
 
-- **References between instances are strings.** A file names the unit it
-  restarts, and one instance points at another's path, by string: a typo surfaces
-  at `hl check`, not when CUE evaluates. The `service` module keeps its own links
-  in Go, so this only concerns links between instances.
-- **Unit order follows instance names** within a host layer. Fine for init scripts
-  that don't depend on each other; systemd units carry their own ordering.
-- **`hl apply <svc>` doesn't require the host layer** to have been applied, though
-  services depend on what it installs (the DHCP script, NAS mounts).
+- **References between instances are strings.** A file names the unit it restarts, and one instance points at another's path, by string: a typo surfaces at `hl check`, not when CUE evaluates. The `service` module keeps its own links in Go, so this only concerns links between instances.
+- **Unit order follows instance names** within a host layer. Fine for init scripts that don't depend on each other; systemd units carry their own ordering.
+- **`hl apply <svc>` doesn't require the host layer** to have been applied, though services depend on what it installs (the DHCP script, NAS mounts).
 - **CUE is pinned** in `go.mod`, and its packages aren't published to a registry.
