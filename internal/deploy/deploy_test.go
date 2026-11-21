@@ -563,7 +563,7 @@ func TestStatus(t *testing.T) {
 	}
 	var out bytes.Buffer
 	for _, st := range statuses {
-		PrintStatus(&out, "test", st, false)
+		PrintStatus(&out, "test", st, false, false)
 	}
 	want := "test: 1 of 2 units not active\n" +
 		"  ✗ S15firewall                          inactive\n" +
@@ -580,7 +580,7 @@ func TestPrintStatusAll(t *testing.T) {
 		{Name: "app.service", Manager: user, Active: "failed", Sub: "failed", Undeclared: true},
 	}, Errors: []string{"systemd manager of svc: boom"}}
 	var out bytes.Buffer
-	PrintStatus(&out, "rasp01", st, true)
+	PrintStatus(&out, "rasp01", st, true, false)
 	want := "svc on rasp01: 1 of 2 units not active\n" +
 		"  ✓ svc-pod.service                      active (running)\n" +
 		"  ✗ app.service                          failed\n" +
@@ -596,7 +596,7 @@ func TestPrintStatusWithoutApplyTime(t *testing.T) {
 	initd := bundle.Manager{Init: bundle.InitD}
 	st := &bundle.Status{Scope: bundle.ScopeHost, Units: []bundle.UnitStatus{{Name: "S99tool", Manager: initd, Active: "active"}}}
 	var out bytes.Buffer
-	PrintStatus(&out, "kvm01", st, false)
+	PrintStatus(&out, "kvm01", st, false, false)
 	if want := "kvm01: 1 units active\n"; out.String() != want {
 		t.Errorf("output = %q, want %q", out.String(), want)
 	}
@@ -731,5 +731,21 @@ func TestApplyReboot(t *testing.T) {
 		case tc.want == nil && (err == nil || errors.Is(err, ErrReboot)):
 			t.Errorf("exit %d: err = %v, want the agent's failure", tc.status, err)
 		}
+	}
+}
+
+func TestPrintStatusColor(t *testing.T) {
+	st := &bundle.Status{Scope: "svc", Applied: time.Unix(1, 0), Units: []bundle.UnitStatus{
+		{Name: "svc-pod.service", Active: "active"},
+		{Name: "app.service", Active: "failed"},
+	}, Errors: []string{"boom"}}
+	var out bytes.Buffer
+	PrintStatus(&out, "rasp01", st, true, true)
+	want := "svc on rasp01: 1 of 2 units not active\n" +
+		"  \x1b[32m✓\x1b[0m svc-pod.service                      active\n" +
+		"  \x1b[31m✗\x1b[0m app.service                          failed\n" +
+		"  \x1b[31m!\x1b[0m boom\n"
+	if out.String() != want {
+		t.Errorf("output = %q, want %q", out.String(), want)
 	}
 }

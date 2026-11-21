@@ -45,7 +45,7 @@ hl doesn't declare, such as the containers quadlet generates.`,
 						return err
 					}
 					for _, st := range statuses {
-						deploy.PrintStatus(out, h, st, all)
+						deploy.PrintStatus(out, h, st, all, color())
 					}
 					return nil
 				})

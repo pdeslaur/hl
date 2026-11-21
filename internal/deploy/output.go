@@ -210,8 +210,15 @@ func lines(s string) []string {
 }
 
 // PrintStatus writes one line for a scope's status, then a line for each unit
-// that isn't active, or for every unit with all.
-func PrintStatus(w io.Writer, host string, st *bundle.Status, all bool) {
+// that isn't active, or for every unit with all. With color, marks are green
+// for an active unit and red for the rest and for errors.
+func PrintStatus(w io.Writer, host string, st *bundle.Status, all, color bool) {
+	mark := func(s, c string) string {
+		if !color {
+			return s
+		}
+		return paint(s, c)
+	}
 	name := host
 	if st.Scope != bundle.ScopeHost {
 		name = st.Scope + " on " + host
@@ -236,17 +243,17 @@ func PrintStatus(w io.Writer, host string, st *bundle.Status, all bool) {
 		if u.OK() && !all {
 			continue
 		}
-		mark := "✓"
+		m := mark("✓", green)
 		if !u.OK() {
-			mark = "✗"
+			m = mark("✗", red)
 		}
 		state := u.Active
 		if u.Sub != "" && u.Sub != u.Active {
 			state += " (" + u.Sub + ")"
 		}
-		fmt.Fprintf(w, "  %s %-36s %s\n", mark, u.Name, state)
+		fmt.Fprintf(w, "  %s %-36s %s\n", m, u.Name, state)
 	}
 	for _, e := range st.Errors {
-		fmt.Fprintf(w, "  ! %s\n", e)
+		fmt.Fprintf(w, "  %s %s\n", mark("!", red), e)
 	}
 }
