@@ -720,6 +720,7 @@ hl service logs    <svc>             its journal, units and containers; -f follo
 hl service exec    <svc> -- <cmd>    run a command in its app container; -c picks another
 hl service restart <svc...>          restart the pod; -c restarts some of its containers
 hl service stop    <svc...>          stop the pod until restart, an apply restarting it, or a reboot
+hl service backup  <svc...>          back up its volumes now, with the pod stopped
 hl service restore <svc> [snapshot]  apply it, then replace its volumes with a restic snapshot
 hl service move    <svc>             move it, with its data, to the host the spec now places it on
 hl service remove  <svc>             stop it and delete its files wherever the spec doesn't place it

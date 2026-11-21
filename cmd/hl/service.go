@@ -23,7 +23,7 @@ import (
 
 func serviceCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceExecCmd(cfg), serviceRestartCmd(cfg), serviceStopCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
+	cmd.AddCommand(serviceLogsCmd(cfg), serviceExecCmd(cfg), serviceRestartCmd(cfg), serviceStopCmd(cfg), serviceBackupCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
 	return cmd
 }
 
@@ -138,6 +138,53 @@ func removalHosts(s *spec.Spec, name string) ([]string, error) {
 		}
 	}
 	return hosts, nil
+}
+
+func serviceBackupCmd(cfg *config) *cobra.Command {
+	return &cobra.Command{
+		Use:   "backup <service...>",
+		Short: "Back up services' volumes now, with their pods stopped",
+		Long: `Back up services' volumes now, as their timers do every 6 hours, but
+with their pods stopped, so the snapshot is consistent, as before a move.
+Each pod starts again once its backup succeeds; if a backup fails, its pod
+stays stopped, and hl service restart starts it again. The result is
+reported as the scheduled backups' are.`,
+		Example: `  hl service backup homebox`,
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			targets, err := serviceTargets(s, args)
+			if err != nil {
+				return err
+			}
+			for _, name := range args {
+				b, err := compile.Service(s, name)
+				if err != nil {
+					return err
+				}
+				if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) }) {
+					return fmt.Errorf("%s has no volumes that backups hold", name)
+				}
+			}
+			d := deployer(cfg)
+			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
+				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+					for _, name := range targets[h] {
+						r := bundle.StoppedRun{Scope: name, Unit: service.BackupUnit(name)}
+						if err := sess.RunStopped(ctx, r); err != nil {
+							return err
+						}
+						fmt.Fprintf(out, "%s on %s: backed up\n", name, h)
+					}
+					return nil
+				})
+			})
+		},
+	}
 }
 
 func serviceRestoreCmd(cfg *config) *cobra.Command {
