@@ -67,7 +67,7 @@ Configuration comes from the environment:
 
 | Variable | Default | |
 |---|---|---|
-| `HL_SPEC` | `homelab` | The spec's directory, relative to the working directory; an absolute path runs `hl` from anywhere. |
+| `HL_SPEC` | `.` | The spec's directory, relative to the working directory, which it is by default, as for terraform; an absolute path runs `hl` from anywhere. |
 | `HL_CACHE` | `hl` in the user's cache directory | Downloaded artifacts. |
 | `OP_ACCOUNT` | | The 1Password account secrets come from. |
 | `SSH_AUTH_SOCK` | | The SSH agent, when `~/.ssh/config` names no `IdentityAgent`. |
@@ -82,7 +82,7 @@ Configuration comes from the environment:
 | Defaults | `*"/userdata/lego" \| string`, declared once next to the module | hand-written in constructors |
 | Validation | unification: duplicate uids, unknown services and double placement are evaluation errors | hand-written checks |
 | Iterating | edit and run, no rebuild | rebuild `hl` per change |
-| Inspecting | `cue export ./homelab -e hosts.console.modules` shows every resolved option | need a dump command |
+| Inspecting | `cue export . -e hosts.console.modules` shows every resolved option | need a dump command |
 | Logic | limited on purpose | anything goes, config drifts into code |
 | Cost | another language; error messages can be terse | none |
 

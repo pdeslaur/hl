@@ -1,4 +1,5 @@
-// Command hl deploys the homelab described in homelab/.
+// Command hl deploys the homelab described by the CUE spec in $HL_SPEC, by
+// default the working directory.
 package main
 
 import (
@@ -20,7 +21,7 @@ type config struct {
 	// SSHAuthSock is the SSH agent used when ~/.ssh/config sets no IdentityAgent.
 	SSHAuthSock string `env:"SSH_AUTH_SOCK"`
 	// Spec is the directory of the CUE spec.
-	Spec string `env:"HL_SPEC, default=homelab"`
+	Spec string `env:"HL_SPEC, default=."`
 	// Cache holds downloaded artifacts; by default hl in the user's cache
 	// directory, e.g. ~/Library/Caches/hl.
 	Cache string `env:"HL_CACHE"`
@@ -44,7 +45,7 @@ func main() {
 	var verbose bool
 	root := &cobra.Command{
 		Use:           "hl",
-		Short:         "Deploy the homelab described in homelab/",
+		Short:         "Deploy the homelab described by the CUE spec in $HL_SPEC, by default the working directory",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
