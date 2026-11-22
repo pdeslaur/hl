@@ -12,18 +12,18 @@ import (
 func TestScopes(t *testing.T) {
 	s := &spec.Spec{
 		Hosts: map[string]spec.Host{
-			"rasp01": {Services: []string{"gatus", "pocketid"}},
-			"rasp02": {Services: []string{"homeassistant"}},
+			"pi01": {Services: []string{"media", "site"}},
+			"pi02": {Services: []string{"exitnode"}},
 		},
-		Services: map[string]json.RawMessage{"gatus": nil, "pocketid": nil, "homeassistant": nil, "idle": nil},
+		Services: map[string]json.RawMessage{"media": nil, "site": nil, "exitnode": nil, "idle": nil},
 	}
-	got, err := scopes(s, []string{"gatus", "rasp01", "homeassistant"})
+	got, err := scopes(s, []string{"media", "pi01", "exitnode"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string][]string{
-		"rasp01": {"gatus", bundle.ScopeHost, "pocketid"},
-		"rasp02": {"homeassistant"},
+		"pi01": {"media", bundle.ScopeHost, "site"},
+		"pi02": {"exitnode"},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("scopes = %v, want %v", got, want)

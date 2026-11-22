@@ -350,8 +350,8 @@ func sshProxyCmd(cfg *config) *cobra.Command {
 		Long: `Connect stdin and stdout to a host's SSH port, through its bastion if it has
 one, for ssh to speak over. In ~/.ssh/config:
 
-  Host 10.0.1.10
-    ProxyCommand hl ssh-proxy vps01`,
+  Host 10.20.0.10
+    ProxyCommand hl ssh-proxy relay`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

@@ -22,7 +22,7 @@ table inet forwarder {
 		udp sport 67 udp dport 68 accept comment "DHCP"
 		udp sport 547 udp dport 546 accept comment "DHCPv6"
 		iifname "enp0s6" udp dport 51820 accept comment "WireGuard"
-		ip saddr { 10.0.1.0/24 } tcp dport 22 accept comment "SSH"
+		ip saddr { 10.20.0.0/24 } tcp dport 22 accept comment "SSH"
 	}
 
 	# Only forwarded ports reach the tunnel, and nothing leaves it but replies.

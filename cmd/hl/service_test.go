@@ -19,19 +19,19 @@ func TestLogsCommand(t *testing.T) {
 	}{{
 		name: "recent",
 		opts: logsOptions{lines: 100},
-		want: `journalctl --no-pager -n 100 _UID="$(id -u 'gatus')"`,
+		want: `journalctl --no-pager -n 100 _UID="$(id -u 'media')"`,
 	}, {
 		name: "follow since, with sudo",
 		sudo: true,
 		opts: logsOptions{lines: 10, follow: true, since: "-1h"},
-		want: `sudo -n journalctl --no-pager -n 10 -f --since '-1h' _UID="$(id -u 'gatus')"`,
+		want: `sudo -n journalctl --no-pager -n 10 -f --since '-1h' _UID="$(id -u 'media')"`,
 	}, {
 		name: "one container",
-		opts: logsOptions{lines: 20, container: "mtls-radarr"},
-		want: `journalctl --no-pager -n 20 _UID="$(id -u 'gatus')" _SYSTEMD_USER_UNIT='gatus-mtls-radarr.service' + _UID="$(id -u 'gatus')" USER_UNIT='gatus-mtls-radarr.service'`,
+		opts: logsOptions{lines: 20, container: "mtls-site"},
+		want: `journalctl --no-pager -n 20 _UID="$(id -u 'media')" _SYSTEMD_USER_UNIT='media-mtls-site.service' + _UID="$(id -u 'media')" USER_UNIT='media-mtls-site.service'`,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := logsCommand("gatus", tc.sudo, tc.opts); got != tc.want {
+			if got := logsCommand("media", tc.sudo, tc.opts); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
 			}
 		})
@@ -41,18 +41,18 @@ func TestLogsCommand(t *testing.T) {
 func TestRemovalHosts(t *testing.T) {
 	s := &spec.Spec{
 		Hosts: map[string]spec.Host{
-			"rasp01": {Services: []string{"gatus"}},
-			"rasp02": {},
-			"kvm01":  {},
+			"pi01":    {Services: []string{"media"}},
+			"pi02":    {},
+			"console": {},
 		},
-		Services: map[string]json.RawMessage{"gatus": nil},
+		Services: map[string]json.RawMessage{"media": nil},
 	}
 	for _, tc := range []struct {
 		name string
 		want []string
 	}{
-		{name: "gatus", want: []string{"kvm01", "rasp02"}},
-		{name: "retired", want: []string{"kvm01", "rasp01", "rasp02"}},
+		{name: "media", want: []string{"console", "pi02"}},
+		{name: "retired", want: []string{"console", "pi01", "pi02"}},
 	} {
 		got, err := removalHosts(s, tc.name)
 		if err != nil {
@@ -62,7 +62,7 @@ func TestRemovalHosts(t *testing.T) {
 			t.Errorf("removalHosts(%q) = %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	for _, name := range []string{"rasp01", bundle.ScopeHost} {
+	for _, name := range []string{"pi01", bundle.ScopeHost} {
 		if _, err := removalHosts(s, name); err == nil {
 			t.Errorf("removalHosts(%q) succeeded", name)
 		}
@@ -89,15 +89,15 @@ func TestSnapshotRE(t *testing.T) {
 func TestMovedServices(t *testing.T) {
 	applied := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	if err := movedServices(map[string][]*bundle.Status{
-		"rasp01": {{Scope: "wealthfolio"}, {Scope: "gatus"}},
+		"pi01": {{Scope: "site"}, {Scope: "media"}},
 	}); err != nil {
 		t.Errorf("never applied elsewhere: %v", err)
 	}
 	err := movedServices(map[string][]*bundle.Status{
-		"rasp01": {{Scope: "wealthfolio", Applied: applied}, {Scope: "gatus"}},
-		"rasp00": {{Scope: "wealthfolio"}, {Scope: "gatus", Applied: applied}},
+		"pi01": {{Scope: "site", Applied: applied}, {Scope: "media"}},
+		"pi03": {{Scope: "site"}, {Scope: "media", Applied: applied}},
 	})
-	want := "gatus is on rasp00: move it with hl service move gatus; wealthfolio is on rasp01: move it with hl service move wealthfolio"
+	want := "site is on pi01: move it with hl service move site; media is on pi03: move it with hl service move media"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %s", err, want)
 	}
@@ -113,17 +113,17 @@ func TestExecCommand(t *testing.T) {
 	}{{
 		name:      "app",
 		container: "app",
-		args:      []string{"curl", "-sS", "http://radarr:7878/ping"},
-		want:      `systemd-run --user -M 'prowlarr@' --wait --pipe --quiet --collect /usr/bin/podman exec 'prowlarr-app' 'curl' '-sS' 'http://radarr:7878/ping'`,
+		args:      []string{"curl", "-sS", "http://site:8080/healthz"},
+		want:      `systemd-run --user -M 'media@' --wait --pipe --quiet --collect /usr/bin/podman exec 'media-app' 'curl' '-sS' 'http://site:8080/healthz'`,
 	}, {
 		name:      "sidecar, with sudo, quoting",
-		container: "mtls-radarr",
+		container: "mtls-site",
 		sudo:      true,
 		args:      []string{"sh", "-c", "echo 'hi' $HOME"},
-		want:      `sudo -n systemd-run --user -M 'prowlarr@' --wait --pipe --quiet --collect /usr/bin/podman exec 'prowlarr-mtls-radarr' 'sh' '-c' 'echo '\''hi'\'' $HOME'`,
+		want:      `sudo -n systemd-run --user -M 'media@' --wait --pipe --quiet --collect /usr/bin/podman exec 'media-mtls-site' 'sh' '-c' 'echo '\''hi'\'' $HOME'`,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := execCommand("prowlarr", tc.container, tc.sudo, tc.args); got != tc.want {
+			if got := execCommand("media", tc.container, tc.sudo, tc.args); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
 			}
 		})
@@ -131,8 +131,8 @@ func TestExecCommand(t *testing.T) {
 }
 
 func TestRestartCommand(t *testing.T) {
-	got := restartCommand("radarr", []string{"mtls-nzbget1", "mtls-nzbget2"}, true)
-	want := `sudo -n systemctl --user -M 'radarr@' restart 'radarr-mtls-nzbget1.service' 'radarr-mtls-nzbget2.service'`
+	got := restartCommand("media", []string{"mtls-site", "proxy"}, true)
+	want := `sudo -n systemctl --user -M 'media@' restart 'media-mtls-site.service' 'media-proxy.service'`
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

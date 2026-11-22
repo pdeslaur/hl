@@ -39,7 +39,7 @@ func parse(t *testing.T, c *Credential) *x509.Certificate {
 
 func TestProvisionSelfSignsWithTheTPMKey(t *testing.T) {
 	rw := newTPM(t)
-	c, err := Provision(rw, Request{CommonName: "rasp01"})
+	c, err := Provision(rw, Request{CommonName: "pi01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +49,8 @@ func TestProvisionSelfSignsWithTheTPMKey(t *testing.T) {
 	if err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); err != nil {
 		t.Errorf("certificate isn't signed by its own key: %v", err)
 	}
-	if cert.Subject.CommonName != "rasp01" || cert.Issuer.CommonName != "rasp01" {
-		t.Errorf("subject %q, issuer %q; want rasp01", cert.Subject, cert.Issuer)
+	if cert.Subject.CommonName != "pi01" || cert.Issuer.CommonName != "pi01" {
+		t.Errorf("subject %q, issuer %q; want pi01", cert.Subject, cert.Issuer)
 	}
 	if !cert.NotAfter.Equal(NotAfter) {
 		t.Errorf("NotAfter %v, want %v", cert.NotAfter, NotAfter)
@@ -77,7 +77,7 @@ func TestProvisionSelfSignsWithTheTPMKey(t *testing.T) {
 // creates from the same template with an auth value of its own, then signs.
 func TestAgentLoadsTheBlobs(t *testing.T) {
 	rw := newTPM(t)
-	c, err := Provision(rw, Request{CommonName: "rasp02"})
+	c, err := Provision(rw, Request{CommonName: "pi02"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,11 +106,11 @@ func TestAgentLoadsTheBlobs(t *testing.T) {
 
 func TestProvisionMakesADifferentKeyEachTime(t *testing.T) {
 	rw := newTPM(t)
-	a, err := Provision(rw, Request{CommonName: "rasp01"})
+	a, err := Provision(rw, Request{CommonName: "pi01"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := Provision(rw, Request{CommonName: "rasp01"})
+	b, err := Provision(rw, Request{CommonName: "pi01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestProvisionNeedsACommonName(t *testing.T) {
 }
 
 func TestFingerprint(t *testing.T) {
-	c, err := Provision(newTPM(t), Request{CommonName: "rasp01"})
+	c, err := Provision(newTPM(t), Request{CommonName: "pi01"})
 	if err != nil {
 		t.Fatal(err)
 	}

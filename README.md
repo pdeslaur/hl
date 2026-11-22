@@ -82,7 +82,7 @@ Configuration comes from the environment:
 | Defaults | `*"/userdata/lego" \| string`, declared once next to the module | hand-written in constructors |
 | Validation | unification: duplicate uids, unknown services and double placement are evaluation errors | hand-written checks |
 | Iterating | edit and run, no rebuild | rebuild `hl` per change |
-| Inspecting | `cue export ./homelab -e hosts.kvm01.modules` shows every resolved option | need a dump command |
+| Inspecting | `cue export ./homelab -e hosts.console.modules` shows every resolved option | need a dump command |
 | Logic | limited on purpose | anything goes, config drifts into code |
 | Cost | another language; error messages can be terse | none |
 
@@ -164,14 +164,14 @@ hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
 
-hosts: kvm01: {
+hosts: console: {
 	platform: schema.#JetKVM
-	ssh: {host: "kvm01.example.com", user: "root"}
+	ssh: {host: "console.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			domains: hosts.kvm01.cert.domains
+			domains: hosts.console.cert.domains
 			email:   _acme.email
-			dns01proxy: _acme.dns01proxy & {user: "kvm01"}
+			dns01proxy: _acme.dns01proxy & {user: "console"}
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
 		}
@@ -362,7 +362,7 @@ The platform picks the agent binary, its state directory and the agent's init dr
 - **initd**: `/etc/init.d/<name> start|restart|stop`. "Enabled" is the script existing in `/etc/init.d`; there's no reload step.
 - **systemd**: the system manager, plus one user manager per service user.
 
-Because the agent's state lives in `/userdata`, a firmware update that wipes `/etc/init.d` shows up as drift: the manifest lists `S99lego-renew` but the file is gone. `hl host plan` reports it as a restore and `hl host apply kvm01` writes it back.
+Because the agent's state lives in `/userdata`, a firmware update that wipes `/etc/init.d` shows up as drift: the manifest lists `S99lego-renew` but the file is gone. `hl host plan` reports it as a restore and `hl host apply console` writes it back.
 
 ## Bundle
 
@@ -407,7 +407,7 @@ type Unit struct {
 }
 ```
 
-A file with a secret part is sensitive: its contents never appear in logs, diffs or snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:kvm01»`. Its diffs compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them with the file, and the agent keeps them in its manifest, so a later plan never reads the file from disk. A file changed on the host gets no diff.
+A file with a secret part is sensitive: its contents never appear in logs, diffs or snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:console»`. Its diffs compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them with the file, and the agent keeps them in its manifest, so a later plan never reads the file from disk. A file changed on the host gets no diff.
 
 Before sending, the CLI resolves every secret of the host in one call, fetches artifacts into the cache (checked against their checksum, then extracted), and reduces each file to its sha256: the resolved bundle. Contents travel separately as blobs keyed by hash. The scope bounds removals: an apply only removes what its own scope left behind.
 
@@ -505,8 +505,8 @@ type Bastion interface {
 `hl ssh-proxy <host>` gives plain `ssh` the same connection:
 
 ```
-Host 10.0.1.10
-  ProxyCommand hl ssh-proxy vps01
+Host 10.20.0.10
+  ProxyCommand hl ssh-proxy relay
 ```
 
 ## Restoring and moving services

@@ -260,8 +260,8 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "restart <service...> [-c container]...",
 		Short: "Restart services' pods, as last applied, or some of their containers",
-		Example: `  hl service restart radarr
-  hl service restart radarr sonarr -c mtls-nzbget1 -c mtls-nzbget2`,
+		Example: `  hl service restart media
+  hl service restart media exitnode -c mtls-site`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -292,7 +292,7 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringArrayVarP(&containers, "container", "c", nil, `restart only this container of each service, as the service names it, e.g. "mtls-prowlarr"; repeatable`)
+	cmd.Flags().StringArrayVarP(&containers, "container", "c", nil, `restart only this container of each service, as the service names it, e.g. "mtls-site"; repeatable`)
 	return cmd
 }
 
@@ -392,7 +392,7 @@ func serviceLogsCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs <service> [-c container]",
 		Short: "Show a service's journal: its units and containers, or one container's",
-		Example: `  hl service logs radarr -f
+		Example: `  hl service logs media -f
   hl service logs spire-server -c keybroker -n 20`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -421,7 +421,7 @@ func serviceLogsCmd(cfg *config) *cobra.Command {
 	cmd.Flags().BoolVarP(&opts.follow, "follow", "f", false, "keep printing new entries")
 	cmd.Flags().IntVarP(&opts.lines, "lines", "n", 100, "number of recent entries to show")
 	cmd.Flags().StringVar(&opts.since, "since", "", `show entries since a time, e.g. "-1h" or "2026-11-09 10:00"`)
-	cmd.Flags().StringVarP(&opts.container, "container", "c", "", `only this container, as the service names it, e.g. "app" or "mtls-prowlarr"`)
+	cmd.Flags().StringVarP(&opts.container, "container", "c", "", `only this container, as the service names it, e.g. "app" or "mtls-site"`)
 	return cmd
 }
 
@@ -463,8 +463,8 @@ func serviceExecCmd(cfg *config) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "exec <service> [-c container] -- <command...>",
 		Short: "Run a command in one of a service's containers",
-		Example: `  hl service exec prowlarr -- curl -sS http://radarr:7878/ping
-  hl service exec radarr -c mtls-prowlarr -- ls /`,
+		Example: `  hl service exec media -- curl -sS http://site:8080/healthz
+  hl service exec media -c mtls-site -- ls /`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -485,7 +485,7 @@ func serviceExecCmd(cfg *config) *cobra.Command {
 			return conn.Run(ctx, execCommand(args[0], container, h.Platform.Sudo, args[1:]), nil, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().StringVarP(&container, "container", "c", "app", `the container, as the service names it, e.g. "proxy" or "mtls-prowlarr"`)
+	cmd.Flags().StringVarP(&container, "container", "c", "app", `the container, as the service names it, e.g. "proxy" or "mtls-site"`)
 	return cmd
 }
 

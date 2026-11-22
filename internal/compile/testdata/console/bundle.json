@@ -1,5 +1,5 @@
 {
-  "host": "kvm01",
+  "host": "console",
   "scope": "host",
   "platform": {
     "arch": "arm",

@@ -23,14 +23,14 @@ hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
 
-hosts: kvm01: {
+hosts: console: {
 	platform: schema.#JetKVM
-	ssh: {host: "kvm01.example.com", user: "root"}
+	ssh: {host: "console.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			domains: hosts.kvm01.cert.domains
+			domains: hosts.console.cert.domains
 			email:   _acme.email
-			dns01proxy: _acme.dns01proxy & {user: "kvm01"}
+			dns01proxy: _acme.dns01proxy & {user: "console"}
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
 		}
@@ -150,22 +150,22 @@ hosts: pi02: {
 
 // A cloud instance with no public SSH, reached through its provider's bastion,
 // forwarding HTTPS to a peer over WireGuard.
-hosts: vps01: {
+hosts: relay: {
 	platform: schema.#VPS
 	ssh: {
-		host: "10.0.1.10"
+		host: "10.20.0.10"
 		user: "ubuntu"
 		bastion: oci.#Bastion & {
-			id:     "ocid1.bastion.oc1.phx.example"
-			region: "us-phoenix-1"
+			id:     "ocid1.bastion.oc1.iad.example"
+			region: "us-ashburn-1"
 		}
 	}
 	modules: "forwarder": forwarder.#Forwarder & {
-		publicKey: "CgOB1DE1ihySgv9UN5UdwUBeAP8Vx6IEE7gMs8uv7kI="
+		publicKey: "WIAVJVKsQ2xTzD4BA0K1GtBOFMGkdktNDCVfRHh4mx0="
 		endpoint:  "203.0.113.10"
 		ports: tcp: "443": "media"
 		address: _wireguard.forwarder
 		peers: {for _, svc in ports.tcp {(svc): _wireguard.peer[svc]}}
-		sshFrom: ["10.0.1.0/24"]
+		sshFrom: ["10.20.0.0/24"]
 	}
 }

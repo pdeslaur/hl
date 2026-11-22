@@ -6,6 +6,6 @@ hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
 
-hosts: kvm01: {platform: schema.#JetKVM, ssh: host: "kvm01.example.com", cert: domains: ["kvm01.example.org"]}
+hosts: console: {platform: schema.#JetKVM, ssh: host: "console.example.com", cert: domains: ["console.example.org"]}
 
 services: {}

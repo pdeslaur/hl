@@ -2,9 +2,9 @@ hostnames = ["dns01proxy.example.com"]
 listen = [":443"]
 
 [[accounts]]
-user_id = "kvm01"
-password = "«op:DNS01_PROXY_KEY hmac:kvm01 bcrypt»"
-allow_domains = ["kvm01.example.com"]
+user_id = "console"
+password = "«op:DNS01_PROXY_KEY hmac:console bcrypt»"
+allow_domains = ["console.example.com"]
 
 [[accounts]]
 user_id = "pi01"

@@ -117,13 +117,13 @@ func existing(id, ip string, port int, k *agent.Key, ago time.Duration) bastion.
 func TestSessionReusesAMatchingOne(t *testing.T) {
 	mine, other := key(t, "mine"), key(t, "other")
 	f := &fake{}
-	f.add(existing("other-key", "10.0.1.10", 22, other, time.Minute))
-	f.add(existing("other-ip", "10.0.1.11", 22, mine, time.Minute))
-	f.add(existing("other-port", "10.0.1.10", 2222, mine, time.Minute))
-	f.add(existing("expiring", "10.0.1.10", 22, mine, ttl-10*time.Minute))
-	f.add(existing("match", "10.0.1.10", 22, mine, time.Hour))
+	f.add(existing("other-key", "10.20.0.10", 22, other, time.Minute))
+	f.add(existing("other-ip", "10.20.0.11", 22, mine, time.Minute))
+	f.add(existing("other-port", "10.20.0.10", 2222, mine, time.Minute))
+	f.add(existing("expiring", "10.20.0.10", 22, mine, ttl-10*time.Minute))
+	f.add(existing("match", "10.20.0.10", 22, mine, time.Hour))
 
-	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.0.1.10:22",
+	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.20.0.10:22",
 		[]*agent.Key{mine}, func() time.Time { return now }, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -139,9 +139,9 @@ func TestSessionReusesAMatchingOne(t *testing.T) {
 func TestSessionCreatesOneAndWaits(t *testing.T) {
 	first, second := key(t, "first"), key(t, "second")
 	f := &fake{reads: 2}
-	f.add(existing("expiring", "10.0.1.10", 22, first, ttl-10*time.Minute))
+	f.add(existing("expiring", "10.20.0.10", 22, first, ttl-10*time.Minute))
 
-	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.0.1.10:22",
+	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.20.0.10:22",
 		[]*agent.Key{first, second}, func() time.Time { return now }, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -160,13 +160,13 @@ func TestSessionCreatesOneAndWaits(t *testing.T) {
 		t.Errorf("created with key %q, want the agent's first, %q", got, first.String())
 	}
 	target := d.TargetResourceDetails.(bastion.CreatePortForwardingSessionTargetResourceDetails)
-	if *target.TargetResourcePrivateIpAddress != "10.0.1.10" || *target.TargetResourcePort != 22 {
+	if *target.TargetResourcePrivateIpAddress != "10.20.0.10" || *target.TargetResourcePort != 22 {
 		t.Errorf("created to %s:%d", *target.TargetResourcePrivateIpAddress, *target.TargetResourcePort)
 	}
 }
 
 func TestSessionNeedsAKey(t *testing.T) {
-	_, err := session(context.Background(), &fake{}, "ocid1.bastion.x", "10.0.1.10:22",
+	_, err := session(context.Background(), &fake{}, "ocid1.bastion.x", "10.20.0.10:22",
 		nil, func() time.Time { return now }, 0)
 	if err == nil || !strings.Contains(err.Error(), "no keys") {
 		t.Errorf("got %v, want an error about the agent having no keys", err)
@@ -174,14 +174,14 @@ func TestSessionNeedsAKey(t *testing.T) {
 }
 
 func TestDecode(t *testing.T) {
-	raw := json.RawMessage(`{"provider":"oci","id":"ocid1.bastion.oc1.phx.x","region":"us-phoenix-1","profile":"DEFAULT"}`)
+	raw := json.RawMessage(`{"provider":"oci","id":"ocid1.bastion.oc1.iad.x","region":"us-ashburn-1","profile":"DEFAULT"}`)
 	table := bastions.Table{"oci": func() bastions.Bastion { return new(Bastion) }}
 	b, err := table.Decode(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := *b.(*Bastion)
-	want := Bastion{ID: "ocid1.bastion.oc1.phx.x", Region: "us-phoenix-1", Profile: "DEFAULT"}
+	want := Bastion{ID: "ocid1.bastion.oc1.iad.x", Region: "us-ashburn-1", Profile: "DEFAULT"}
 	if got != want {
 		t.Errorf("decoded %+v, want %+v", got, want)
 	}

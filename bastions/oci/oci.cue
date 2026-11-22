@@ -9,7 +9,7 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 #Bastion: schema.#Bastion & {
 	provider: "oci"
 	id:       =~"^ocid1\\.bastion\\."
-	// The bastion's region, e.g. us-phoenix-1: its API's and its SSH host's.
+	// The bastion's region, e.g. us-ashburn-1: its API's and its SSH host's.
 	region:  =~"^[a-z]+-[a-z]+-[0-9]+$"
 	profile: *"DEFAULT" | string
 }

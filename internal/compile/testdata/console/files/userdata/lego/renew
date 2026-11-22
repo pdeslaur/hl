@@ -12,5 +12,5 @@ exec /userdata/lego/bin/lego run \
     --accept-tos \
     --dns httpreq \
     --dns.resolvers 1.1.1.1:53 \
-    --domains kvm01.example.com \
+    --domains console.example.com \
     --deploy-hook /userdata/lego/install-cert

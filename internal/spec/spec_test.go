@@ -16,27 +16,27 @@ func TestLoadLab(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	kvm01, ok := s.Hosts["kvm01"]
+	console, ok := s.Hosts["console"]
 	if !ok {
-		t.Fatalf("no kvm01 in %v", s.HostNames())
+		t.Fatalf("no console in %v", s.HostNames())
 	}
-	if want := (bundle.Platform{Arch: "arm", StateDir: "/userdata/hl", Init: bundle.InitD}); kvm01.Platform != want {
-		t.Errorf("platform = %+v, want %+v", kvm01.Platform, want)
+	if want := (bundle.Platform{Arch: "arm", StateDir: "/userdata/hl", Init: bundle.InitD}); console.Platform != want {
+		t.Errorf("platform = %+v, want %+v", console.Platform, want)
 	}
-	if kvm01.SSH.Host != "kvm01.example.com" || kvm01.SSH.User != "root" || kvm01.SSH.Bastion != nil {
-		t.Errorf("ssh = %+v, want root@kvm01.example.com, without a bastion", kvm01.SSH)
+	if console.SSH.Host != "console.example.com" || console.SSH.User != "root" || console.SSH.Bastion != nil {
+		t.Errorf("ssh = %+v, want root@console.example.com, without a bastion", console.SSH)
 	}
 
 	// A bastion's options stay raw, for its provider to decode.
-	vps01, ok := s.Hosts["vps01"]
+	relay, ok := s.Hosts["relay"]
 	if !ok {
-		t.Fatalf("no vps01 in %v", s.HostNames())
+		t.Fatalf("no relay in %v", s.HostNames())
 	}
-	want := `{"provider":"oci","id":"ocid1.bastion.oc1.phx.example","region":"us-phoenix-1","profile":"DEFAULT"}`
-	if got := string(vps01.SSH.Bastion); got != want {
-		t.Errorf("vps01's bastion = %s, want %s", got, want)
+	want := `{"provider":"oci","id":"ocid1.bastion.oc1.iad.example","region":"us-ashburn-1","profile":"DEFAULT"}`
+	if got := string(relay.SSH.Bastion); got != want {
+		t.Errorf("relay's bastion = %s, want %s", got, want)
 	}
-	if got := strings.Join(kvm01.Cert.Domains, ","); got != "kvm01.example.com" {
+	if got := strings.Join(console.Cert.Domains, ","); got != "console.example.com" {
 		t.Errorf("cert domains = %s", got)
 	}
 
@@ -50,11 +50,11 @@ func TestLoadLab(t *testing.T) {
 			User string `json:"user"`
 		} `json:"dns01proxy"`
 	}
-	if err := json.Unmarshal(kvm01.Modules["lego"], &lego); err != nil {
+	if err := json.Unmarshal(console.Modules["lego"], &lego); err != nil {
 		t.Fatal(err)
 	}
 	if lego.Module != "lego" || lego.Home != "/userdata/lego" || lego.DeployHook != "/userdata/lego/install-cert" ||
-		lego.DNS01Proxy.User != "kvm01" || strings.Join(lego.Domains, ",") != "kvm01.example.com" {
+		lego.DNS01Proxy.User != "console" || strings.Join(lego.Domains, ",") != "console.example.com" {
 		t.Errorf("lego = %+v", lego)
 	}
 
@@ -85,10 +85,10 @@ func TestLoadRejects(t *testing.T) {
 		dir  string
 		want string
 	}{
-		{"initd-services", "hosts.kvm01.services"},
-		{"bad-domain", "hosts.kvm01.cert.domains.0"},
-		{"unknown-field", "hosts.kvm01.sudo"},
-		{"bad-platform", "hosts.kvm01.platform.init"},
+		{"initd-services", "hosts.console.services"},
+		{"bad-domain", "hosts.console.cert.domains.0"},
+		{"unknown-field", "hosts.console.sudo"},
+		{"bad-platform", "hosts.console.platform.init"},
 		{"unknown-service", "gatus"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {

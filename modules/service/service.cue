@@ -333,7 +333,9 @@ import (
 	bypassHeaders: [string]: schema.#Secret
 	// Headers set on authenticated requests before they reach the service.
 	setHeaders: [string]: schema.#Secret
-	// Shares the session cookie with sibling domains, e.g. nzbget.philde.net.
+	// Shares the session cookie with sibling domains: example.com covers
+	// a.example.com and b.example.com. Only services sharing a client can
+	// share it, as the cookie is an ID token for that client.
 	cookieDomain?: string
 	// Renews an expired session with PocketID's refresh token instead of
 	// redirecting to log in, which breaks the app's fetches, form posts and

@@ -1,5 +1,5 @@
 {
-  "host": "vps01",
+  "host": "relay",
   "scope": "host",
   "platform": {
     "arch": "arm64",
