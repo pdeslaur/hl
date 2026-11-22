@@ -38,10 +38,10 @@ services: media: {
 			bypassPaths: ["/ping", "/api/*"]
 			bypassQuery: apikey: "0123456789abcdef"
 			bypassHeaders: {
-				"X-Client-Token": op: "Media/CLIENT_TOKEN"
-				"X-Api-Key": op:      "Media/API_KEY"
+				"X-Client-Token": op: "op://Lab/Secrets/Media/CLIENT_TOKEN"
+				"X-Api-Key": op:      "op://Lab/Secrets/Media/API_KEY"
 			}
-			setHeaders: Authorization: op: "Media/AUTHORIZATION"
+			setHeaders: Authorization: op: "op://Lab/Secrets/Media/AUTHORIZATION"
 		}
 	}
 	files: "settings.json": """
@@ -57,7 +57,7 @@ services: media: {
 		allowedUsers: ["@admin:example.com"]
 		inboundURL: "http://127.0.0.1:8000/matrix"
 	}
-	secrets: WIREGUARD_KEY: op: "Media/WIREGUARD_KEY"
+	secrets: WIREGUARD_KEY: op: "op://Lab/Secrets/Media/WIREGUARD_KEY"
 	noBackup: ["inter", "vpn"]
 	apparmor: {
 		profile: "media"

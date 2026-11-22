@@ -22,7 +22,7 @@ services: dns01proxy: {
 	// Its cache's encryption key, which the key broker derives: a derived
 	// secret implies spiffe.
 	secrets: {
-		API_TOKEN: op: "DNS_API_TOKEN"
+		API_TOKEN: op: "op://Lab/Secrets/DNS_API_TOKEN"
 		CACHE_KEY: derive: {}
 	}
 	containers: app: {

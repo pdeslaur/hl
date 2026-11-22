@@ -135,7 +135,7 @@ CUE modules can only depend on each other through a registry, so the CUE package
 	modules: [string]: #Module // instances by name; `module` names the Go module
 }
 
-#Secret:   {op: string} // a 1Password reference, relative to op://Personal/HomeInfra/
+#Secret:   {op: =~"^op://[^/]+/[^/]+/.+"} // a 1Password reference, op://vault/item/[section/]field
 #Artifact: {url: string, sha256: =~"^[0-9a-f]{64}$", extract?: string}
 #Bastion:  {provider: string, ...}
 ```
@@ -274,7 +274,7 @@ services: [Name=string]: S=(service.#Service & {
 	net:  networks[S.network]
 	backup: {
 		repository: "/mnt/nas/backups/services"
-		password: op: "RESTIC_PASSWORD"
+		password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
 	}
 	https?: auth?: issuer: _pocketid.issuer
 })
@@ -297,7 +297,7 @@ services: media: {
 		}
 	}
 	smtp: {}
-	secrets: WIREGUARD_KEY: op: "Media/WIREGUARD_KEY"
+	secrets: WIREGUARD_KEY: op: "op://Lab/Secrets/Media/WIREGUARD_KEY"
 	noBackup: ["inter", "vpn"]
 	containers: app: {
 		image: "ghcr.io/example/media:latest"
@@ -407,7 +407,7 @@ type Unit struct {
 }
 ```
 
-A file with a secret part is sensitive: its contents never appear in logs, diffs or snapshots, where secrets show as `«op:DNS01_PROXY_KEY hmac:console»`. Its diffs compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them with the file, and the agent keeps them in its manifest, so a later plan never reads the file from disk. A file changed on the host gets no diff.
+A file with a secret part is sensitive: its contents never appear in logs, diffs or snapshots, where secrets show as `«op://Lab/Secrets/DNS01_PROXY_KEY hmac:console»`. Its diffs compare redacted contents, each secret replaced by `REDACTED`: the CLI sends them with the file, and the agent keeps them in its manifest, so a later plan never reads the file from disk. A file changed on the host gets no diff.
 
 Before sending, the CLI resolves every secret of the host in one call, fetches artifacts into the cache (checked against their checksum, then extracted), and reduces each file to its sha256: the resolved bundle. Contents travel separately as blobs keyed by hash. The scope bounds removals: an apply only removes what its own scope left behind.
 

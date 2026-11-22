@@ -443,7 +443,7 @@
       "parts": [
         {
           "secret": {
-            "ref": "Media/WIREGUARD_KEY"
+            "ref": "op://Lab/Secrets/Media/WIREGUARD_KEY"
           }
         }
       ]

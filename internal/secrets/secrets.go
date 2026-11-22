@@ -13,10 +13,8 @@ import (
 	"github.com/1password/onepassword-sdk-go"
 )
 
-// Base is the 1Password item that secret references are relative to.
-const Base = "op://Personal/HomeInfra/"
-
-// Resolver resolves secret references, relative to Base, to their values.
+// Resolver resolves secret references, like op://vault/item/field, to their
+// values.
 type Resolver interface {
 	ResolveAll(ctx context.Context, refs []string) (map[string]string, error)
 }
@@ -51,11 +49,7 @@ func (o OnePassword) ResolveAll(ctx context.Context, refs []string) (map[string]
 		return nil, fmt.Errorf("connecting to 1Password: %w", err)
 	}
 
-	full := make([]string, len(refs))
-	for i, r := range refs {
-		full[i] = Base + r
-	}
-	resp, err := client.Secrets().ResolveAll(ctx, full)
+	resp, err := client.Secrets().ResolveAll(ctx, refs)
 	if err != nil {
 		return nil, fmt.Errorf("resolving secrets: %w", err)
 	}
@@ -63,7 +57,7 @@ func (o OnePassword) ResolveAll(ctx context.Context, refs []string) (map[string]
 	out := make(map[string]string, len(refs))
 	var failed []string
 	for _, r := range refs {
-		res, ok := resp.IndividualResponses[Base+r]
+		res, ok := resp.IndividualResponses[r]
 		switch {
 		case !ok:
 			failed = append(failed, r+": no response")

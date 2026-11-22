@@ -83,7 +83,7 @@ hosts: pi01: {
 		backup: restic.#Restic & {
 			report: {
 				url: "https://status.example.com"
-				token: op: "Status/BACKUP_TOKEN"
+				token: op: "op://Lab/Secrets/Status/BACKUP_TOKEN"
 			}
 		}
 		"spire": spire.#Agent & {

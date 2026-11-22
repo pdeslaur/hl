@@ -9,7 +9,7 @@ services: [Name=string]: S=(service.#Service & {
 	net:  networks[S.network]
 	backup: {
 		repository: "/mnt/nas/backups/services"
-		password: op: "RESTIC_PASSWORD"
+		password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
 	}
 	keybroker: {
 		url:      "https://spire-server.example.com:8443"

@@ -31,7 +31,7 @@ services: site: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]
 		routes: [{port: 9000, paths: ["/api/*", "/healthz"]}]
-		tunnel: token: op: "Site/CLOUDFLARE_TUNNEL_TOKEN"
+		tunnel: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
 	}
 	files: {
 		"Caddyfile": _ @embed(file=site/Caddyfile, type=text)
@@ -41,11 +41,11 @@ services: site: {
 			text:    _ @embed(file=site/index.html, type=text)
 			restart: false
 		}
-		"api.env": parts: [{text: "API_TOKEN="}, {op: "Site/API_TOKEN"}, {text: "\n"}]
+		"api.env": parts: [{text: "API_TOKEN="}, {op: "op://Lab/Secrets/Site/API_TOKEN"}, {text: "\n"}]
 	}
 	secrets: {
-		TUNNEL_ID: op:     "Site/TUNNEL_ID"
-		TUNNEL_SECRET: op: "Site/TUNNEL_SECRET"
+		TUNNEL_ID: op:     "op://Lab/Secrets/Site/TUNNEL_ID"
+		TUNNEL_SECRET: op: "op://Lab/Secrets/Site/TUNNEL_SECRET"
 		TUNNEL_CREDENTIALS: parts: [TUNNEL_ID, {text: ":"}, TUNNEL_SECRET]
 	}
 	containers: web: {

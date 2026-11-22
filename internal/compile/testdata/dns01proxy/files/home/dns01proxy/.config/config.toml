@@ -3,15 +3,15 @@ listen = [":443"]
 
 [[accounts]]
 user_id = "console"
-password = "«op:DNS01_PROXY_KEY hmac:console bcrypt»"
+password = "«op://Lab/Secrets/DNS01_PROXY_KEY hmac:console bcrypt»"
 allow_domains = ["console.example.com"]
 
 [[accounts]]
 user_id = "pi01"
-password = "«op:DNS01_PROXY_KEY hmac:pi01 bcrypt»"
+password = "«op://Lab/Secrets/DNS01_PROXY_KEY hmac:pi01 bcrypt»"
 allow_domains = ["pi01.example.com"]
 
 [[accounts]]
 user_id = "pi02"
-password = "«op:DNS01_PROXY_KEY hmac:pi02 bcrypt»"
+password = "«op://Lab/Secrets/DNS01_PROXY_KEY hmac:pi02 bcrypt»"
 allow_domains = ["pi02.example.com", "cockpit.example.com"]

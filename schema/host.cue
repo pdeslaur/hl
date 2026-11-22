@@ -68,8 +68,9 @@ package schema
 	...
 }
 
-// #Secret is a 1Password secret, relative to op://Personal/HomeInfra/.
-#Secret: {op: string}
+// #Secret is a 1Password secret reference: op://vault/item/field, or
+// op://vault/item/section/field.
+#Secret: {op: =~"^op://[^/]+/[^/]+/.+"}
 
 // #Artifact is a file downloaded when hl runs and checked against sha256.
 #Artifact: {

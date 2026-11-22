@@ -28,7 +28,7 @@ func loadSpec(t *testing.T) *spec.Spec {
 
 // snapshot renders a bundle as a tree: bundle.json lists dirs, files and
 // units, and files/<path> holds each file's contents with secrets shown as
-// «op:REF hmac:NAME» placeholders.
+// «REF hmac:NAME» placeholders.
 func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 	t.Helper()
 	type file struct {
@@ -60,7 +60,7 @@ func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 			var buf bytes.Buffer
 			for _, p := range f.Parts {
 				if p.Secret != nil {
-					buf.WriteString("«op:")
+					buf.WriteString("«")
 					buf.WriteString(p.Secret.Ref)
 					if p.Secret.HMAC != "" {
 						buf.WriteString(" hmac:")

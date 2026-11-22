@@ -6,7 +6,7 @@ _acme: {
 	email: "admin@example.com"
 	dns01proxy: {
 		url: "https://dns01proxy.example.com"
-		key: op: "DNS01_PROXY_KEY"
+		key: op: "op://Lab/Secrets/DNS01_PROXY_KEY"
 	}
 }
 

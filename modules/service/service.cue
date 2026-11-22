@@ -230,7 +230,7 @@ import (
 }
 
 // #PodmanSecret is a 1Password field, a value joining fields and text, e.g.
-// parts: [{op: "X/KEY"}, {text: ": "}, {op: "X/SECRET"}], or a secret the key
+// parts: [{op: "op://Lab/Secrets/X/KEY"}, {text: ": "}, {op: "op://Lab/Secrets/X/SECRET"}], or a secret the key
 // broker derives (see #Derive). A value joins derived secrets with text only,
 // never with 1Password fields.
 // #File is a file's text, or its parts, and whether a change restarts the

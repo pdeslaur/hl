@@ -10,8 +10,8 @@ media.example.com {
         not path /ping /api/* /apple-touch-icon.png /apple-touch-icon-precomposed.png
         not query apikey=0123456789abcdef
         not {
-            header X-Api-Key "«op:Media/API_KEY»"
-            header X-Client-Token "«op:Media/CLIENT_TOKEN»"
+            header X-Api-Key "«op://Lab/Secrets/Media/API_KEY»"
+            header X-Client-Token "«op://Lab/Secrets/Media/CLIENT_TOKEN»"
         }
     }
     handle @protected {
@@ -21,7 +21,7 @@ media.example.com {
             client_assertion spiffe
             cookie_domain media.example.com
             refresh
-            set_header Authorization "«op:Media/AUTHORIZATION»"
+            set_header Authorization "«op://Lab/Secrets/Media/AUTHORIZATION»"
         }
         reverse_proxy localhost:8000
     }

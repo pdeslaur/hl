@@ -157,7 +157,7 @@ func Bytes(b []byte) Part { return Part{Data: b} }
 
 // Secret is a 1Password secret.
 type Secret struct {
-	// Ref is relative to the HomeInfra item, e.g. "DNS01_PROXY_KEY".
+	// Ref is a 1Password secret reference, e.g. "op://Lab/Secrets/DNS01_PROXY_KEY".
 	Ref string `json:"ref"`
 	// HMAC, when set, replaces the secret with hex(HMAC-SHA256(secret, HMAC)).
 	HMAC string `json:"hmac,omitempty"`
