@@ -69,7 +69,7 @@ Configuration comes from the environment:
 |---|---|---|
 | `HL_SPEC` | `.` | The spec's directory, relative to the working directory, which it is by default, as for terraform; an absolute path runs `hl` from anywhere. |
 | `HL_CACHE` | `hl` in the user's cache directory | Downloaded artifacts. |
-| `OP_ACCOUNT` | | The 1Password account secrets come from. |
+| `OP_ACCOUNT` | | The 1Password account secrets come from: its UUID, `account_uuid` in `op account list --format=json`, or its name in the app's sidebar. The UUID also works for `op --account`. |
 | `SSH_AUTH_SOCK` | | The SSH agent, when `~/.ssh/config` names no `IdentityAgent`. |
 | `NO_COLOR` | | Plans and applies are colored on a terminal unless it's set. |
 

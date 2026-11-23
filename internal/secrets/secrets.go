@@ -29,7 +29,7 @@ func HMAC(key, name string) string {
 
 // OnePassword resolves secrets through the 1Password desktop app.
 type OnePassword struct {
-	// Account is the account name shown in the app's sidebar.
+	// Account is the account name shown in the app's sidebar, or its UUID.
 	Account string
 }
 
@@ -39,7 +39,7 @@ func (o OnePassword) ResolveAll(ctx context.Context, refs []string) (map[string]
 		return map[string]string{}, nil
 	}
 	if o.Account == "" {
-		return nil, fmt.Errorf("OP_ACCOUNT is required to resolve secrets (account name from the 1Password sidebar)")
+		return nil, fmt.Errorf("OP_ACCOUNT is required to resolve secrets (the 1Password account's UUID, or its name in the app's sidebar)")
 	}
 	client, err := onepassword.NewClient(ctx,
 		onepassword.WithDesktopAppIntegration(o.Account),

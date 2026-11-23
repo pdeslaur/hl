@@ -16,7 +16,7 @@ import (
 )
 
 type config struct {
-	// OPAccount is the 1Password account name shown in the app's sidebar.
+	// OPAccount is the 1Password account's UUID, or its name in the app's sidebar.
 	OPAccount string `env:"OP_ACCOUNT"`
 	// SSHAuthSock is the SSH agent used when ~/.ssh/config sets no IdentityAgent.
 	SSHAuthSock string `env:"SSH_AUTH_SOCK"`
