@@ -2,9 +2,13 @@
 Description=Configure dns01proxy dns01proxy dmz
 After=network.target
 
+# The namespace holder is a user unit, which starts only once boot lets users
+# in: a slow boot outlasts the wait, so the unit tries again until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
 ExecStartPre=/bin/bash -ec '\
   timeout 30 bash -c \
     "while [ ! -f /run/user/2000/netns-dns01proxy.pid ]; do sleep 1; done"; \

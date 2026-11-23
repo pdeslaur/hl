@@ -2,9 +2,13 @@
 Description=Configure exitnode exitnode dmz
 After=network.target
 
+# The namespace holder is a user unit, which starts only once boot lets users
+# in: a slow boot outlasts the wait, so the unit tries again until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
 ExecStartPre=/bin/bash -ec '\
   timeout 30 bash -c \
     "while [ ! -f /run/user/2003/netns-exitnode.pid ]; do sleep 1; done"; \
