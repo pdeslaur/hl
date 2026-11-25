@@ -88,6 +88,15 @@ import (
 	// else. Needs https, for the Caddy sidecar, and the service can't call
 	// that caller too: the sidecars would share the name. port is needed
 	// only for the callers without get.
+	//
+	// A caller setting requests instead is limited the same way, through
+	// its own sidecar and port, to the requests matching one of them: its
+	// method, and its path, exactly or, ending in *, by prefix. Their queries
+	// and bodies pass, unless query is set: it replaces every request's query
+	// string, so a caller can't add arguments of its own. dropHeaders removes
+	// request headers by name, or by prefix ending in *, before the request
+	// reaches target. A caller that isn't a service, such as a host's unit,
+	// sets its own id.
 	mtls?: {
 		port?:  int & >=1024 & <65536
 		target: int & >0 & <65536
@@ -96,6 +105,9 @@ import (
 			id:    =~"^spiffe://"
 			port?: int & >=1024 & <65536
 			get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
+			requests?: [#Request, ...#Request]
+			query?: [=~"^[A-Za-z0-9_.-]+$"]: string
+			dropHeaders?: [=~"^[A-Za-z0-9-]+\\*?$", ...=~"^[A-Za-z0-9-]+\\*?$"]
 		}
 	}
 	// Services this one calls over mTLS, by name, each listing it in its
@@ -277,6 +289,13 @@ import (
 	version:  *1 | int & >=1
 	bytes:    *32 | int & >=16 & <=64
 	encoding: *"hex" | "base64"
+}
+
+// #Request is a request an mTLS caller is allowed: its method, and its path,
+// exactly or, ending in *, by prefix.
+#Request: {
+	method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+	path:   =~"^/[A-Za-z0-9/._-]*\\*?$"
 }
 
 // #HTTPS adds a Caddy sidecar obtaining certificates for domains and

@@ -162,7 +162,40 @@ func TestReferencesAreChecked(t *testing.T) {
 		edit: func(s *Service) {
 			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Port: 9444}}}
 		},
-		want: "mtls.callers.a sets a port without get",
+		want: "mtls.callers.a sets a port without get or requests",
+	}, {
+		name: "requests without https",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Port: 9444, Requests: []Request{{"POST", "/up/*"}}}}}
+		},
+		want: "mtls.callers.r sets requests, which needs https",
+	}, {
+		name: "requests without a port",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Requests: []Request{{"POST", "/up/*"}}}}}
+		},
+		want: "mtls.callers.r sets requests without a port",
+	}, {
+		name: "get and requests",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/svc/r", Port: 9444, Get: []string{"/ping"}, Requests: []Request{{"POST", "/up/*"}}}}}
+		},
+		want: "mtls.callers.r sets both get and requests",
+	}, {
+		name: "query without requests",
+		edit: func(s *Service) {
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}, Query: map[string]string{"a": "b"}}}}
+		},
+		want: "mtls.callers.g sets query or dropHeaders without requests",
+	}, {
+		name: "dropHeaders on a full caller",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", DropHeaders: []string{"X-*"}}}}
+		},
+		want: "mtls.callers.a sets query or dropHeaders without requests",
 	}, {
 		name: "full callers without a port",
 		edit: func(s *Service) {
@@ -175,7 +208,7 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
 			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
-		want: "mtls.port is set, but every caller sets get",
+		want: "mtls.port is set, but every caller sets get or requests",
 	}, {
 		name: "get on the mtls port",
 		edit: func(s *Service) {

@@ -96,3 +96,19 @@ http://:2020 {
         respond 403
     }
 }
+
+# pi01, through its own ghostunnel sidecar: the requests it's allowed
+# alone, their query string replaced by its own, without the
+# headers it may not set.
+http://:2021 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        request_header -X-Source*
+        rewrite * {path}?source=pi01
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}

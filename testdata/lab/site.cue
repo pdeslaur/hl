@@ -25,6 +25,15 @@ services: site: {
 		callers: {
 			exitnode: {}
 			media: {port: 9444, get: ["/healthz", "/api/version"]}
+			// pi01's uploader, a unit of the host's own, posts events: their
+			// source is the query hl sets, whatever the uploader sends.
+			pi01: {
+				id:   "spiffe://\(_spire.trustDomain)/host/pi01/uploader"
+				port: 9445
+				requests: [{method: "POST", path: "/api/events/*"}]
+				query: source: "pi01"
+				dropHeaders: ["X-Source*"]
+			}
 		}
 	}
 	https: {

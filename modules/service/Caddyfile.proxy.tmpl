@@ -148,6 +148,7 @@
     }
 }
 {{- range $l := .Limited}}
+{{- if $l.Get}}
 
 # {{$l.Caller}}, through its own ghostunnel sidecar: a GET of one of its paths
 # alone, without a body, sent on as exactly that path, without a query.
@@ -169,4 +170,26 @@ http://:{{$l.Listen}} {
         respond 403
     }
 }
+{{- else}}
+
+# {{$l.Caller}}, through its own ghostunnel sidecar: the requests it's allowed
+# alone{{if $l.Query}}, their query string replaced by its own{{end}}{{if $l.DropHeaders}}, without the
+# headers it may not set{{end}}.
+http://:{{$l.Listen}} {
+    bind 127.0.0.1
+    @allowed expression `{{$l.Allowed}}`
+    handle @allowed {
+{{- range $l.DropHeaders}}
+        request_header -{{.}}
+{{- end}}
+{{- if $l.Query}}
+        rewrite * {path}?{{$l.Query}}
+{{- end}}
+        reverse_proxy localhost:{{$l.Target}}
+    }
+    handle {
+        respond 403
+    }
+}
+{{- end}}
 {{- end}}

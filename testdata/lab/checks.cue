@@ -23,9 +23,11 @@ _names: {
 	for n, _ in services {(n): "service"}
 }
 
-// Both ends declare each mTLS edge: a callee's callers call it, and a
-// caller's callees list it among their callers. Keys name the edge.
-_mtlsCallers: {for n, cs in _callers for c in cs {"\(c)->\(n)": services[c].calls[n]}}
+// Both ends declare each mTLS edge between services: a callee's callers call
+// it, and a caller's callees list it among their callers. A caller that isn't
+// a service is a host, whose unit calls it. Keys name the edge.
+_mtlsCallers: {for n, cs in _callers for c in cs if services[c] != _|_ {"\(c)->\(n)": services[c].calls[n]}}
+_mtlsHostCallers: {for n, cs in _callers for c in cs if services[c] == _|_ {"\(c)->\(n)": hosts[c]}}
 _mtlsCalls: {for n, s in services for c, _ in s.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
 _callers: {for n, s in services if s.mtls != _|_ {
 	(n): [for c, _ in s.mtls.callers {c}]

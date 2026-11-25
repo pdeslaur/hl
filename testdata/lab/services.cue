@@ -20,10 +20,13 @@ services: [Name=string]: S=(service.#Service & {
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Name)"
 	}
 	https?: auth?: issuer: _pocketid.issuer
-	// The IDs of mTLS callers, and where callees are: their DHCP names. A
-	// caller reaches a callee on the callee's own port, or on its own if the
-	// callee limits it to get.
-	mtls?: callers: [C=string]: id: "spiffe://\(_spire.trustDomain)/svc/\(C)"
+	// The IDs of mTLS callers that are services, and where callees are:
+	// their DHCP names. A caller reaches a callee on the callee's own port,
+	// or on its own if the callee limits it to get or requests. A caller
+	// that's a host's unit sets its own ID.
+	mtls?: callers: [C=string]: {
+		if hosts[C] == _|_ {id: "spiffe://\(_spire.trustDomain)/svc/\(C)"}
+	}
 	calls: [Callee=string]: {
 		let m = services[Callee].mtls
 		localPort: *m.target | int

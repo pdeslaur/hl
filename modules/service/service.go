@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,32 +83,54 @@ type MTLS struct {
 
 // Caller mirrors an entry of #Service.mtls.callers.
 type Caller struct {
-	ID   string   `json:"id"`
-	Port int      `json:"port,omitempty"`
-	Get  []string `json:"get,omitempty"`
+	ID          string            `json:"id"`
+	Port        int               `json:"port,omitempty"`
+	Get         []string          `json:"get,omitempty"`
+	Requests    []Request         `json:"requests,omitempty"`
+	Query       map[string]string `json:"query,omitempty"`
+	DropHeaders []string          `json:"dropHeaders,omitempty"`
 }
 
-// getPort is the first port the Caddy sidecar serves the callers setting get
-// on, on 127.0.0.1: the i-th of limited on getPort+i.
+// Request mirrors #Request.
+type Request struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
+
+// limit names what limits the caller, get or requests, or is empty for a
+// caller allowed everything.
+func (c Caller) limit() string {
+	switch {
+	case len(c.Get) > 0:
+		return "get"
+	case len(c.Requests) > 0:
+		return "requests"
+	}
+	return ""
+}
+
+// getPort is the first port the Caddy sidecar serves the limited callers on,
+// those setting get or requests, on 127.0.0.1: the i-th of limited on
+// getPort+i.
 const getPort = 2020
 
-// allow returns the SPIFFE IDs of the callers without get, which the mtls
-// sidecar accepts.
+// allow returns the SPIFFE IDs of the callers allowed everything, which the
+// mtls sidecar accepts.
 func (m *MTLS) allow() []string {
 	var ids []string
 	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-		if len(m.Callers[c].Get) == 0 {
+		if m.Callers[c].limit() == "" {
 			ids = append(ids, m.Callers[c].ID)
 		}
 	}
 	return ids
 }
 
-// limited returns the names of the callers setting get, sorted.
+// limited returns the names of the callers setting get or requests, sorted.
 func (m *MTLS) limited() []string {
 	var names []string
 	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-		if len(m.Callers[c].Get) > 0 {
+		if m.Callers[c].limit() != "" {
 			names = append(names, c)
 		}
 	}
@@ -1117,18 +1140,22 @@ func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map
 	return nil
 }
 
-// checkLimited checks the i-th caller limited to get: the Caddy sidecar
-// serves it, through a sidecar and on a port of its own.
+// checkLimited checks the i-th caller limited to get or requests: the Caddy
+// sidecar serves it, through a sidecar and on a port of its own.
 func (s *Service) checkLimited(name string, i int, claim func(int, string) error, sidecar func(string) error) error {
 	c := s.MTLS.Callers[name]
+	limit := c.limit()
+	if len(c.Get) > 0 && len(c.Requests) > 0 {
+		return fmt.Errorf("%s: mtls.callers.%s sets both get and requests", s.Name, name)
+	}
 	if s.HTTPS == nil {
-		return fmt.Errorf("%s: mtls.callers.%s sets get, which needs https, for the Caddy sidecar", s.Name, name)
+		return fmt.Errorf("%s: mtls.callers.%s sets %s, which needs https, for the Caddy sidecar", s.Name, name, limit)
 	}
 	if c.Port == 0 {
-		return fmt.Errorf("%s: mtls.callers.%s sets get without a port", s.Name, name)
+		return fmt.Errorf("%s: mtls.callers.%s sets %s without a port", s.Name, name, limit)
 	}
 	if _, ok := s.Calls[name]; ok {
-		return fmt.Errorf("%s: calls %s, which mtls.callers limits to get: both sidecars would be mtls-%s", s.Name, name, name)
+		return fmt.Errorf("%s: calls %s, which mtls.callers limits to %s: both sidecars would be mtls-%s", s.Name, name, limit, name)
 	}
 	if err := sidecar("mtls-" + name); err != nil {
 		return err
@@ -1171,13 +1198,17 @@ func (s *Service) checkTunnels() error {
 			return fmt.Errorf("%s: mtls allows no callers", s.Name)
 		}
 		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-			if m.Callers[c].Port != 0 && len(m.Callers[c].Get) == 0 {
-				return fmt.Errorf("%s: mtls.callers.%s sets a port without get", s.Name, c)
+			caller := m.Callers[c]
+			if caller.Port != 0 && caller.limit() == "" {
+				return fmt.Errorf("%s: mtls.callers.%s sets a port without get or requests", s.Name, c)
+			}
+			if (len(caller.Query) > 0 || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
+				return fmt.Errorf("%s: mtls.callers.%s sets query or dropHeaders without requests", s.Name, c)
 			}
 		}
 		if len(m.allow()) > 0 {
 			if m.Port == 0 {
-				return fmt.Errorf("%s: mtls.port is unset, which callers without get need", s.Name)
+				return fmt.Errorf("%s: mtls.port is unset, which callers without get or requests need", s.Name)
 			}
 			if m.Target == m.Port {
 				return fmt.Errorf("%s: mtls forwards port %d to itself", s.Name, m.Port)
@@ -1189,7 +1220,7 @@ func (s *Service) checkTunnels() error {
 				return err
 			}
 		} else if m.Port != 0 {
-			return fmt.Errorf("%s: mtls.port is set, but every caller sets get", s.Name)
+			return fmt.Errorf("%s: mtls.port is set, but every caller sets get or requests", s.Name)
 		}
 		// The app listens on target, often https.port too.
 		if _, ok := taken[m.Target]; !ok {
@@ -1446,11 +1477,26 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 		Caller         string
 		Listen, Target int
 		Get            []string
+		// Allowed is a CEL expression matching the caller's requests, any of
+		// them; #Request's patterns keep quotes out of it.
+		Allowed string
+		// Query replaces each request's query string when set, encoded.
+		Query       string
+		DropHeaders []string
 	}
 	var limits []limited
 	if m != nil {
-		for i, c := range m.limited() {
-			limits = append(limits, limited{c, getPort + i, m.Target, m.Callers[c].Get})
+		for i, name := range m.limited() {
+			c := m.Callers[name]
+			var allowed []string
+			for _, r := range c.Requests {
+				allowed = append(allowed, fmt.Sprintf("(method('%s') && path('%s'))", r.Method, r.Path))
+			}
+			q := url.Values{}
+			for k, v := range c.Query {
+				q.Set(k, v)
+			}
+			limits = append(limits, limited{name, getPort + i, m.Target, c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
 		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
