@@ -38,7 +38,7 @@ type Service struct {
 	AppArmor    *AppArmor               `json:"apparmor,omitempty"`
 	TimeZone    string                  `json:"timeZone,omitempty"`
 	// Spiffe renders nothing here: spire.#Entries reads it.
-	Spiffe        *struct{}            `json:"spiffe,omitempty"`
+	Spiffe        *Spiffe              `json:"spiffe,omitempty"`
 	MTLS          *MTLS                `json:"mtls,omitempty"`
 	Calls         map[string]Call      `json:"calls"`
 	Keybroker     *Keybroker           `json:"keybroker,omitempty"`
@@ -65,6 +65,12 @@ type Keybroker struct {
 
 // keybrokerImage fetches the service's derived secrets.
 const keybrokerImage = "ghcr.io/pdeslaur/keybroker:latest"
+
+// Spiffe mirrors #Service.spiffe. It renders nothing here: spire.#Entries
+// reads it.
+type Spiffe struct {
+	DNSNames []string `json:"dnsNames,omitempty"`
+}
 
 // MTLS mirrors #Service.mtls.
 type MTLS struct {

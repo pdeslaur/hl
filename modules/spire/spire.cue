@@ -15,7 +15,8 @@ import (
 // reads them. Each entry is parented on the agent of the host the service runs
 // on, so only that host's agent can obtain it, and selects the processes of
 // the service's user: rootless podman puts them all under its
-// user@<uid>.service. A service copying its backups offsite also gets
+// user@<uid>.service, with the service's spiffe.dnsNames, if any, as its
+// X.509-SVIDs' DNS SANs. A service copying its backups offsite also gets
 // spiffe://<trust domain>/backup/<name>, selecting its offsite unit: a system
 // unit, so the service's own processes can't obtain it. Sorted by service, so
 // a move changes only its entries.
@@ -28,7 +29,7 @@ import (
 	trustDomain: string
 	// Where services run, and their uids.
 	hosts: [string]: services: [...string]
-	services: [string]: {uid: int, spiffe?: {}, offsite?: {}}
+	services: [string]: {uid: int, spiffe?: {dnsNames?: [...string]}, offsite?: {}}
 	// The IDs each host's agent may hold.
 	agents: [string]: [string, ...string]
 
@@ -42,6 +43,7 @@ import (
 			spiffeID: "spiffe://\(trustDomain)/svc/\(s)"
 			parentID: parent
 			selectors: ["systemd:id:user@\(services[s].uid).service"]
+			if services[s].spiffe.dnsNames != _|_ {dnsNames: services[s].spiffe.dnsNames}
 		},
 		for i, parent in agents[_placement[s]] if services[s].offsite != _|_ {
 			if i == 0 {id: "\(prefix)backup-\(s)"}

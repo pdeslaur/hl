@@ -70,7 +70,12 @@ import (
 	}
 	// Gives the service's processes a SPIFFE ID, spiffe://<trust
 	// domain>/svc/<name>: spire.#Entries renders its registration entry.
-	spiffe?: {}
+	spiffe?: {
+		// DNS SANs of its X.509-SVIDs, for a caller that checks the name it
+		// dialed against the certificate rather than the SPIFFE ID. The first
+		// is also the certificate's common name.
+		dnsNames?: [=~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", ...=~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"]
+	}
 	// Accepts mTLS from callers, the services allowed to call this one, by
 	// name, each listing it in its calls: a ghostunnel sidecar listens on
 	// port, authenticates them by their SPIFFE IDs, and forwards to target on

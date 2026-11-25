@@ -22,14 +22,14 @@ func renderService(t *testing.T, s *Service) error {
 // derive adds a derived secret, and what derived secrets need, to s.
 func derive(s *Service, name string, secret PodmanSecret) {
 	s.Secrets = map[string]PodmanSecret{name: secret}
-	s.Spiffe = &struct{}{}
+	s.Spiffe = &Spiffe{}
 	s.Keybroker = &Keybroker{URL: "https://broker:8443", SPIFFEID: "spiffe://td/svc/broker"}
 }
 
 // cloudflareSTS adds what the sidecars acting through cloudflare-sts need to
 // s.
 func cloudflareSTS(s *Service) {
-	s.Spiffe = &struct{}{}
+	s.Spiffe = &Spiffe{}
 	s.CloudflareSTS = &CloudflareSTS{URL: "https://cloudflare-sts.example", SPIFFEID: "spiffe://td/svc/svc"}
 }
 

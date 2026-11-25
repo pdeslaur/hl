@@ -18,6 +18,9 @@ services: media: {
 		target: 8000
 		callers: exitnode: {port: 9444, get: ["/ping"]}
 	}
+	// A caller checking the name it dials against the certificate finds it
+	// in the SVID.
+	spiffe: dnsNames: ["media.example.com"]
 	https: {
 		port: 8000
 		domains: ["media.example.com"]
