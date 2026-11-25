@@ -20,9 +20,12 @@ const (
 	user = "spire-agent"
 	data = "/var/lib/spire-agent"
 	conf = "/etc/spire-agent"
-	bin  = "/usr/local/bin/spire-agent"
+	// Bin is the agent's binary, also its CLI for fetching SVIDs.
+	Bin = "/usr/local/bin/spire-agent"
 	// SocketDir holds the Workload API socket; sidecars mount it.
 	SocketDir = "/run/spire/agent/public"
+	// Socket is the Workload API socket.
+	Socket = SocketDir + "/api.sock"
 	// GCPSVID prints a JWT-SVID for the audience it is given, as Google's
 	// executable-sourced credentials expect.
 	GCPSVID = "/usr/local/libexec/spire/gcp-svid"
@@ -64,7 +67,7 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	b.User(bundle.User{Name: user, UID: a.UID, GID: a.UID, Home: data, Shell: "/usr/sbin/nologin"})
 
 	release := a.Release
-	b.File(bundle.File{Path: bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
+	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
 	b.Dir(bundle.Dir{Path: conf, Owner: modules.RootOwner, Mode: 0o755})
 	b.Package("tpm-udev")
@@ -98,7 +101,7 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	// backups, and containers reading their JWT-SVIDs from files.
 	b.Package("jq")
 	b.Dir(bundle.Dir{Path: "/usr/local/libexec/spire", Owner: modules.RootOwner, Mode: 0o755})
-	args := map[string]string{"Bin": bin, "Socket": SocketDir + "/api.sock"}
+	args := map[string]string{"Bin": Bin, "Socket": Socket}
 	for _, f := range []struct{ path, tmpl string }{
 		{GCPSVID, "gcp-svid.tmpl"},
 		{JWTSVID, "jwt-svid.tmpl"},

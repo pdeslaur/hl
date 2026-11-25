@@ -10,6 +10,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
 	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
+	"github.com/pdeslaur/home-infra/hl/modules/journal"
 	"github.com/pdeslaur/home-infra/hl/modules/lego"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
 	"github.com/pdeslaur/home-infra/hl/modules/netplan"
@@ -101,6 +102,8 @@ hosts: pi01: {
 				private:     '\x00\x20\xca\xfe'
 			}
 		}
+		// Its journal goes to the site's events API, which takes it as pi01's.
+		"journal": journal.#Upload & {url: "https://www.example.org:9445/api/events"}
 	}
 	services: ["dns01proxy", "site", "media"]
 }

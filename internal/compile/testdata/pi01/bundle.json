@@ -12,6 +12,7 @@
     "restic",
     "curl",
     "isc-dhcp-client",
+    "systemd-journal-remote",
     "nfs-common",
     "tpm-udev",
     "jq",
@@ -27,6 +28,11 @@
     }
   ],
   "dirs": [
+    {
+      "path": "/etc/systemd/system/systemd-journal-upload.service.d",
+      "owner": "root:root",
+      "mode": "0755"
+    },
     {
       "path": "/var/lib/lego/bin",
       "owner": "root:root",
@@ -132,6 +138,35 @@
         "reload"
       ],
       "contents": "files/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf"
+    },
+    {
+      "path": "/etc/systemd/system/systemd-journal-upload.service.d/hl.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "systemd-journal-upload.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/systemd-journal-upload.service.d/hl.conf"
+    },
+    {
+      "path": "/etc/systemd/system/journal-upload-restart.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/journal-upload-restart.service"
+    },
+    {
+      "path": "/etc/systemd/system/journal-upload-restart.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "journal-upload-restart.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/journal-upload-restart.timer"
     },
     {
       "path": "/var/lib/lego/bin/lego",
@@ -291,6 +326,22 @@
     }
   ],
   "units": [
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "systemd-journal-upload.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "journal-upload-restart.timer",
+      "onChange": "start",
+      "enable": true
+    },
     {
       "manager": {
         "init": "systemd"

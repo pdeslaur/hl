@@ -55,7 +55,10 @@ _spire: trustDomain: "example.com"
 
 _entries: spire.#Entries & {
 	trustDomain: _spire.trustDomain
-	"hosts": {for n, h in hosts {(n): services: h.services}}
+	"hosts": {for n, h in hosts {(n): {
+		services: h.services
+		workloads: {for _, m in h.modules if m.module == "journal.upload" {(m.name): m.unit}}
+	}}}
 	agents: {
 		pi01: [
 			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01}).id,

@@ -9,6 +9,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
 	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
 	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
+	"github.com/pdeslaur/home-infra/hl/modules/journal"
 	"github.com/pdeslaur/home-infra/hl/modules/lego"
 	"github.com/pdeslaur/home-infra/hl/modules/netns"
 	"github.com/pdeslaur/home-infra/hl/modules/netplan"
@@ -27,6 +28,7 @@ var Modules = modules.Table{
 	"forwarder":        func() modules.Module { return new(forwarder.Forwarder) },
 	"jetkvm.tls":       func() modules.Module { return new(jetkvm.TLS) },
 	"jetkvm.blockHTTP": func() modules.Module { return new(jetkvm.BlockHTTP) },
+	"journal.upload":   func() modules.Module { return new(journal.Upload) },
 	"netplan":          func() modules.Module { return new(netplan.Netplan) },
 	"networkmanager":   func() modules.Module { return new(networkmanager.NetworkManager) },
 	"netns":            func() modules.Module { return new(netns.Netns) },
