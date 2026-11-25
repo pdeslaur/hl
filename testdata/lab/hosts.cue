@@ -167,5 +167,7 @@ hosts: relay: {
 		address: _wireguard.forwarder
 		peers: {for _, svc in ports.tcp {(svc): _wireguard.peer[svc]}}
 		sshFrom: ["10.20.0.0/24"]
+		// Viewers are in these countries alone.
+		allowCountries: ["ca", "us"]
 	}
 }

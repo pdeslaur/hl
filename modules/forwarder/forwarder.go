@@ -14,7 +14,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules"
 )
 
-//go:embed *.tmpl forwarder-firewall
+//go:embed *.tmpl forwarder-firewall forwarder-countries
 var files embed.FS
 
 var tmpl = modules.Templates(files)
@@ -32,6 +32,8 @@ type Forwarder struct {
 	Ports      Ports           `json:"ports"`
 	EgressCap  int             `json:"egressCap"`
 	SSHFrom    []string        `json:"sshFrom"`
+	// AllowCountries are ISO 3166 codes, empty for anywhere.
+	AllowCountries []string `json:"allowCountries,omitempty"`
 }
 
 // Address is a pair of tunnel addresses.
@@ -53,9 +55,12 @@ type Ports struct {
 }
 
 const (
-	firewall = "forwarder-firewall.service"
-	wgQuick  = "wg-quick@wg0.service"
-	script   = "/usr/local/sbin/forwarder-firewall"
+	firewall  = "forwarder-firewall.service"
+	countries = "forwarder-countries.service"
+	wgQuick   = "wg-quick@wg0.service"
+	script    = "/usr/local/sbin/forwarder-firewall"
+	// countriesScript calls script, by its path, to reload the firewall.
+	countriesScript = "/usr/local/sbin/forwarder-countries"
 	// key is the host's WireGuard private key, which it generates and hl
 	// never writes.
 	key = "/etc/wireguard/wg0.key"
@@ -70,6 +75,9 @@ type forward struct {
 // quota, then the sysctls turning forwarding on.
 func (f *Forwarder) Render(_ modules.Host, b *modules.Builder) error {
 	b.Package("wireguard-tools", "nftables")
+	if len(f.AllowCountries) > 0 {
+		b.Package("curl")
+	}
 	system := bundle.Manager{Init: bundle.Systemd}
 
 	// The image loads its iptables rules at boot, before the forwarder's
@@ -97,6 +105,7 @@ func (f *Forwarder) Render(_ modules.Host, b *modules.Builder) error {
 			"EgressCapMiB": f.EgressCap * 1024, // nft has no gbytes
 			"SSHFrom":      strings.Join(f.SSHFrom, ", "),
 			"Forwards":     forwards,
+			"Countries":    strings.Join(f.AllowCountries, " "),
 		}); err != nil {
 		return err
 	}
@@ -125,6 +134,9 @@ func (f *Forwarder) Render(_ modules.Host, b *modules.Builder) error {
 	b.Unit(bundle.Unit{Manager: system, Name: firewall, OnChange: bundle.Restart, Enable: true})
 	b.Unit(bundle.Unit{Manager: system, Name: "forwarder-egress-save.timer", OnChange: bundle.Start, Enable: true})
 	b.Unit(bundle.Unit{Manager: system, Name: "forwarder-egress-reset.timer", OnChange: bundle.Start, Enable: true})
+	if err := f.renderCountries(b, system); err != nil {
+		return err
+	}
 
 	// WireGuard, whose routes to each peer's addresses wg-quick adds from
 	// AllowedIPs. A change restarts it, dropping the tunnel for a moment.
@@ -149,4 +161,30 @@ func (f *Forwarder) Render(_ modules.Host, b *modules.Builder) error {
 	return b.Template(bundle.File{Path: "/etc/sysctl.d/60-forwarder.conf", Owner: modules.RootOwner, Mode: 0o644,
 		Trigger: []string{"sysctl", "-p", "/etc/sysctl.d/60-forwarder.conf"}},
 		tmpl, "sysctl.conf.tmpl", map[string]string{"Interface": f.Interface})
+}
+
+// renderCountries adds the script and timer keeping the list of addresses
+// the ruleset forwards ports from, when AllowCountries limits them. The
+// service downloads the list on every apply too: the first, before which the
+// ruleset forwards nothing, and one for countries just changed.
+func (f *Forwarder) renderCountries(b *modules.Builder, system bundle.Manager) error {
+	if len(f.AllowCountries) == 0 {
+		return nil
+	}
+	text, err := files.ReadFile("forwarder-countries")
+	if err != nil {
+		return err
+	}
+	b.File(bundle.File{Path: countriesScript, Owner: modules.RootOwner, Mode: 0o755, Unit: countries,
+		Parts: []bundle.Part{bundle.Text(string(text))}})
+	data := map[string]string{"Script": countriesScript, "Countries": strings.Join(f.AllowCountries, " ")}
+	for _, unit := range []string{countries, "forwarder-countries.timer"} {
+		file := bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: &system}
+		if err := b.Template(file, tmpl, unit+".tmpl", data); err != nil {
+			return err
+		}
+	}
+	b.Unit(bundle.Unit{Manager: system, Name: countries, OnChange: bundle.Start})
+	b.Unit(bundle.Unit{Manager: system, Name: "forwarder-countries.timer", OnChange: bundle.Start, Enable: true})
+	return nil
 }

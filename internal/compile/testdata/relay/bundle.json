@@ -10,7 +10,8 @@
   },
   "packages": [
     "wireguard-tools",
-    "nftables"
+    "nftables",
+    "curl"
   ],
   "dirs": null,
   "files": [
@@ -83,6 +84,33 @@
       "contents": "files/etc/systemd/system/forwarder-egress-reset.timer"
     },
     {
+      "path": "/usr/local/sbin/forwarder-countries",
+      "owner": "root:root",
+      "mode": "0755",
+      "unit": "forwarder-countries.service",
+      "contents": "files/usr/local/sbin/forwarder-countries"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-countries.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "forwarder-countries.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-countries.service"
+    },
+    {
+      "path": "/etc/systemd/system/forwarder-countries.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "forwarder-countries.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/forwarder-countries.timer"
+    },
+    {
       "path": "/etc/systemd/system/wg-quick@wg0.service.d/key.conf",
       "owner": "root:root",
       "mode": "0644",
@@ -133,6 +161,21 @@
         "init": "systemd"
       },
       "name": "forwarder-egress-reset.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "forwarder-countries.service",
+      "onChange": "start"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "forwarder-countries.timer",
       "onChange": "start",
       "enable": true
     },

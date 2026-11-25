@@ -40,6 +40,13 @@ import "github.com/pdeslaur/home-infra/hl/schema"
 	ports: tcp: [=~"^[0-9]+$"]: string
 	// A port's peer must be declared: one that isn't is incomplete.
 	for _, p in ports.tcp {peers: (p): _}
+	// Forwards ports only from the addresses the regional internet registries
+	// delegate to these countries, by ISO 3166 code, e.g. "ca": a timer
+	// downloads ipverse/country-ip-blocks' lists daily, and every apply too.
+	// Until the first download, on the host's first apply, nothing is
+	// forwarded; after, a failed download keeps the last list. Without it,
+	// ports are forwarded from anywhere.
+	allowCountries?: [=~"^[a-z]{2}$", ...=~"^[a-z]{2}$"]
 	// GiB the interface sends a month before the forwarder drops the rest.
 	egressCap: *9000 | int & >0
 	// The addresses SSH is accepted from, such as the bastion's subnet.
