@@ -1,4 +1,9 @@
 ; SELinux policy for journal-upload on a host enforcing openSUSE's policy,
-; which lets it connect to journal-remote's port alone: the server's port is
-; labeled as one.
+; which lets it connect to journal-remote's port alone, and read its own
+; state's files, but not the generic runtime directory's.
+
+; The server's port, labeled as journal-remote's.
 (portcon tcp 9446 (system_u object_r journal_remote_port_t ((s0) (s0))))
+; The directory systemd creates for its SVID, labeled as its state: the
+; files the SVID's fetch writes there inherit the label.
+(filecon "/run/journal-upload(/.*)?" any (system_u object_r systemd_journal_upload_var_lib_t ((s0) (s0))))

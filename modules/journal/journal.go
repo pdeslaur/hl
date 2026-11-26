@@ -26,6 +26,9 @@ const restart = "journal-upload-restart"
 // enforcing SELinux; semodule names the module after the file.
 const SELinuxModule = "/usr/local/share/journal-upload/hl-journal-upload.cil"
 
+// svidDir holds the SVID the unit fetches, its RuntimeDirectory.
+const svidDir = "/run/journal-upload"
+
 // Upload mirrors #Upload.
 type Upload struct {
 	URL     string `json:"url"`
@@ -39,7 +42,8 @@ type Upload struct {
 // a timer restarting it every 12 hours. A changed drop-in restarts it, which
 // resumes from its saved cursor.
 // With SELinux, it also installs a policy module labeling the server's port
-// as journal-remote's, the one port the policy lets journal-upload reach.
+// as journal-remote's, the one port the policy lets journal-upload reach,
+// and the SVID's directory as its state, which it may read.
 func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("journal.upload doesn't support %s's init, %s", h.Name, h.Platform.Init)
@@ -54,7 +58,7 @@ func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
 
 	dropIn := "/etc/systemd/system/" + u.Unit + ".d/hl.conf"
 	b.Dir(bundle.Dir{Path: "/etc/systemd/system/" + u.Unit + ".d", Owner: modules.RootOwner, Mode: 0o755})
-	data := map[string]string{"Agent": spire.Bin, "Socket": spire.Socket, "URL": u.URL, "Unit": u.Unit}
+	data := map[string]string{"Agent": spire.Bin, "Socket": spire.Socket, "URL": u.URL, "Unit": u.Unit, "Dir": svidDir, "RuntimeDirectory": path.Base(svidDir)}
 	if err := b.Template(bundle.File{Path: dropIn, Owner: modules.RootOwner, Mode: 0o644, Unit: u.Unit, Reloads: &system},
 		tmpl, "upload.conf.tmpl", data); err != nil {
 		return err
@@ -89,5 +93,5 @@ func (u *Upload) selinux(b *modules.Builder) error {
 	b.Dir(bundle.Dir{Path: path.Dir(SELinuxModule), Owner: modules.RootOwner, Mode: 0o755})
 	return b.Template(bundle.File{Path: SELinuxModule, Owner: modules.RootOwner, Mode: 0o644,
 		Trigger: []string{"semodule", "-i", SELinuxModule}},
-		tmpl, "hl-journal-upload.cil.tmpl", map[string]int{"Port": port})
+		tmpl, "hl-journal-upload.cil.tmpl", map[string]any{"Port": port, "Dir": svidDir})
 }

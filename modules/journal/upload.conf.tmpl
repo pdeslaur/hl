@@ -6,10 +6,10 @@ StartLimitIntervalSec=0
 [Service]
 # The SVID, fetched as this unit, which the agent attests by its name, into
 # a directory only the unit's dynamic user reads.
-RuntimeDirectory=journal-upload
+RuntimeDirectory={{.RuntimeDirectory}}
 RuntimeDirectoryMode=0700
-ExecStartPre={{.Agent}} api fetch x509 -socketPath {{.Socket}} -write /run/journal-upload
+ExecStartPre={{.Agent}} api fetch x509 -socketPath {{.Socket}} -write {{.Dir}}
 ExecStart=
-ExecStart=/usr/lib/systemd/systemd-journal-upload --save-state --url={{.URL}} --key=/run/journal-upload/svid.0.key --cert=/run/journal-upload/svid.0.pem --trust=/run/journal-upload/bundle.0.pem
+ExecStart=/usr/lib/systemd/systemd-journal-upload --save-state --url={{.URL}} --key={{.Dir}}/svid.0.key --cert={{.Dir}}/svid.0.pem --trust={{.Dir}}/bundle.0.pem
 Restart=always
 RestartSec=30s
