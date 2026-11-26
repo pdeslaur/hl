@@ -147,6 +147,9 @@ hosts: pi02: {
 				private:     '\x00\x20\xde\xad\xbe\xef'
 			}
 		}
+		// SELinux confines journal-upload to journal-remote's port, so the
+		// site's is labeled as one.
+		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events", selinux: true}
 	}
 	services: ["exitnode", "spire-server"]
 }

@@ -11,6 +11,7 @@
   "packages": [
     "restic",
     "dhcp-client",
+    "systemd-journal-remote",
     "nfs-client",
     "jq",
     "chrony"
@@ -27,6 +28,16 @@
   "dirs": [
     {
       "path": "/usr/local/share/selinux",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
+      "path": "/usr/local/share/journal-upload",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
+      "path": "/etc/systemd/system/systemd-journal-upload.service.d",
       "owner": "root:root",
       "mode": "0755"
     },
@@ -103,6 +114,46 @@
         "macvlan"
       ],
       "contents": "files/etc/modules-load.d/hl-macvlan.conf"
+    },
+    {
+      "path": "/usr/local/share/journal-upload/hl-journal-upload.cil",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "semodule",
+        "-i",
+        "/usr/local/share/journal-upload/hl-journal-upload.cil"
+      ],
+      "contents": "files/usr/local/share/journal-upload/hl-journal-upload.cil"
+    },
+    {
+      "path": "/etc/systemd/system/systemd-journal-upload.service.d/hl.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "systemd-journal-upload.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/systemd-journal-upload.service.d/hl.conf"
+    },
+    {
+      "path": "/etc/systemd/system/journal-upload-restart.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/journal-upload-restart.service"
+    },
+    {
+      "path": "/etc/systemd/system/journal-upload-restart.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "journal-upload-restart.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/journal-upload-restart.timer"
     },
     {
       "path": "/var/lib/lego/bin/lego",
@@ -285,6 +336,22 @@
     }
   ],
   "units": [
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "systemd-journal-upload.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "journal-upload-restart.timer",
+      "onChange": "start",
+      "enable": true
+    },
     {
       "manager": {
         "init": "systemd"

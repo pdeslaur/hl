@@ -13,6 +13,11 @@ package journal
 	// /upload. The name must be in the server's certificate: journal-upload
 	// checks it.
 	url: =~"^https://[a-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9/._-]*)?$"
+	// For a host enforcing SELinux, whose policy confines journal-upload
+	// to journal-remote's port: a policy module, hl-journal-upload, labels
+	// url's port as that port, journal_remote_port_t. url must then name its
+	// port, 1024 or above, so no well-known port is relabeled.
+	selinux: *false | bool
 	// The SVID's name, under the host's, and the unit it selects.
 	name: "journal-upload"
 	unit: "systemd-journal-upload.service"

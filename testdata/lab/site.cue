@@ -34,6 +34,12 @@ services: site: {
 				query: source: "pi01"
 				dropHeaders: ["X-Source*"]
 			}
+			pi02: {
+				id:   "spiffe://\(_spire.trustDomain)/host/pi02/journal-upload"
+				port: 9446
+				requests: [{method: "POST", path: "/api/events/*"}]
+				query: source: "pi02"
+			}
 		}
 	}
 	// journal-upload checks the name it dials against the certificate.

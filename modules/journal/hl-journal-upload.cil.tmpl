@@ -1,0 +1,4 @@
+; SELinux policy for journal-upload on a host enforcing openSUSE's policy,
+; which lets it connect to journal-remote's port alone: the server's port is
+; labeled as one.
+(portcon tcp {{.Port}} (system_u object_r journal_remote_port_t ((s0) (s0))))

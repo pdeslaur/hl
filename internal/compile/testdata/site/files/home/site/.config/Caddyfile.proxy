@@ -112,3 +112,17 @@ http://:2021 {
         respond 403
     }
 }
+
+# pi02, through its own ghostunnel sidecar: the requests it's allowed
+# alone, their query string replaced by its own.
+http://:2022 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        rewrite * {path}?source=pi02
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}
