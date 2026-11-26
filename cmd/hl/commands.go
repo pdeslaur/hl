@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/chainguard-dev/clog"
@@ -142,18 +143,46 @@ func hostAddCmd(cfg *config) *cobra.Command {
 		Short: "First apply of the layer of a host hl has never managed",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return applyHost(cmd.Context(), cfg, args[0], true)
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			if _, ok := s.Hosts[args[0]]; !ok {
+				return fmt.Errorf("%q is not a host in the spec", args[0])
+			}
+			return applyHost(ctx, cfg, s, args[0], true)
 		},
 	}
 }
 
 func hostApplyCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
-		Use:   "apply <host>",
-		Short: "Apply the host's own layer",
-		Args:  cobra.ExactArgs(1),
+		Use:   "apply <host...>",
+		Short: "Apply hosts' own layers",
+		Long: `Apply hosts' own layers, one host at a time in the order given,
+stopping at the first that fails. Their services are applied with hl apply.`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return applyHost(cmd.Context(), cfg, args[0], false)
+			ctx := cmd.Context()
+			s, err := spec.Load(ctx, cfg.Spec)
+			if err != nil {
+				return err
+			}
+			for _, a := range args {
+				if _, ok := s.Hosts[a]; !ok {
+					return fmt.Errorf("%q is not a host in the spec", a)
+				}
+			}
+			for i, a := range args {
+				if err := applyHost(ctx, cfg, s, a, false); err != nil {
+					if rest := args[i+1:]; len(rest) > 0 {
+						return fmt.Errorf("%w; not applied: %s", err, strings.Join(rest, " "))
+					}
+					return err
+				}
+			}
+			return nil
 		},
 	}
 }
@@ -195,15 +224,8 @@ anything, every host by default. Their services are planned with hl plan.`,
 
 // applyHost applies a host's layer. When the host needs a reboot to finish
 // installing packages, it offers to reboot it, then applies again.
-func applyHost(ctx context.Context, cfg *config, name string, add bool) error {
-	s, err := spec.Load(ctx, cfg.Spec)
-	if err != nil {
-		return err
-	}
-	h, ok := s.Hosts[name]
-	if !ok {
-		return fmt.Errorf("%q is not a host in the spec", name)
-	}
+func applyHost(ctx context.Context, cfg *config, s *spec.Spec, name string, add bool) error {
+	h := s.Hosts[name]
 	b, err := compile.Host(s, name)
 	if err != nil {
 		return err

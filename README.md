@@ -59,7 +59,7 @@ hl plan [service...]         # what applying services would change; all by defau
 hl host plan [host...]       # what applying hosts' own layers would change; all by default
 hl apply <service...>        # apply services; never a host's own layer
 hl host add <host>           # first apply of a host's layer
-hl host apply <host>         # apply a host's own layer
+hl host apply <host...>      # apply hosts' own layers, one at a time
 hl status [host|service...]  # units hl applied that aren't active; -a for all
 ```
 
