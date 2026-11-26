@@ -58,6 +58,10 @@ services: site: {
 			text:    _ @embed(file=site/index.html, type=text)
 			restart: false
 		}
+		"www/style.css": {
+			text:    _ @embed(file=site/style.css, type=text)
+			restart: false
+		}
 		"api.env": parts: [{text: "API_TOKEN="}, {op: "op://Lab/Secrets/Site/API_TOKEN"}, {text: "\n"}]
 	}
 	secrets: {

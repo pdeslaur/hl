@@ -47,10 +47,22 @@ services: media: {
 			setHeaders: Authorization: op: "op://Lab/Secrets/Media/AUTHORIZATION"
 		}
 	}
-	files: "settings.json": """
-		{"download-dir": "/data/downloads"}
+	files: {
+		"settings.json": """
+			{"download-dir": "/data/downloads"}
 
-		"""
+			"""
+		// The image runs the executable scripts in /custom-cont-init.d before
+		// the app.
+		"init/downloads.sh": {
+			text: """
+				#!/bin/sh
+				mkdir -p /data/downloads
+
+				"""
+			executable: true
+		}
+	}
 	smtp: {}
 	// Talks to its users over Matrix, logging in through the STS in the
 	// site's pod.
@@ -81,6 +93,7 @@ services: media: {
 			"/data":                 "/mnt/nas/media"
 			"/inter":                "inter"
 			"/config/settings.json": "~/.config/settings.json"
+			"/custom-cont-init.d":   "~/.config/init:ro"
 		}
 		requires: ["vpn"]
 		bindsTo: ["vpn"]

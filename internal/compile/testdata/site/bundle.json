@@ -239,6 +239,12 @@
       "contents": "files/home/site/.config/www/index.html"
     },
     {
+      "path": "/home/site/.config/www/style.css",
+      "owner": "site:site",
+      "mode": "0644",
+      "contents": "files/home/site/.config/www/style.css"
+    },
+    {
       "path": "/home/site/.config/containers/systemd/site-keys.volume",
       "owner": "site:site",
       "mode": "0644",

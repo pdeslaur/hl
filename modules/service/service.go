@@ -291,24 +291,28 @@ type File struct {
 	// NoRestart leaves the pod running when the file changes: the app
 	// watches it.
 	NoRestart bool
+	// Executable writes it 0755 rather than 0644: a script the container runs.
+	Executable bool
 }
 
 // UnmarshalJSON decodes a string, or an object holding text or parts and
-// restart.
+// restart and executable.
 func (f *File) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &f.Text); err == nil {
 		return nil
 	}
 	v := struct {
-		Text    string       `json:"text"`
-		Parts   []SecretPart `json:"parts"`
-		Restart *bool        `json:"restart"`
+		Text       string       `json:"text"`
+		Parts      []SecretPart `json:"parts"`
+		Restart    *bool        `json:"restart"`
+		Executable bool         `json:"executable"`
 	}{}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
 	f.Text, f.Parts = v.Text, v.Parts
 	f.NoRestart = v.Restart != nil && !*v.Restart
+	f.Executable = v.Executable
 	return nil
 }
 
@@ -558,20 +562,26 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	}
 
 	// Files for the containers, then the pod and its containers.
+	fileDirs := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
 		f := s.Files[name]
 		parts, err := f.parts()
 		if err != nil {
 			return fmt.Errorf("%s: file %s: %w", s.Name, name, err)
 		}
-		if dir, _, ok := strings.Cut(name, "/"); ok {
+		if dir, _, ok := strings.Cut(name, "/"); ok && !fileDirs[dir] {
+			fileDirs[dir] = true
 			b.Dir(bundle.Dir{Path: p.Config + "/" + dir, Owner: r.owner, Mode: 0o755})
 		}
 		unit := p.Pod
 		if f.NoRestart {
 			unit = ""
 		}
-		r.file(p.Config+"/"+name, r.owner, "", unit, nil, parts...)
+		mode := bundle.Mode(0o644)
+		if f.Executable {
+			mode = 0o755
+		}
+		b.File(bundle.File{Path: p.Config + "/" + name, Owner: r.owner, Mode: mode, Unit: unit, Parts: parts})
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Secrets)) {
 		// The fetch unit writes derived secrets; see renderFetch.

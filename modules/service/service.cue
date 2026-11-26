@@ -26,7 +26,8 @@ import (
 	// "<dir>/<file>", which hl creates. A change restarts the pod, unless
 	// restart is false: for a file the app watches. It must then mount the
 	// directory, not the file: hl replaces a file, and a container that
-	// mounted it keeps the old one.
+	// mounted it keeps the old one. executable makes it 0755, for a script the
+	// container runs, rather than 0644.
 	files: [=~"^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$"]: string | #File
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
@@ -250,14 +251,16 @@ import (
 // parts: [{op: "op://Lab/Secrets/X/KEY"}, {text: ": "}, {op: "op://Lab/Secrets/X/SECRET"}], or a secret the key
 // broker derives (see #Derive). A value joins derived secrets with text only,
 // never with 1Password fields.
-// #File is a file's text, or its parts, and whether a change restarts the
-// pod.
+// #File is a file's text, or its parts, whether a change restarts the pod,
+// and whether it is executable.
 #File: {
-	text:    string
-	restart: *true | bool
+	text:       string
+	restart:    *true | bool
+	executable: *false | bool
 } | {
 	parts: [#SecretPart, ...#SecretPart]
-	restart: *true | bool
+	restart:    *true | bool
+	executable: *false | bool
 }
 
 #PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]} | {
