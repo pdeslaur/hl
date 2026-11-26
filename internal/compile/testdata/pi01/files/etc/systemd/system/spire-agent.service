@@ -5,6 +5,12 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/spire-agent run -config /etc/spire-agent/agent.conf
+# Started once the Workload API answers, which it does only after the agent
+# attested: units ordered after it, such as one fetching an SVID before it
+# starts, find it ready. The health check fetches as the agent itself, which
+# no entry selects, and takes that refusal as healthy.
+ExecStartPost=/bin/sh -c 'until /usr/local/bin/spire-agent healthcheck -socketPath /run/spire/agent/public/api.sock >/dev/null 2>&1; do sleep 1; done'
+TimeoutStartSec=5min
 Restart=always
 RestartSec=5
 
