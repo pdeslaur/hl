@@ -98,6 +98,8 @@ services: media: {
 		requires: ["vpn"]
 		bindsTo: ["vpn"]
 		after: ["vpn"]
+		// Waits on its peers' goodbyes before exiting.
+		stopTimeout: 20
 	}
 	containers: vpn: {
 		image:           "ghcr.io/example/vpn:latest"

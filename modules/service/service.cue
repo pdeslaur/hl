@@ -447,6 +447,11 @@ import (
 	}
 	// systemd's TimeoutStartSec, e.g. "5min".
 	startTimeout?: string
+	// Seconds podman waits for the container to exit after its stop signal
+	// before killing it, 10 by default: for an app whose clean shutdown can
+	// take longer. Below systemd's 90s stop timeout, which would kill the
+	// podman command stopping it.
+	stopTimeout?: int & >0 & <90
 	// Mount target → a named volume of the service, a path on the host, or a
 	// path under the service's home as "~/…"; ":ro" mounts it read-only.
 	// Volume lines end in :z, asking podman to relabel them for SELinux; false

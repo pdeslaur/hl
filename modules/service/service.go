@@ -400,6 +400,7 @@ type Container struct {
 	WorkloadAPI     bool     `json:"workloadAPI"`
 	JWTSVID         *JWTSVID `json:"jwtSVID,omitempty"`
 	StartTimeout    string   `json:"startTimeout,omitempty"`
+	StopTimeout     int      `json:"stopTimeout,omitempty"`
 	Relabel         bool     `json:"relabel"`
 	Volumes         Ordered  `json:"volumes"`
 }
@@ -781,6 +782,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			oneshot:         c.Oneshot,
 			pod:             s.Name + ".pod",
 			secret:          podmanSecrets[n],
+			stopTimeout:     c.StopTimeout,
 			sysctl:          c.Sysctls,
 			user:            c.User,
 			volume:          vols,
@@ -1284,6 +1286,7 @@ type containerSpec struct {
 	health                                                    *Health
 	noNewPrivileges                                           bool
 	oneshot                                                   bool
+	stopTimeout                                               int
 }
 
 // containerUnit renders a container of the service, sidecars included, in
@@ -1335,6 +1338,9 @@ func containerUnit(c containerSpec) unit {
 	}
 	l.add("Pull", pull)
 	l.add("Secret", c.secret...)
+	if c.stopTimeout > 0 {
+		l.add("StopTimeout", strconv.Itoa(c.stopTimeout))
+	}
 	l.add("Sysctl", c.sysctl...)
 	l.add("User", c.user)
 	l.add("Volume", c.volume...)
