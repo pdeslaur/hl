@@ -75,6 +75,18 @@
       "contents": "files/etc/systemd/system/restic-failed@.service"
     },
     {
+      "path": "/etc/systemd/user/podman.socket",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.socket"
+    },
+    {
+      "path": "/etc/systemd/user/podman.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.service"
+    },
+    {
       "path": "/usr/local/sbin/netns-dhclient-script",
       "owner": "root:root",
       "mode": "0755",

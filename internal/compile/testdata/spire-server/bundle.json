@@ -102,26 +102,6 @@
       "contents": "files/home/spire-server/.config/systemd/user/spire-server-network-ready.service"
     },
     {
-      "path": "/home/spire-server/.config/systemd/user/podman.socket",
-      "owner": "spire-server:spire-server",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "spire-server"
-      },
-      "contents": "files/home/spire-server/.config/systemd/user/podman.socket"
-    },
-    {
-      "path": "/home/spire-server/.config/systemd/user/podman.service",
-      "owner": "spire-server:spire-server",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "spire-server"
-      },
-      "contents": "files/home/spire-server/.config/systemd/user/podman.service"
-    },
-    {
       "path": "/etc/systemd/system/network-spire-server-identity.service",
       "owner": "root:root",
       "mode": "0644",

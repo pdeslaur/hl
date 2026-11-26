@@ -3,7 +3,8 @@ package netns
 // #Netns installs the scripts the service module's system units run on each
 // service's network namespace: one pinning the namespace where root enters
 // it, and the dhclient script, which dhclient's AppArmor profile is allowed
-// to execute.
+// to execute. It also masks podman's API, which no service uses, in every
+// user's systemd manager.
 #Netns: {
 	module: "netns"
 	// Links, such as "eth0", that get a shim: a bridge-mode macvlan the host

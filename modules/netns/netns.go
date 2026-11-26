@@ -60,9 +60,17 @@ type Netns struct {
 
 // Render adds the scripts, an AppArmor rule letting dhclient run its own on a
 // host with AppArmor (the stock profile only allows /sbin/dhclient-script), a
-// policy module on a host with SELinux, and the shims.
+// policy module on a host with SELinux, the shims, and masks for podman's API.
 func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("isc-dhcp-client")
+	// Mask podman's API in every user's manager: nothing uses it, and Debian
+	// starts it whenever a manager starts, both directly and through its
+	// socket, which sometimes fails. Masked here rather than in each service
+	// user's own units, which can't exist before lingering starts that user's
+	// manager. An empty unit file is masked.
+	for _, u := range []string{"podman.socket", "podman.service"} {
+		b.File(bundle.File{Path: "/etc/systemd/user/" + u, Owner: modules.RootOwner, Mode: 0o644})
+	}
 	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
 	b.File(bundle.File{Path: PinScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})
 	b.File(bundle.File{Path: CredentialsScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(credentialsScript)}})

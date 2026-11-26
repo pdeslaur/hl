@@ -529,13 +529,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	r.template(p.SystemdDir+"/"+p.ReadyPath, "network-ready.path.tmpl", "", &userMgr)
 	r.template(p.SystemdDir+"/"+p.ReadyService, "network-ready.service.tmpl", "", &userMgr)
 
-	// Mask podman's API: nothing uses it, and Debian starts it at boot both
-	// directly and through its socket, which sometimes fails. An empty unit
-	// file is masked.
-	for _, u := range []string{"podman.socket", "podman.service"} {
-		r.file(p.SystemdDir+"/"+u, r.owner, "", "", &userMgr)
-	}
-
 	// Its macvlan and DHCP client, run by the system manager.
 	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)

@@ -114,26 +114,6 @@
       "contents": "files/home/media/.config/systemd/user/media-network-ready.service"
     },
     {
-      "path": "/home/media/.config/systemd/user/podman.socket",
-      "owner": "media:media",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "media"
-      },
-      "contents": "files/home/media/.config/systemd/user/podman.socket"
-    },
-    {
-      "path": "/home/media/.config/systemd/user/podman.service",
-      "owner": "media:media",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "media"
-      },
-      "contents": "files/home/media/.config/systemd/user/podman.service"
-    },
-    {
       "path": "/etc/systemd/system/network-media-vpn.service",
       "owner": "root:root",
       "mode": "0644",

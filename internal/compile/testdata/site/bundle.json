@@ -107,26 +107,6 @@
       "contents": "files/home/site/.config/systemd/user/site-network-ready.service"
     },
     {
-      "path": "/home/site/.config/systemd/user/podman.socket",
-      "owner": "site:site",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/systemd/user/podman.socket"
-    },
-    {
-      "path": "/home/site/.config/systemd/user/podman.service",
-      "owner": "site:site",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/systemd/user/podman.service"
-    },
-    {
       "path": "/etc/systemd/system/network-site-lan.service",
       "owner": "root:root",
       "mode": "0644",

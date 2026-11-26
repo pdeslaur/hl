@@ -97,26 +97,6 @@
       "contents": "files/home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.service"
     },
     {
-      "path": "/home/dns01proxy/.config/systemd/user/podman.socket",
-      "owner": "dns01proxy:dns01proxy",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "dns01proxy"
-      },
-      "contents": "files/home/dns01proxy/.config/systemd/user/podman.socket"
-    },
-    {
-      "path": "/home/dns01proxy/.config/systemd/user/podman.service",
-      "owner": "dns01proxy:dns01proxy",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "dns01proxy"
-      },
-      "contents": "files/home/dns01proxy/.config/systemd/user/podman.service"
-    },
-    {
       "path": "/etc/systemd/system/network-dns01proxy-dmz.service",
       "owner": "root:root",
       "mode": "0644",
