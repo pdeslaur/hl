@@ -222,10 +222,10 @@ func TestServiceFirstApply(t *testing.T) {
 		fmt.Sprintf("systemctl is-active --quiet user@%d.service", uid),
 		"systemctl daemon-reload",
 		"systemctl --user -M svc@.host daemon-reload",
-		"systemctl enable network-svc.service",
+		"systemctl enable --no-reload network-svc.service",
 		"systemctl restart network-svc.service",
 		"systemctl --user -M svc@.host restart svc-pod.service",
-		"systemctl enable svc-netns-bind.service",
+		"systemctl enable --no-reload svc-netns-bind.service",
 		"systemctl start svc-netns-bind.service",
 	})
 }
@@ -244,10 +244,10 @@ func TestServiceNoopThenChange(t *testing.T) {
 	}
 	assertEqual(t, "commands without changes", sys.take(), []string{
 		listSecrets("svc"),
-		"systemctl enable network-svc.service",
+		"systemctl enable --no-reload network-svc.service",
 		"systemctl start network-svc.service",
 		"systemctl --user -M svc@.host start svc-pod.service",
-		"systemctl enable svc-netns-bind.service",
+		"systemctl enable --no-reload svc-netns-bind.service",
 		"systemctl start svc-netns-bind.service",
 	})
 
@@ -261,10 +261,10 @@ func TestServiceNoopThenChange(t *testing.T) {
 	assertEqual(t, "commands after a quadlet change", sys.take(), []string{
 		listSecrets("svc"),
 		"systemctl --user -M svc@.host daemon-reload",
-		"systemctl enable network-svc.service",
+		"systemctl enable --no-reload network-svc.service",
 		"systemctl start network-svc.service",
 		"systemctl --user -M svc@.host restart svc-pod.service",
-		"systemctl enable svc-netns-bind.service",
+		"systemctl enable --no-reload svc-netns-bind.service",
 		"systemctl start svc-netns-bind.service",
 	})
 }
@@ -287,9 +287,9 @@ func TestRemovedUnitFileReloads(t *testing.T) {
 	want := []string{
 		listSecrets("svc"),
 		"systemctl stop network-svc.service",
-		"systemctl disable network-svc.service",
+		"systemctl disable --no-reload network-svc.service",
 		"systemctl stop svc-netns-bind.service",
-		"systemctl disable svc-netns-bind.service",
+		"systemctl disable --no-reload svc-netns-bind.service",
 		"systemctl daemon-reload",
 	}
 	for i, w := range want {
@@ -337,10 +337,10 @@ func TestEmptyBundleRemovesScope(t *testing.T) {
 	}
 	assertEqual(t, "commands", sys.take(), []string{
 		"systemctl stop network-svc.service",
-		"systemctl disable network-svc.service",
+		"systemctl disable --no-reload network-svc.service",
 		"systemctl --user -M svc@.host stop svc-pod.service",
 		"systemctl stop svc-netns-bind.service",
-		"systemctl disable svc-netns-bind.service",
+		"systemctl disable --no-reload svc-netns-bind.service",
 		"systemctl daemon-reload",
 		"systemctl --user -M svc@.host daemon-reload",
 	})

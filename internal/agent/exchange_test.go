@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,8 @@ func TestTwoServicesInOneExchange(t *testing.T) {
 			cmds = append(cmds, c)
 		}
 	}
+	// User managers reload concurrently, in no set order.
+	slices.Sort(cmds[1:3])
 	assertEqual(t, "reloads", cmds[:3], []string{
 		"systemctl daemon-reload",
 		"systemctl --user -M a@.host daemon-reload",
@@ -40,10 +43,10 @@ func TestTwoServicesInOneExchange(t *testing.T) {
 	})
 	for _, s := range []string{"a", "b"} {
 		assertEqual(t, s+" units", ofService(cmds[3:], s), []string{
-			"systemctl enable network-" + s + ".service",
+			"systemctl enable --no-reload network-" + s + ".service",
 			"systemctl restart network-" + s + ".service",
 			"systemctl --user -M " + s + "@.host restart " + s + "-pod.service",
-			"systemctl enable " + s + "-netns-bind.service",
+			"systemctl enable --no-reload " + s + "-netns-bind.service",
 			"systemctl start " + s + "-netns-bind.service",
 		})
 	}
@@ -138,6 +141,43 @@ func ofService(cmds []string, s string) []string {
 		}
 	}
 	return out
+}
+
+// User managers reload concurrently, after the system manager: a's reload
+// only returns once b's has started, which would time out if they ran one
+// after the other.
+func TestUserManagersReloadConcurrently(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	a, ab := namedSvcSpec("a")
+	b, bb := namedSvcSpec("b")
+	all := &blobs{entries: append(ab.entries, bb.entries...)}
+
+	var mu sync.Mutex
+	systemReloaded := false
+	bStarted := make(chan struct{})
+	sys.running = func(cmd string) {
+		mu.Lock()
+		if cmd == "systemctl daemon-reload" {
+			systemReloaded = true
+		} else if strings.HasSuffix(cmd, "@.host daemon-reload") && !systemReloaded {
+			t.Errorf("%s ran before the system manager's reload", cmd)
+		}
+		mu.Unlock()
+		switch cmd {
+		case "systemctl --user -M b@.host daemon-reload":
+			close(bStarted)
+		case "systemctl --user -M a@.host daemon-reload":
+			select {
+			case <-bStarted:
+			case <-time.After(5 * time.Second):
+				t.Error("a's manager reloaded alone: b's reload never started")
+			}
+		}
+	}
+
+	if _, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{a, b}, all, false); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A service's units don't wait for another's: a's pod only starts once b's

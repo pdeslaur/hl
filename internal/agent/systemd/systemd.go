@@ -30,9 +30,17 @@ func args(m bundle.Manager, rest ...string) []string {
 	return append(a, rest...)
 }
 
-// Run runs `systemctl <verb> <unit>` in the unit's manager.
+// Run runs `systemctl <verb> <unit>` in the unit's manager. Enabling and
+// disabling skip the daemon-reload systemctl would otherwise run each time:
+// the agent reloads each manager whose unit files changed itself, once, and a
+// reload of the system manager takes it half a second, during which no other
+// request runs.
 func (d Driver) Run(ctx context.Context, u bundle.Unit, verb string) error {
-	if err := d.Exec(ctx, "systemctl", args(u.Manager, verb, u.Name)...); err != nil {
+	rest := []string{verb, u.Name}
+	if verb == "enable" || verb == "disable" {
+		rest = []string{verb, "--no-reload", u.Name}
+	}
+	if err := d.Exec(ctx, "systemctl", args(u.Manager, rest...)...); err != nil {
 		return err
 	}
 	clog.FromContext(ctx).Info("systemctl", "unit", u.Name, "verb", verb, "user", u.Manager.User)

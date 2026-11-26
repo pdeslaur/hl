@@ -719,15 +719,28 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 		}
 		return mgrs[i].User < mgrs[j].User
 	})
-	for _, mgr := range mgrs {
-		d, err := a.driver(mgr.Init)
-		if err == nil {
-			err = d.Reload(ctx, mgr)
+	// The system manager reloads first, on its own; each user manager is a
+	// process of its own, so they reload concurrently.
+	reloadErrs := make([]error, len(mgrs))
+	var reloading sync.WaitGroup
+	for i, mgr := range mgrs {
+		reload := func() {
+			d, err := a.driver(mgr.Init)
+			if err == nil {
+				err = d.Reload(ctx, mgr)
+			}
+			if err != nil {
+				reloadErrs[i] = fmt.Errorf("reloading %s manager %q: %w", mgr.Init, mgr.User, err)
+			}
 		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("reloading %s manager %q: %w", mgr.Init, mgr.User, err))
+		if mgr.User == "" {
+			reload()
+			continue
 		}
+		reloading.Go(reload)
 	}
+	reloading.Wait()
+	errs = append(errs, reloadErrs...)
 
 	// Users go once their units are stopped and their managers reloaded.
 	var removedUsers bool
