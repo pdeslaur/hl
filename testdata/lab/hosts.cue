@@ -78,7 +78,8 @@ hosts: pi01: {
 			server: "nas.example.com"
 			mounts: {
 				"/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
-				"/mnt/nas/media": {description: "NAS media share", export: "/export/media"}
+				// Its writer waits out the NAS instead of failing.
+				"/mnt/nas/media": {description: "NAS media share", export: "/export/media", options: "hard,_netdev"}
 			}
 		}
 		backup: restic.#Restic & {

@@ -5,7 +5,7 @@ package nfs
 #NFS: {
 	module: "nfs"
 	server: string
-	// Mount options of every share.
+	// Mount options of every share without options of its own.
 	options: *"soft,timeo=30,_netdev" | string
 	// A directory of a read-only root, such as MicroOS's /mnt, every mount
 	// point is under: a tmpfs mounted on it first lets systemd create them.
@@ -16,5 +16,8 @@ package nfs
 		description: string
 		// Exported path on the server.
 		export: =~"^/"
+		// Mount options replacing the module's, such as "hard" for a share
+		// whose writer should wait out the server rather than fail.
+		options?: string
 	}
 }

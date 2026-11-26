@@ -32,6 +32,8 @@ type NFS struct {
 type Mount struct {
 	Description string `json:"description"`
 	Export      string `json:"export"`
+	// Options replaces the module's Options when set.
+	Options string `json:"options,omitempty"`
 }
 
 // Unit returns the name of the mount unit for a mount point without
@@ -53,12 +55,16 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 	for _, where := range slices.Sorted(maps.Keys(n.Mounts)) {
 		m := n.Mounts[where]
 		unit := Unit(where)
+		options := n.Options
+		if m.Options != "" {
+			options = m.Options
+		}
 		f := bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: &system}
 		if err := b.Template(f, tmpl, "mount.tmpl", map[string]string{
 			"Description": m.Description,
 			"What":        n.Server + ":" + m.Export,
 			"Where":       where,
-			"Options":     n.Options,
+			"Options":     options,
 		}); err != nil {
 			return err
 		}
