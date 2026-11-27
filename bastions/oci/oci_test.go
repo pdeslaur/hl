@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -123,8 +125,12 @@ func TestSessionReusesAMatchingOne(t *testing.T) {
 	f.add(existing("expiring", "10.20.0.10", 22, mine, ttl-10*time.Minute))
 	f.add(existing("match", "10.20.0.10", 22, mine, time.Hour))
 
+	noKey := func() (ssh.PublicKey, error) {
+		t.Error("made a key, want the session reused")
+		return nil, errors.New("no key")
+	}
 	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.20.0.10:22",
-		[]*agent.Key{mine}, func() time.Time { return now }, 0)
+		[]*agent.Key{mine}, noKey, func() time.Time { return now }, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,12 +143,13 @@ func TestSessionReusesAMatchingOne(t *testing.T) {
 }
 
 func TestSessionCreatesOneAndWaits(t *testing.T) {
-	first, second := key(t, "first"), key(t, "second")
+	first, made := key(t, "first"), key(t, "made")
 	f := &fake{reads: 2}
 	f.add(existing("expiring", "10.20.0.10", 22, first, ttl-10*time.Minute))
 
+	newKey := func() (ssh.PublicKey, error) { return ssh.ParsePublicKey(made.Blob) }
 	s, err := session(context.Background(), f, "ocid1.bastion.x", "10.20.0.10:22",
-		[]*agent.Key{first, second}, func() time.Time { return now }, 0)
+		[]*agent.Key{first}, newKey, func() time.Time { return now }, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +163,9 @@ func TestSessionCreatesOneAndWaits(t *testing.T) {
 	if *d.BastionId != "ocid1.bastion.x" || *d.DisplayName != displayName || *d.SessionTtlInSeconds != 10800 {
 		t.Errorf("created %s %q for %ds", *d.BastionId, *d.DisplayName, *d.SessionTtlInSeconds)
 	}
-	if got := *d.KeyDetails.PublicKeyContent; got != first.String() {
-		t.Errorf("created with key %q, want the agent's first, %q", got, first.String())
+	want := made.Format + " " + base64.StdEncoding.EncodeToString(made.Blob)
+	if got := *d.KeyDetails.PublicKeyContent; got != want {
+		t.Errorf("created with key %q, want the one made for it, %q", got, want)
 	}
 	target := d.TargetResourceDetails.(bastion.CreatePortForwardingSessionTargetResourceDetails)
 	if *target.TargetResourcePrivateIpAddress != "10.20.0.10" || *target.TargetResourcePort != 22 {
@@ -166,10 +174,15 @@ func TestSessionCreatesOneAndWaits(t *testing.T) {
 }
 
 func TestSessionNeedsAKey(t *testing.T) {
-	_, err := session(context.Background(), &fake{}, "ocid1.bastion.x", "10.20.0.10:22",
-		nil, func() time.Time { return now }, 0)
-	if err == nil || !strings.Contains(err.Error(), "no keys") {
-		t.Errorf("got %v, want an error about the agent having no keys", err)
+	f := &fake{}
+	noKey := func() (ssh.PublicKey, error) { return nil, errors.New("agent refused") }
+	_, err := session(context.Background(), f, "ocid1.bastion.x", "10.20.0.10:22",
+		nil, noKey, func() time.Time { return now }, 0)
+	if err == nil || !strings.Contains(err.Error(), "agent refused") {
+		t.Errorf("got %v, want the key's error", err)
+	}
+	if len(f.created) != 0 {
+		t.Errorf("created %d sessions without a key, want none", len(f.created))
 	}
 }
 

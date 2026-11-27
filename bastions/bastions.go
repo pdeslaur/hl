@@ -37,6 +37,9 @@ type SSH struct {
 	Config func(user, addr string) *ssh.ClientConfig
 	// Keys lists the agent's public keys.
 	Keys func() ([]*agent.Key, error)
+	// Add adds a key to the agent, for a bastion that can't take the
+	// agent's own keys, such as security keys.
+	Add func(agent.AddedKey) error
 }
 
 // Table maps the id a bastion names in its `provider` field to a

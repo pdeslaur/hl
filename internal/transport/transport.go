@@ -9,10 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
-	"time"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/chainguard-dev/clog"
 	"github.com/kevinburke/ssh_config"
 	"github.com/skeema/knownhosts"
 	"golang.org/x/crypto/ssh"
@@ -122,12 +123,25 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 		return auth, nil, fmt.Errorf("connecting to the SSH agent: %w", err)
 	}
 	keys := agent.NewClient(agentConn)
+	log := clog.FromContext(ctx)
 
 	auth = bastions.SSH{
 		Config: func(user, addr string) *ssh.ClientConfig {
+			signers := func() ([]ssh.Signer, error) {
+				ss, err := keys.Signers()
+				if err != nil {
+					return nil, err
+				}
+				for i, s := range ss {
+					if strings.HasPrefix(s.PublicKey().Type(), "sk-") {
+						ss[i] = touchSigner{Signer: s, log: log.With("host", addr)}
+					}
+				}
+				return ss, nil
+			}
 			return &ssh.ClientConfig{
 				User: user,
-				Auth: []ssh.AuthMethod{ssh.PublicKeysCallback(keys.Signers)},
+				Auth: []ssh.AuthMethod{ssh.PublicKeysCallback(signers)},
 				HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 					err := kh.HostKeyCallback()(hostname, remote, key)
 					if knownhosts.IsHostUnknown(err) {
@@ -141,8 +155,23 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 			}
 		},
 		Keys: keys.List,
+		Add:  keys.Add,
 	}
 	return auth, func() { agentConn.Close() }, nil
+}
+
+// touchSigner is a security key's signer, which says to touch the key before
+// each signature, since the agent signs without a word. A server is asked
+// whether it accepts a key before anything is signed, so it only says so for
+// the key that logs in.
+type touchSigner struct {
+	ssh.Signer
+	log *clog.Logger
+}
+
+func (s touchSigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error) {
+	s.log.Info("touch your security key")
+	return s.Signer.Sign(rand, data)
 }
 
 // Run runs cmd in a new session.

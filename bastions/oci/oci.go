@@ -7,6 +7,8 @@ package oci
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -58,7 +60,8 @@ func (b *Bastion) Dial(ctx context.Context, addr string, auth bastions.SSH) (net
 	if err != nil {
 		return nil, fmt.Errorf("listing the SSH agent's keys: %w", err)
 	}
-	s, err := session(ctx, api, b.ID, addr, keys, time.Now, 5*time.Second)
+	newKey := func() (ssh.PublicKey, error) { return sessionKey(auth) }
+	s, err := session(ctx, api, b.ID, addr, keys, newKey, time.Now, 5*time.Second)
 	if err != nil {
 		// Session tokens last an hour, and refresh for a day.
 		var failure common.ServiceError
@@ -114,14 +117,33 @@ type sessions interface {
 	CreateSession(context.Context, bastion.CreateSessionRequest) (bastion.CreateSessionResponse, error)
 }
 
-// session returns an active port-forwarding session to addr made with one of
-// keys, lasting at least minRemaining more, or creates one with the first key
-// and waits, polling every poll, until it's active.
-func session(ctx context.Context, api sessions, bastionID, addr string, keys []*agent.Key,
-	now func() time.Time, poll time.Duration) (*bastion.Session, error) {
-	if len(keys) == 0 {
-		return nil, fmt.Errorf("the SSH agent has no keys to open a bastion session with")
+// sessionKey generates a key for a new session and adds it to the agent for
+// as long as the session lasts. The bastion refuses security keys, so a
+// session can't use the agent's own: this key only logs in to the bastion,
+// and the host behind it still checks the agent's keys. Kept in the agent, it
+// never touches the disk, and later runs and ssh through hl ssh-proxy find it
+// to reuse the session.
+func sessionKey(auth bastions.SSH) (ssh.PublicKey, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
 	}
+	err = auth.Add(agent.AddedKey{
+		PrivateKey:   priv,
+		Comment:      "hl: OCI Bastion session",
+		LifetimeSecs: uint32(ttl / time.Second),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("adding a bastion session's key to the SSH agent: %w", err)
+	}
+	return ssh.NewPublicKey(pub)
+}
+
+// session returns an active port-forwarding session to addr made with one of
+// keys, lasting at least minRemaining more, or creates one with a key from
+// newKey and waits, polling every poll, until it's active.
+func session(ctx context.Context, api sessions, bastionID, addr string, keys []*agent.Key,
+	newKey func() (ssh.PublicKey, error), now func() time.Time, poll time.Duration) (*bastion.Session, error) {
 	ip, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
@@ -161,12 +183,16 @@ func session(ctx context.Context, api sessions, bastionID, addr string, keys []*
 		}
 	}
 
+	key, err := newKey()
+	if err != nil {
+		return nil, err
+	}
 	created, err := api.CreateSession(ctx, bastion.CreateSessionRequest{
 		CreateSessionDetails: bastion.CreateSessionDetails{
 			BastionId:           &bastionID,
 			DisplayName:         new(displayName),
 			KeyType:             bastion.CreateSessionDetailsKeyTypePub,
-			KeyDetails:          &bastion.PublicKeyDetails{PublicKeyContent: new(keys[0].String())},
+			KeyDetails:          &bastion.PublicKeyDetails{PublicKeyContent: new(string(bytes.TrimSpace(ssh.MarshalAuthorizedKey(key))))},
 			SessionTtlInSeconds: common.Int(int(ttl / time.Second)),
 			TargetResourceDetails: bastion.CreatePortForwardingSessionTargetResourceDetails{
 				TargetResourcePrivateIpAddress: &ip,
