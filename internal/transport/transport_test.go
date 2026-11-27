@@ -3,14 +3,19 @@ package transport
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"io"
 	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/chainguard-dev/clog"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 func TestQuote(t *testing.T) {
@@ -58,5 +63,30 @@ func TestTouchSignerSaysToTouch(t *testing.T) {
 	}
 	if got := out.String(); !strings.Contains(got, "touch your security key") || !strings.Contains(got, "host=rasp01:22") {
 		t.Errorf("logged %q, want a message to touch the key for rasp01:22", got)
+	}
+}
+
+func TestReadKnownHostsSkipsUnknownKeyTypes(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	content := "# a comment\n" +
+		"10.0.1.10 ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA6T+5\n" +
+		knownhosts.Line([]string{"10.0.1.10:22"}, key) + "\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kh, err := readKnownHosts(path)
+	if err != nil {
+		t.Fatalf("got %v, want the unknown key type skipped", err)
+	}
+	if err := kh.HostKeyCallback()("10.0.1.10:22", &net.TCPAddr{IP: net.ParseIP("10.0.1.10"), Port: 22}, key); err != nil {
+		t.Errorf("the ed25519 key isn't trusted: %v", err)
 	}
 }

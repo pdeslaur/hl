@@ -2,6 +2,7 @@
 package transport
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -112,7 +113,7 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 	if agentSock == "" {
 		return auth, nil, fmt.Errorf("no SSH agent for %s: set IdentityAgent in ~/.ssh/config or SSH_AUTH_SOCK", host)
 	}
-	kh, err := knownhosts.NewDB(filepath.Join(home, ".ssh", "known_hosts"))
+	kh, err := readKnownHosts(filepath.Join(home, ".ssh", "known_hosts"))
 	if err != nil {
 		return auth, nil, fmt.Errorf("reading known_hosts: %w", err)
 	}
@@ -158,6 +159,36 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 		Add:  keys.Add,
 	}
 	return auth, func() { agentConn.Close() }, nil
+}
+
+// readKnownHosts reads a known_hosts file, skipping the lines x/crypto/ssh
+// can't parse, such as host key types newer than it: ssh's UpdateHostKeys
+// adds every key a host offers, and one unknown type would otherwise fail the
+// whole file, as ssh itself doesn't.
+func readKnownHosts(path string) (*knownhosts.HostKeyDB, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var kept bytes.Buffer
+	for line := range bytes.Lines(data) {
+		if _, _, _, _, _, err := ssh.ParseKnownHosts(line); err == nil || err == io.EOF {
+			kept.Write(line)
+		}
+	}
+	tmp, err := os.CreateTemp("", "hl-known_hosts")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(kept.Bytes())
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return knownhosts.NewDB(tmp.Name())
 }
 
 // touchSigner is a security key's signer, which says to touch the key before
