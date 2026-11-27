@@ -193,7 +193,7 @@ func session(ctx context.Context, api sessions, bastionID, addr string, keys []*
 			DisplayName:         new(displayName),
 			KeyType:             bastion.CreateSessionDetailsKeyTypePub,
 			KeyDetails:          &bastion.PublicKeyDetails{PublicKeyContent: new(string(bytes.TrimSpace(ssh.MarshalAuthorizedKey(key))))},
-			SessionTtlInSeconds: common.Int(int(ttl / time.Second)),
+			SessionTtlInSeconds: new(int(ttl / time.Second)),
 			TargetResourceDetails: bastion.CreatePortForwardingSessionTargetResourceDetails{
 				TargetResourcePrivateIpAddress: &ip,
 				TargetResourcePort:             &port,

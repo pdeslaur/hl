@@ -111,7 +111,7 @@ func existing(id, ip string, port int, k *agent.Key, ago time.Duration) bastion.
 			TargetResourcePort:             new(port),
 		},
 		TimeCreated:         &common.SDKTime{Time: now.Add(-ago)},
-		SessionTtlInSeconds: common.Int(int(ttl / time.Second)),
+		SessionTtlInSeconds: new(int(ttl / time.Second)),
 		LifecycleState:      bastion.SessionLifecycleStateActive,
 	}
 }
