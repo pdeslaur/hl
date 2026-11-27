@@ -1547,6 +1547,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":        auth,
 		"HTTP3":       h.HTTP3,
+		"Tunnel":      h.Tunnel != nil,
 		"Limited":     limits,
 		"Domains":     strings.Join(h.Domains, ", "),
 		"Port":        h.Port,
