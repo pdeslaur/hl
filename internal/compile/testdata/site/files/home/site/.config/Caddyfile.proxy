@@ -120,7 +120,7 @@ http://:2022 {
     @allowed expression `(method('POST') && path('/api/events/*'))`
     handle @allowed {
         rewrite * {path}?source=pi02
-        reverse_proxy localhost:9000
+        reverse_proxy localhost:9001
     }
     handle {
         respond 403

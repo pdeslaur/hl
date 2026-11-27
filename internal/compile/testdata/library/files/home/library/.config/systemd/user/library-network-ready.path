@@ -1,0 +1,8 @@
+[Unit]
+Description=library network namespace ready
+
+[Path]
+PathExists=/run/hl/library/ready
+
+[Install]
+WantedBy=default.target

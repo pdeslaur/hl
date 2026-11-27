@@ -1,0 +1,354 @@
+{
+  "host": "pi02",
+  "scope": "library",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "transactional"
+  },
+  "packages": [
+    "podman",
+    "dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "library",
+      "uid": 2005,
+      "gid": 2005,
+      "home": "/home/library",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/library",
+      "owner": "library:library",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/library/.config",
+      "owner": "library:library",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/library/.config/systemd",
+      "owner": "library:library",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/library/.config/systemd/user",
+      "owner": "library:library",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/library/.config/containers",
+      "owner": "library:library",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd",
+      "owner": "library:library",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/library/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "library:library",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/library/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "library:library",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/library/.config/systemd/user/netns-library.service",
+      "owner": "library:library",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/systemd/user/netns-library.service"
+    },
+    {
+      "path": "/home/library/.config/systemd/user/library-network-ready.path",
+      "owner": "library:library",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/systemd/user/library-network-ready.path"
+    },
+    {
+      "path": "/home/library/.config/systemd/user/library-network-ready.service",
+      "owner": "library:library",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/systemd/user/library-network-ready.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-library-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-library-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-library-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-library-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-library-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-library-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/library-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/library-netns-bind.service"
+    },
+    {
+      "path": "/etc/restic-library.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-library.env"
+    },
+    {
+      "path": "/etc/systemd/system/library-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/library-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/library-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/library-backup.timer"
+    },
+    {
+      "path": "/etc/systemd/system/library-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/library-restore@.service"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-config.volume",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-config.volume"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library.pod",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library.pod"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-accounts.container",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-accounts.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-accounts.container"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-app.container",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-app.container"
+    },
+    {
+      "path": "/home/library/.config/Caddyfile.proxy",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-proxy.service",
+      "contents": "files/home/library/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-caddy.volume",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-caddy.volume"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-proxy.container",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-proxy.container"
+    },
+    {
+      "path": "/home/library/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/library/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "library:library",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "netns-library.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-library-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-library-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "library-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "library-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-accounts.service",
+      "onChange": "restart",
+      "partOf": "library-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-app.service",
+      "onChange": "restart",
+      "partOf": "library-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-proxy.service",
+      "onChange": "restart",
+      "partOf": "library-pod.service"
+    }
+  ]
+}

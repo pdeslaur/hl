@@ -1,0 +1,17 @@
+[Container]
+Image=ghcr.io/example/library:latest
+AutoUpdate=registry
+ContainerName=library-app
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=library.pod
+Pull=newer
+User=10001
+Volume=library-config.volume:/config:z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

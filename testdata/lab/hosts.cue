@@ -152,7 +152,7 @@ hosts: pi02: {
 		// site's is labeled as one.
 		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events", selinux: true}
 	}
-	services: ["exitnode", "spire-server"]
+	services: ["exitnode", "spire-server", "library"]
 }
 
 // A cloud instance with no public SSH, reached through its provider's bastion,

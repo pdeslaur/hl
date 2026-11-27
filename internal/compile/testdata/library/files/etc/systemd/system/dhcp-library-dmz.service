@@ -1,0 +1,20 @@
+[Unit]
+Description=DHCP client for library library dmz
+After=network-library-dmz.service
+BindsTo=network-library-dmz.service
+PartOf=network-library-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-library.pid -lf /var/lib/dhcp/dhclient-library.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/library/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

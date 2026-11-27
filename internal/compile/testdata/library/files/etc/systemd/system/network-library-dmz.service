@@ -1,0 +1,31 @@
+[Unit]
+Description=Configure library library dmz
+After=network.target
+
+# The namespace holder is a user unit, which starts only once boot lets users
+# in: a slow boot outlasts the wait, so the unit tries again until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2005/netns-library.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2005 /run/user/2005/netns-library.pid /run/hl/library; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link del eth10 2>/dev/null || true; \
+  ip link add eth10 link end0.10 netns /run/hl/library/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link set eth10 address b2:3f:d8:00:20:05; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- hostname library; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link set eth10 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link del eth10 2>/dev/null; \
+  umount /run/hl/library/net /run/hl/library/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target

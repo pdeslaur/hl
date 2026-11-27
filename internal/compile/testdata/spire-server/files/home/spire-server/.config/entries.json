@@ -24,6 +24,14 @@
     ]
   },
   {
+    "id": "hl-svc-library",
+    "spiffeID": "spiffe://example.com/svc/library",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "selectors": [
+      "systemd:id:user@2005.service"
+    ]
+  },
+  {
     "dnsNames": [
       "media.example.com"
     ],

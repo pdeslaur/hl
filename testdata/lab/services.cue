@@ -29,7 +29,13 @@ services: [Name=string]: S=(service.#Service & {
 	}
 	calls: [Callee=string]: {
 		let m = services[Callee].mtls
-		localPort: *m.target | int
+		// The target the callee forwards to, the caller's own if it sets one.
+		if m.callers[Name].target != _|_ {
+			localPort: *m.callers[Name].target | int
+		}
+		if m.callers[Name].target == _|_ {
+			localPort: *m.target | int
+		}
 		_port:     int
 		if m.callers[Name].port != _|_ {
 			_port: m.callers[Name].port

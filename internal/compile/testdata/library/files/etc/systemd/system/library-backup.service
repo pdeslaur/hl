@@ -1,0 +1,36 @@
+[Unit]
+Description=Restic backup for library
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@library.service
+OnFailure=restic-failed@library.service
+
+[Service]
+Type=oneshot
+User=library
+EnvironmentFile=/etc/restic-library.env
+Environment="XDG_CACHE_HOME=/tmp/library"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/library/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi02 \
+  --tag library \
+  --exclude-if-present .nobackup \
+  /home/library/.local/share/containers/storage/volumes/ \
+  /home/library/.config
+# One history, whichever hosts the service ran on. The repository is the
+# service's alone, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag library \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Stopped rather than holding the repository's lock indefinitely, as on a
+# hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=library-backup

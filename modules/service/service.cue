@@ -96,15 +96,18 @@ import (
 	// and bodies pass, unless query is set: it replaces every request's query
 	// string, so a caller can't add arguments of its own. dropHeaders removes
 	// request headers by name, or by prefix ending in *, before the request
-	// reaches target. A caller that isn't a service, such as a host's unit,
-	// sets its own id.
+	// reaches target. A caller setting get or requests can set a target of
+	// its own, which the Caddy sidecar sends its requests to instead, like a
+	// second listener of the app's for it alone. A caller that isn't a
+	// service, such as a host's unit, sets its own id.
 	mtls?: {
 		port?:  int & >=1024 & <65536
 		target: int & >0 & <65536
 		callers: [string]: {
 			// The caller's SPIFFE ID, which the spec derives.
 			id:    =~"^spiffe://"
-			port?: int & >=1024 & <65536
+			port?:   int & >=1024 & <65536
+			target?: int & >0 & <65536
 			get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
 			requests?: [#Request, ...#Request]
 			query?: [=~"^[A-Za-z0-9_.-]+$"]: string
@@ -116,7 +119,8 @@ import (
 	// 127.0.0.1:localPort and connects to address, accepting only spiffeID,
 	// and the pod resolves the callee's name to 127.0.0.1, so the app calls
 	// http://<callee>:<localPort>. The spec derives address and spiffeID, and
-	// defaults localPort to the callee's mtls.target. Implies spiffe.
+	// defaults localPort to the target the callee forwards to: the caller's
+	// own, or its mtls.target. Implies spiffe.
 	calls: [string]: {
 		localPort: int & >=1024 & <65536
 		address:   =~":[0-9]+$"
@@ -360,6 +364,26 @@ import (
 	bypassHeaders: [string]: schema.#Secret
 	// Headers set on authenticated requests before they reach the service.
 	setHeaders: [string]: schema.#Secret
+	// The only paths needing auth, e.g. "/login/*", besides the OIDC
+	// callback, /auth/callback: every other path reaches the service without
+	// it, for an app whose clients can't sign in through a browser. Not with
+	// the bypasses or touchIcon, which assume the opposite.
+	paths: *[] | [...=~"^/"]
+	if len(paths) > 0 {
+		bypassPaths: []
+		bypassQuery: close({})
+		bypassHeaders: close({})
+		touchIcon?: _|_
+	}
+	// Claims of the user's ID token set as headers on authenticated
+	// requests, by claim, e.g. preferred_username: "X-User". A client's own
+	// copy of the header is removed from every request, authenticated or
+	// not, so the service can trust it wherever it reads it.
+	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
+	// A path signing the user out, here and of PocketID, e.g. "/logout":
+	// PocketID then returns the browser to the site's root, which has to be
+	// among the client's logout callback URLs, or it asks the user instead.
+	logoutPath?: =~"^/"
 	// Shares the session cookie with sibling domains: example.com covers
 	// a.example.com and b.example.com. Only services sharing a client can
 	// share it, as the cookie is an ID token for that client.

@@ -164,6 +164,12 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "mtls.callers.a sets a port without get or requests",
 	}, {
+		name: "target without get",
+		edit: func(s *Service) {
+			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Target: 8081}}}
+		},
+		want: "mtls.callers.a sets a target without get or requests",
+	}, {
 		name: "requests without https",
 		edit: func(s *Service) {
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Port: 9444, Requests: []Request{{"POST", "/up/*"}}}}}

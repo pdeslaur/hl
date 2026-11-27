@@ -34,9 +34,11 @@ services: site: {
 				query: source: "pi01"
 				dropHeaders: ["X-Source*"]
 			}
+			// pi02's reach a listener of the app's for it alone.
 			pi02: {
-				id:   "spiffe://\(_spire.trustDomain)/host/pi02/journal-upload"
-				port: 9446
+				id:     "spiffe://\(_spire.trustDomain)/host/pi02/journal-upload"
+				port:   9446
+				target: 9001
 				requests: [{method: "POST", path: "/api/events/*"}]
 				query: source: "pi02"
 			}

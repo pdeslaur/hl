@@ -7,12 +7,16 @@
 
 {{end -}}
 {{.Domains}} {
-{{- if .Auth}}{{if .Auth.Bypass}}
+{{- if .Auth}}{{range .Auth.Claims}}
+    request_header -{{.Value}}
+{{- end}}{{if .Auth.Bypass}}
 {{- if .Auth.TouchIcon}}
     @touchIcon path {{.Auth.TouchIconPaths}}
 {{- end}}
     @protected {
-{{- if .Auth.BypassPaths}}
+{{- if .Auth.Paths}}
+        path {{.Auth.Paths}}
+{{- end}}{{if .Auth.BypassPaths}}
         not path {{.Auth.BypassPaths}}
 {{- end}}{{if .Auth.BypassQuery}}
         not query {{.Auth.BypassQuery}}
@@ -35,10 +39,14 @@
 {{- end}}
 {{- if .Auth.CookieDomain}}
             cookie_domain {{.Auth.CookieDomain}}
+{{- end}}{{if .Auth.LogoutPath}}
+            logout_path {{.Auth.LogoutPath}}
 {{- end}}{{if .Auth.Refresh}}
             refresh
 {{- end}}{{range .Auth.SetHeaders}}
             set_header {{.Name}} "{{.Value}}"
+{{- end}}{{range .Auth.Claims}}
+            forward_claim {{.Name}} {{.Value}}
 {{- end}}
         }
         reverse_proxy localhost:{{.Port}}
@@ -60,10 +68,14 @@
 {{- end}}
 {{- if .Auth.CookieDomain}}
         cookie_domain {{.Auth.CookieDomain}}
+{{- end}}{{if .Auth.LogoutPath}}
+        logout_path {{.Auth.LogoutPath}}
 {{- end}}{{if .Auth.Refresh}}
         refresh
 {{- end}}{{range .Auth.SetHeaders}}
         set_header {{.Name}} "{{.Value}}"
+{{- end}}{{range .Auth.Claims}}
+        forward_claim {{.Name}} {{.Value}}
 {{- end}}
     }
     reverse_proxy localhost:{{.Port}}

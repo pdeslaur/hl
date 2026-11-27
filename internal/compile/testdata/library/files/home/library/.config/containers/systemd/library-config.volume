@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=library-config
+
+[Install]
+WantedBy=default.target

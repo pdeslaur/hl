@@ -4,6 +4,7 @@
 package service
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -85,6 +86,7 @@ type MTLS struct {
 type Caller struct {
 	ID          string            `json:"id"`
 	Port        int               `json:"port,omitempty"`
+	Target      int               `json:"target,omitempty"`
 	Get         []string          `json:"get,omitempty"`
 	Requests    []Request         `json:"requests,omitempty"`
 	Query       map[string]string `json:"query,omitempty"`
@@ -365,6 +367,9 @@ type Auth struct {
 	BypassQuery     Ordered                   `json:"bypassQuery"`
 	BypassHeaders   map[string]modules.Secret `json:"bypassHeaders"`
 	SetHeaders      map[string]modules.Secret `json:"setHeaders"`
+	Paths           []string                  `json:"paths"`
+	ForwardClaims   map[string]string         `json:"forwardClaims"`
+	LogoutPath      string                    `json:"logoutPath,omitempty"`
 	CookieDomain    string                    `json:"cookieDomain,omitempty"`
 	Refresh         bool                      `json:"refresh"`
 	TouchIcon       string                    `json:"touchIcon,omitempty"`
@@ -1207,6 +1212,9 @@ func (s *Service) checkTunnels() error {
 			if caller.Port != 0 && caller.limit() == "" {
 				return fmt.Errorf("%s: mtls.callers.%s sets a port without get or requests", s.Name, c)
 			}
+			if caller.Target != 0 && caller.limit() == "" {
+				return fmt.Errorf("%s: mtls.callers.%s sets a target without get or requests", s.Name, c)
+			}
 			if (len(caller.Query) > 0 || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
 				return fmt.Errorf("%s: mtls.callers.%s sets query or dropHeaders without requests", s.Name, c)
 			}
@@ -1230,6 +1238,13 @@ func (s *Service) checkTunnels() error {
 		// The app listens on target, often https.port too.
 		if _, ok := taken[m.Target]; !ok {
 			taken[m.Target] = "mtls.target"
+		}
+		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+			if t := m.Callers[c].Target; t != 0 {
+				if _, ok := taken[t]; !ok {
+					taken[t] = "mtls.callers." + c + ".target"
+				}
+			}
 		}
 		for i, c := range m.limited() {
 			if err := s.checkLimited(c, i, claim, sidecar); err != nil {
@@ -1429,7 +1444,17 @@ type caddyAuth struct {
 	BypassPaths, BypassQuery       string
 	BypassHeaders, SetHeaders      []caddyHeader
 	Bypass                         bool
+	// Paths, with the callback and the logout path, are the only ones
+	// authenticated, when set.
+	Paths string
+	// Claims are forward_claim's arguments, the claim then the header.
+	Claims []caddyHeader
+	// LogoutPath signs the user out, when set.
+	LogoutPath string
 }
+
+// callbackPath is where caddy-pocketid takes PocketID's redirect.
+const callbackPath = "/auth/callback"
 
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
@@ -1456,6 +1481,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 			ClientID:        a.ClientID,
 			ClientAssertion: a.ClientAssertion,
 			CookieDomain:    a.CookieDomain,
+			LogoutPath:      a.LogoutPath,
 			Refresh:         a.Refresh,
 			TouchIcon:       a.TouchIcon,
 			TouchIconPaths:  iconPaths,
@@ -1468,7 +1494,17 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 			query = append(query, q.Key+"="+q.Value)
 		}
 		auth.BypassQuery = strings.Join(query, " ")
-		auth.Bypass = auth.BypassPaths != "" || auth.BypassQuery != "" || len(auth.BypassHeaders) > 0
+		if len(a.Paths) > 0 {
+			paths := append(slices.Clone(a.Paths), callbackPath)
+			if a.LogoutPath != "" {
+				paths = append(paths, a.LogoutPath)
+			}
+			auth.Paths = strings.Join(paths, " ")
+		}
+		for _, claim := range slices.Sorted(maps.Keys(a.ForwardClaims)) {
+			auth.Claims = append(auth.Claims, caddyHeader{claim, a.ForwardClaims[claim]})
+		}
+		auth.Bypass = auth.Paths != "" || auth.BypassPaths != "" || auth.BypassQuery != "" || len(auth.BypassHeaders) > 0
 	}
 	if auth != nil && len(h.Routes) > 0 {
 		r.fail(fmt.Errorf("%s: https.routes would bypass auth", r.p.Name))
@@ -1505,7 +1541,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 			for k, v := range c.Query {
 				q.Set(k, v)
 			}
-			limits = append(limits, limited{name, getPort + i, m.Target, c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
+			limits = append(limits, limited{name, getPort + i, cmp.Or(c.Target, m.Target), c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
 		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
