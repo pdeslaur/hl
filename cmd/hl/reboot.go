@@ -34,7 +34,7 @@ func confirm(question string) bool {
 // its kernel reports another boot ID, so the host that answers isn't the one
 // still shutting down.
 func rebootHost(ctx context.Context, cfg *config, h spec.Host, name string) error {
-	conn, err := dialHost(ctx, cfg, h)
+	conn, err := dialHost(ctx, cfg, h, name)
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func rebootHost(ctx context.Context, cfg *config, h spec.Host, name string) erro
 			return ctx.Err()
 		case <-time.After(5 * time.Second):
 		}
-		if id, err := probeBootID(ctx, cfg, h); err == nil && id != before {
+		if id, err := probeBootID(ctx, cfg, h, name); err == nil && id != before {
 			fmt.Fprintf(os.Stderr, "%s: back\n", name)
 			return nil
 		}
@@ -69,10 +69,10 @@ func rebootHost(ctx context.Context, cfg *config, h spec.Host, name string) erro
 
 // probeBootID connects to a host and reads its boot ID, giving up after a
 // few seconds while it's down.
-func probeBootID(ctx context.Context, cfg *config, h spec.Host) (string, error) {
+func probeBootID(ctx context.Context, cfg *config, h spec.Host, name string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	conn, err := dialHost(ctx, cfg, h)
+	conn, err := dialHost(ctx, cfg, h, name)
 	if err != nil {
 		return "", err
 	}

@@ -70,7 +70,7 @@ Configuration comes from the environment:
 | `HL_SPEC` | `.` | The spec's directory, relative to the working directory, which it is by default, as for terraform; an absolute path runs `hl` from anywhere. |
 | `HL_CACHE` | `hl` in the user's cache directory | Downloaded artifacts. |
 | `OP_ACCOUNT` | | The 1Password account secrets come from: its UUID, `account_uuid` in `op account list --format=json`, or its name in the app's sidebar. The UUID also works for `op --account`. |
-| `SSH_AUTH_SOCK` | | The SSH agent, when `~/.ssh/config` names no `IdentityAgent`. |
+| `SSH_AUTH_SOCK` | | The SSH agent, when `~/.ssh/config` names no `IdentityAgent`, or `none`: ssh then signs with key files, printing its own prompt to touch a security key, and hl still signs through this agent. |
 | `NO_COLOR` | | Plans and applies are colored on a terminal unless it's set. |
 
 ## The spec
@@ -486,7 +486,7 @@ Commands acting on one host or one service are grouped under `hl host` and `hl s
 - `service remove` plans an empty bundle of the service's scope on every host but the one the spec places it on, and applies it where that changes something; it also cleans up after a service moved by hand. A service removed from the spec, or renamed, keeps running until then. `--purge` also deletes its user, home and volumes; `--dry-run` only plans.
 - `service logs` runs `journalctl _UID=<uid>` over SSH, since every process of a service runs as its user. `service exec` runs `podman exec` through `systemd-run --user -M <svc>@`, without stdin or a terminal, so it runs commands, not shells. `service restart -c` restarts containers through their units, which also starts a sidecar that failed. None of them needs the agent, except `service restart` without `-c` and `service stop`.
 
-`hl` connects with `golang.org/x/crypto/ssh`. Like `ssh`, it takes the agent from `IdentityAgent` in `~/.ssh/config`, falling back to `SSH_AUTH_SOCK`, and the user from `User` there when the spec has none. Host keys are checked against `~/.ssh/known_hosts`, offering only the key types listed there for the host. Before a security key (`sk-*`) signs, hl logs `touch your security key` with the host: the agent signs without a word. Logging uses `log/slog` through `clog`.
+`hl` connects with `golang.org/x/crypto/ssh`. Like `ssh`, it takes the agent from `IdentityAgent` in `~/.ssh/config`, falling back to `SSH_AUTH_SOCK`, also where it says `none`, and the user from `User` there when the spec has none. Host keys are checked against `~/.ssh/known_hosts`, offering only the key types listed there for the host. Before a security key (`sk-*`) signs, hl asks to touch it, naming the host, since the agent signs without a word: on a terminal, as a line animated in place below the rest, which `✅ Security key touched` replaces once it signs (or `❌`, red, if it doesn't); elsewhere, as two lines. Logging uses `log/slog` through `clog`, with `internal/console`'s handler: the time, the host a line is about in an aligned column, then the message; levels show as colors, not labels (errors red, warnings bold yellow, debug dim), only on a terminal and without `NO_COLOR`.
 
 ### Bastions
 
@@ -509,6 +509,8 @@ type Bastion interface {
 Host 10.20.0.10
   ProxyCommand hl ssh-proxy relay
 ```
+
+Under `IdentityAgent none`, ssh unsets `SSH_AUTH_SOCK` for its `ProxyCommand`, so pass the agent explicitly: `ProxyCommand env SSH_AUTH_SOCK=$HOME/.ssh/agent.sock hl ssh-proxy relay`.
 
 ## Restoring and moving services
 
@@ -557,6 +559,7 @@ internal/bundle/      Bundle, Resolved, Manifest, Report, tar encoding (stdlib o
 internal/agent/       reconcile, users; initd and systemd drivers
 internal/agentbin/    embedded agent builds
 internal/transport/   SSH and local command execution
+internal/console/     the terminal log handler
 internal/secrets/     1Password resolution, HMAC and bcrypt derivation
 internal/devid/       DevID keys made in a TPM, self-signed certificates
 internal/artifact/    download, checksum, cache

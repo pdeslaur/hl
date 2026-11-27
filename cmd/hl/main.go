@@ -13,6 +13,8 @@ import (
 	"github.com/chainguard-dev/clog"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
+
+	"github.com/pdeslaur/home-infra/hl/internal/console"
 )
 
 type config struct {
@@ -53,7 +55,9 @@ func main() {
 			if verbose {
 				level = slog.LevelDebug
 			}
-			log := clog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+			// Not clog.New, which wraps the handler: console.Wait looks for its
+			// own, to animate a line in place.
+			log := clog.NewLogger(slog.New(console.New(os.Stderr, level, console.IsTerminal(os.Stderr))))
 			cmd.SetContext(clog.WithLogger(cmd.Context(), log))
 		},
 	}

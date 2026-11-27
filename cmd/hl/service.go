@@ -332,7 +332,7 @@ func serviceStopCmd(cfg *config) *cobra.Command {
 // a container's unit belongs to its service's user manager and has its name.
 // Unlike a pod restart, it needs no agent, as a failed sidecar doesn't.
 func restartContainers(ctx context.Context, cfg *config, h spec.Host, host string, services, containers []string, out io.Writer) error {
-	conn, err := dialHost(ctx, cfg, h)
+	conn, err := dialHost(ctx, cfg, h, host)
 	if err != nil {
 		return err
 	}
@@ -406,7 +406,7 @@ func serviceLogsCmd(cfg *config) *cobra.Command {
 				return err
 			}
 			h := s.Hosts[host]
-			conn, err := dialHost(ctx, cfg, h)
+			conn, err := dialHost(ctx, cfg, h, host)
 			if err != nil {
 				return err
 			}
@@ -477,7 +477,7 @@ func serviceExecCmd(cfg *config) *cobra.Command {
 				return err
 			}
 			h := s.Hosts[host]
-			conn, err := dialHost(ctx, cfg, h)
+			conn, err := dialHost(ctx, cfg, h, host)
 			if err != nil {
 				return err
 			}

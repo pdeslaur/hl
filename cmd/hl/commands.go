@@ -344,7 +344,7 @@ func eachHost(ctx context.Context, hosts []string, f func(host string, out io.Wr
 func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, host string,
 	f func(*deploy.Session) error) error {
 	h := s.Hosts[host]
-	conn, err := dialHost(ctx, cfg, h)
+	conn, err := dialHost(ctx, cfg, h, host)
 	if err != nil {
 		return err
 	}
@@ -356,12 +356,15 @@ func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 	return f(sess)
 }
 
-// dialHost connects to a host over SSH, through its bastion if it has one.
-func dialHost(ctx context.Context, cfg *config, h spec.Host) (*transport.SSH, error) {
+// dialHost connects to the host name over SSH, through its bastion if it has
+// one. What the connection logs, such as asking to touch a security key,
+// names the host.
+func dialHost(ctx context.Context, cfg *config, h spec.Host, name string) (*transport.SSH, error) {
 	b, err := bastionRegistry.Bastions.Decode(h.SSH.Bastion)
 	if err != nil {
 		return nil, err
 	}
+	ctx = clog.WithLogger(ctx, clog.FromContext(ctx).With("host", name))
 	return transport.Dial(ctx, h.SSH.Host, h.SSH.User, cfg.SSHAuthSock, b)
 }
 
@@ -389,6 +392,7 @@ one, for ssh to speak over. In ~/.ssh/config:
 			if err != nil {
 				return err
 			}
+			ctx = clog.WithLogger(ctx, clog.FromContext(ctx).With("host", args[0]))
 			conn, err := transport.Proxy(ctx, h.SSH.Host, cfg.SSHAuthSock, b)
 			if err != nil {
 				return err

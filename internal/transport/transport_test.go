@@ -61,8 +61,8 @@ func TestTouchSignerSaysToTouch(t *testing.T) {
 	if !inner.signed {
 		t.Error("didn't sign with the key")
 	}
-	if got := out.String(); !strings.Contains(got, "touch your security key") || !strings.Contains(got, "host=rasp01:22") {
-		t.Errorf("logged %q, want a message to touch the key for rasp01:22", got)
+	if got := out.String(); !strings.Contains(got, "Touch your security key") || !strings.Contains(got, "Security key touched") || !strings.Contains(got, "host=rasp01:22") {
+		t.Errorf("logged %q, want messages to touch the key for rasp01:22, then that it was", got)
 	}
 }
 

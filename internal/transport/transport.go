@@ -21,6 +21,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/pdeslaur/home-infra/hl/bastions"
+	"github.com/pdeslaur/home-infra/hl/internal/console"
 )
 
 // Conn runs shell commands on one host.
@@ -135,7 +136,7 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 				}
 				for i, s := range ss {
 					if strings.HasPrefix(s.PublicKey().Type(), "sk-") {
-						ss[i] = touchSigner{Signer: s, log: log.With("host", addr)}
+						ss[i] = touchSigner{Signer: s, log: log}
 					}
 				}
 				return ss, nil
@@ -201,8 +202,14 @@ type touchSigner struct {
 }
 
 func (s touchSigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error) {
-	s.log.Info("touch your security key")
-	return s.Signer.Sign(rand, data)
+	done := console.Wait(s.log, "🔑 Touch your security key")
+	sig, err := s.Signer.Sign(rand, data)
+	if err != nil {
+		done("❌ Security key didn't sign", err)
+	} else {
+		done("✅ Security key touched", nil)
+	}
+	return sig, err
 }
 
 // Run runs cmd in a new session.
@@ -242,14 +249,15 @@ func (Local) Run(ctx context.Context, cmd string, stdin io.Reader, stdout, stder
 // Close does nothing.
 func (Local) Close() error { return nil }
 
-// agentSocket returns the SSH agent socket ssh would use for host.
+// agentSocket returns the SSH agent socket ssh would use for host. hl signs
+// through an agent alone, so where ssh uses none, signing with key files
+// itself, hl still takes the agent from envSock: ssh then prints its own
+// prompt to touch a security key, which it doesn't for the agent's.
 func agentSocket(home, host, envSock string) string {
 	sock := strings.Trim(ssh_config.Get(host, "IdentityAgent"), `"`)
 	switch sock {
-	case "", "SSH_AUTH_SOCK":
+	case "", "SSH_AUTH_SOCK", "none":
 		return envSock
-	case "none":
-		return ""
 	}
 	if rest, ok := strings.CutPrefix(sock, "~/"); ok {
 		return filepath.Join(home, rest)
