@@ -188,8 +188,8 @@ func planOrApply(ctx context.Context, sess *deploy.Session, ms []*deploy.Materia
 // checkNotElsewhere fails if a service never applied on host is applied on
 // another host: hosts.cue moved it, and applying it here would run it twice,
 // with the same MAC, its volumes empty here, and both hosts backing it up.
-// Only the hosts able to run services are asked, and only about services new
-// to host, so most applies ask no other host.
+// Only the other hosts hosts.cue gives services are asked, and only about
+// services new to host, so most applies ask no other host.
 func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized) error {
 	if len(ms) == 0 {
 		return nil
@@ -218,12 +218,7 @@ func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *dep
 		return nil
 	}
 
-	var others []string
-	for _, h := range s.HostNames() {
-		if h != host && s.Hosts[h].Platform.Init == bundle.Systemd {
-			others = append(others, h)
-		}
-	}
+	others := otherServiceHosts(s, host)
 	found := make([][]*bundle.Status, len(others))
 	errs := make([]error, len(others))
 	d := deployer(cfg)
@@ -248,6 +243,21 @@ func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *dep
 		elsewhere[h] = found[i]
 	}
 	return movedServices(elsewhere)
+}
+
+// otherServiceHosts returns the hosts but host that hosts.cue gives services:
+// a service moved away from one of them can still run there. A host given
+// none, such as a VPS forwarding traffic, isn't asked, sparing its bastion; a
+// host whose last service hosts.cue moved away isn't either, which is why
+// moves go through hl service move.
+func otherServiceHosts(s *spec.Spec, host string) []string {
+	var others []string
+	for _, h := range s.HostNames() {
+		if h != host && len(s.Hosts[h].Services) > 0 {
+			others = append(others, h)
+		}
+	}
+	return others
 }
 
 // movedServices fails for each service another host has applied, given each
