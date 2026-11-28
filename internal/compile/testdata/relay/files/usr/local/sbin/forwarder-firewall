@@ -27,7 +27,16 @@ load)
 	if [ -z "$used" ]; then
 		used=$(cat "$state" 2>/dev/null || echo 0)
 	fi
-	sed "s/@USED@/$used/" "$ruleset" | nft -f -
+	tmp=$(mktemp /run/forwarder-ruleset.XXXXXX)
+	trap 'rm -f "$tmp"' EXIT
+	sed "s/@USED@/$used/" "$ruleset" >"$tmp"
+	nft -f "$tmp"
+	# nft can exit 0 having loaded nothing, as early in a soft-reboot,
+	# leaving the host without a firewall: the table must be there after.
+	if ! nft list table inet forwarder >/dev/null 2>&1; then
+		echo "$0: the ruleset didn't load" >&2
+		exit 1
+	fi
 	store "$used"
 	;;
 save)

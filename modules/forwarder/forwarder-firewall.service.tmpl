@@ -11,6 +11,9 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart={{.Script}} load
 ExecStop={{.Script}} save
+# A load leaving no ruleset fails: loading again later works.
+Restart=on-failure
+RestartSec=5s
 
 [Install]
 WantedBy=sysinit.target
