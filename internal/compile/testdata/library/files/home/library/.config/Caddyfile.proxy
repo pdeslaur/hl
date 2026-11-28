@@ -1,3 +1,11 @@
+{
+    servers {
+        timeouts {
+            write_idle 5m
+        }
+    }
+}
+
 library.example.com {
     request_header -X-Library-User
     @protected {

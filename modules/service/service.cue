@@ -322,6 +322,10 @@ import (
 	// Serves HTTP/3, over UDP on the same port, and advertises it; without
 	// it, only HTTP/1.1 and HTTP/2, as behind a forwarder of TCP alone.
 	http3: *true | bool
+	// How long Caddy lets a write to a client stall before closing the
+	// connection, its write_idle timeout, reset on every write that makes
+	// progress. Without it, Caddy's default of 1 minute.
+	writeIdle?: =~"^[0-9]+[smh]$"
 	// Caddy's DNS-01 settings, its tls block's directives of the same names.
 	// Without them, Caddy asks the zone's nameservers for a challenge's TXT
 	// record every 2 seconds, for up to 2 minutes, before Let's Encrypt

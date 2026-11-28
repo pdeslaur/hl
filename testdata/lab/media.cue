@@ -26,6 +26,7 @@ services: media: {
 		domains: ["media.example.com"]
 		// Its forwarder carries TCP alone.
 		http3: false
+		writeIdle: "10m"
 		// The VPN's DNS lags behind the zone's.
 		acmeDNS: {
 			resolvers: ["1.1.1.1"]

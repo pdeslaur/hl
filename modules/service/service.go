@@ -167,13 +167,14 @@ type Offsite struct {
 
 // HTTPS mirrors #HTTPS.
 type HTTPS struct {
-	Port    int      `json:"port"`
-	Domains []string `json:"domains"`
-	Routes  []Route  `json:"routes"`
-	Auth    *Auth    `json:"auth,omitempty"`
-	Tunnel  *Tunnel  `json:"tunnel,omitempty"`
-	HTTP3   bool     `json:"http3"`
-	ACMEDNS *ACMEDNS `json:"acmeDNS,omitempty"`
+	Port      int      `json:"port"`
+	Domains   []string `json:"domains"`
+	Routes    []Route  `json:"routes"`
+	Auth      *Auth    `json:"auth,omitempty"`
+	Tunnel    *Tunnel  `json:"tunnel,omitempty"`
+	HTTP3     bool     `json:"http3"`
+	WriteIdle string   `json:"writeIdle"`
+	ACMEDNS   *ACMEDNS `json:"acmeDNS,omitempty"`
 }
 
 // ACMEDNS mirrors #HTTPS.acmeDNS.
@@ -1547,6 +1548,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":        auth,
 		"HTTP3":       h.HTTP3,
+		"WriteIdle":   h.WriteIdle,
 		"Tunnel":      h.Tunnel != nil,
 		"Limited":     limits,
 		"Domains":     strings.Join(h.Domains, ", "),
