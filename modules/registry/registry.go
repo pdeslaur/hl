@@ -18,6 +18,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/restic"
 	"github.com/pdeslaur/home-infra/hl/modules/service"
 	"github.com/pdeslaur/home-infra/hl/modules/spire"
+	"github.com/pdeslaur/home-infra/hl/modules/sshd"
 )
 
 // Modules is every module hl knows.
@@ -36,4 +37,5 @@ var Modules = modules.Table{
 	"restic":           func() modules.Module { return new(restic.Restic) },
 	"service":          func() modules.Module { return new(service.Service) },
 	"spire.agent":      func() modules.Module { return new(spire.Agent) },
+	"sshd":             func() modules.Module { return new(sshd.SSHD) },
 }

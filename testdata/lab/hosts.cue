@@ -18,6 +18,7 @@ import (
 	"github.com/pdeslaur/home-infra/hl/modules/nfs"
 	"github.com/pdeslaur/home-infra/hl/modules/restic"
 	"github.com/pdeslaur/home-infra/hl/modules/spire"
+	"github.com/pdeslaur/home-infra/hl/modules/sshd"
 )
 
 hosts: [Name=string]: schema.#Host & {
@@ -58,6 +59,8 @@ for name in ["pi01", "pi02"] {
 			tls: cockpit.#TLS & {domain: hosts[name].cert.domains[0]}
 			// chrony's config at Ubuntu's path on pi01, openSUSE's on pi02.
 			time: chrony.#Chrony & {servers: ["time.example.com"]}
+			// sshd at Ubuntu's unit name on pi01, openSUSE's on pi02.
+			ssh: sshd.#SSHD
 		}
 	}
 }

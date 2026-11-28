@@ -314,6 +314,13 @@
       "contents": "files/usr/local/libexec/spire/jwt-svid"
     },
     {
+      "path": "/etc/ssh/sshd_config.d/00-hl.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "ssh.service",
+      "contents": "files/etc/ssh/sshd_config.d/00-hl.conf"
+    },
+    {
       "path": "/etc/chrony/chrony.conf",
       "owner": "root:root",
       "mode": "0644",
@@ -385,6 +392,13 @@
       "name": "spire-agent.service",
       "onChange": "restart",
       "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "ssh.service",
+      "onChange": "restart"
     },
     {
       "manager": {
