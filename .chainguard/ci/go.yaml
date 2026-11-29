@@ -43,8 +43,9 @@ checks:
   modernize:
     script: |
       du -sh "$GOCACHE" 2>&1 || true
-      GOBIN=/tmp/bin go install golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0
-      go vet -vettool=/tmp/bin/modernize ./...
+      time GOBIN=/tmp/bin go install golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0
+      time go vet -vettool=/tmp/bin/modernize ./...
+      time go vet -vettool=/tmp/bin/modernize ./...
     trigger: [presubmit, postsubmit]
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
