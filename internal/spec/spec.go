@@ -24,6 +24,9 @@ import (
 type Spec struct {
 	Hosts    map[string]Host    `json:"hosts"`
 	Networks map[string]Network `json:"networks"`
+	// Sidecars are the images services take for the containers hl adds,
+	// by sidecar. Services read them from their own options.
+	Sidecars map[string]string `json:"sidecars"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }
@@ -56,9 +59,15 @@ type Cert struct {
 	Domains []string `json:"domains"`
 }
 
-// Network is a macvlan network on its host's link. VLAN is 0 for the
-// untagged LAN.
+// Network is a network services run on, by its kind: one of them is set.
 type Network struct {
+	Macvlan *Macvlan  `json:"macvlan,omitempty"`
+	Host    *struct{} `json:"host,omitempty"`
+}
+
+// Macvlan is a macvlan network on its host's link. VLAN is 0 for the
+// untagged LAN.
+type Macvlan struct {
 	VLAN int `json:"vlan,omitempty"`
 	MTU  int `json:"mtu,omitempty"`
 }

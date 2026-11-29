@@ -18,15 +18,20 @@ import (
 // services, each placed on a host, with hl's fleet-wide checks. Any other
 // top-level field of a spec is hidden: hl rejects the rest.
 #Lab: {
-	hosts: [string]: schema.#Host
+	hosts: [string]:    schema.#Host
 	networks: [string]: schema.#Network
+	// The images of the containers hl adds to services' pods.
+	sidecars: schema.#Sidecars
 	services: [string]: schema.#Module & {
 		// The host the service runs on. hl derives each host's services from it,
 		// never CUE: a comprehension over services whose condition is caught in
 		// a reference cycle, such as a service looking up hosts, silently skips
 		// the service.
 		host: string
+		// Modules adding containers take the lab's images.
+		sidecars?: _sidecars
 	}
+	let _sidecars = sidecars
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl
@@ -37,6 +42,9 @@ import (
 
 	// Services run under systemd.
 	_systemd: {for n, s in services {(n): hosts[s.host].platform.init & "systemd"}}
+
+	// No two services on a host publish the same port.
+	_ports: {for n, s in services if s.ports != _|_ for p in s.ports {"\(s.host):\(p)": n}}
 
 	// uids are unique.
 	_uids: {for n, s in services {"\(s.uid)": n}}

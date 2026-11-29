@@ -1,0 +1,7 @@
+[Pod]
+Network=host
+PodName=tailnet
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target

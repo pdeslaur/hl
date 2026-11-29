@@ -30,9 +30,11 @@ type Service struct {
 	Name string `json:"name"`
 	// Host renders nothing here: hl.#Lab places the service by it.
 	Host        string                  `json:"host"`
+	Sidecars    Sidecars                `json:"sidecars"`
 	UID         int                     `json:"uid"`
 	Network     string                  `json:"network"`
 	Net         Network                 `json:"net"`
+	Ports       []int                   `json:"ports"`
 	HTTPS       *HTTPS                  `json:"https,omitempty"`
 	Files       map[string]File         `json:"files"`
 	Secrets     map[string]PodmanSecret `json:"secrets"`
@@ -67,8 +69,17 @@ type Keybroker struct {
 	SPIFFEID string `json:"spiffeID"`
 }
 
-// keybrokerImage fetches the service's derived secrets.
-const keybrokerImage = "ghcr.io/pdeslaur/keybroker:latest"
+// Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
+type Sidecars struct {
+	Caddy           string `json:"caddy"`
+	Cloudflared     string `json:"cloudflared"`
+	CloudflaredSVID string `json:"cloudflaredSVID"`
+	SMTPRelay       string `json:"smtpRelay"`
+	Ghostunnel      string `json:"ghostunnel"`
+	Keybroker       string `json:"keybroker"`
+	MatrixRelay     string `json:"matrixRelay"`
+	OIDCRelay       string `json:"oidcRelay"`
+}
 
 // Spiffe mirrors #Service.spiffe. It renders nothing here: spire.#Entries
 // reads it.
@@ -148,8 +159,14 @@ type Call struct {
 	SPIFFEID  string `json:"spiffeID"`
 }
 
-// Network mirrors schema.#Network.
+// Network mirrors schema.#Network: one of its kinds is set.
 type Network struct {
+	Macvlan *Macvlan  `json:"macvlan,omitempty"`
+	Host    *struct{} `json:"host,omitempty"`
+}
+
+// Macvlan mirrors schema.#Network.macvlan.
+type Macvlan struct {
 	VLAN int `json:"vlan,omitempty"`
 	MTU  int `json:"mtu,omitempty"`
 }
@@ -197,12 +214,6 @@ type CloudflareSTS struct {
 	URL      string `json:"url"`
 	SPIFFEID string `json:"spiffeID"`
 }
-
-// The sidecars acting through cloudflare-sts.
-const (
-	cloudflaredSVIDImage = "ghcr.io/pdeslaur/cloudflared-svid:latest"
-	smtpRelayImage       = "ghcr.io/pdeslaur/smtp-relay:latest"
-)
 
 // Route mirrors #HTTPS.routes.
 type Route struct {
@@ -489,9 +500,9 @@ func (s *Service) paths(h modules.Host) paths {
 		CredentialsService: s.Name + "-credentials.service",
 		CredentialsScript:  netns.CredentialsScript,
 	}
-	if s.Net.VLAN != 0 {
-		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
-		p.Parent = fmt.Sprintf("%s.%d", h.Link, s.Net.VLAN)
+	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
+		p.Iface = fmt.Sprintf("eth%d", m.VLAN)
+		p.Parent = fmt.Sprintf("%s.%d", h.Link, m.VLAN)
 		p.Shim = ""
 	}
 	return p
@@ -508,6 +519,10 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
 	}
+	if err := s.checkNetwork(); err != nil {
+		return err
+	}
+	macvlan := s.Net.Macvlan != nil
 	p := s.paths(h)
 	creds, err := s.credentialLines()
 	if err != nil {
@@ -518,8 +533,12 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	userMgr := bundle.Manager{Init: bundle.Systemd, User: s.Name}
 	systemMgr := bundle.Manager{Init: bundle.Systemd}
 
-	// dhclient configures the service's network; restic backs it up.
-	b.Package("podman", "isc-dhcp-client", "restic")
+	// dhclient configures the service's macvlan; restic backs it up.
+	if macvlan {
+		b.Package("podman", "isc-dhcp-client", "restic")
+	} else {
+		b.Package("podman", "restic")
+	}
 	b.User(bundle.User{Name: s.Name, UID: s.UID, GID: s.UID, Home: p.Home, Shell: "/bin/bash", Linger: true})
 	// The home holds files with secrets, readable by anyone who can reach
 	// them, so only the user enters it. Containers don't need to: the runtime
@@ -537,20 +556,22 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		b.Dir(bundle.Dir{Path: d, Owner: r.owner, Mode: 0o755})
 	}
 
-	// The network namespace, held by the user's manager.
-	r.template(p.SystemdDir+"/netns-"+s.Name+".service", "netns.service.tmpl", "", &userMgr)
-	r.template(p.SystemdDir+"/"+p.ReadyPath, "network-ready.path.tmpl", "", &userMgr)
-	r.template(p.SystemdDir+"/"+p.ReadyService, "network-ready.service.tmpl", "", &userMgr)
+	if macvlan {
+		// The network namespace, held by the user's manager.
+		r.template(p.SystemdDir+"/netns-"+s.Name+".service", "netns.service.tmpl", "", &userMgr)
+		r.template(p.SystemdDir+"/"+p.ReadyPath, "network-ready.path.tmpl", "", &userMgr)
+		r.template(p.SystemdDir+"/"+p.ReadyService, "network-ready.service.tmpl", "", &userMgr)
 
-	// Its macvlan and DHCP client, run by the system manager.
-	r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
-	r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
-	// Its credentials, decrypted before the namespace is marked ready, so the
-	// pod never starts without them.
-	if len(p.Credentials) > 0 {
-		r.system("/etc/systemd/system/"+p.CredentialsService, "credentials.service.tmpl", "", &systemMgr)
+		// Its macvlan and DHCP client, run by the system manager.
+		r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
+		r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
+		// Its credentials, decrypted before the namespace is marked ready, so
+		// the pod never starts without them.
+		if len(p.Credentials) > 0 {
+			r.system("/etc/systemd/system/"+p.CredentialsService, "credentials.service.tmpl", "", &systemMgr)
+		}
+		r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	}
-	r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	if s.WireGuard != nil {
 		s.renderWireGuard(&r, &systemMgr)
 	}
@@ -618,18 +639,21 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		return r.err
 	}
 
-	units := []bundle.Unit{
-		{Manager: userMgr, Name: "netns-" + s.Name + ".service", OnChange: bundle.Start, Enable: true},
-		{Manager: userMgr, Name: p.ReadyPath, OnChange: bundle.Start, Enable: true},
-		{Manager: systemMgr, Name: p.NetworkService, OnChange: bundle.Restart, Enable: true},
-		{Manager: systemMgr, Name: p.DHCPService, OnChange: bundle.Restart, Enable: true},
-	}
-	if len(p.Credentials) > 0 {
-		units = append(units, bundle.Unit{Manager: systemMgr, Name: p.CredentialsService, OnChange: bundle.Restart, Enable: true})
+	var units []bundle.Unit
+	if macvlan {
+		units = append(units, []bundle.Unit{
+			{Manager: userMgr, Name: "netns-" + s.Name + ".service", OnChange: bundle.Start, Enable: true},
+			{Manager: userMgr, Name: p.ReadyPath, OnChange: bundle.Start, Enable: true},
+			{Manager: systemMgr, Name: p.NetworkService, OnChange: bundle.Restart, Enable: true},
+			{Manager: systemMgr, Name: p.DHCPService, OnChange: bundle.Restart, Enable: true},
+		}...)
+		if len(p.Credentials) > 0 {
+			units = append(units, bundle.Unit{Manager: systemMgr, Name: p.CredentialsService, OnChange: bundle.Restart, Enable: true})
+		}
+		// Fails until the holder and DHCP are up; the ready path waits for it.
+		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true})
 	}
 	units = append(units, []bundle.Unit{
-		// Fails until the holder and DHCP are up; the ready path waits for it.
-		{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true},
 		{Manager: systemMgr, Name: s.Name + "-backup.timer", OnChange: bundle.Start, Enable: true},
 		// Quadlet generates the pod's unit; its [Install] section enables it.
 		{Manager: userMgr, Name: p.Pod, OnChange: bundle.Restart, Main: true},
@@ -677,12 +701,25 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	// service with a single container would stay down. PodmanArgs= follows
 	// quadlet's own --exit-policy, so it wins on any podman, unlike the
 	// ExitPolicy= key, which older quadlets reject.
-	pod := []kv{{"Network", "ns:" + p.NetNS}, {"PodName", s.Name}, {"PodmanArgs", "--exit-policy=continue"}}
+	//
+	// Without a network, the pod is on podman's default, publishing its
+	// ports on the host's address.
+	var pod, podUnit []kv
+	switch {
+	case s.Net.Macvlan != nil:
+		pod = append(pod, kv{"Network", "ns:" + p.NetNS})
+		podUnit = []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}}
+	case s.Net.Host != nil:
+		pod = append(pod, kv{"Network", "host"})
+	}
+	pod = append(pod, kv{"PodName", s.Name}, kv{"PodmanArgs", "--exit-policy=continue"})
+	for _, port := range s.Ports {
+		pod = append(pod, kv{"PublishPort", fmt.Sprintf("%d:%d", port, port)})
+	}
 	// Callees resolve to the loopback their tunnels listen on.
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
 		pod = append(pod, kv{"AddHost", callee + ":127.0.0.1"})
 	}
-	podUnit := []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}}
 
 	// Each container's podman secrets and env files of derived secrets, and
 	// the files the fetch unit writes for them all.
@@ -854,7 +891,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
 		quadlet(s.Name+"-proxy.container", s.containerUnit(containerSpec{
-			image:          "ghcr.io/pdeslaur/caddy-sso:latest",
+			image:          s.Sidecars.Caddy,
 			addCapability:  []string{"NET_BIND_SERVICE"},
 			autoUpdate:     "registry",
 			containerName:  s.Name + "-proxy",
@@ -875,7 +912,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				token := s.Name + "-tunnel-token"
 				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Ref()}}}})
 				quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
-					image:           "docker.io/cloudflare/cloudflared:latest",
+					image:           s.Sidecars.Cloudflared,
 					autoUpdate:      "registry",
 					containerName:   s.Name + "-cloudflared",
 					dropCapability:  []string{"ALL"},
@@ -898,7 +935,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				r.file(p.Config+"/cloudflared.yml", r.owner, text, s.Name+"-cloudflared.service", nil)
 				// The credentials live on a tmpfs of the container's own,
 				// owned by its user.
-				spec := s.workloadSidecar("cloudflared", cloudflaredSVIDImage, sts.SPIFFEID+":tunnel")
+				spec := s.workloadSidecar("cloudflared", s.Sidecars.CloudflaredSVID, sts.SPIFFEID+":tunnel")
 				spec.environment = append(spec.environment,
 					"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
 					"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")
@@ -917,7 +954,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		if err != nil {
 			return err
 		}
-		spec := s.workloadSidecar("smtp", smtpRelayImage, sts.SPIFFEID+":email")
+		spec := s.workloadSidecar("smtp", s.Sidecars.SMTPRelay, sts.SPIFFEID+":email")
 		quadlet(s.Name+"-smtp.container", s.containerUnit(spec))
 	}
 
@@ -976,7 +1013,7 @@ func serverArgs(port, target int, allow []string) []string {
 func (s *Service) tunnel(name string, args []string) containerSpec {
 	args = append(args, "--use-workload-api-addr", "unix://"+spire.SocketDir+"/api.sock")
 	return containerSpec{
-		image:           "ghcr.io/pdeslaur/ghostunnel:latest",
+		image:           s.Sidecars.Ghostunnel,
 		autoUpdate:      "registry",
 		containerName:   s.Name + "-" + name,
 		dropCapability:  []string{"ALL"},
@@ -1127,7 +1164,7 @@ func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map
 	}, "\n")+"\n", r.p.Pod, nil)
 
 	u := s.containerUnit(containerSpec{
-		image: keybrokerImage,
+		image: s.Sidecars.Keybroker,
 		// Auto-updating it would restart the pod, which requires it: each
 		// start pulls a newer image instead.
 		autoUpdate:      "off",
@@ -1571,6 +1608,44 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 		return
 	}
 	r.file(r.p.Config+"/Caddyfile.proxy", r.owner, "", r.p.Name+"-proxy.service", nil, sp.parts(text)...)
+}
+
+// checkNetwork checks that the service's options suit its network. On
+// podman's default network or the host's, the pod has no namespace hl set
+// up: what needs one, or a listener of its own on a low port, needs a
+// macvlan. On a macvlan, every port is the service's own, and on the host's
+// network every port is the host's: there is nothing to publish.
+func (s *Service) checkNetwork() error {
+	kind := "podman's default network"
+	switch {
+	case s.Network == "":
+	case s.Net.Macvlan != nil:
+		if len(s.Ports) > 0 {
+			return fmt.Errorf("%s: ports are published on podman's default network; on network %s, every port is the service's own", s.Name, s.Network)
+		}
+		return nil
+	case s.Net.Host != nil:
+		if len(s.Ports) > 0 {
+			return fmt.Errorf("%s: ports are published on podman's default network; on network %s, the host's, every port is the host's", s.Name, s.Network)
+		}
+		kind = "the host's network"
+	default:
+		return fmt.Errorf("%s: network %s has no kind", s.Name, s.Network)
+	}
+	for _, o := range []struct {
+		name string
+		set  bool
+	}{
+		{"https", s.HTTPS != nil},
+		{"mtls", s.MTLS != nil},
+		{"wireguard", s.WireGuard != nil},
+		{"credentials", len(s.Credentials) > 0},
+	} {
+		if o.set {
+			return fmt.Errorf("%s: %s needs a macvlan network, not %s", s.Name, o.name, kind)
+		}
+	}
+	return nil
 }
 
 // checkContainer checks that a container's references name containers and

@@ -67,16 +67,16 @@ func TestLoadLab(t *testing.T) {
 	if err := json.Unmarshal(s.Services["site"], &site); err != nil {
 		t.Fatal(err)
 	}
-	if site.Name != "site" || site.Net != (Network{}) {
+	if site.Name != "site" || site.Net.Macvlan == nil || *site.Net.Macvlan != (Macvlan{}) || site.Net.Host != nil {
 		t.Errorf("site = %+v", site)
 	}
 
 	// A host runs the services that name it.
-	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dns01proxy,media,site" {
-		t.Errorf("pi01's services = %s, want dns01proxy,media,site", got)
+	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dns01proxy,media,site,whoami" {
+		t.Errorf("pi01's services = %s, want dns01proxy,media,site,whoami", got)
 	}
 
-	if got, want := s.Networks["vpn"], (Network{VLAN: 20, MTU: 1384}); got != want {
+	if got, want := s.Networks["vpn"].Macvlan, (Macvlan{VLAN: 20, MTU: 1384}); got == nil || *got != want {
 		t.Errorf("vpn = %+v, want %+v", got, want)
 	}
 
@@ -98,6 +98,7 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown-host", "pi09"},
 		{"duplicate-uid", "_uids"},
 		{"shared-name", "_names.pi01"},
+		{"shared-port", `_ports."pi01:8080"`},
 		{"mtls-one-end", "gatus->radarr"},
 		{"mtls-undeclared", "gatus->radarr"},
 		{"unknown-top-level", "domain"},

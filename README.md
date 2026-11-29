@@ -97,7 +97,7 @@ Adding a module means writing Go and a CUE definition, and rebuilding `hl`. Appl
 ```
 cue.mod/module.cue          the CUE module github.com/pdeslaur/hl
 lab.cue                     package hl: #Lab, a whole spec's fields and its fleet-wide checks
-schema/                     package schema: #Host, #Platform, #Secret, #Artifact, #Network
+schema/                     package schema: #Host, #Platform, #Secret, #Artifact, #Network, #Sidecars
 modules/<name>/             package <name>: the module's CUE definitions, next to its Go code
 bastions/<provider>/        package <provider>: the bastion's CUE definition, next to its Go code
 <spec>/                     your spec, one package embedding hl.#Lab: hosts, networks, services
@@ -148,6 +148,10 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 #Secret:   {op: =~"^op://[^/]+/[^/]+/.+"} | {env: =~"^[A-Za-z_][A-Za-z0-9_]*$"} // op://vault/item/[section/]field, or an environment variable
 #Artifact: {url: string, sha256: =~"^[0-9a-f]{64}$", extract?: string}
 #Bastion:  {provider: string, ...}
+
+// A network, by its kind: a macvlan on the host's link, untagged or on <link>.<vlan>,
+// or the host's own namespace.
+#Network: {macvlan: {vlan?: int & >0 & <4095, mtu?: int & >=576 & <=9000}} | {host: {}}
 ```
 
 ### Hosts and module instances
@@ -344,9 +348,15 @@ services: media: {
 }
 ```
 
+The containers hl adds to a pod (Caddy, cloudflared, ghostunnel, the key broker's, the relays) take their images from the lab's `sidecars`, `schema.#Sidecars`, whose defaults are hl's own images. A lab points one at a fork or a mirror for every service:
+
+```cue
+sidecars: ghostunnel: "mirror.example.com/ghostunnel:latest"
+```
+
 ### What a service gets
 
-- **A user and a network.** A Linux user and group named after the service, with its uid, lingering; a network namespace with a macvlan on `network`, its MAC derived from the uid (uid 2004 → `b2:3f:d8:00:20:04`), configured by DHCP. A network or DHCP unit change restarts that unit, which re-creates the macvlan inside the same namespace; the pod keeps running.
+- **A user and a network.** A Linux user and group named after the service, with its uid, lingering; a network namespace with a macvlan on `network`, declared in `networks` as `<name>: macvlan: {vlan: 10}`, or `macvlan: {}` for the link untagged, its MAC derived from the uid (uid 2004 → `b2:3f:d8:00:20:04`), configured by DHCP. A network or DHCP unit change restarts that unit, which re-creates the macvlan inside the same namespace; the pod keeps running. Without a `network`, the pod is on podman's default network instead, in a namespace of its own reaching out through the host, its `ports` (1024 and up) published on the host's address; on a network declared `host: {}`, it shares the host's own namespace, as a VPN client like Tailscale needs. Both refuse `https`, `mtls`, `wireguard` and `credentials`, which need a macvlan, and `hl.#Lab` refuses two services publishing one port on a host.
 - **A pod.** `.pod`, `.container` and `.volume` quadlets in the user's manager. Containers default to `user: "10001"`, `caps.drop: ["ALL"]`, `noNewPrivileges` and `autoUpdate: "registry"` with `Pull=newer`; a container opts out of each. Container dependencies (`requires`, `bindsTo`, `upholds`, `after`) name other containers. A container whose app re-reads its config on a signal sets `reloadSignal`, and another listing it in `reloads` has it reloaded each time that one starts. `oneshot` runs once per pod start, like a migration. Every quadlet file restarts the pod.
 - **Files and secrets.** Data files in `~/.config`, or a directory of it, text or `parts` joining text and secrets, embedded with CUE's `@embed` so a config stays a plain file; they live in `<spec>/<service>/`, as embedded files must sit under the CUE file's directory. A file changing restarts the pod, unless `restart: false` for one the app watches, which it mounts by its directory: hl replaces the file, and a container that mounted the file itself keeps the old one. Podman secrets scoped to the user: a secret, or `parts` joining secrets and text, where a part may be the HMAC of a secret or its bcrypt hash. `derive: {}` asks the key broker for a secret derived from the service's SPIFFE ID, which no one stores: a `<svc>-secrets` oneshot outside the pod fetches it, as the service's SVID, into an env file on tmpfs before the pod starts. `credentials` are secrets sealed by hand to the host's TPM with `systemd-creds`, as `/etc/credstore.encrypted/<svc>-<name>.cred`: a `<svc>-credentials` system unit decrypts each into `/run/hl/<svc>/credentials` before `<svc>-netns-bind` marks the namespace ready, readable by its container's user alone, mapped onto the service's subordinate ids, and mounted read-only. The pod doesn't start without them, and they're never backed up.
 - **Backups.** Restic every 6 hours of the named volumes and `~/.config`, into the service's own repository with its own derived password, skipping `noBackup` volumes; a restore unit (see [Restoring and moving services](#restoring-and-moving-services)). `backup.offsite` copies the repository daily to its folder of a Cloud Storage bucket, as `spiffe://<trust domain>/backup/<svc>` through workload identity federation, forgetting old snapshots on every run and pruning on Sundays.
@@ -593,7 +603,7 @@ testdata/lab/         a made-up homelab the tests compile
 
 All of it runs with `go test ./...`, without hosts or 1Password:
 
-- **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an unknown init system, a service on a host that doesn't exist, a shared uid, a host and service of one name, an mTLS edge declared at one end, an unknown top-level field).
+- **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an unknown init system, a service on a host that doesn't exist, a shared uid, a host and service of one name, an mTLS edge declared at one end, a port two services publish on one host, an unknown top-level field).
 - **Modules**: every module's options match its CUE definition (see [Loading](#loading)), and the `service` module refuses broken references.
 - **Compiler**: one golden snapshot per host and service of the lab under `internal/compile/testdata/`, and none left over from removed ones: `bundle.json` and every rendered file, secrets as placeholders. `go test ./internal/compile -update` rewrites them; review the diff.
 - **Agent**: reconcile against a temp directory with init scripts that log their calls: first apply then no changes, dry runs writing nothing, adopting, drift, restoring, mode-only changes, removals within a scope, missing and corrupt blobs, the lock.
