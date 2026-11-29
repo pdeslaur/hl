@@ -160,6 +160,11 @@ type Call struct {
 
 // Network mirrors schema.#Network.
 type Network struct {
+	Macvlan Macvlan `json:"macvlan"`
+}
+
+// Macvlan mirrors schema.#Network.macvlan.
+type Macvlan struct {
 	VLAN int `json:"vlan,omitempty"`
 	MTU  int `json:"mtu,omitempty"`
 }
@@ -488,9 +493,9 @@ func (s *Service) paths(h modules.Host) paths {
 		CredentialsService: s.Name + "-credentials.service",
 		CredentialsScript:  netns.CredentialsScript,
 	}
-	if s.Net.VLAN != 0 {
-		p.Iface = fmt.Sprintf("eth%d", s.Net.VLAN)
-		p.Parent = fmt.Sprintf("%s.%d", h.Link, s.Net.VLAN)
+	if s.Net.Macvlan.VLAN != 0 {
+		p.Iface = fmt.Sprintf("eth%d", s.Net.Macvlan.VLAN)
+		p.Parent = fmt.Sprintf("%s.%d", h.Link, s.Net.Macvlan.VLAN)
 		p.Shim = ""
 	}
 	return p

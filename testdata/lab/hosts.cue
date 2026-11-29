@@ -76,9 +76,9 @@ hosts: pi01: {
 	platform: schema.#RaspberryPi
 	modules: {
 		vlans: netplan.#Netplan & {
-			vlans: [for n in networks if n.vlan != _|_ {
-				id: n.vlan
-				if n.mtu != _|_ {mtu: n.mtu}
+			vlans: [for n in networks if n.macvlan.vlan != _|_ {
+				id: n.macvlan.vlan
+				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
 		}
 		// The untagged networks' link: the host reaches their services through
@@ -126,9 +126,9 @@ hosts: pi02: {
 	cert: domains: ["pi02.example.com", "cockpit.example.com"]
 	modules: {
 		vlans: networkmanager.#NetworkManager & {
-			vlans: [for n in networks if n.vlan != _|_ {
-				id: n.vlan
-				if n.mtu != _|_ {mtu: n.mtu}
+			vlans: [for n in networks if n.macvlan.vlan != _|_ {
+				id: n.macvlan.vlan
+				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
 		}
 		// SELinux, not AppArmor, confines dhclient and the namespaces' tools.

@@ -147,6 +147,9 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 #Secret:   {op: =~"^op://[^/]+/[^/]+/.+"} // a 1Password reference, op://vault/item/[section/]field
 #Artifact: {url: string, sha256: =~"^[0-9a-f]{64}$", extract?: string}
 #Bastion:  {provider: string, ...}
+
+// A network, by its kind: a macvlan on the host's link, untagged or on <link>.<vlan>.
+#Network: {macvlan: {vlan?: int & >0 & <4095, mtu?: int & >=576 & <=9000}}
 ```
 
 ### Hosts and module instances
@@ -351,7 +354,7 @@ sidecars: ghostunnel: "mirror.example.com/ghostunnel:latest"
 
 ### What a service gets
 
-- **A user and a network.** A Linux user and group named after the service, with its uid, lingering; a network namespace with a macvlan on `network`, its MAC derived from the uid (uid 2004 → `b2:3f:d8:00:20:04`), configured by DHCP. A network or DHCP unit change restarts that unit, which re-creates the macvlan inside the same namespace; the pod keeps running.
+- **A user and a network.** A Linux user and group named after the service, with its uid, lingering; a network namespace with a macvlan on `network`, declared in `networks` as `<name>: macvlan: {vlan: 10}`, or `macvlan: {}` for the link untagged, its MAC derived from the uid (uid 2004 → `b2:3f:d8:00:20:04`), configured by DHCP. A network or DHCP unit change restarts that unit, which re-creates the macvlan inside the same namespace; the pod keeps running.
 - **A pod.** `.pod`, `.container` and `.volume` quadlets in the user's manager. Containers default to `user: "10001"`, `caps.drop: ["ALL"]`, `noNewPrivileges` and `autoUpdate: "registry"` with `Pull=newer`; a container opts out of each. Container dependencies (`requires`, `bindsTo`, `upholds`, `after`) name other containers. A container whose app re-reads its config on a signal sets `reloadSignal`, and another listing it in `reloads` has it reloaded each time that one starts. `oneshot` runs once per pod start, like a migration. Every quadlet file restarts the pod.
 - **Files and secrets.** Data files in `~/.config`, or a directory of it, text or `parts` joining text and secrets, embedded with CUE's `@embed` so a config stays a plain file; they live in `<spec>/<service>/`, as embedded files must sit under the CUE file's directory. A file changing restarts the pod, unless `restart: false` for one the app watches, which it mounts by its directory: hl replaces the file, and a container that mounted the file itself keeps the old one. Podman secrets scoped to the user: a 1Password field, or `parts` joining fields and text, where a part may be the HMAC of a field or its bcrypt hash. `derive: {}` asks the key broker for a secret derived from the service's SPIFFE ID, which no one stores: a `<svc>-secrets` oneshot outside the pod fetches it, as the service's SVID, into an env file on tmpfs before the pod starts. `credentials` are secrets sealed by hand to the host's TPM with `systemd-creds`, as `/etc/credstore.encrypted/<svc>-<name>.cred`: a `<svc>-credentials` system unit decrypts each into `/run/hl/<svc>/credentials` before `<svc>-netns-bind` marks the namespace ready, readable by its container's user alone, mapped onto the service's subordinate ids, and mounted read-only. The pod doesn't start without them, and they're never backed up.
 - **Backups.** Restic every 6 hours of the named volumes and `~/.config`, into the service's own repository with its own derived password, skipping `noBackup` volumes; a restore unit (see [Restoring and moving services](#restoring-and-moving-services)). `backup.offsite` copies the repository daily to its folder of a Cloud Storage bucket, as `spiffe://<trust domain>/backup/<svc>` through workload identity federation, forgetting old snapshots on every run and pruning on Sundays.
