@@ -1,12 +1,14 @@
 version: 1
 
-# Go at go.mod's version, a C toolchain for cgo and the race detector, and git
-# for listing the repository's Go files. The build and module caches persist
+# Go at go.mod's version, a C toolchain for cgo and the race detector,
+# OpenSSL's headers for the TPM simulator the devid tests compile, and git for
+# listing the repository's Go files. The build and module caches persist
 # through the pools in identities.yaml.
 environment:
   packages:
     - go-1.27
     - build-base
+    - openssl-dev
     - git
   caches:
     gobuild: {}
