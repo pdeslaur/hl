@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/containers/podman/v5/pkg/systemd/parser"
+	"go.podman.io/podman/v6/pkg/systemd/parser"
 )
 
 // Line is one key of a unit file section. Repeated keys are repeated Lines.
