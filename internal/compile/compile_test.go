@@ -17,9 +17,16 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
-func loadSpec(t *testing.T) *spec.Spec {
+// labs are the specs the golden test compiles, by their golden files'
+// directory under testdata: the test lab, and the examples as each compiles.
+var labs = map[string]string{
+	"lab":            filepath.Join("..", "..", "testdata", "lab"),
+	"01-one-service": filepath.Join("..", "..", "examples", "01-one-service"),
+}
+
+func loadSpec(t *testing.T, dir string) *spec.Spec {
 	t.Helper()
-	s, err := spec.Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"), t.TempDir())
+	s, err := spec.Load(context.Background(), dir, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +97,15 @@ func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 	return out
 }
 
+// TestGolden compiles every host and service of each lab and compares the
+// bundles with testdata/<lab>/<name>.
 func TestGolden(t *testing.T) {
-	s := loadSpec(t)
+	for lab, dir := range labs {
+		t.Run(lab, func(t *testing.T) { golden(t, loadSpec(t, dir), filepath.Join("testdata", lab)) })
+	}
+}
+
+func golden(t *testing.T, s *spec.Spec, root string) {
 	compilers := map[string]func(*spec.Spec, string) (*bundle.Bundle, error){}
 	for _, name := range s.HostNames() {
 		compilers[name] = Host
@@ -100,13 +114,13 @@ func TestGolden(t *testing.T) {
 		compilers[name] = Service
 	}
 	if !*update {
-		entries, err := os.ReadDir("testdata")
+		entries, err := os.ReadDir(root)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, e := range entries {
 			if _, ok := compilers[e.Name()]; !ok {
-				t.Errorf("testdata/%s: no host or service of that name in the lab", e.Name())
+				t.Errorf("%s/%s: no host or service of that name in the lab", root, e.Name())
 			}
 		}
 	}
@@ -117,7 +131,7 @@ func TestGolden(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := snapshot(t, b)
-			dir := filepath.Join("testdata", name)
+			dir := filepath.Join(root, name)
 
 			if *update {
 				if err := os.RemoveAll(dir); err != nil {

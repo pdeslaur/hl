@@ -1,12 +1,10 @@
 package lab
 
-import "github.com/pdeslaur/hl/modules/service"
-
 _pocketid: issuer: "https://id.example.com"
 
-services: [Name=string]: S=(service.#Service & {
-	name: Name
-	if S.network != _|_ {net: networks[S.network]}
+// What every service shares. hl.#Lab types each as service.#Service, names it
+// by its key and gives it its network's declaration.
+services: [Name=string]: {
 	// Every service backs up unless it declines with backup: false.
 	backup: *{
 		repository: "/mnt/nas/backups/services"
@@ -47,7 +45,7 @@ services: [Name=string]: S=(service.#Service & {
 		address:  "\(Callee).example.com:\(_port)"
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
 	}
-})
+}
 
 // Gatus receiving pi01's backup results. whoami sets none, leaving it to the
 // other services on its host, which agree.

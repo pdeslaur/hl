@@ -20,6 +20,7 @@ hl logs whoami -f
 
 ## What it shows
 
+- **A golden test**: `internal/compile` compiles this lab and compares each bundle with `internal/compile/testdata/01-one-service/`.
 - **`hl.#Lab`** declares `hosts`, `services` and `networks` and holds the fleet-wide checks: host names and service names are disjoint, uids are unique, every service's host exists, no two services on a host publish the same port. It's closed: a misspelled top-level field is an error.
 - **`host:` on the service** places it. Moving it is changing that line and running `hl move`.
 - **Podman's default network** when a service names none: its own namespace, `ports` published on the host's address. Ports below 1024 are refused, since rootless podman can't publish them.

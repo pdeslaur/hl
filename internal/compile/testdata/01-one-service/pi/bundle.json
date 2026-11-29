@@ -1,0 +1,16 @@
+{
+  "host": "pi",
+  "scope": "host",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "networkmanager"
+  },
+  "dirs": null,
+  "files": null,
+  "units": null
+}

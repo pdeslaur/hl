@@ -297,18 +297,16 @@ A module needing a program declares its Debian package with `b.Package(...)`, re
 
 A service is one instance of the `service` module, whose options are `#Service` (`modules/service/service.cue`, which documents each option). A service names the host it runs on in `host`; each is compiled into its own bundle, scoped to the service, so `hl apply media` touches media's files and units only.
 
-The spec fills in what every service shares (`testdata/lab/services.cue`, abridged):
+`hl.#Lab` types each service as `#Service`, names it by its key and gives it its network's declaration as `net`. The spec fills in what every service shares (`testdata/lab/services.cue`, abridged):
 
 ```cue
-services: [Name=string]: S=(service.#Service & {
-	name: Name
-	net:  networks[S.network]
-	backup: {
+services: [string]: {
+	backup: *{
 		repository: "/mnt/nas/backups/services"
 		password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
-	}
+	} | false
 	https?: auth?: issuer: _pocketid.issuer
-})
+}
 ```
 
 A service behind SSO, its traffic held in a VPN container's tunnel (`testdata/lab/media.cue`, abridged):
@@ -612,12 +610,12 @@ All of it runs with `go test ./...`, without hosts or 1Password:
 
 - **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an unknown init system, a service on a host that doesn't exist, a shared uid, a host and service of one name, an mTLS edge declared at one end, a port two services publish on one host, an unknown top-level field).
 - **Modules**: every module's options match its CUE definition (see [Loading](#loading)), and the `service` module refuses broken references.
-- **Compiler**: one golden snapshot per host and service of the lab under `internal/compile/testdata/`, and none left over from removed ones: `bundle.json` and every rendered file, secrets as placeholders. `go test ./internal/compile -update` rewrites them; review the diff.
+- **Compiler**: one golden snapshot per host and service of each lab under `internal/compile/testdata/<lab>/`: the test lab, and each example in `examples/` as it compiles, and none left over from removed ones: `bundle.json` and every rendered file, secrets as placeholders. `go test ./internal/compile -update` rewrites them; review the diff.
 - **Agent**: reconcile against a temp directory with init scripts that log their calls: first apply then no changes, dry runs writing nothing, adopting, drift, restoring, mode-only changes, removals within a scope, missing and corrupt blobs, the lock.
 - **End to end**: `internal/deploy` drives a real agent, built into a temp directory, over a local transport, with a fake 1Password and a local download server: plan, apply, plan again, a second apply sending no blobs, the agent installed once, a firmware wipe restored, diffs redacting sensitive files.
 - **DevID**: against go-tpm-tools' TPM simulator (cgo): the certificate is signed by the TPM key, the key carries its attributes, and the blobs load under a storage root key recreated from the template, as SPIRE's agent loads them.
 
-`testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services together use every module and service option. A module or option added to `hl` gets a use there, so its output has a golden snapshot.
+`testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services together use every module and service option. The examples replace it as they compile; lab 01 does. A module or option added to `hl` gets a use there, so its output has a golden snapshot.
 
 What needs a real host: x/crypto/ssh against the JetKVM's dropbear, 1Password desktop auth, and a real TPM.
 

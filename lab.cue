@@ -11,6 +11,7 @@ package hl
 import (
 	"list"
 
+	"github.com/pdeslaur/hl/modules/service"
 	"github.com/pdeslaur/hl/schema"
 )
 
@@ -22,16 +23,18 @@ import (
 	networks: [string]: schema.#Network
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
-	services: [string]: schema.#Module & {
-		// The host the service runs on. hl derives each host's services from it,
-		// never CUE: a comprehension over services whose condition is caught in
-		// a reference cycle, such as a service looking up hosts, silently skips
-		// the service.
-		host: string
-		// Modules adding containers take the lab's images.
-		sidecars?: _sidecars
-	}
+	// Services, named by their keys. Each runs on the host its host field names:
+	// hl derives each host's services from it, never CUE, as a comprehension
+	// over services whose condition is caught in a reference cycle, such as a
+	// service looking up hosts, silently skips the service. A service takes the
+	// lab's sidecar images, and its network's declaration as net.
+	services: [Name=string]: S=(service.#Service & {
+		name:     Name
+		sidecars: _sidecars
+		if S.network != _|_ {net: _networks[S.network]}
+	})
 	let _sidecars = sidecars
+	let _networks = networks
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl
