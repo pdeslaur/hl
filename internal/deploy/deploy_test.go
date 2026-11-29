@@ -521,7 +521,10 @@ func TestRenderBcrypt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "password = \"" + secrets.Bcrypt("test-key", "anki") + "\"\n"; string(got) != want {
+	// secrets.Bcrypt("test-key", "anki"), written out: computing it again would
+	// double the test's cost.
+	const hash = "$2b$14$G/zqSHrTnWXaNRwE4v0YEeh6ZTzyGTjpu3BV/p6MgksB39B4DSoK."
+	if want := "password = \"" + hash + "\"\n"; string(got) != want {
 		t.Errorf("render = %q, want %q", got, want)
 	}
 }

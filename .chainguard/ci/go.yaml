@@ -26,8 +26,13 @@ checks:
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
+  # staticcheck and gopls keep analysis caches of their own, which Checks has
+  # no cache type for; under $GOCACHE, the gobuild cache persists them, and
+  # Go's trimming leaves directories it didn't make alone.
   staticcheck:
-    cmd: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+    script: |
+      export STATICCHECK_CACHE="${GOCACHE:?}/staticcheck"
+      go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
     trigger: [presubmit, postsubmit]
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
@@ -42,6 +47,7 @@ checks:
   # It prints its diagnostics but always exits zero.
   gopls:
     script: |
+      export GOPLSCACHE="${GOCACHE:?}/gopls"
       diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
       if [ -n "$diagnostics" ]; then
         echo "$diagnostics"
