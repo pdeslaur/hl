@@ -236,14 +236,19 @@ type Offsite struct {
 
 // HTTPS mirrors #HTTPS.
 type HTTPS struct {
-	Port      int      `json:"port"`
-	Domains   []string `json:"domains"`
-	Routes    []Route  `json:"routes"`
-	Auth      *Auth    `json:"auth,omitempty"`
-	Tunnel    *Tunnel  `json:"tunnel,omitempty"`
-	HTTP3     bool     `json:"http3"`
-	WriteIdle string   `json:"writeIdle"`
-	ACME      ACME     `json:"acme"`
+	Port    int      `json:"port"`
+	Domains []string `json:"domains"`
+	Routes  []Route  `json:"routes"`
+	Auth    *Auth    `json:"auth,omitempty"`
+	Tunnel  *Tunnel  `json:"tunnel,omitempty"`
+	HTTP3   bool     `json:"http3"`
+	Caddy   *Caddy   `json:"caddy,omitempty"`
+	ACME    ACME     `json:"acme"`
+}
+
+// Caddy mirrors #HTTPS.caddy: options of the Caddy sidecar alone.
+type Caddy struct {
+	WriteIdle string `json:"writeIdle"`
 }
 
 // ACME mirrors #ACME: dns or internal.
@@ -1697,10 +1702,14 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 			limits = append(limits, limited{name, getPort + i, cmp.Or(c.Target, m.Target), c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
 		}
 	}
+	var writeIdle string
+	if h.Caddy != nil {
+		writeIdle = h.Caddy.WriteIdle
+	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":      auth,
 		"HTTP3":     h.HTTP3,
-		"WriteIdle": h.WriteIdle,
+		"WriteIdle": writeIdle,
 		"Tunnel":    h.Tunnel != nil,
 		"Limited":   limits,
 		"Domains":   strings.Join(h.Domains, ", "),

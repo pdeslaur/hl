@@ -26,8 +26,8 @@ services: media: {
 		port: 8000
 		domains: ["media.example.com"]
 		// Its forwarder carries TCP alone.
-		http3:     false
-		writeIdle: "10m"
+		http3: false
+		caddy: writeIdle: "10m"
 		// Through cloudflare-sts. The VPN's DNS lags behind the zone's.
 		acme: dns: {
 			cloudflareSTS: {}

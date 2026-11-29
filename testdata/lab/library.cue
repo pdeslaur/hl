@@ -12,7 +12,7 @@ services: library: {
 		port: 8097
 		domains: ["library.example.com"]
 		// Its apps read ahead, then stop reading for a while.
-		writeIdle: "5m"
+		caddy: writeIdle: "5m"
 		// Caddy's own CA, which its apps trust.
 		acme: internal: {}
 		auth: {
