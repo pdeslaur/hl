@@ -25,6 +25,9 @@ import (
 // The lab's hosts, networks and services, with hl's fleet-wide checks.
 hl.#Lab
 
+// The mTLS tunnels from a mirror; the other sidecars from hl's defaults.
+sidecars: ghostunnel: "mirror.example.com/ghostunnel:latest"
+
 hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }

@@ -24,6 +24,9 @@ import (
 type Spec struct {
 	Hosts    map[string]Host    `json:"hosts"`
 	Networks map[string]Network `json:"networks"`
+	// Sidecars are the images services take for the containers hl adds,
+	// by sidecar. Services read them from their own options.
+	Sidecars map[string]string `json:"sidecars"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }
