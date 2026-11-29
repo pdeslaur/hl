@@ -59,9 +59,10 @@ type Cert struct {
 	Domains []string `json:"domains"`
 }
 
-// Network is a network services run on, by its kind.
+// Network is a network services run on, by its kind: one of them is set.
 type Network struct {
-	Macvlan Macvlan `json:"macvlan"`
+	Macvlan *Macvlan  `json:"macvlan,omitempty"`
+	Host    *struct{} `json:"host,omitempty"`
 }
 
 // Macvlan is a macvlan network on its host's link. VLAN is 0 for the

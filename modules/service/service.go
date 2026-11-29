@@ -159,9 +159,10 @@ type Call struct {
 	SPIFFEID  string `json:"spiffeID"`
 }
 
-// Network mirrors schema.#Network.
+// Network mirrors schema.#Network: one of its kinds is set.
 type Network struct {
-	Macvlan Macvlan `json:"macvlan"`
+	Macvlan *Macvlan  `json:"macvlan,omitempty"`
+	Host    *struct{} `json:"host,omitempty"`
 }
 
 // Macvlan mirrors schema.#Network.macvlan.
@@ -494,9 +495,9 @@ func (s *Service) paths(h modules.Host) paths {
 		CredentialsService: s.Name + "-credentials.service",
 		CredentialsScript:  netns.CredentialsScript,
 	}
-	if s.Net.Macvlan.VLAN != 0 {
-		p.Iface = fmt.Sprintf("eth%d", s.Net.Macvlan.VLAN)
-		p.Parent = fmt.Sprintf("%s.%d", h.Link, s.Net.Macvlan.VLAN)
+	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
+		p.Iface = fmt.Sprintf("eth%d", m.VLAN)
+		p.Parent = fmt.Sprintf("%s.%d", h.Link, m.VLAN)
 		p.Shim = ""
 	}
 	return p
@@ -516,7 +517,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if err := s.checkNetwork(); err != nil {
 		return err
 	}
-	macvlan := s.Network != ""
+	macvlan := s.Net.Macvlan != nil
 	p := s.paths(h)
 	creds, err := s.credentialLines()
 	if err != nil {
@@ -699,9 +700,12 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	// Without a network, the pod is on podman's default, publishing its
 	// ports on the host's address.
 	var pod, podUnit []kv
-	if s.Network != "" {
+	switch {
+	case s.Net.Macvlan != nil:
 		pod = append(pod, kv{"Network", "ns:" + p.NetNS})
 		podUnit = []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}}
+	case s.Net.Host != nil:
+		pod = append(pod, kv{"Network", "host"})
 	}
 	pod = append(pod, kv{"PodName", s.Name}, kv{"PodmanArgs", "--exit-policy=continue"})
 	for _, port := range s.Ports {
@@ -1602,15 +1606,26 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 }
 
 // checkNetwork checks that the service's options suit its network. On
-// podman's default network, the pod has no namespace hl set up: what needs
-// one, or a listener of its own on a low port, needs a macvlan. On a macvlan,
-// every port is the service's own, with nothing to publish.
+// podman's default network or the host's, the pod has no namespace hl set
+// up: what needs one, or a listener of its own on a low port, needs a
+// macvlan. On a macvlan, every port is the service's own, and on the host's
+// network every port is the host's: there is nothing to publish.
 func (s *Service) checkNetwork() error {
-	if s.Network != "" {
+	kind := "podman's default network"
+	switch {
+	case s.Network == "":
+	case s.Net.Macvlan != nil:
 		if len(s.Ports) > 0 {
 			return fmt.Errorf("%s: ports are published on podman's default network; on network %s, every port is the service's own", s.Name, s.Network)
 		}
 		return nil
+	case s.Net.Host != nil:
+		if len(s.Ports) > 0 {
+			return fmt.Errorf("%s: ports are published on podman's default network; on network %s, the host's, every port is the host's", s.Name, s.Network)
+		}
+		kind = "the host's network"
+	default:
+		return fmt.Errorf("%s: network %s has no kind", s.Name, s.Network)
 	}
 	for _, o := range []struct {
 		name string
@@ -1622,7 +1637,7 @@ func (s *Service) checkNetwork() error {
 		{"credentials", len(s.Credentials) > 0},
 	} {
 		if o.set {
-			return fmt.Errorf("%s: %s needs a macvlan network; on podman's default network, a service only publishes ports", s.Name, o.name)
+			return fmt.Errorf("%s: %s needs a macvlan network, not %s", s.Name, o.name, kind)
 		}
 	}
 	return nil

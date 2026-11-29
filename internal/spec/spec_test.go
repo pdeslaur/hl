@@ -67,7 +67,7 @@ func TestLoadLab(t *testing.T) {
 	if err := json.Unmarshal(s.Services["site"], &site); err != nil {
 		t.Fatal(err)
 	}
-	if site.Name != "site" || site.Net != (Network{}) {
+	if site.Name != "site" || site.Net.Macvlan == nil || *site.Net.Macvlan != (Macvlan{}) || site.Net.Host != nil {
 		t.Errorf("site = %+v", site)
 	}
 
@@ -76,7 +76,7 @@ func TestLoadLab(t *testing.T) {
 		t.Errorf("pi01's services = %s, want dns01proxy,media,site,whoami", got)
 	}
 
-	if got, want := s.Networks["vpn"], (Network{Macvlan: Macvlan{VLAN: 20, MTU: 1384}}); got != want {
+	if got, want := s.Networks["vpn"].Macvlan, (Macvlan{VLAN: 20, MTU: 1384}); got == nil || *got != want {
 		t.Errorf("vpn = %+v, want %+v", got, want)
 	}
 

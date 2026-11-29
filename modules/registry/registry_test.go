@@ -174,6 +174,11 @@ func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]b
 			return []string{fmt.Sprintf("%s: %v", label(path), err)}
 		}
 		for it.Next() {
+			// A field that is _|_ excludes another disjunct's, as #Network's
+			// kinds do: it isn't an option.
+			if it.Value().IncompleteKind() == cue.BottomKind {
+				continue
+			}
 			cueFields[it.Selector().Unquoted()] = it.Value()
 		}
 	}
