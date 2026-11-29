@@ -33,9 +33,10 @@ type Host struct {
 	Platform bundle.Platform `json:"platform"`
 	SSH      SSH             `json:"ssh"`
 	// Link carries its services' networks, untagged or as <link>.<vlan>.
-	Link     string   `json:"link"`
-	Cert     Cert     `json:"cert"`
-	Services []string `json:"services"`
+	Link string `json:"link"`
+	Cert Cert   `json:"cert"`
+	// Services are those naming the host in their host field, sorted.
+	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.
 	Modules map[string]json.RawMessage `json:"modules"`
 }
@@ -106,8 +107,30 @@ func Load(ctx context.Context, dir, cache string) (*Spec, error) {
 	if err := dec.Decode(&s); err != nil {
 		return nil, fmt.Errorf("decoding %s: %w", dir, err)
 	}
+	if err := s.place(); err != nil {
+		return nil, fmt.Errorf("decoding %s: %w", dir, err)
+	}
 	clog.FromContext(ctx).Debug("loaded spec", "dir", dir, "hosts", len(s.Hosts))
 	return &s, nil
+}
+
+// place fills in each host's services from the services' host fields.
+func (s *Spec) place() error {
+	for _, name := range slices.Sorted(maps.Keys(s.Services)) {
+		var svc struct {
+			Host string `json:"host"`
+		}
+		if err := json.Unmarshal(s.Services[name], &svc); err != nil {
+			return fmt.Errorf("service %s: %w", name, err)
+		}
+		h, ok := s.Hosts[svc.Host]
+		if !ok {
+			return fmt.Errorf("service %s: no host %q in the spec", name, svc.Host)
+		}
+		h.Services = append(h.Services, name)
+		s.Hosts[svc.Host] = h
+	}
+	return nil
 }
 
 // validate checks that v is concrete, including its top-level hidden fields.

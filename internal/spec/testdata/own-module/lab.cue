@@ -3,11 +3,14 @@
 package lab
 
 import (
+	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/modules/chrony"
 )
 
-hosts: pi: schema.#Host & {
+hl.#Lab
+
+hosts: pi: {
 	platform: schema.#RaspberryPi
 	ssh: host: "pi.example.com"
 	cert: domains: []

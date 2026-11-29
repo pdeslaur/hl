@@ -27,20 +27,20 @@ import (
 // entries keep their IDs and the reconciler only changes their parents.
 #Entries: {
 	trustDomain: string
-	// Where services run, and their uids. A host's workloads are units of its
-	// own with SVIDs of their own, by name: spiffe://<trust
-	// domain>/host/<host>/<name>, selecting the unit.
-	hosts: [string]: {
-		services: [...string]
-		workloads: [string]: string
-	}
-	services: [string]: {uid: int, spiffe?: {dnsNames?: [...string]}, offsite?: {}}
+	// A host's workloads are units of its own with SVIDs of their own, by
+	// name: spiffe://<trust domain>/host/<host>/<name>, selecting the unit.
+	hosts: [string]: workloads: [string]: string
+	// Where services run, and their uids.
+	services: [string]: {host: string, uid: int, spiffe?: {dnsNames?: [...string]}, offsite?: {}}
 	// The IDs each host's agent may hold.
 	agents: [string]: [string, ...string]
 
 	// The prefix of the entry IDs the reconciler owns.
 	prefix: "hl-"
-	_placement: {for h, host in hosts for s in host.services {(s): h}}
+	// A value, not a condition: a comprehension filtering services by host
+	// silently skips those caught in a reference cycle, as spire-server is
+	// when its own files hold these entries.
+	_placement: {for s, v in services {(s): v.host}}
 	entries: list.Concat([_services, _hosts])
 	_services: list.FlattenN([for s in list.SortStrings([for s, _ in _placement {s}]) {[
 		for i, parent in agents[_placement[s]] if services[s].spiffe != _|_ {

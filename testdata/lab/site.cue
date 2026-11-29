@@ -11,6 +11,7 @@ package lab
 // health and version paths, and Cloudflare reaches the site through its own tunnel.
 // Its backups are copied offsite.
 services: site: {
+	host:    "pi01"
 	uid:     2001
 	network: "lan"
 	noBackup: ["keys"]

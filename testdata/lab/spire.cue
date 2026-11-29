@@ -9,6 +9,7 @@ import (
 // A SPIRE server whose registration entries come from the services that set
 // spiffe, applied by a one-shot reconciler once the server is healthy.
 services: "spire-server": {
+	host:    "pi02"
 	uid:     2004
 	network: "identity"
 	noBackup: ["keys"]
@@ -55,10 +56,7 @@ _spire: trustDomain: "example.com"
 
 _entries: spire.#Entries & {
 	trustDomain: _spire.trustDomain
-	"hosts": {for n, h in hosts {(n): {
-		services: h.services
-		workloads: {for _, m in h.modules if m.module == "journal.upload" {(m.name): m.unit}}
-	}}}
+	"hosts": {for n, h in hosts {(n): workloads: {for _, m in h.modules if m.module == "journal.upload" {(m.name): m.unit}}}}
 	agents: {
 		pi01: [
 			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01}).id,
@@ -67,7 +65,8 @@ _entries: spire.#Entries & {
 		pi02: [(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi02}).id]
 	}
 	"services": {for n, s in services {(n): {
-		uid: s.uid
+		host: s.host
+		uid:  s.uid
 		if s.spiffe != _|_ {spiffe: s.spiffe}
 		if s.backup.offsite != _|_ {offsite: {}}
 	}}}

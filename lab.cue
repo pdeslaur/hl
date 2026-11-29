@@ -1,0 +1,59 @@
+// Package hl defines a homelab as hl understands it. A spec embeds #Lab in
+// one line:
+//
+//	package lab
+//
+//	import "github.com/pdeslaur/hl"
+//
+//	hl.#Lab
+package hl
+
+import (
+	"list"
+
+	"github.com/pdeslaur/hl/schema"
+)
+
+// #Lab is a homelab: its hosts, the networks its services run on, and its
+// services, each placed on a host, with hl's fleet-wide checks. Any other
+// top-level field of a spec is hidden: hl rejects the rest.
+#Lab: {
+	hosts: [string]: schema.#Host
+	networks: [string]: schema.#Network
+	services: [string]: schema.#Module & {
+		// The host the service runs on. hl derives each host's services from it,
+		// never CUE: a comprehension over services whose condition is caught in
+		// a reference cycle, such as a service looking up hosts, silently skips
+		// the service.
+		host: string
+	}
+
+	// Fleet-wide invariants, as unification: a broken one is a conflict or a
+	// reference to a missing field. They live in hidden fields, which hl
+	// validates along with the rest of the spec.
+
+	// Each service runs on a host of the lab.
+	_placement: {for n, s in services {(n): hosts[s.host] & {}}}
+
+	// Services run under systemd.
+	_systemd: {for n, s in services {(n): hosts[s.host].platform.init & "systemd"}}
+
+	// uids are unique.
+	_uids: {for n, s in services {"\(s.uid)": n}}
+
+	// Host and service names are disjoint, so a command's argument names one
+	// or the other.
+	_names: {
+		for n, _ in hosts {(n): "host"}
+		for n, _ in services {(n): "service"}
+	}
+
+	// Both ends declare each mTLS edge: the callee's mtls.callers and the
+	// caller's calls. A caller that isn't a service is a host.
+	_callers: {for n, s in services if s.mtls != _|_ {
+		(n): [for c, _ in s.mtls.callers {c}]
+	}}
+	_mtlsCallers: {for n, cs in _callers for c in cs if services[c] != _|_ {"\(c)->\(n)": services[c].calls[n]}}
+	_mtlsHostCallers: {for n, cs in _callers for c in cs if services[c] == _|_ {"\(c)->\(n)": hosts[c]}}
+	_mtlsCalls: {for n, s in services if s.calls != _|_ for c, _ in s.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
+}

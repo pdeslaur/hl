@@ -5,6 +5,7 @@ package lab
 // through a browser and carry the sidecar's tokens instead. The sidecar
 // reads who signed in from a header, which only Caddy sets.
 services: library: {
+	host:    "pi02"
 	uid:     2005
 	network: "dmz"
 	https: {

@@ -5,7 +5,8 @@ package lab
 // which waits for its health check. Cloudflare reaches it through a
 // locally-managed tunnel, and it sends email, both through cloudflare-sts.
 services: media: {
-	uid: 2002
+	host: "pi01"
+	uid:  2002
 	// Forwarded HTTPS from relay, its key generated on pi01.
 	wireguard: publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
 	network:  "vpn"
@@ -25,7 +26,7 @@ services: media: {
 		port: 8000
 		domains: ["media.example.com"]
 		// Its forwarder carries TCP alone.
-		http3: false
+		http3:     false
 		writeIdle: "10m"
 		// The VPN's DNS lags behind the zone's.
 		acmeDNS: {

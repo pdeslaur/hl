@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,6 +71,11 @@ func TestLoadLab(t *testing.T) {
 		t.Errorf("site = %+v", site)
 	}
 
+	// A host runs the services that name it.
+	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dns01proxy,media,site" {
+		t.Errorf("pi01's services = %s, want dns01proxy,media,site", got)
+	}
+
 	if got, want := s.Networks["vpn"], (Network{VLAN: 20, MTU: 1384}); got != want {
 		t.Errorf("vpn = %+v, want %+v", got, want)
 	}
@@ -85,11 +91,16 @@ func TestLoadRejects(t *testing.T) {
 		dir  string
 		want string
 	}{
-		{"initd-services", "hosts.console.services"},
+		{"initd-services", "_systemd.gatus"},
 		{"bad-domain", "hosts.console.cert.domains.0"},
 		{"unknown-field", "hosts.console.sudo"},
 		{"bad-platform", "hosts.console.platform.init"},
-		{"unknown-service", "gatus"},
+		{"unknown-host", "pi09"},
+		{"duplicate-uid", "_uids"},
+		{"shared-name", "_names.pi01"},
+		{"mtls-one-end", "gatus->radarr"},
+		{"mtls-undeclared", "gatus->radarr"},
+		{"unknown-top-level", "domain"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())

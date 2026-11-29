@@ -5,6 +5,7 @@ package lab
 // file. It calls the site's API over mTLS, and the media service only for a
 // GET of its ping path.
 services: exitnode: {
+	host:    "pi02"
 	uid:     2003
 	network: "dmz"
 	calls: {
