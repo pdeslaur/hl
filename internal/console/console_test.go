@@ -34,14 +34,14 @@ func lines(t *testing.T, color bool, f func(*slog.Logger)) []string {
 func TestHostPrefixAligns(t *testing.T) {
 	got := lines(t, false, func(log *slog.Logger) {
 		log.Info("opening a bastion session", "session", "ocid1.x")
-		log.With("host", "rasp02").Info("no changes")
-		log.Info("installing agent", "host", "kvm01", "bytes", 5439648)
+		log.With("host", "node02").Info("no changes")
+		log.Info("installing agent", "host", "nas01", "bytes", 5439648)
 		log.With("host", "jellyfin-sso").Info("no changes")
 	})
 	want := []string{
 		"        opening a bastion session session=ocid1.x",
-		"rasp02  no changes",
-		"kvm01   installing agent bytes=5439648",
+		"node02  no changes",
+		"nas01   installing agent bytes=5439648",
 		"jellyfin-sso  no changes",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -93,7 +93,7 @@ func TestLevel(t *testing.T) {
 
 func TestWaitOnATerminal(t *testing.T) {
 	var out bytes.Buffer
-	log := clog.NewLogger(slog.New(New(&out, slog.LevelInfo, true))).With("host", "rasp02")
+	log := clog.NewLogger(slog.New(New(&out, slog.LevelInfo, true))).With("host", "node02")
 	done := Wait(log, "🔑 Touch your security key")
 	log.Info("installing agent")
 	done("✅ Security key touched", nil)
@@ -101,7 +101,7 @@ func TestWaitOnATerminal(t *testing.T) {
 	got := out.String()
 	for _, want := range []string{
 		// Drawn, then cleared for a line above, drawn again below it.
-		"rasp02  " + bold + yellow + "🔑 Touch your security key " + spinner[0],
+		"node02  " + bold + yellow + "🔑 Touch your security key " + spinner[0],
 		clearLine + dim,
 		"installing agent\n",
 		// Replaced by done's line, and nothing drawn after.
@@ -118,13 +118,13 @@ func TestWaitOnATerminal(t *testing.T) {
 
 func TestWaitElsewhere(t *testing.T) {
 	got := lines(t, false, func(l *slog.Logger) {
-		log := clog.NewLogger(l).With("host", "rasp02")
+		log := clog.NewLogger(l).With("host", "node02")
 		done := Wait(log, "🔑 Touch your security key")
 		done("❌ Security key didn't sign", errors.New("timeout"))
 	})
 	want := []string{
-		"rasp02  🔑 Touch your security key",
-		"rasp02  ❌ Security key didn't sign error=timeout",
+		"node02  🔑 Touch your security key",
+		"node02  ❌ Security key didn't sign error=timeout",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got %q, want %q", got, want)

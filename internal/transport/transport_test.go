@@ -52,7 +52,7 @@ func (s *signer) Sign(io.Reader, []byte) (*ssh.Signature, error) {
 
 func TestTouchSignerSaysToTouch(t *testing.T) {
 	var out bytes.Buffer
-	log := clog.New(slog.NewTextHandler(&out, nil)).With("host", "rasp01:22")
+	log := clog.New(slog.NewTextHandler(&out, nil)).With("host", "node01:22")
 	inner := &signer{}
 	s := touchSigner{Signer: inner, log: log}
 	if _, err := s.Sign(rand.Reader, []byte("data")); err != nil {
@@ -61,8 +61,8 @@ func TestTouchSignerSaysToTouch(t *testing.T) {
 	if !inner.signed {
 		t.Error("didn't sign with the key")
 	}
-	if got := out.String(); !strings.Contains(got, "Touch your security key") || !strings.Contains(got, "Security key touched") || !strings.Contains(got, "host=rasp01:22") {
-		t.Errorf("logged %q, want messages to touch the key for rasp01:22, then that it was", got)
+	if got := out.String(); !strings.Contains(got, "Touch your security key") || !strings.Contains(got, "Security key touched") || !strings.Contains(got, "host=node01:22") {
+		t.Errorf("logged %q, want messages to touch the key for node01:22, then that it was", got)
 	}
 }
 
