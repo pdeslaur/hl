@@ -10,6 +10,7 @@ Exec=--config /etc/caddy/Caddyfile.proxy
 Group=10001
 Pod=site.pod
 Pull=newer
+Secret=site-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
 User=10001
 Volume=/home/site/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
 Volume=site-caddy.volume:/data:z

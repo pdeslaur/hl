@@ -188,7 +188,12 @@ import (
 	// listens on 127.0.0.1:2525, without authentication, and sends as the
 	// broker's <spiffeID>:email profile. Implies spiffe.
 	smtp?: {}
-	if smtp != _|_ || https != _|_ || oidcRelay != _|_ {
+	if smtp != _|_ || oidcRelay != _|_ {
+		spiffe: {}
+	}
+	// Caddy acting through cloudflare-sts, or signing in with the service's
+	// JWT-SVID; cloudflared fetching a tunnel's credentials.
+	if https.acme.dns.cloudflareSTS != _|_ || https.auth.clientAssertion != _|_ || https.tunnel.id != _|_ {
 		spiffe: {}
 	}
 
@@ -336,11 +341,9 @@ import (
 	path:   =~"^/[A-Za-z0-9/._-]*\\*?$"
 }
 
-// #HTTPS adds a Caddy sidecar obtaining certificates for domains and
-// proxying them to port on localhost, and optionally a cloudflared sidecar
-// connecting the pod to a Cloudflare tunnel. Caddy answers the certificates'
-// ACME DNS-01 challenges through cloudflare-sts, as the broker's
-// <spiffeID>:acme profile allows. Implies spiffe.
+// #HTTPS adds a Caddy sidecar obtaining certificates for domains, as acme
+// says, and proxying them to port on localhost, and optionally a cloudflared
+// sidecar connecting the pod to a Cloudflare tunnel.
 #HTTPS: {
 	port: int & >0 & <65536
 	domains: [string, ...string]
@@ -357,15 +360,7 @@ import (
 	// connection, its write_idle timeout, reset on every write that makes
 	// progress. Without it, Caddy's default of 1 minute.
 	writeIdle?: =~"^[0-9]+[smh]$"
-	// Caddy's DNS-01 settings, its tls block's directives of the same names.
-	// Without them, Caddy asks the zone's nameservers for a challenge's TXT
-	// record every 2 seconds, for up to 2 minutes, before Let's Encrypt
-	// looks: a network whose DNS lags behind the zone's needs more time.
-	acmeDNS?: {
-		resolvers?: [string, ...string]
-		propagationDelay?:   =~"^[0-9]+[smh]$"
-		propagationTimeout?: =~"^([0-9]+[smh]|-1)$"
-	}
+	acme: #ACME
 	auth?: #Auth
 	// Connects the service to a Cloudflare tunnel through a cloudflared
 	// sidecar, either:
@@ -376,6 +371,40 @@ import (
 	//   each start, and whose ingress sends each of domains to the Caddy
 	//   sidecar. Implies spiffe.
 	tunnel?: {token: schema.#Secret, id?: _|_} | {id: =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", token?: _|_}
+}
+
+// #ACME is where the Caddy sidecar gets its certificates, either:
+// - dns: from Let's Encrypt, answering DNS-01 challenges, which need nothing
+//   inbound, through one provider;
+// - internal: from Caddy's own CA, which clients must trust.
+// Each excludes the other's field: CUE leaves an embedded disjunct open.
+#ACME: {
+	{
+		// The ACME account's email, for Let's Encrypt's notices.
+		email?: string
+		dns: #ACMEDNS
+		internal?: _|_
+	} | {
+		internal: {}
+		email?: _|_
+		dns?:   _|_
+	}
+}
+
+// #ACMEDNS answers DNS-01 challenges through one provider:
+// - cloudflare: Cloudflare's API with a token limited to the zone's DNS;
+// - cloudflareSTS: cloudflare-sts, as the broker's <spiffeID>:acme profile
+//   allows, with no token stored anywhere. Implies spiffe and needs
+//   cloudflareSTS.
+// The rest are Caddy's tls block's directives of the same names. Without
+// them, Caddy asks the zone's nameservers for a challenge's TXT record every
+// 2 seconds, for up to 2 minutes, before Let's Encrypt looks: a network whose
+// DNS lags behind the zone's needs more time.
+#ACMEDNS: {
+	{cloudflare: {token: schema.#Secret}, cloudflareSTS?: _|_} | {cloudflareSTS: {}, cloudflare?: _|_}
+	resolvers?: [string, ...string]
+	propagationDelay?:   =~"^[0-9]+[smh]$"
+	propagationTimeout?: =~"^([0-9]+[smh]|-1)$"
 }
 
 // #Auth puts the service behind PocketID SSO. Each service registers its own

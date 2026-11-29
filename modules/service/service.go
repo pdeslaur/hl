@@ -243,14 +243,28 @@ type HTTPS struct {
 	Tunnel    *Tunnel  `json:"tunnel,omitempty"`
 	HTTP3     bool     `json:"http3"`
 	WriteIdle string   `json:"writeIdle"`
-	ACMEDNS   *ACMEDNS `json:"acmeDNS,omitempty"`
+	ACME      ACME     `json:"acme"`
 }
 
-// ACMEDNS mirrors #HTTPS.acmeDNS.
+// ACME mirrors #ACME: dns or internal.
+type ACME struct {
+	Email    string    `json:"email,omitempty"`
+	DNS      *ACMEDNS  `json:"dns,omitempty"`
+	Internal *struct{} `json:"internal,omitempty"`
+}
+
+// ACMEDNS mirrors #ACMEDNS: one provider, and Caddy's DNS-01 settings.
 type ACMEDNS struct {
-	Resolvers          []string `json:"resolvers"`
-	PropagationDelay   string   `json:"propagationDelay"`
-	PropagationTimeout string   `json:"propagationTimeout"`
+	Cloudflare         *Cloudflare `json:"cloudflare,omitempty"`
+	CloudflareSTS      *struct{}   `json:"cloudflareSTS,omitempty"`
+	Resolvers          []string    `json:"resolvers"`
+	PropagationDelay   string      `json:"propagationDelay"`
+	PropagationTimeout string      `json:"propagationTimeout"`
+}
+
+// Cloudflare mirrors #ACMEDNS.cloudflare.
+type Cloudflare struct {
+	Token modules.Secret `json:"token"`
 }
 
 // Tailnet mirrors #Service.tailnet.
@@ -935,23 +949,35 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	}
 
 	if s.HTTPS != nil {
-		// Caddy answers its certificates' challenges through cloudflare-sts.
-		sts, err := s.cloudflareSTS()
-		if err != nil {
-			return err
+		// Caddy answers its certificates' challenges through cloudflare-sts,
+		// or Cloudflare's API with a token.
+		if a := s.HTTPS.ACME; a.DNS == nil && a.Internal == nil {
+			return fmt.Errorf("%s: https.acme sets neither dns nor internal", s.Name)
+		}
+		var sts *CloudflareSTS
+		if d := s.HTTPS.ACME.DNS; d != nil && d.CloudflareSTS != nil {
+			var err error
+			if sts, err = s.cloudflareSTS(); err != nil {
+				return err
+			}
 		}
 		r.caddy(s.HTTPS, s.MTLS, sts)
 		var secrets []string
-		// The Workload API, as a container's workloadAPI gives it, for
-		// cloudflare-sts and a client assertion.
-		env := []string{
-			"XDG_DATA_HOME=/data",
-			"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
-		}
+		env := []string{"XDG_DATA_HOME=/data"}
 		vols := []string{
 			p.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
 			s.Name + "-caddy.volume:/data:z",
-			spire.SocketDir + ":" + spire.SocketDir + ":ro",
+		}
+		if s.Spiffe != nil {
+			// The Workload API, as a container's workloadAPI gives it, for
+			// cloudflare-sts and a client assertion.
+			env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
+			vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
+		}
+		if d := s.HTTPS.ACME.DNS; d != nil && d.Cloudflare != nil {
+			token := s.Name + "-caddy-cloudflare"
+			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: d.Cloudflare.Token.Bundle()}}})
+			secrets = append(secrets, token+",type=env,target=CLOUDFLARE_API_TOKEN")
 		}
 		if a := s.HTTPS.Auth; a != nil {
 			switch {
@@ -1672,18 +1698,17 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 		}
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
-		"Auth":        auth,
-		"HTTP3":       h.HTTP3,
-		"WriteIdle":   h.WriteIdle,
-		"Tunnel":      h.Tunnel != nil,
-		"Limited":     limits,
-		"Domains":     strings.Join(h.Domains, ", "),
-		"Port":        h.Port,
-		"Routes":      routes,
-		"Name":        r.p.Name,
-		"BrokerURL":   sts.URL,
-		"ACMEProfile": sts.SPIFFEID + ":acme",
-		"ACMEDNS":     h.ACMEDNS,
+		"Auth":      auth,
+		"HTTP3":     h.HTTP3,
+		"WriteIdle": h.WriteIdle,
+		"Tunnel":    h.Tunnel != nil,
+		"Limited":   limits,
+		"Domains":   strings.Join(h.Domains, ", "),
+		"Port":      h.Port,
+		"Routes":    routes,
+		"Name":      r.p.Name,
+		"ACME":      h.ACME,
+		"STS":       sts,
 	})
 	if err != nil {
 		r.fail(err)

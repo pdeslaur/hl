@@ -79,10 +79,5 @@ library.example.com {
 </body>
 </html>` {http.error.status_code}
     }
-    tls {
-        dns cloudflare_sts {
-            url https://cloudflare-sts.example.com
-            profile spiffe://example.com/svc/library:acme
-        }
-    }
+    tls internal
 }

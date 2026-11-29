@@ -51,6 +51,11 @@ services: site: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]
 		routes: [{port: 9000, paths: ["/api/*", "/healthz"]}]
+		// Cloudflare's API with a token limited to the zone's DNS.
+		acme: {
+			email: "admin@example.org"
+			dns: cloudflare: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
+		}
 		tunnel: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
 	}
 	files: {

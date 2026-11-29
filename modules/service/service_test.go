@@ -9,6 +9,9 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+// stsACME answers DNS-01 challenges through cloudflare-sts.
+var stsACME = ACME{DNS: &ACMEDNS{CloudflareSTS: &struct{}{}}}
+
 func renderService(t *testing.T, s *Service) error {
 	t.Helper()
 	b := &bundle.Bundle{}
@@ -84,7 +87,7 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "routes with auth",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id", ClientSecret: &modules.Secret{Op: "SECRET"}},
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME, Auth: &Auth{ClientID: "id", ClientSecret: &modules.Secret{Op: "SECRET"}},
 				Routes: []Route{{Port: 81, Paths: []string{"/api*"}}}}
 		},
 		want: "routes would bypass auth",
@@ -92,20 +95,20 @@ func TestReferencesAreChecked(t *testing.T) {
 		name: "https without spiffe",
 		edit: func(s *Service) {
 			s.Spiffe = nil
-			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME}
 		},
 		want: "sets no spiffe, which its https",
 	}, {
 		name: "https without cloudflareSTS",
 		edit: func(s *Service) {
 			s.CloudflareSTS = nil
-			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME}
 		},
 		want: "sets no cloudflareSTS, which its https",
 	}, {
 		name: "auth without client authentication",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, Auth: &Auth{ClientID: "id"}}
+			s.HTTPS = &HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME, Auth: &Auth{ClientID: "id"}}
 		},
 		want: "sets neither clientSecret nor clientAssertion",
 	}, {
@@ -127,7 +130,7 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "mtls on the app's port",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Port: 8080, Target: 9000, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
 		},
 		want: "mtls.port is port 8080, which https.port uses",
@@ -154,7 +157,7 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "get without a port",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Get: []string{"/ping"}}}}
 		},
 		want: "mtls.callers.g sets get without a port",
@@ -179,21 +182,21 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "requests without a port",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Requests: []Request{{"POST", "/up/*"}}}}}
 		},
 		want: "mtls.callers.r sets requests without a port",
 	}, {
 		name: "get and requests",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/svc/r", Port: 9444, Get: []string{"/ping"}, Requests: []Request{{"POST", "/up/*"}}}}}
 		},
 		want: "mtls.callers.r sets both get and requests",
 	}, {
 		name: "query without requests",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}, Query: map[string]string{"a": "b"}}}}
 		},
 		want: "mtls.callers.g sets query or dropHeaders without requests",
@@ -212,14 +215,14 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "port without full callers",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
 		want: "mtls.port is set, but every caller sets get or requests",
 	}, {
 		name: "get on the mtls port",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{
 				"a": {ID: "spiffe://td/svc/a"},
 				"g": {ID: "spiffe://td/svc/g", Port: 9443, Get: []string{"/ping"}},
@@ -229,14 +232,14 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "app on the get listener",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 2020, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 2020, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Target: 2020, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
 		want: "is port 2020, which https.port uses",
 	}, {
 		name: "call to a limited caller",
 		edit: func(s *Service) {
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME}
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 			s.Calls = map[string]Call{"g": {LocalPort: 19000, Address: "g:9443", SPIFFEID: "spiffe://td/svc/g"}}
 		},
@@ -252,7 +255,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		name: "container named as the tunnel's sidecar",
 		edit: func(s *Service) {
 			s.Containers["cloudflared"] = Container{Image: "x.io/a"}
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME, Tunnel: &Tunnel{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}}
 		},
 		want: "container cloudflared has the name of the tunnel's sidecar",
 	}, {
@@ -275,7 +278,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		edit: func(s *Service) {
 			cloudflareSTS(s)
 			s.Spiffe = nil
-			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, Tunnel: &Tunnel{ID: "00000000-0000-4000-8000-000000000001"}}
+			s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME, Tunnel: &Tunnel{ID: "00000000-0000-4000-8000-000000000001"}}
 		},
 		want: "sets no spiffe",
 	}, {
@@ -597,5 +600,48 @@ func TestTailnet(t *testing.T) {
 	s.Containers["tailscale"] = Container{Image: "x.io/t"}
 	if err := renderService(t, s); err == nil || !strings.Contains(err.Error(), "container tailscale has the name of the tailnet's sidecar") {
 		t.Errorf("err = %v, want the name clash refused", err)
+	}
+}
+
+// TestHTTPSWithoutSpiffe checks that a service answering challenges with a
+// Cloudflare token needs no SPIFFE: Caddy gets the token as a podman secret
+// and no Workload API.
+func TestHTTPSWithoutSpiffe(t *testing.T) {
+	s := &Service{
+		Name: "svc", UID: 2099,
+		Network:    "lan",
+		Net:        Network{Macvlan: &Macvlan{}},
+		HTTPS:      &HTTPS{Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, ACME: ACME{Email: "admin@example.com", DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+		Sidecars:   Sidecars{Caddy: "x.io/caddy"},
+		Containers: map[string]Container{"app": {Image: "x.io/a"}},
+	}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	mb := modules.NewBuilder(b, s.Name, map[string]string{})
+	if err := s.Render(h, mb); err != nil {
+		t.Fatal(err)
+	}
+	if err := mb.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var proxy, caddyfile string
+	for _, f := range b.Files {
+		for _, p := range f.Parts {
+			switch {
+			case strings.HasSuffix(f.Path, "/svc-proxy.container"):
+				proxy += p.Text
+			case strings.HasSuffix(f.Path, "/Caddyfile.proxy"):
+				caddyfile += p.Text
+			}
+		}
+	}
+	if strings.Contains(proxy, "spire") || strings.Contains(proxy, "SPIFFE_ENDPOINT_SOCKET") {
+		t.Errorf("proxy reaches the Workload API without spiffe:\n%s", proxy)
+	}
+	if !strings.Contains(proxy, "Secret=svc-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN\n") {
+		t.Errorf("proxy lacks the token:\n%s", proxy)
+	}
+	if !strings.Contains(caddyfile, "tls admin@example.com {\n        dns cloudflare {env.CLOUDFLARE_API_TOKEN}\n") {
+		t.Errorf("Caddyfile:\n%s", caddyfile)
 	}
 }
