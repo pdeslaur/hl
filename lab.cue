@@ -18,7 +18,7 @@ import (
 // services, each placed on a host, with hl's fleet-wide checks. Any other
 // top-level field of a spec is hidden: hl rejects the rest.
 #Lab: {
-	hosts: [string]: schema.#Host
+	hosts: [string]:    schema.#Host
 	networks: [string]: schema.#Network
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
