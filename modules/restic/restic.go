@@ -45,7 +45,7 @@ func (r *Restic) Render(_ modules.Host, b *modules.Builder) error {
 		b.Package("curl")
 		b.File(bundle.File{Path: Env, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
 			bundle.Text("RESTIC_REPORT_URL=" + r.Report.URL + "\nRESTIC_REPORT_TOKEN="),
-			{Secret: &bundle.Secret{Ref: r.Report.Token.Op}},
+			{Secret: &bundle.Secret{Ref: r.Report.Token.Ref()}},
 			bundle.Text("\n"),
 		}})
 	}

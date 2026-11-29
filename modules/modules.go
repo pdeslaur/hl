@@ -33,9 +33,20 @@ type Host struct {
 	Link string
 }
 
-// Secret is a 1Password secret, as schema.#Secret.
+// Secret is a secret from one of hl's providers, as schema.#Secret.
 type Secret struct {
-	Op string `json:"op"`
+	Op  string `json:"op,omitempty"`
+	Env string `json:"env,omitempty"`
+}
+
+// Ref returns the secret's reference as secrets.Providers resolves it: its
+// 1Password reference, env://<name> for an environment variable, or "" for
+// no secret.
+func (s Secret) Ref() string {
+	if s.Env != "" {
+		return "env://" + s.Env
+	}
+	return s.Op
 }
 
 // Table maps the id an instance names in its `module` field to a

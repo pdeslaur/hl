@@ -246,7 +246,7 @@
       "parts": [
         {
           "secret": {
-            "ref": "op://Lab/Secrets/DNS_API_TOKEN"
+            "ref": "env://DNS_API_TOKEN"
           }
         }
       ]

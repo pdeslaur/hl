@@ -153,22 +153,8 @@ func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]b
 	// with a struct of other fields, as #Auth embeds its client's
 	// authentication among its options, or of hidden fields, as secrets are
 	// with their _key, which aren't options.
-	disjuncts := []cue.Value{v}
-	switch op, args := cue.Dereference(v).Expr(); op {
-	case cue.OrOp:
-		disjuncts = args
-	case cue.AndOp:
-		disjuncts = nil
-		for _, a := range args {
-			if aop, aargs := cue.Dereference(a).Expr(); aop == cue.OrOp {
-				disjuncts = append(disjuncts, aargs...)
-			} else {
-				disjuncts = append(disjuncts, a)
-			}
-		}
-	}
 	cueFields := map[string]cue.Value{}
-	for _, d := range disjuncts {
+	for _, d := range disjuncts(v) {
 		it, err := d.Fields(cue.Optional(true))
 		if err != nil {
 			return []string{fmt.Sprintf("%s: %v", label(path), err)}
@@ -262,4 +248,25 @@ func element(v cue.Value, sel cue.Selector) cue.Value {
 		}
 	}
 	return v.LookupPath(cue.MakePath(sel))
+}
+
+// disjuncts returns the structs v may be: itself, or each disjunct of a
+// disjunction, of a disjunction within one, as #PodmanSecret holds
+// #Secret's, or of a disjunction unified with other fields.
+func disjuncts(v cue.Value) []cue.Value {
+	switch op, args := cue.Dereference(v).Expr(); op {
+	case cue.OrOp:
+		var ds []cue.Value
+		for _, a := range args {
+			ds = append(ds, disjuncts(a)...)
+		}
+		return ds
+	case cue.AndOp:
+		var ds []cue.Value
+		for _, a := range args {
+			ds = append(ds, disjuncts(a)...)
+		}
+		return ds
+	}
+	return []cue.Value{v}
 }

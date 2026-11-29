@@ -23,7 +23,8 @@ services: dns01proxy: {
 	// Its cache's encryption key, which the key broker derives: a derived
 	// secret implies spiffe.
 	secrets: {
-		API_TOKEN: op: "op://Lab/Secrets/DNS_API_TOKEN"
+		// From hl's environment, not 1Password.
+		API_TOKEN: env: "DNS_API_TOKEN"
 		CACHE_KEY: derive: {}
 	}
 	containers: app: {
