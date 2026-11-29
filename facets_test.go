@@ -1,0 +1,57 @@
+package hl
+
+import (
+	"slices"
+	"testing"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
+	"cuelang.org/go/cue/load"
+
+	"github.com/pdeslaur/hl/modules"
+	_ "github.com/pdeslaur/hl/modules/registry"
+)
+
+// fields returns the regular fields of the definition #Service in the CUE
+// package in dir, optional ones included.
+func fields(t *testing.T, dir string) []string {
+	t.Helper()
+	insts := load.Instances([]string{"."}, &load.Config{Dir: dir})
+	if err := insts[0].Err; err != nil {
+		t.Fatal(err)
+	}
+	v := cuecontext.New().BuildInstance(insts[0])
+	if err := v.Err(); err != nil {
+		t.Fatal(err)
+	}
+	it, err := v.LookupPath(cue.ParsePath("#Service")).Fields(cue.Optional(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for it.Next() {
+		names = append(names, it.Selector().Unquoted())
+	}
+	return names
+}
+
+// TestFacets checks that #Service has a field for each registered facet,
+// and no other beside service.#Service's.
+func TestFacets(t *testing.T) {
+	core := fields(t, "modules/service")
+	var got []string
+	for _, f := range fields(t, ".") {
+		if !slices.Contains(core, f) {
+			got = append(got, f)
+		}
+	}
+	slices.Sort(got)
+	if want := modules.Facets(); !slices.Equal(got, want) {
+		t.Errorf("#Service's facet fields = %v, want the registered facets %v", got, want)
+	}
+	for _, f := range modules.Facets() {
+		if slices.Contains(core, f) {
+			t.Errorf("facet %s has the name of a field of service.#Service", f)
+		}
+	}
+}

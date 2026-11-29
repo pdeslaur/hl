@@ -38,7 +38,6 @@ type Service struct {
 	Net         Network                 `json:"net"`
 	Ports       []int                   `json:"ports"`
 	HTTPS       *HTTPS                  `json:"https,omitempty"`
-	Tailnet     *Tailnet                `json:"tailnet,omitempty"`
 	Files       map[string]File         `json:"files"`
 	Secrets     map[string]PodmanSecret `json:"secrets"`
 	Backup      *Backup                 `json:"backup,omitempty"`
@@ -57,6 +56,9 @@ type Service struct {
 	SMTP          *struct{}            `json:"smtp,omitempty"`
 	WireGuard     *WireGuard           `json:"wireguard,omitempty"`
 	Containers    map[string]Container `json:"containers"`
+	// Facets are the features set by fields of registered facets, such as
+	// tailnet, by field name.
+	Facets []modules.Facet `json:"-"`
 }
 
 // Credential mirrors #Service.credentials: a secret sealed to the host's TPM,
@@ -77,7 +79,6 @@ type Sidecars struct {
 	Caddy           string `json:"caddy"`
 	Cloudflared     string `json:"cloudflared"`
 	CloudflaredSVID string `json:"cloudflaredSVID"`
-	Tailscale       string `json:"tailscale"`
 	SMTPRelay       string `json:"smtpRelay"`
 	Ghostunnel      string `json:"ghostunnel"`
 	Keybroker       string `json:"keybroker"`
@@ -266,12 +267,6 @@ type ACMEDNS struct {
 // Cloudflare mirrors #ACMEDNS.cloudflare.
 type Cloudflare struct {
 	Token modules.Secret `json:"token"`
-}
-
-// Tailnet mirrors #Service.tailnet.
-type Tailnet struct {
-	Port    int            `json:"port"`
-	AuthKey modules.Secret `json:"authKey"`
 }
 
 // Tunnel mirrors #HTTPS.tunnel: a token or an id.
@@ -608,7 +603,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		return err
 	}
 	p.Credentials = creds
-	r := renderer{b: b, p: p, owner: s.Name + ":" + s.Name}
+	r := renderer{b: b, h: h, p: p, owner: s.Name + ":" + s.Name}
 	userMgr := bundle.Manager{Init: bundle.Systemd, User: s.Name}
 	systemMgr := bundle.Manager{Init: bundle.Systemd}
 
@@ -656,6 +651,11 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if s.WireGuard != nil {
 		s.renderWireGuard(&r, &systemMgr)
 	}
+	// The pod, which backups read the volumes of.
+	pd := &pod.Pod{Name: s.Name, TimeZone: s.TimeZone}
+	if err := s.buildPod(&r, pd); err != nil {
+		return err
+	}
 	if s.backsUp() {
 		// The repository's environment, which systemd reads as root for the
 		// backup and restore units. Its password is the service's own.
@@ -666,7 +666,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		}})
 		r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
 		r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
-		s.renderRestore(&r, &systemMgr)
+		s.renderRestore(&r, &systemMgr, pd)
 		if s.Backup.Offsite != nil {
 			s.renderOffsite(&r, &systemMgr)
 		}
@@ -712,7 +712,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 			Parts:   []bundle.Part{bundle.Text(a.Local)},
 		})
 	}
-	if err := s.renderPod(&r, &userMgr); err != nil {
+	if err := s.writePod(&r, pd, &userMgr); err != nil {
 		return err
 	}
 
@@ -759,9 +759,10 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	return nil
 }
 
-func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
+// buildPod adds the service's containers and volumes to pd, its sidecars and
+// its facets', and the files they read.
+func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 	p := r.p
-	pd := &pod.Pod{Name: s.Name, TimeZone: s.TimeZone}
 
 	names := s.containerNames()
 	volumes := s.namedVolumes()
@@ -1023,12 +1024,6 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 	}
 
-	if s.Tailnet != nil {
-		if err := s.renderTailnet(r, pd); err != nil {
-			return err
-		}
-	}
-
 	if s.SMTP != nil {
 		if _, ok := s.Containers["smtp"]; ok {
 			return fmt.Errorf("%s: container smtp has the name of the SMTP relay", s.Name)
@@ -1049,8 +1044,19 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		pd.Add(t)
 	}
 
-	// A container's file restarts its own unit, within the running pod; the
-	// pod's and the volumes' restart the pod.
+	svc := modules.Service{Name: s.Name, Host: r.h, Owner: r.owner, Config: p.Config, Pod: p.Pod}
+	for _, f := range s.Facets {
+		if err := f.Extend(svc, pd, r.b); err != nil {
+			return fmt.Errorf("%s: %w", s.Name, err)
+		}
+	}
+	return nil
+}
+
+// writePod writes the pod's quadlets. A container's file restarts its own
+// unit, within the running pod; the pod's and the volumes' restart the pod.
+func (s *Service) writePod(r *renderer, pd *pod.Pod, userMgr *bundle.Manager) error {
+	p := r.p
 	quadlets, err := pd.Render()
 	if err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
@@ -1420,6 +1426,7 @@ func (s *Service) volumeSource(p paths, source string) string {
 // renderer adds files, keeping the first error.
 type renderer struct {
 	b     *modules.Builder
+	h     modules.Host
 	p     paths
 	owner string
 	// containers are the units of the pod's containers.
@@ -1763,23 +1770,16 @@ func (s *Service) renderOffsite(r *renderer, systemMgr *bundle.Manager) {
 }
 
 // renderRestore renders the restore unit template, for the volumes backups
-// hold. Neither ~/.config, which hl writes on every apply, nor secrets, which
-// come from 1Password, are restored.
-func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager) {
+// hold: every volume of the pod outside noBackup, sidecars' included, such
+// as Caddy's certificates, so they aren't issued again. Neither ~/.config,
+// which hl writes on every apply, nor secrets, which come from 1Password, are
+// restored.
+func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager, pd *pod.Pod) {
 	var volumes []string
-	for _, v := range s.namedVolumes() {
+	for _, v := range pd.Volumes() {
 		if !slices.Contains(s.NoBackup, v) {
 			volumes = append(volumes, s.Name+"-"+v)
 		}
-	}
-	if s.HTTPS != nil {
-		// The Caddy sidecar's certificates, so they aren't issued again.
-		volumes = append(volumes, s.Name+"-caddy")
-	}
-	if s.Tailnet != nil {
-		// The tailscale sidecar's node, so it keeps its name and needs no new
-		// key.
-		volumes = append(volumes, s.Name+"-tailscale")
 	}
 	if len(volumes) == 0 {
 		return
@@ -1850,46 +1850,33 @@ func (s *Service) credentialLines() ([]credentialLine, error) {
 	return lines, nil
 }
 
-// renderTailnet adds the tailscale sidecar serving the service on the
-// tailnet, its volume holding the node, and the serve config proxying HTTPS
-// to the service's port. containerboot fills in ${TS_CERT_DOMAIN}, the
-// node's name on the tailnet.
-func (s *Service) renderTailnet(r *renderer, pd *pod.Pod) error {
-	p, t := r.p, s.Tailnet
-	if _, ok := s.Containers["tailscale"]; ok {
-		return fmt.Errorf("%s: container tailscale has the name of the tailnet's sidecar", s.Name)
+// UnmarshalJSON decodes a service, its facets from the fields of registered
+// facets, rejecting unknown fields.
+func (s *Service) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
 	}
-	key := s.Name + "-tailscale-authkey"
-	r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: key, Unit: p.Pod, Parts: []bundle.Part{{Secret: t.AuthKey.Bundle()}}})
-	serve, err := json.MarshalIndent(map[string]any{
-		"TCP": map[string]any{"443": map[string]bool{"HTTPS": true}},
-		"Web": map[string]any{"${TS_CERT_DOMAIN}:443": map[string]any{
-			"Handlers": map[string]any{"/": map[string]string{"Proxy": fmt.Sprintf("http://127.0.0.1:%d", t.Port)}},
-		}},
-	}, "", "  ")
+	var facets []modules.Facet
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		f, ok := modules.NewFacet(name)
+		if !ok {
+			continue
+		}
+		if err := modules.Strict(fields[name], f); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		facets = append(facets, f)
+		delete(fields, name)
+	}
+	rest, err := json.Marshal(fields)
 	if err != nil {
 		return err
 	}
-	r.file(p.Config+"/tailscale-serve.json", r.owner, string(serve)+"\n", s.Name+"-tailscale.service", nil)
-	pd.Volume("tailscale")
-	pd.Add(&pod.Container{
-		Image:          s.Sidecars.Tailscale,
-		AutoUpdate:     "registry",
-		Name:           s.Name + "-tailscale",
-		DropCapability: []string{"ALL"},
-		Environment: []string{
-			"TS_HOSTNAME=" + s.Name,
-			"TS_STATE_DIR=/var/lib/tailscale",
-			"TS_USERSPACE=true",
-			"TS_AUTH_ONCE=true",
-			"TS_SERVE_CONFIG=/config/serve.json",
-		},
-		NoNewPrivileges: true,
-		Secret:          []string{key + ",type=env,target=TS_AUTHKEY"},
-		Volume: []string{
-			s.Name + "-tailscale.volume:/var/lib/tailscale:z",
-			p.Config + "/tailscale-serve.json:/config/serve.json:ro,z",
-		},
-	})
+	type plain Service
+	if err := modules.Strict(rest, (*plain)(s)); err != nil {
+		return err
+	}
+	s.Facets = facets
 	return nil
 }

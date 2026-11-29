@@ -67,14 +67,14 @@
       "mode": "0755"
     },
     {
-      "path": "/home/site/.config/www",
-      "owner": "site:site",
-      "mode": "0755"
-    },
-    {
       "path": "/home/site/.local/share/containers/storage/volumes/site-keys",
       "owner": "site:site",
       "mode": "0700"
+    },
+    {
+      "path": "/home/site/.config/www",
+      "owner": "site:site",
+      "mode": "0755"
     }
   ],
   "files": [
@@ -136,6 +136,26 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/site-netns-bind.service"
+    },
+    {
+      "path": "/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup",
+      "owner": "site:site",
+      "mode": "0644",
+      "contents": "files/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup"
+    },
+    {
+      "path": "/home/site/.config/keybroker.env",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "contents": "files/home/site/.config/keybroker.env"
+    },
+    {
+      "path": "/home/site/.config/Caddyfile.proxy",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-proxy.service",
+      "contents": "files/home/site/.config/Caddyfile.proxy"
     },
     {
       "path": "/etc/restic-site.env",
@@ -225,26 +245,6 @@
       "owner": "site:site",
       "mode": "0644",
       "contents": "files/home/site/.config/www/style.css"
-    },
-    {
-      "path": "/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup",
-      "owner": "site:site",
-      "mode": "0644",
-      "contents": "files/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup"
-    },
-    {
-      "path": "/home/site/.config/keybroker.env",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-pod.service",
-      "contents": "files/home/site/.config/keybroker.env"
-    },
-    {
-      "path": "/home/site/.config/Caddyfile.proxy",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-proxy.service",
-      "contents": "files/home/site/.config/Caddyfile.proxy"
     },
     {
       "path": "/home/site/.config/containers/systemd/site.pod",
@@ -447,6 +447,32 @@
   "secrets": [
     {
       "user": "site",
+      "name": "site-caddy-cloudflare",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
+      "name": "site-tunnel-token",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
       "name": "TUNNEL_CREDENTIALS",
       "unit": "site-pod.service",
       "parts": [
@@ -489,32 +515,6 @@
           "secret": {
             "provider": "op",
             "ref": "op://Lab/Secrets/Site/TUNNEL_SECRET"
-          }
-        }
-      ]
-    },
-    {
-      "user": "site",
-      "name": "site-caddy-cloudflare",
-      "unit": "site-pod.service",
-      "parts": [
-        {
-          "secret": {
-            "provider": "op",
-            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
-          }
-        }
-      ]
-    },
-    {
-      "user": "site",
-      "name": "site-tunnel-token",
-      "unit": "site-pod.service",
-      "parts": [
-        {
-          "secret": {
-            "provider": "op",
-            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
           }
         }
       ]

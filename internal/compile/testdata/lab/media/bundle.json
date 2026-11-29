@@ -69,11 +69,6 @@
       "mode": "0755"
     },
     {
-      "path": "/home/media/.config/init",
-      "owner": "media:media",
-      "mode": "0755"
-    },
-    {
       "path": "/home/media/.local/share/containers/storage/volumes/media-inter",
       "owner": "media:media",
       "mode": "0700"
@@ -82,6 +77,11 @@
       "path": "/home/media/.local/share/containers/storage/volumes/media-vpn",
       "owner": "media:media",
       "mode": "0700"
+    },
+    {
+      "path": "/home/media/.config/init",
+      "owner": "media:media",
+      "mode": "0755"
     }
   ],
   "files": [
@@ -169,6 +169,32 @@
       "contents": "files/etc/systemd/system/media-wireguard.service"
     },
     {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup",
+      "owner": "media:media",
+      "mode": "0644",
+      "contents": "files/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup",
+      "owner": "media:media",
+      "mode": "0644",
+      "contents": "files/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup"
+    },
+    {
+      "path": "/home/media/.config/Caddyfile.proxy",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-proxy.service",
+      "contents": "files/home/media/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/media/.config/cloudflared.yml",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-cloudflared.service",
+      "contents": "files/home/media/.config/cloudflared.yml"
+    },
+    {
       "path": "/etc/restic-media.env",
       "owner": "root:root",
       "mode": "0600",
@@ -226,32 +252,6 @@
         "/etc/apparmor.d/media"
       ],
       "contents": "files/etc/apparmor.d/local/media"
-    },
-    {
-      "path": "/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup",
-      "owner": "media:media",
-      "mode": "0644",
-      "contents": "files/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup"
-    },
-    {
-      "path": "/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup",
-      "owner": "media:media",
-      "mode": "0644",
-      "contents": "files/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup"
-    },
-    {
-      "path": "/home/media/.config/Caddyfile.proxy",
-      "owner": "media:media",
-      "mode": "0644",
-      "unit": "media-proxy.service",
-      "contents": "files/home/media/.config/Caddyfile.proxy"
-    },
-    {
-      "path": "/home/media/.config/cloudflared.yml",
-      "owner": "media:media",
-      "mode": "0644",
-      "unit": "media-cloudflared.service",
-      "contents": "files/home/media/.config/cloudflared.yml"
     },
     {
       "path": "/home/media/.config/containers/systemd/media.pod",

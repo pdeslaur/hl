@@ -11,7 +11,6 @@ package hl
 import (
 	"list"
 
-	"github.com/pdeslaur/hl/modules/service"
 	"github.com/pdeslaur/hl/schema"
 )
 
@@ -28,7 +27,7 @@ import (
 	// over services whose condition is caught in a reference cycle, such as a
 	// service looking up hosts, silently skips the service. A service takes the
 	// lab's sidecar images, and its network's declaration as net.
-	services: [Name=string]: S=(service.#Service & {
+	services: [Name=string]: S=(#Service & {
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}

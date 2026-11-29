@@ -13,6 +13,8 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/load"
+
+	"github.com/pdeslaur/hl/modules"
 )
 
 // definitions loads every CUE definition under modules that names a
@@ -84,7 +86,42 @@ func TestOptionsMatch(t *testing.T) {
 		}
 		t.Run(id, func(t *testing.T) {
 			typ := reflect.TypeOf(Modules[id]()).Elem()
-			for _, problem := range compare("", def, typ, map[string]bool{"module": true}) {
+			// The root is always a struct: compared field by field even when it
+			// decodes itself, as a service does to find its facets.
+			for _, problem := range compareStruct("", def, typ, map[string]bool{"module": true}) {
+				t.Error(problem)
+			}
+		})
+	}
+}
+
+// TestFacetOptionsMatch checks each facet's Go struct against its field of
+// hl.#Service, as TestOptionsMatch does modules'.
+func TestFacetOptionsMatch(t *testing.T) {
+	insts := load.Instances([]string{"."}, &load.Config{Dir: "../.."})
+	if err := insts[0].Err; err != nil {
+		t.Fatal(err)
+	}
+	v := cuecontext.New().BuildInstance(insts[0])
+	if err := v.Err(); err != nil {
+		t.Fatal(err)
+	}
+	it, err := v.LookupPath(cue.ParsePath("#Service")).Fields(cue.Optional(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]cue.Value{}
+	for it.Next() {
+		fields[it.Selector().Unquoted()] = it.Value()
+	}
+	for _, name := range modules.Facets() {
+		t.Run(name, func(t *testing.T) {
+			def, ok := fields[name]
+			if !ok {
+				t.Fatalf("hl.#Service has no field %s", name)
+			}
+			f, _ := modules.NewFacet(name)
+			for _, problem := range compareStruct("", def, reflect.TypeOf(f).Elem(), nil) {
 				t.Error(problem)
 			}
 		})

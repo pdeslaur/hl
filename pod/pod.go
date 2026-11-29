@@ -73,6 +73,17 @@ func (p *Pod) Add(c *Container) { p.units = append(p.units, quadlet{container: c
 // Volume adds the named volume <Pod>-<name>.
 func (p *Pod) Volume(name string) { p.units = append(p.units, quadlet{volume: name}) }
 
+// Volumes returns the names of the named volumes, in the order added.
+func (p *Pod) Volumes() []string {
+	var names []string
+	for _, q := range p.units {
+		if q.container == nil {
+			names = append(names, q.volume)
+		}
+	}
+	return names
+}
+
 // Container returns the container named name, or nil.
 func (p *Pod) Container(name string) *Container {
 	for _, q := range p.units {
@@ -96,6 +107,17 @@ type Quadlet struct {
 // Render renders the pod, then its volumes and containers in the order
 // added.
 func (p *Pod) Render() ([]Quadlet, error) {
+	seen := map[string]bool{}
+	for _, q := range p.units {
+		file := p.Name + "-" + q.volume + ".volume"
+		if q.container != nil {
+			file = q.container.Name + ".container"
+		}
+		if seen[file] {
+			return nil, fmt.Errorf("%s is added twice", file)
+		}
+		seen[file] = true
+	}
 	var keys lines
 	keys.add("Network", p.Network)
 	keys.add("PodName", p.Name)

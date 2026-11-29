@@ -88,12 +88,17 @@ func (t Table) Decode(raw json.RawMessage) (Module, error) {
 	}
 
 	m := new()
-	dec := json.NewDecoder(bytes.NewReader(opts))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(m); err != nil {
+	if err := Strict(opts, m); err != nil {
 		return nil, fmt.Errorf("module %s: %w", id, err)
 	}
 	return m, nil
+}
+
+// Strict decodes data into v, rejecting unknown fields.
+func Strict(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
 }
 
 // Builder collects what one module instance adds to a bundle.
