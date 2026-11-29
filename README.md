@@ -96,7 +96,7 @@ Adding a module means writing Go and a CUE definition, and rebuilding `hl`. Appl
 ```
 cue.mod/module.cue          the CUE module github.com/pdeslaur/hl
 lab.cue                     package hl: #Lab, a whole spec's fields and its fleet-wide checks
-schema/                     package schema: #Host, #Platform, #Secret, #Artifact, #Network
+schema/                     package schema: #Host, #Platform, #Secret, #Artifact, #Network, #Sidecars
 modules/<name>/             package <name>: the module's CUE definitions, next to its Go code
 bastions/<provider>/        package <provider>: the bastion's CUE definition, next to its Go code
 <spec>/                     your spec, one package embedding hl.#Lab: hosts, networks, services
@@ -341,6 +341,12 @@ services: media: {
 		startTimeout: "5min"
 	}
 }
+```
+
+The containers hl adds to a pod (Caddy, cloudflared, ghostunnel, the key broker's, the relays) take their images from the lab's `sidecars`, `schema.#Sidecars`, whose defaults are hl's own images. A lab points one at a fork or a mirror for every service:
+
+```cue
+sidecars: ghostunnel: "mirror.example.com/ghostunnel:latest"
 ```
 
 ### What a service gets

@@ -30,6 +30,7 @@ type Service struct {
 	Name string `json:"name"`
 	// Host renders nothing here: hl.#Lab places the service by it.
 	Host        string                  `json:"host"`
+	Sidecars    Sidecars                `json:"sidecars"`
 	UID         int                     `json:"uid"`
 	Network     string                  `json:"network"`
 	Net         Network                 `json:"net"`
@@ -67,8 +68,17 @@ type Keybroker struct {
 	SPIFFEID string `json:"spiffeID"`
 }
 
-// keybrokerImage fetches the service's derived secrets.
-const keybrokerImage = "ghcr.io/pdeslaur/keybroker:latest"
+// Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
+type Sidecars struct {
+	Caddy           string `json:"caddy"`
+	Cloudflared     string `json:"cloudflared"`
+	CloudflaredSVID string `json:"cloudflaredSVID"`
+	SMTPRelay       string `json:"smtpRelay"`
+	Ghostunnel      string `json:"ghostunnel"`
+	Keybroker       string `json:"keybroker"`
+	MatrixRelay     string `json:"matrixRelay"`
+	OIDCRelay       string `json:"oidcRelay"`
+}
 
 // Spiffe mirrors #Service.spiffe. It renders nothing here: spire.#Entries
 // reads it.
@@ -197,12 +207,6 @@ type CloudflareSTS struct {
 	URL      string `json:"url"`
 	SPIFFEID string `json:"spiffeID"`
 }
-
-// The sidecars acting through cloudflare-sts.
-const (
-	cloudflaredSVIDImage = "ghcr.io/pdeslaur/cloudflared-svid:latest"
-	smtpRelayImage       = "ghcr.io/pdeslaur/smtp-relay:latest"
-)
 
 // Route mirrors #HTTPS.routes.
 type Route struct {
@@ -849,7 +853,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
 		quadlet(s.Name+"-proxy.container", s.containerUnit(containerSpec{
-			image:          "ghcr.io/pdeslaur/caddy-sso:latest",
+			image:          s.Sidecars.Caddy,
 			addCapability:  []string{"NET_BIND_SERVICE"},
 			autoUpdate:     "registry",
 			containerName:  s.Name + "-proxy",
@@ -870,7 +874,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				token := s.Name + "-tunnel-token"
 				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Op}}}})
 				quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
-					image:           "docker.io/cloudflare/cloudflared:latest",
+					image:           s.Sidecars.Cloudflared,
 					autoUpdate:      "registry",
 					containerName:   s.Name + "-cloudflared",
 					dropCapability:  []string{"ALL"},
@@ -893,7 +897,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				r.file(p.Config+"/cloudflared.yml", r.owner, text, s.Name+"-cloudflared.service", nil)
 				// The credentials live on a tmpfs of the container's own,
 				// owned by its user.
-				spec := s.workloadSidecar("cloudflared", cloudflaredSVIDImage, sts.SPIFFEID+":tunnel")
+				spec := s.workloadSidecar("cloudflared", s.Sidecars.CloudflaredSVID, sts.SPIFFEID+":tunnel")
 				spec.environment = append(spec.environment,
 					"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
 					"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")
@@ -912,7 +916,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		if err != nil {
 			return err
 		}
-		spec := s.workloadSidecar("smtp", smtpRelayImage, sts.SPIFFEID+":email")
+		spec := s.workloadSidecar("smtp", s.Sidecars.SMTPRelay, sts.SPIFFEID+":email")
 		quadlet(s.Name+"-smtp.container", s.containerUnit(spec))
 	}
 
@@ -971,7 +975,7 @@ func serverArgs(port, target int, allow []string) []string {
 func (s *Service) tunnel(name string, args []string) containerSpec {
 	args = append(args, "--use-workload-api-addr", "unix://"+spire.SocketDir+"/api.sock")
 	return containerSpec{
-		image:           "ghcr.io/pdeslaur/ghostunnel:latest",
+		image:           s.Sidecars.Ghostunnel,
 		autoUpdate:      "registry",
 		containerName:   s.Name + "-" + name,
 		dropCapability:  []string{"ALL"},
@@ -1122,7 +1126,7 @@ func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map
 	}, "\n")+"\n", r.p.Pod, nil)
 
 	u := s.containerUnit(containerSpec{
-		image: keybrokerImage,
+		image: s.Sidecars.Keybroker,
 		// Auto-updating it would restart the pod, which requires it: each
 		// start pulls a newer image instead.
 		autoUpdate:      "off",

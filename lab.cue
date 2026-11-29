@@ -20,13 +20,18 @@ import (
 #Lab: {
 	hosts: [string]: schema.#Host
 	networks: [string]: schema.#Network
+	// The images of the containers hl adds to services' pods.
+	sidecars: schema.#Sidecars
 	services: [string]: schema.#Module & {
 		// The host the service runs on. hl derives each host's services from it,
 		// never CUE: a comprehension over services whose condition is caught in
 		// a reference cycle, such as a service looking up hosts, silently skips
 		// the service.
 		host: string
+		// Modules adding containers take the lab's images.
+		sidecars?: _sidecars
 	}
+	let _sidecars = sidecars
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl
