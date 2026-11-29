@@ -1,0 +1,69 @@
+version: 1
+
+# The checks .github/workflows/ci.yaml runs. Each also runs after merging, so
+# the trunk cache pull requests start from stays filled.
+checks:
+  gofmt:
+    script: |
+      unformatted=$(gofmt -l .)
+      if [ -n "$unformatted" ]; then
+        echo "Not formatted with gofmt:"
+        echo "$unformatted"
+        exit 1
+      fi
+    trigger: [presubmit, postsubmit]
+
+  tidy:
+    cmd: go mod tidy -diff
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org]
+
+  vet:
+    cmd: go vet ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org]
+
+  staticcheck:
+    cmd: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org]
+
+  modernize:
+    cmd: go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org]
+
+  # gopls runs analyzers that vet and staticcheck don't, such as writestring.
+  # It prints its diagnostics but always exits zero.
+  gopls:
+    script: |
+      diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
+      if [ -n "$diagnostics" ]; then
+        echo "$diagnostics"
+        exit 1
+      fi
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org]
+
+  govulncheck:
+    cmd: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, vuln.go.dev]
+
+  # hl embeds the agent's builds, which aren't committed.
+  test:
+    steps:
+      - name: generate
+        cmd: go generate ./internal/agentbin
+      - name: test
+        cmd: go test -race ./...
+    timeout: 20m
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org]
