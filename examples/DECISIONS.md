@@ -17,7 +17,7 @@ The choices behind the examples, numbered by the lab where each first comes up. 
 - **Tailnet**: a `tailnet` facet (01.7) from `modules/tailscale` (`tailscale serve`, `<svc>.<tailnet>.ts.net`), like `tunnel`; shown in an example.
 - **02.3** Defaults through pattern constraints, plain CUE.
 - **02.4** One restic password per lab, derived per service.
-- **02.5** `hl.#Lab.sidecars`: a map of sidecar images with hl's defaults.
+- **02.5** `hl.#Lab.sidecars`: a map of sidecar images with hl's defaults, for the core service's sidecars; a facet's sidecar image is one of its options with a default (`tailnet.image`), which a lab overrides through a pattern constraint (01.7).
 - **03.1** VLAN interfaces are a capability (01.3), keyed by VLAN id; the platform's `netconfig` names the renderer (`netplan` or `networkmanager`); hosts may declare extra VLANs.
 - **03.2** A volume or `backup.repository` names its NFS share (`nfs: {export, ro}`), with the NAS server lab-level; the mount is a capability of the service's host (01.3), keyed by path; mount options on `nas`, overridable per host.
 - **03.3** `#Host.cert` dropped; domains are `lego`'s options.

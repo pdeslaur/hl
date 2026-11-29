@@ -7,6 +7,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/pod"
 )
 
 // stsACME answers DNS-01 challenges through cloudflare-sts.
@@ -545,64 +546,6 @@ func TestBackupRejectsUnknownFields(t *testing.T) {
 	}
 }
 
-// TestTailnet checks the tailscale sidecar: its auth key as a podman secret,
-// its node in a volume restores carry, and the serve config proxying to the
-// service's port.
-func TestTailnet(t *testing.T) {
-	s := &Service{
-		Name: "svc", UID: 2099,
-		Backup:     &Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}},
-		Tailnet:    &Tailnet{Port: 8080, AuthKey: modules.Secret{Env: "TS_KEY"}},
-		Sidecars:   Sidecars{Tailscale: "docker.io/tailscale/tailscale:stable"},
-		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Ordered{{Key: "/data", Value: "data"}}}},
-	}
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	mb := modules.NewBuilder(b, s.Name, map[string]string{})
-	if err := s.Render(h, mb); err != nil {
-		t.Fatal(err)
-	}
-	if err := mb.Err(); err != nil {
-		t.Fatal(err)
-	}
-	text := func(path string) string {
-		for _, f := range b.Files {
-			if f.Path == path {
-				var out string
-				for _, p := range f.Parts {
-					out += p.Text
-				}
-				return out
-			}
-		}
-		t.Fatalf("no file %s", path)
-		return ""
-	}
-	if serve := text("/home/svc/.config/tailscale-serve.json"); !strings.Contains(serve, `"Proxy": "http://127.0.0.1:8080"`) || !strings.Contains(serve, "${TS_CERT_DOMAIN}:443") {
-		t.Errorf("serve config:\n%s", serve)
-	}
-	if c := text("/home/svc/.config/containers/systemd/svc-tailscale.container"); !strings.Contains(c, "Secret=svc-tailscale-authkey,type=env,target=TS_AUTHKEY\n") || !strings.Contains(c, "Environment=TS_AUTH_ONCE=true\n") {
-		t.Errorf("sidecar:\n%s", c)
-	}
-	var secret *bundle.PodmanSecret
-	for i := range b.Secrets {
-		if b.Secrets[i].Name == "svc-tailscale-authkey" {
-			secret = &b.Secrets[i]
-		}
-	}
-	if secret == nil || len(secret.Parts) != 1 || secret.Parts[0].Secret == nil || secret.Parts[0].Secret.Provider != "env" || secret.Parts[0].Secret.Ref != "TS_KEY" {
-		t.Errorf("auth key secret = %+v", secret)
-	}
-	if restore := text(RestoreUnitFile("svc")); !strings.Contains(restore, "svc-tailscale") {
-		t.Errorf("restore unit doesn't carry the node's volume:\n%s", restore)
-	}
-
-	s.Containers["tailscale"] = Container{Image: "x.io/t"}
-	if err := renderService(t, s); err == nil || !strings.Contains(err.Error(), "container tailscale has the name of the tailnet's sidecar") {
-		t.Errorf("err = %v, want the name clash refused", err)
-	}
-}
-
 // TestHTTPSWithoutSpiffe checks that a service answering challenges with a
 // Cloudflare token needs no SPIFFE: Caddy gets the token as a podman secret
 // and no Workload API.
@@ -643,5 +586,71 @@ func TestHTTPSWithoutSpiffe(t *testing.T) {
 	}
 	if !strings.Contains(caddyfile, "tls admin@example.com {\n        dns cloudflare {env.CLOUDFLARE_API_TOKEN}\n") {
 		t.Errorf("Caddyfile:\n%s", caddyfile)
+	}
+}
+
+// sidecar is a facet adding a container with a volume.
+type sidecar struct {
+	Image string `json:"image"`
+}
+
+func (f *sidecar) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
+	p.Volume("side")
+	p.Add(&pod.Container{Name: s.Name + "-side", Image: f.Image, Volume: []string{s.Name + "-side.volume:/data"}})
+	return nil
+}
+
+func init() {
+	modules.Register("service.sidecar", func() any { return new(sidecar) })
+}
+
+// TestFacet checks a service's facets: decoded from their fields, unknown
+// fields rejected, adding to the pod, their volumes carried by restores, and
+// a container name clash refused.
+func TestFacet(t *testing.T) {
+	var s Service
+	if err := json.Unmarshal([]byte(`{"name": "svc", "uid": 2099, "sidecar": {"image": "x.io/s"}, "backup": {"repository": "/srv/backups", "password": {"op": "op://v/i/p"}}, "containers": {"app": {"image": "x.io/a"}}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Facets) != 1 || s.Facets[0].(*sidecar).Image != "x.io/s" {
+		t.Fatalf("facets = %+v", s.Facets)
+	}
+	if err := json.Unmarshal([]byte(`{"name": "svc", "sidecar": {"imag": "x.io/s"}}`), &s); err == nil || !strings.Contains(err.Error(), "imag") {
+		t.Errorf("err = %v, want the facet's unknown field named", err)
+	}
+	if err := json.Unmarshal([]byte(`{"name": "svc", "sidecars2": {}}`), &s); err == nil || !strings.Contains(err.Error(), "sidecars2") {
+		t.Errorf("err = %v, want the unknown field named", err)
+	}
+
+	s = Service{
+		Name: "svc", UID: 2099,
+		Backup:     &Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}},
+		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}},
+		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Ordered{{Key: "/data", Value: "data"}}}},
+	}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	mb := modules.NewBuilder(b, s.Name, map[string]string{})
+	if err := s.Render(h, mb); err != nil {
+		t.Fatal(err)
+	}
+	var restore string
+	containers := map[string]bool{}
+	for _, f := range b.Files {
+		if f.Path == RestoreUnitFile("svc") {
+			restore = f.Parts[0].Text
+		}
+		containers[f.Path] = true
+	}
+	if !containers["/home/svc/.config/containers/systemd/svc-side.container"] {
+		t.Error("no svc-side.container")
+	}
+	if !strings.Contains(restore, "svc-data") || !strings.Contains(restore, "svc-side") {
+		t.Errorf("restore unit doesn't carry the volumes:\n%s", restore)
+	}
+
+	s.Containers["side"] = Container{Image: "x.io/t"}
+	if err := renderService(t, &s); err == nil || !strings.Contains(err.Error(), "svc-side.container is added twice") {
+		t.Errorf("err = %v, want the name clash refused", err)
 	}
 }

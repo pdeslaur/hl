@@ -128,6 +128,13 @@
       "contents": "files/etc/systemd/system/dns01proxy-netns-bind.service"
     },
     {
+      "path": "/home/dns01proxy/.config/keybroker.env",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-pod.service",
+      "contents": "files/home/dns01proxy/.config/keybroker.env"
+    },
+    {
       "path": "/etc/restic-dns01proxy.env",
       "owner": "root:root",
       "mode": "0600",
@@ -166,13 +173,6 @@
       "mode": "0644",
       "unit": "dns01proxy-pod.service",
       "contents": "files/home/dns01proxy/.config/config.toml"
-    },
-    {
-      "path": "/home/dns01proxy/.config/keybroker.env",
-      "owner": "dns01proxy:dns01proxy",
-      "mode": "0644",
-      "unit": "dns01proxy-pod.service",
-      "contents": "files/home/dns01proxy/.config/keybroker.env"
     },
     {
       "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy.pod",

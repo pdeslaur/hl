@@ -11,8 +11,6 @@ package schema
 	caddy: *"ghcr.io/pdeslaur/caddy-sso:latest" | #Image
 	// Runs a Cloudflare tunnel from a token.
 	cloudflared: *"docker.io/cloudflare/cloudflared:latest" | #Image
-	// Serves a service on the tailnet.
-	tailscale: *"docker.io/tailscale/tailscale:stable" | #Image
 	// Runs a Cloudflare tunnel whose credentials come from cloudflare-sts.
 	cloudflaredSVID: *"ghcr.io/pdeslaur/cloudflared-svid:latest" | #Image
 	// Sends a service's email through cloudflare-sts.

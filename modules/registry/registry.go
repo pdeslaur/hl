@@ -17,6 +17,9 @@ import (
 	"github.com/pdeslaur/hl/modules/service"
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/modules/sshd"
+
+	// Facets, which register themselves.
+	_ "github.com/pdeslaur/hl/modules/tailscale"
 )
 
 // Modules is every module hl knows.

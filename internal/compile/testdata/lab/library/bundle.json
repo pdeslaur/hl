@@ -128,6 +128,13 @@
       "contents": "files/etc/systemd/system/library-netns-bind.service"
     },
     {
+      "path": "/home/library/.config/Caddyfile.proxy",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-proxy.service",
+      "contents": "files/home/library/.config/Caddyfile.proxy"
+    },
+    {
       "path": "/etc/restic-library.env",
       "owner": "root:root",
       "mode": "0600",
@@ -159,13 +166,6 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/library-restore@.service"
-    },
-    {
-      "path": "/home/library/.config/Caddyfile.proxy",
-      "owner": "library:library",
-      "mode": "0644",
-      "unit": "library-proxy.service",
-      "contents": "files/home/library/.config/Caddyfile.proxy"
     },
     {
       "path": "/home/library/.config/containers/systemd/library.pod",
