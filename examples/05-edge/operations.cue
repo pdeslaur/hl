@@ -9,7 +9,6 @@ import "github.com/pdeslaur/hl/modules/journal"
 for name in ["srv01", "srv02", "srv03"] {
 	hosts: (name): modules: "journal": journal.#Upload & {
 		url: "https://victorialogs.example.com:9443/insert/journald"
-		if hosts[name].platform.packages == "transactional" {selinux: true}
 	}
 }
 

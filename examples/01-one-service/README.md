@@ -27,7 +27,5 @@ hl logs whoami -f
 
 ## Not built yet
 
-- `hl.#Lab` and placement on the service (`DECISIONS.md` 01.1, 01.2).
-- Host modules from services' needs: here `netns` isn't needed, as the service has no macvlan (01.3).
+- Capabilities between services and hosts: here none, as the service has no macvlan and no backup (`DECISIONS.md` 01.3).
 - Optional backups and the warning (01.4).
-- Network kinds, the default one first (01.5).
