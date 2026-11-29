@@ -243,3 +243,10 @@ type Report struct {
 type Requester interface {
 	Needs() Needs
 }
+
+// Warner is a module whose options are valid but likely a mistake, such as
+// a service whose volumes no backup holds. hl check and hl plan print its
+// warnings.
+type Warner interface {
+	Warnings() []string
+}

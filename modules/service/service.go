@@ -4,6 +4,7 @@
 package service
 
 import (
+	"bytes"
 	"cmp"
 	"embed"
 	"encoding/json"
@@ -38,7 +39,7 @@ type Service struct {
 	HTTPS       *HTTPS                  `json:"https,omitempty"`
 	Files       map[string]File         `json:"files"`
 	Secrets     map[string]PodmanSecret `json:"secrets"`
-	Backup      Backup                  `json:"backup"`
+	Backup      *Backup                 `json:"backup,omitempty"`
 	NoBackup    []string                `json:"noBackup"`
 	Credentials map[string]Credential   `json:"credentials"`
 	AppArmor    *AppArmor               `json:"apparmor,omitempty"`
@@ -171,12 +172,58 @@ type Macvlan struct {
 	MTU  int `json:"mtu,omitempty"`
 }
 
-// Backup mirrors #Service.backup.
+// Backup mirrors #Service.backup: nil without one.
 type Backup struct {
+	// Declined is backup: false, the service acknowledging it keeps no
+	// backups.
+	Declined   bool            `json:"-"`
 	Repository string          `json:"repository"`
 	Password   modules.Secret  `json:"password"`
 	Offsite    *Offsite        `json:"offsite,omitempty"`
 	Report     *modules.Report `json:"report,omitempty"`
+}
+
+// UnmarshalJSON decodes backup: false as a declined backup, and a backup
+// block rejecting unknown fields, as the module's other options are.
+func (b *Backup) UnmarshalJSON(data []byte) error {
+	if string(bytes.TrimSpace(data)) == "false" {
+		*b = Backup{Declined: true}
+		return nil
+	}
+	type plain Backup
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode((*plain)(b))
+}
+
+// backsUp reports whether the service backs up.
+func (s *Service) backsUp() bool { return s.Backup != nil && !s.Backup.Declined }
+
+// Unbacked returns the named volumes no backup holds: all but those in
+// noBackup, for a service that doesn't back up.
+func (s *Service) Unbacked() []string {
+	if s.backsUp() {
+		return nil
+	}
+	var out []string
+	for _, v := range s.namedVolumes() {
+		if !slices.Contains(s.NoBackup, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Warnings warns of volumes no backup holds, unless the service declines
+// backups with backup: false.
+func (s *Service) Warnings() []string {
+	if s.Backup != nil {
+		return nil
+	}
+	if v := s.Unbacked(); len(v) > 0 {
+		return []string{fmt.Sprintf("service %s: no backup holds volumes %v; set backup, list them in noBackup, or set backup: false", s.Name, v)}
+	}
+	return nil
 }
 
 // Offsite mirrors #Service.backup.offsite.
@@ -496,12 +543,14 @@ func (s *Service) paths(h modules.Host) paths {
 		ReadyPath:          s.Name + "-network-ready.path",
 		Pod:                s.Name + "-pod.service",
 		ResticEnv:          "/etc/restic-" + s.Name + ".env",
-		Repository:         s.Backup.Repository + "/" + s.Name,
 		OffsiteEnv:         "/etc/restic-" + s.Name + "-offsite.env",
 		GCPCredentials:     "/etc/restic-" + s.Name + "-gcp.json",
 		CredentialsDir:     dir + "/credentials",
 		CredentialsService: s.Name + "-credentials.service",
 		CredentialsScript:  netns.CredentialsScript,
+	}
+	if s.backsUp() {
+		p.Repository = s.Backup.Repository + "/" + s.Name
 	}
 	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", m.VLAN)
@@ -512,12 +561,13 @@ func (s *Service) paths(h modules.Host) paths {
 }
 
 // Needs asks for a macvlan on a macvlan network, and restic for its
-// backup.
+// backup, if it backs up.
 func (s *Service) Needs() modules.Needs {
-	return modules.Needs{
-		Macvlan: s.Net.Macvlan != nil,
-		Restic:  &modules.Restic{Report: s.Backup.Report},
+	n := modules.Needs{Macvlan: s.Net.Macvlan != nil}
+	if s.backsUp() {
+		n.Restic = &modules.Restic{Report: s.Backup.Report}
 	}
+	return n
 }
 
 // Render adds everything the service needs on the host.
@@ -546,10 +596,12 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	systemMgr := bundle.Manager{Init: bundle.Systemd}
 
 	// dhclient configures the service's macvlan; restic backs it up.
+	b.Package("podman")
 	if macvlan {
-		b.Package("podman", "isc-dhcp-client", "restic")
-	} else {
-		b.Package("podman", "restic")
+		b.Package("isc-dhcp-client")
+	}
+	if s.backsUp() {
+		b.Package("restic")
 	}
 	b.User(bundle.User{Name: s.Name, UID: s.UID, GID: s.UID, Home: p.Home, Shell: "/bin/bash", Linger: true})
 	// The home holds files with secrets, readable by anyone who can reach
@@ -587,18 +639,20 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if s.WireGuard != nil {
 		s.renderWireGuard(&r, &systemMgr)
 	}
-	// The repository's environment, which systemd reads as root for the
-	// backup and restore units. Its password is the service's own.
-	b.File(bundle.File{Path: p.ResticEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
-		bundle.Text("RESTIC_REPOSITORY=" + p.Repository + "\nRESTIC_PASSWORD="),
-		{Secret: s.Backup.Password.HMAC(s.Name)},
-		bundle.Text("\n"),
-	}})
-	r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
-	r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
-	s.renderRestore(&r, &systemMgr)
-	if s.Backup.Offsite != nil {
-		s.renderOffsite(&r, &systemMgr)
+	if s.backsUp() {
+		// The repository's environment, which systemd reads as root for the
+		// backup and restore units. Its password is the service's own.
+		b.File(bundle.File{Path: p.ResticEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
+			bundle.Text("RESTIC_REPOSITORY=" + p.Repository + "\nRESTIC_PASSWORD="),
+			{Secret: s.Backup.Password.HMAC(s.Name)},
+			bundle.Text("\n"),
+		}})
+		r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
+		r.system("/etc/systemd/system/"+s.Name+"-backup.timer", "backup.timer.tmpl", "", &systemMgr)
+		s.renderRestore(&r, &systemMgr)
+		if s.Backup.Offsite != nil {
+			s.renderOffsite(&r, &systemMgr)
+		}
 	}
 
 	// Files for the containers, then the pod and its containers.
@@ -665,8 +719,10 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		// Fails until the holder and DHCP are up; the ready path waits for it.
 		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true})
 	}
+	if s.backsUp() {
+		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-backup.timer", OnChange: bundle.Start, Enable: true})
+	}
 	units = append(units, []bundle.Unit{
-		{Manager: systemMgr, Name: s.Name + "-backup.timer", OnChange: bundle.Start, Enable: true},
 		// Quadlet generates the pod's unit; its [Install] section enables it.
 		{Manager: userMgr, Name: p.Pod, OnChange: bundle.Restart, Main: true},
 		{Manager: userMgr, Name: "podman-auto-update.timer", OnChange: bundle.Restart, Enable: true},
@@ -674,7 +730,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	for _, c := range r.containers {
 		units = append(units, bundle.Unit{Manager: userMgr, Name: c, OnChange: bundle.Restart, PartOf: p.Pod})
 	}
-	if s.Backup.Offsite != nil {
+	if s.backsUp() && s.Backup.Offsite != nil {
 		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-offsite.timer", OnChange: bundle.Start, Enable: true})
 	}
 	if s.WireGuard != nil {

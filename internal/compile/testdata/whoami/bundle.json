@@ -11,8 +11,7 @@
     "netconfig": "netplan"
   },
   "packages": [
-    "podman",
-    "restic"
+    "podman"
   ],
   "users": [
     {
@@ -68,30 +67,6 @@
   ],
   "files": [
     {
-      "path": "/etc/restic-whoami.env",
-      "owner": "root:root",
-      "mode": "0600",
-      "contents": "files/etc/restic-whoami.env"
-    },
-    {
-      "path": "/etc/systemd/system/whoami-backup.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/whoami-backup.service"
-    },
-    {
-      "path": "/etc/systemd/system/whoami-backup.timer",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/whoami-backup.timer"
-    },
-    {
       "path": "/home/whoami/.config/containers/systemd/whoami.pod",
       "owner": "whoami:whoami",
       "mode": "0644",
@@ -136,14 +111,6 @@
     }
   ],
   "units": [
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "whoami-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
     {
       "manager": {
         "init": "systemd",

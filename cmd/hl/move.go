@@ -20,7 +20,7 @@ import (
 )
 
 func moveCmd(cfg *config) *cobra.Command {
-	var dryRun, oldHostGone bool
+	var dryRun, oldHostGone, discardData bool
 	cmd := &cobra.Command{
 		Use:   "move <service>",
 		Short: "Move a service, with its data, to the host the spec places it on",
@@ -40,7 +40,10 @@ new host; hl restore retries it.
 
 --old-host-gone skips the old host, for one that died: the new host restores
 the latest snapshot, at most about 6 hours old. Once the old host is back,
-hl remove cleans it up.`,
+hl remove cleans it up.
+
+A service with volumes no backup holds, outside noBackup, is refused:
+--discard-data moves it without them, leaving them on the old host.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -56,6 +59,13 @@ hl remove cleans it up.`,
 			b, err := compile.Service(s, name)
 			if err != nil {
 				return err
+			}
+			unbacked, err := compile.Unbacked(s, name)
+			if err != nil {
+				return err
+			}
+			if len(unbacked) > 0 && !discardData {
+				return fmt.Errorf("no backup holds %s's volumes %v, which moving would leave behind on the old host: back them up, or move it without them with --discard-data", name, unbacked)
 			}
 			// A service whose volumes backups don't hold has no data to move.
 			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) })
@@ -74,6 +84,7 @@ hl remove cleans it up.`,
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what moving would change, without changing anything")
 	cmd.Flags().BoolVar(&oldHostGone, "old-host-gone", false, "skip the old host and restore the latest snapshot")
+	cmd.Flags().BoolVar(&discardData, "discard-data", false, "move a service whose volumes no backup holds, leaving them behind")
 	return cmd
 }
 
