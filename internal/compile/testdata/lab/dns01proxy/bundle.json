@@ -168,33 +168,11 @@
       "contents": "files/home/dns01proxy/.config/config.toml"
     },
     {
-      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume",
-      "owner": "dns01proxy:dns01proxy",
-      "mode": "0644",
-      "unit": "dns01proxy-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "dns01proxy"
-      },
-      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume"
-    },
-    {
       "path": "/home/dns01proxy/.config/keybroker.env",
       "owner": "dns01proxy:dns01proxy",
       "mode": "0644",
       "unit": "dns01proxy-pod.service",
       "contents": "files/home/dns01proxy/.config/keybroker.env"
-    },
-    {
-      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-secrets.container",
-      "owner": "dns01proxy:dns01proxy",
-      "mode": "0644",
-      "unit": "dns01proxy-secrets.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "dns01proxy"
-      },
-      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy-secrets.container"
     },
     {
       "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy.pod",
@@ -206,6 +184,28 @@
         "user": "dns01proxy"
       },
       "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy.pod"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume"
+    },
+    {
+      "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-secrets.container",
+      "owner": "dns01proxy:dns01proxy",
+      "mode": "0644",
+      "unit": "dns01proxy-secrets.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "dns01proxy"
+      },
+      "contents": "files/home/dns01proxy/.config/containers/systemd/dns01proxy-secrets.container"
     },
     {
       "path": "/home/dns01proxy/.config/containers/systemd/dns01proxy-app.container",

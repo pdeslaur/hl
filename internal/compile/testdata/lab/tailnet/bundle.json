@@ -101,17 +101,6 @@
       "contents": "files/etc/systemd/system/tailnet-restore@.service"
     },
     {
-      "path": "/home/tailnet/.config/containers/systemd/tailnet-state.volume",
-      "owner": "tailnet:tailnet",
-      "mode": "0644",
-      "unit": "tailnet-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "tailnet"
-      },
-      "contents": "files/home/tailnet/.config/containers/systemd/tailnet-state.volume"
-    },
-    {
       "path": "/home/tailnet/.config/containers/systemd/tailnet.pod",
       "owner": "tailnet:tailnet",
       "mode": "0644",
@@ -121,6 +110,17 @@
         "user": "tailnet"
       },
       "contents": "files/home/tailnet/.config/containers/systemd/tailnet.pod"
+    },
+    {
+      "path": "/home/tailnet/.config/containers/systemd/tailnet-state.volume",
+      "owner": "tailnet:tailnet",
+      "mode": "0644",
+      "unit": "tailnet-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "tailnet"
+      },
+      "contents": "files/home/tailnet/.config/containers/systemd/tailnet-state.volume"
     },
     {
       "path": "/home/tailnet/.config/containers/systemd/tailnet-app.container",

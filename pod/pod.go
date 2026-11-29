@@ -1,0 +1,235 @@
+// Package pod is a service's pod: its containers, its named volumes and the
+// pod itself, rendered as quadlet units for the service's rootless podman.
+// Modules adding to a service change its Pod; the Pod renders its units.
+package pod
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/containers/podman/v5/pkg/systemd/parser"
+)
+
+// Line is one key of a unit file section. Repeated keys are repeated Lines.
+type Line struct{ Key, Value string }
+
+// Pod is a service's pod and the quadlet units around it.
+type Pod struct {
+	// Name names the pod, <Name>.pod, and prefixes its volumes.
+	Name string
+	// TimeZone, if set, is every container's TZ.
+	TimeZone string
+	// Network is the pod's Network= key: podman's default when empty.
+	Network string
+	// Unit is the pod's [Unit] section; Keys its [Pod] section, after
+	// Network and PodName.
+	Unit, Keys []Line
+
+	units []quadlet
+}
+
+// quadlet is a container or a named volume, in the order added.
+type quadlet struct {
+	container *Container
+	volume    string
+}
+
+// Health is a container's health check.
+type Health struct {
+	Cmd         string `json:"cmd"`
+	Interval    string `json:"interval,omitempty"`
+	Timeout     string `json:"timeout,omitempty"`
+	StartPeriod string `json:"startPeriod,omitempty"`
+	Retries     int    `json:"retries,omitempty"`
+}
+
+// Container is a container quadlet: the [Container] keys hl sets, rendered
+// in the order podman-systemd.unit(5) documents them, and the extra lines of
+// its [Unit] and [Service] sections.
+type Container struct {
+	// Name is the container's name and its unit's, <Name>.service.
+	Name string
+	// Detached keeps the container out of the pod and out of
+	// default.target: something else pulls it in.
+	Detached bool
+
+	Image, AutoUpdate, Entrypoint, Exec, Group string
+	Notify, User, RestartSec, Network, Pull    string
+	AddCapability, AddDevice, DropCapability   []string
+	Environment, EnvironmentFile               []string
+	Mount, Secret, Sysctl, Volume              []string
+	Health                                     *Health
+	NoNewPrivileges, Oneshot                   bool
+	StopTimeout                                int
+
+	// Unit is the [Unit] section; Service lines follow the restart policy.
+	Unit, Service []Line
+}
+
+// Add adds a container.
+func (p *Pod) Add(c *Container) { p.units = append(p.units, quadlet{container: c}) }
+
+// Volume adds the named volume <Pod>-<name>.
+func (p *Pod) Volume(name string) { p.units = append(p.units, quadlet{volume: name}) }
+
+// Container returns the container named name, or nil.
+func (p *Pod) Container(name string) *Container {
+	for _, q := range p.units {
+		if q.container != nil && q.container.Name == name {
+			return q.container
+		}
+	}
+	return nil
+}
+
+// Quadlet is a rendered unit file.
+type Quadlet struct {
+	// File is its name, such as web-app.container.
+	File string
+	Text string
+	// Container is the container's unit, such as web-app.service; empty for
+	// the pod and its volumes.
+	Container string
+}
+
+// Render renders the pod, then its volumes and containers in the order
+// added.
+func (p *Pod) Render() ([]Quadlet, error) {
+	var keys lines
+	keys.add("Network", p.Network)
+	keys.add("PodName", p.Name)
+	keys = append(keys, p.Keys...)
+	text, err := render(p.Unit, "Pod", keys, nil, true)
+	if err != nil {
+		return nil, err
+	}
+	out := []Quadlet{{File: p.Name + ".pod", Text: text}}
+	for _, q := range p.units {
+		if q.container == nil {
+			name := p.Name + "-" + q.volume
+			text, err := render(nil, "Volume", []Line{{"VolumeName", name}}, nil, true)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, Quadlet{File: name + ".volume", Text: text})
+			continue
+		}
+		c := q.container
+		text, err := render(c.Unit, "Container", p.keys(c), c.service(), !c.Detached)
+		if err != nil {
+			return nil, fmt.Errorf("container %s: %w", c.Name, err)
+		}
+		out = append(out, Quadlet{File: c.Name + ".container", Text: text, Container: c.Name + ".service"})
+	}
+	return out, nil
+}
+
+// render renders a unit: its [Unit] section, the main one, its [Service]
+// section and, if wanted, an [Install] section enabling it in
+// default.target. Empty sections are left out.
+func render(unit []Line, section string, main, service []Line, wanted bool) (string, error) {
+	f := parser.NewUnitFile()
+	add := func(group string, lines []Line) {
+		for _, l := range lines {
+			f.Add(group, l.Key, l.Value)
+		}
+	}
+	add("Unit", unit)
+	add(section, main)
+	add("Service", service)
+	if wanted {
+		f.Add("Install", "WantedBy", "default.target")
+	}
+	return f.ToString()
+}
+
+// keys returns the container's [Container] section.
+func (p *Pod) keys(c *Container) []Line {
+	var l lines
+	env := c.Environment
+	if p.TimeZone != "" {
+		env = append([]string{QuoteEnv("TZ=" + p.TimeZone)}, env...)
+	}
+	l.add("Image", c.Image)
+	l.add("AddCapability", c.AddCapability...)
+	l.add("AddDevice", c.AddDevice...)
+	if c.AutoUpdate != "off" {
+		l.add("AutoUpdate", c.AutoUpdate)
+	}
+	l.add("ContainerName", c.Name)
+	l.add("DropCapability", c.DropCapability...)
+	l.add("Entrypoint", c.Entrypoint)
+	l.add("Environment", env...)
+	l.add("EnvironmentFile", c.EnvironmentFile...)
+	l.add("Exec", c.Exec)
+	l.add("Group", c.Group)
+	if h := c.Health; h != nil {
+		l.add("HealthCmd", h.Cmd)
+		l.add("HealthInterval", h.Interval)
+		if h.Retries > 0 {
+			l.add("HealthRetries", strconv.Itoa(h.Retries))
+		}
+		l.add("HealthStartPeriod", h.StartPeriod)
+		l.add("HealthTimeout", h.Timeout)
+	}
+	l.add("Mount", c.Mount...)
+	l.add("Network", c.Network)
+	if c.NoNewPrivileges {
+		l.add("NoNewPrivileges", "true")
+	}
+	l.add("Notify", c.Notify)
+	if !c.Detached {
+		l.add("Pod", p.Name+".pod")
+	}
+	// A registry image is pulled when the container starts if the registry
+	// has a newer one, rather than waiting for the auto-update timer; podman
+	// starts the local image when the registry can't be reached.
+	pull := c.Pull
+	if c.AutoUpdate == "registry" {
+		pull = "newer"
+	}
+	l.add("Pull", pull)
+	l.add("Secret", c.Secret...)
+	if c.StopTimeout > 0 {
+		l.add("StopTimeout", strconv.Itoa(c.StopTimeout))
+	}
+	l.add("Sysctl", c.Sysctl...)
+	l.add("User", c.User)
+	l.add("Volume", c.Volume...)
+	return l
+}
+
+// service returns the container's [Service] section: restarted always, or
+// done once it exits successfully, until the pod stops, then its own lines.
+func (c *Container) service() []Line {
+	s := []Line{{"Restart", "always"}}
+	if c.RestartSec != "" {
+		s = append(s, Line{"RestartSec", c.RestartSec})
+	}
+	if c.Oneshot {
+		s = []Line{{"Type", "oneshot"}, {"RemainAfterExit", "yes"}}
+	}
+	return append(s, c.Service...)
+}
+
+// QuoteEnv quotes an environment entry whose value contains a space, as in
+// Environment="A=b c"; unquoted, the space would separate two entries.
+func QuoteEnv(v string) string {
+	if strings.Contains(v, " ") &&
+		!(strings.HasPrefix(v, `"`) && strings.HasSuffix(v, `"`)) {
+		return `"` + v + `"`
+	}
+	return v
+}
+
+// lines builds Lines, skipping empty values.
+type lines []Line
+
+func (l *lines) add(key string, values ...string) {
+	for _, v := range values {
+		if v != "" {
+			*l = append(*l, Line{key, v})
+		}
+	}
+}

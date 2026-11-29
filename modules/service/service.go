@@ -19,6 +19,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/netns"
 	"github.com/pdeslaur/hl/modules/spire"
+	"github.com/pdeslaur/hl/pod"
 )
 
 //go:embed *.tmpl
@@ -440,13 +441,7 @@ type AppArmor struct {
 }
 
 // Health mirrors #Container.health.
-type Health struct {
-	Cmd         string `json:"cmd"`
-	Interval    string `json:"interval,omitempty"`
-	Timeout     string `json:"timeout,omitempty"`
-	StartPeriod string `json:"startPeriod,omitempty"`
-	Retries     int    `json:"retries,omitempty"`
-}
+type Health = pod.Health
 
 // Auth mirrors #Auth.
 type Auth struct {
@@ -766,21 +761,12 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 
 func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	p := r.p
-	// A container's file restarts its own unit, within the running pod; the
-	// pod's and the volumes' restart the pod.
-	quadlet := func(file string, u unit) {
-		unit := p.Pod
-		if name, ok := strings.CutSuffix(file, ".container"); ok {
-			unit = name + ".service"
-			r.containers = append(r.containers, unit)
-		}
-		r.file(p.QuadletDir+"/"+file, r.owner, u.String(), unit, userMgr)
-	}
+	pd := &pod.Pod{Name: s.Name, TimeZone: s.TimeZone}
 
 	names := s.containerNames()
 	volumes := s.namedVolumes()
 	for _, v := range volumes {
-		quadlet(s.Name+"-"+v+".volume", volumeUnit(s.Name+"-"+v))
+		pd.Volume(v)
 	}
 	if err := s.renderNoBackup(r, volumes); err != nil {
 		return err
@@ -794,21 +780,20 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 	//
 	// Without a network, the pod is on podman's default, publishing its
 	// ports on the host's address.
-	var pod, podUnit []kv
 	switch {
 	case s.Net.Macvlan != nil:
-		pod = append(pod, kv{"Network", "ns:" + p.NetNS})
-		podUnit = []kv{{"Requires", p.ReadyService}, {"After", p.ReadyService}}
+		pd.Network = "ns:" + p.NetNS
+		pd.Unit = []pod.Line{{Key: "Requires", Value: p.ReadyService}, {Key: "After", Value: p.ReadyService}}
 	case s.Net.Host != nil:
-		pod = append(pod, kv{"Network", "host"})
+		pd.Network = "host"
 	}
-	pod = append(pod, kv{"PodName", s.Name}, kv{"PodmanArgs", "--exit-policy=continue"})
+	pd.Keys = append(pd.Keys, pod.Line{Key: "PodmanArgs", Value: "--exit-policy=continue"})
 	for _, port := range s.Ports {
-		pod = append(pod, kv{"PublishPort", fmt.Sprintf("%d:%d", port, port)})
+		pd.Keys = append(pd.Keys, pod.Line{Key: "PublishPort", Value: fmt.Sprintf("%d:%d", port, port)})
 	}
 	// Callees resolve to the loopback their tunnels listen on.
 	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
-		pod = append(pod, kv{"AddHost", callee + ":127.0.0.1"})
+		pd.Keys = append(pd.Keys, pod.Line{Key: "AddHost", Value: callee + ":127.0.0.1"})
 	}
 
 	// Each container's podman secrets and env files of derived secrets, and
@@ -840,18 +825,12 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 	}
 	if len(fetches) > 0 {
-		if err := s.renderFetch(r, quadlet, fetches); err != nil {
+		if err := s.renderFetch(r, pd, fetches); err != nil {
 			return err
 		}
 		fetch := s.Name + "-secrets.service"
-		podUnit = append(podUnit, kv{"Requires", fetch}, kv{"After", fetch})
+		pd.Unit = append(pd.Unit, pod.Line{Key: "Requires", Value: fetch}, pod.Line{Key: "After", Value: fetch})
 	}
-	quadlet(s.Name+".pod", unit{
-		unit:     podUnit,
-		section:  "Pod",
-		main:     pod,
-		wantedBy: "default.target",
-	})
 
 	for _, n := range names {
 		c := s.Containers[n]
@@ -882,7 +861,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		}
 		var env []string
 		for _, e := range c.Env {
-			env = append(env, quoteEnv(e.Key+"="+e.Value))
+			env = append(env, pod.QuoteEnv(e.Key+"="+e.Value))
 		}
 		// The agent's directory, like the ghostunnel sidecars': not
 		// relabeled.
@@ -896,37 +875,35 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		if c.JWTSVID != nil {
 			vols = append(vols, svid+":"+c.JWTSVID.Path+":ro")
 		}
-		spec := containerSpec{
-			image:           c.Image,
-			addCapability:   c.Caps.Add,
-			addDevice:       c.Devices,
-			autoUpdate:      c.AutoUpdate,
-			containerName:   s.Name + "-" + n,
-			dropCapability:  c.Caps.Drop,
-			entrypoint:      c.Entrypoint,
-			environment:     env,
-			environmentFile: envFiles[n],
-			exec:            c.Exec,
-			group:           c.Group,
-			health:          c.Health,
-			mount:           c.Mounts,
-			noNewPrivileges: c.NoNewPrivileges,
-			notify:          c.Notify,
-			oneshot:         c.Oneshot,
-			pod:             s.Name + ".pod",
-			secret:          podmanSecrets[n],
-			stopTimeout:     c.StopTimeout,
-			sysctl:          c.Sysctls,
-			user:            c.User,
-			volume:          vols,
+		spec := &pod.Container{
+			Image:           c.Image,
+			AddCapability:   c.Caps.Add,
+			AddDevice:       c.Devices,
+			AutoUpdate:      c.AutoUpdate,
+			Name:            s.Name + "-" + n,
+			DropCapability:  c.Caps.Drop,
+			Entrypoint:      c.Entrypoint,
+			Environment:     env,
+			EnvironmentFile: envFiles[n],
+			Exec:            c.Exec,
+			Group:           c.Group,
+			Health:          c.Health,
+			Mount:           c.Mounts,
+			NoNewPrivileges: c.NoNewPrivileges,
+			Notify:          c.Notify,
+			Oneshot:         c.Oneshot,
+			Secret:          podmanSecrets[n],
+			StopTimeout:     c.StopTimeout,
+			Sysctl:          c.Sysctls,
+			User:            c.User,
+			Volume:          vols,
 		}
-		u := s.containerUnit(spec)
 		if c.JWTSVID != nil {
-			u.service = append(u.service, kv{"ExecStartPre", spire.JWTSVID + " " + c.JWTSVID.Audience + " " + svid})
+			spec.Service = append(spec.Service, pod.Line{Key: "ExecStartPre", Value: spire.JWTSVID + " " + c.JWTSVID.Audience + " " + svid})
 		}
 		units := func(key string, containers []string) {
 			for _, d := range containers {
-				u.unit = append(u.unit, kv{key, s.Name + "-" + d + ".service"})
+				spec.Unit = append(spec.Unit, pod.Line{Key: key, Value: s.Name + "-" + d + ".service"})
 			}
 		}
 		units("Requires", c.Requires)
@@ -934,18 +911,18 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		units("Upholds", c.Upholds)
 		units("After", c.After)
 		if c.ReloadSignal != "" {
-			u.service = append(u.service, kv{"ExecReload", "/usr/bin/podman kill --signal " + c.ReloadSignal + " " + spec.containerName})
+			spec.Service = append(spec.Service, pod.Line{Key: "ExecReload", Value: "/usr/bin/podman kill --signal " + c.ReloadSignal + " " + spec.Name})
 		}
 		// Queued with --no-block: a container ordered after this one waits
 		// for ExecStartPost=, which would wait for its reload. "-" ignores
 		// the error for one that isn't running.
 		for _, d := range c.Reloads {
-			u.service = append(u.service, kv{"ExecStartPost", "-/usr/bin/systemctl --user --no-block reload " + s.Name + "-" + d + ".service"})
+			spec.Service = append(spec.Service, pod.Line{Key: "ExecStartPost", Value: "-/usr/bin/systemctl --user --no-block reload " + s.Name + "-" + d + ".service"})
 		}
 		if c.StartTimeout != "" {
-			u.service = append(u.service, kv{"TimeoutStartSec", c.StartTimeout})
+			spec.Service = append(spec.Service, pod.Line{Key: "TimeoutStartSec", Value: c.StartTimeout})
 		}
-		quadlet(fmt.Sprintf("%s-%s.container", s.Name, n), u)
+		pd.Add(spec)
 	}
 
 	if s.HTTPS != nil {
@@ -991,21 +968,20 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				return fmt.Errorf("%s: https.auth sets neither clientSecret nor clientAssertion", s.Name)
 			}
 		}
-		quadlet(s.Name+"-caddy.volume", volumeUnit(s.Name+"-caddy"))
-		quadlet(s.Name+"-proxy.container", s.containerUnit(containerSpec{
-			image:          s.Sidecars.Caddy,
-			addCapability:  []string{"NET_BIND_SERVICE"},
-			autoUpdate:     "registry",
-			containerName:  s.Name + "-proxy",
-			dropCapability: []string{"ALL"},
-			environment:    env,
-			exec:           "--config /etc/caddy/Caddyfile.proxy",
-			group:          "10001",
-			pod:            s.Name + ".pod",
-			secret:         secrets,
-			user:           "10001",
-			volume:         vols,
-		}))
+		pd.Volume("caddy")
+		pd.Add(&pod.Container{
+			Image:          s.Sidecars.Caddy,
+			AddCapability:  []string{"NET_BIND_SERVICE"},
+			AutoUpdate:     "registry",
+			Name:           s.Name + "-proxy",
+			DropCapability: []string{"ALL"},
+			Environment:    env,
+			Exec:           "--config /etc/caddy/Caddyfile.proxy",
+			Group:          "10001",
+			Secret:         secrets,
+			User:           "10001",
+			Volume:         vols,
+		})
 		if t := s.HTTPS.Tunnel; t != nil {
 			if _, ok := s.Containers["cloudflared"]; ok {
 				return fmt.Errorf("%s: container cloudflared has the name of the tunnel's sidecar", s.Name)
@@ -1013,18 +989,17 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			if t.Token != nil {
 				token := s.Name + "-tunnel-token"
 				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: t.Token.Bundle()}}})
-				quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
-					image:           s.Sidecars.Cloudflared,
-					autoUpdate:      "registry",
-					containerName:   s.Name + "-cloudflared",
-					dropCapability:  []string{"ALL"},
-					exec:            "tunnel --no-autoupdate run",
-					group:           "10001",
-					noNewPrivileges: true,
-					pod:             s.Name + ".pod",
-					secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
-					user:            "10001",
-				}))
+				pd.Add(&pod.Container{
+					Image:           s.Sidecars.Cloudflared,
+					AutoUpdate:      "registry",
+					Name:            s.Name + "-cloudflared",
+					DropCapability:  []string{"ALL"},
+					Exec:            "tunnel --no-autoupdate run",
+					Group:           "10001",
+					NoNewPrivileges: true,
+					Secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
+					User:            "10001",
+				})
 			} else {
 				sts, err := s.cloudflareSTS()
 				if err != nil {
@@ -1038,18 +1013,18 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				// The credentials live on a tmpfs of the container's own,
 				// owned by its user.
 				spec := s.workloadSidecar("cloudflared", s.Sidecars.CloudflaredSVID, sts.SPIFFEID+":tunnel")
-				spec.environment = append(spec.environment,
+				spec.Environment = append(spec.Environment,
 					"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
 					"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")
-				spec.mount = []string{"type=tmpfs,destination=/run/cloudflared,tmpfs-mode=0700,U=true"}
-				spec.volume = append(spec.volume, p.Config+"/cloudflared.yml:/etc/cloudflared/config.yml:ro,z")
-				quadlet(s.Name+"-cloudflared.container", s.containerUnit(spec))
+				spec.Mount = []string{"type=tmpfs,destination=/run/cloudflared,tmpfs-mode=0700,U=true"}
+				spec.Volume = append(spec.Volume, p.Config+"/cloudflared.yml:/etc/cloudflared/config.yml:ro,z")
+				pd.Add(spec)
 			}
 		}
 	}
 
 	if s.Tailnet != nil {
-		if err := s.renderTailnet(r, quadlet); err != nil {
+		if err := s.renderTailnet(r, pd); err != nil {
 			return err
 		}
 	}
@@ -1063,7 +1038,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			return err
 		}
 		spec := s.workloadSidecar("smtp", s.Sidecars.SMTPRelay, sts.SPIFFEID+":email")
-		quadlet(s.Name+"-smtp.container", s.containerUnit(spec))
+		pd.Add(spec)
 	}
 
 	tunnels, err := s.tunnels()
@@ -1071,7 +1046,22 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 		return err
 	}
 	for _, t := range tunnels {
-		quadlet(t.containerName+".container", s.containerUnit(t))
+		pd.Add(t)
+	}
+
+	// A container's file restarts its own unit, within the running pod; the
+	// pod's and the volumes' restart the pod.
+	quadlets, err := pd.Render()
+	if err != nil {
+		return fmt.Errorf("%s: %w", s.Name, err)
+	}
+	for _, q := range quadlets {
+		unit := p.Pod
+		if q.Container != "" {
+			unit = q.Container
+			r.containers = append(r.containers, unit)
+		}
+		r.file(p.QuadletDir+"/"+q.File, r.owner, q.Text, unit, userMgr)
 	}
 	return nil
 }
@@ -1080,11 +1070,11 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 // mTLS, forwarding to its app on 127.0.0.1, one more for each caller limited
 // to get, forwarding to the Caddy sidecar, and a client listening on
 // 127.0.0.1 for each service it calls.
-func (s *Service) tunnels() ([]containerSpec, error) {
+func (s *Service) tunnels() ([]*pod.Container, error) {
 	if err := s.checkTunnels(); err != nil {
 		return nil, err
 	}
-	var specs []containerSpec
+	var specs []*pod.Container
 	if m := s.MTLS; m != nil {
 		if allow := m.allow(); len(allow) > 0 {
 			specs = append(specs, s.tunnel("mtls", serverArgs(m.Port, m.Target, allow)))
@@ -1118,22 +1108,21 @@ func serverArgs(port, target int, allow []string) []string {
 // tunnel returns a ghostunnel sidecar running args. It obtains the service's
 // SVID from the host's SPIRE agent, through the socket's directory mounted
 // read-only and not relabeled: the agent's, not the service's.
-func (s *Service) tunnel(name string, args []string) containerSpec {
+func (s *Service) tunnel(name string, args []string) *pod.Container {
 	args = append(args, "--use-workload-api-addr", "unix://"+spire.SocketDir+"/api.sock")
-	return containerSpec{
-		image:           s.Sidecars.Ghostunnel,
-		autoUpdate:      "registry",
-		containerName:   s.Name + "-" + name,
-		dropCapability:  []string{"ALL"},
-		exec:            strings.Join(args, " "),
-		group:           "10001",
-		noNewPrivileges: true,
-		pod:             s.Name + ".pod",
+	return &pod.Container{
+		Image:           s.Sidecars.Ghostunnel,
+		AutoUpdate:      "registry",
+		Name:            s.Name + "-" + name,
+		DropCapability:  []string{"ALL"},
+		Exec:            strings.Join(args, " "),
+		Group:           "10001",
+		NoNewPrivileges: true,
 		// ghostunnel exits when it can't resolve its target, so it retries
 		// slower than systemd's start limit, 5 starts in 10s, until it can.
-		restartSec: "5s",
-		user:       "10001",
-		volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+		RestartSec: "5s",
+		User:       "10001",
+		Volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
 	}
 }
 
@@ -1153,25 +1142,24 @@ func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
 // cloudflare-sts as profile with the service's JWT-SVIDs, which it fetches
 // from the host's SPIRE agent, through the socket's directory mounted
 // read-only and not relabeled.
-func (s *Service) workloadSidecar(name, image, profile string) containerSpec {
-	return containerSpec{
-		image:          image,
-		autoUpdate:     "registry",
-		containerName:  s.Name + "-" + name,
-		dropCapability: []string{"ALL"},
-		environment: []string{
+func (s *Service) workloadSidecar(name, image, profile string) *pod.Container {
+	return &pod.Container{
+		Image:          image,
+		AutoUpdate:     "registry",
+		Name:           s.Name + "-" + name,
+		DropCapability: []string{"ALL"},
+		Environment: []string{
 			"BROKER_URL=" + s.CloudflareSTS.URL,
-			quoteEnv("PROFILE=" + profile),
+			pod.QuoteEnv("PROFILE=" + profile),
 			"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
 		},
-		group:           "10001",
-		noNewPrivileges: true,
-		pod:             s.Name + ".pod",
+		Group:           "10001",
+		NoNewPrivileges: true,
 		// It exits when the broker refuses it, so it retries slower than
 		// systemd's start limit, 5 starts in 10s.
-		restartSec: "5s",
-		user:       "10001",
-		volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+		RestartSec: "5s",
+		User:       "10001",
+		Volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
 	}
 }
 
@@ -1246,7 +1234,7 @@ func derivedEnvFile(line string) (fetchFile, error) {
 // the agent attests it as the service. As the container's root, which is the
 // service's uid, it writes files the service's containers read. It's part of
 // the pod: restarting the pod fetches them again.
-func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map[string]fetchFile) error {
+func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFile) error {
 	if s.Keybroker == nil {
 		return fmt.Errorf("%s: derived secrets need keybroker", s.Name)
 	}
@@ -1271,35 +1259,32 @@ func (s *Service) renderFetch(r *renderer, quadlet func(string, unit), files map
 		"FILES=" + string(js),
 	}, "\n")+"\n", r.p.Pod, nil)
 
-	u := s.containerUnit(containerSpec{
-		image: s.Sidecars.Keybroker,
+	pd.Add(&pod.Container{
+		Image: s.Sidecars.Keybroker,
+		// Out of the pod, which pulls it in.
+		Detached: true,
 		// Auto-updating it would restart the pod, which requires it: each
 		// start pulls a newer image instead.
-		autoUpdate:      "off",
-		pull:            "newer",
-		containerName:   s.Name + "-secrets",
-		dropCapability:  []string{"ALL"},
-		environmentFile: []string{settings},
-		exec:            "fetch",
-		group:           "0",
-		network:         "host",
-		noNewPrivileges: true,
-		oneshot:         true,
-		user:            "0",
-		volume: []string{
+		AutoUpdate:      "off",
+		Pull:            "newer",
+		Name:            s.Name + "-secrets",
+		DropCapability:  []string{"ALL"},
+		EnvironmentFile: []string{settings},
+		Exec:            "fetch",
+		Group:           "0",
+		Network:         "host",
+		NoNewPrivileges: true,
+		Oneshot:         true,
+		User:            "0",
+		Volume: []string{
 			spire.SocketDir + ":" + spire.SocketDir + ":ro",
 			s.secretsDir() + ":/secrets",
 		},
+		Unit: []pod.Line{{Key: "PartOf", Value: r.p.Pod}},
+		// The bind mount's source must exist. The fetch retries while the broker
+		// is unreachable, until the timeout fails the pod's start.
+		Service: []pod.Line{{Key: "ExecStartPre", Value: "/usr/bin/mkdir -p -m 0700 " + s.secretsDir()}, {Key: "TimeoutStartSec", Value: "5min"}},
 	})
-	u.unit = []kv{{"PartOf", r.p.Pod}}
-	// The bind mount's source must exist. The fetch retries while the broker
-	// is unreachable, until the timeout fails the pod's start.
-	u.service = append(u.service,
-		kv{"ExecStartPre", "/usr/bin/mkdir -p -m 0700 " + s.secretsDir()},
-		kv{"TimeoutStartSec", "5min"})
-	// The pod pulls it in.
-	u.wantedBy = ""
-	quadlet(s.Name+"-secrets.container", u)
 	return nil
 }
 
@@ -1430,95 +1415,6 @@ func (s *Service) volumeSource(p paths, source string) string {
 		return s.Name + "-" + source + ".volume"
 	}
 	return source
-}
-
-func volumeUnit(name string) unit {
-	return unit{section: "Volume", main: []kv{{"VolumeName", name}}, wantedBy: "default.target"}
-}
-
-// containerSpec holds the [Container] keys hl sets, rendered in the order
-// podman-systemd.unit(5) documents them.
-type containerSpec struct {
-	image, autoUpdate, containerName, entrypoint, exec, group string
-	notify, pod, user, restartSec, network, pull              string
-	addCapability, addDevice, dropCapability, environment     []string
-	environmentFile                                           []string
-	mount, secret, sysctl, volume                             []string
-	health                                                    *Health
-	noNewPrivileges                                           bool
-	oneshot                                                   bool
-	stopTimeout                                               int
-}
-
-// containerUnit renders a container of the service, sidecars included, in
-// the service's time zone.
-func (s *Service) containerUnit(c containerSpec) unit {
-	if s.TimeZone != "" {
-		c.environment = append([]string{quoteEnv("TZ=" + s.TimeZone)}, c.environment...)
-	}
-	return containerUnit(c)
-}
-
-func containerUnit(c containerSpec) unit {
-	var l lines
-	l.add("Image", c.image)
-	l.add("AddCapability", c.addCapability...)
-	l.add("AddDevice", c.addDevice...)
-	if c.autoUpdate != "off" {
-		l.add("AutoUpdate", c.autoUpdate)
-	}
-	l.add("ContainerName", c.containerName)
-	l.add("DropCapability", c.dropCapability...)
-	l.add("Entrypoint", c.entrypoint)
-	l.add("Environment", c.environment...)
-	l.add("EnvironmentFile", c.environmentFile...)
-	l.add("Exec", c.exec)
-	l.add("Group", c.group)
-	if h := c.health; h != nil {
-		l.add("HealthCmd", h.Cmd)
-		l.add("HealthInterval", h.Interval)
-		if h.Retries > 0 {
-			l.add("HealthRetries", strconv.Itoa(h.Retries))
-		}
-		l.add("HealthStartPeriod", h.StartPeriod)
-		l.add("HealthTimeout", h.Timeout)
-	}
-	l.add("Mount", c.mount...)
-	l.add("Network", c.network)
-	if c.noNewPrivileges {
-		l.add("NoNewPrivileges", "true")
-	}
-	l.add("Notify", c.notify)
-	l.add("Pod", c.pod)
-	// A registry image is pulled when the container starts if the registry has a
-	// newer one, rather than waiting for the auto-update timer; podman starts
-	// the local image when the registry can't be reached.
-	pull := c.pull
-	if c.autoUpdate == "registry" {
-		pull = "newer"
-	}
-	l.add("Pull", pull)
-	l.add("Secret", c.secret...)
-	if c.stopTimeout > 0 {
-		l.add("StopTimeout", strconv.Itoa(c.stopTimeout))
-	}
-	l.add("Sysctl", c.sysctl...)
-	l.add("User", c.user)
-	l.add("Volume", c.volume...)
-	service := []kv{{"Restart", "always"}}
-	if c.restartSec != "" {
-		service = append(service, kv{"RestartSec", c.restartSec})
-	}
-	if c.oneshot {
-		// Done once it exits successfully, until the pod stops.
-		service = []kv{{"Type", "oneshot"}, {"RemainAfterExit", "yes"}}
-	}
-	return unit{
-		section:  "Container",
-		main:     l,
-		service:  service,
-		wantedBy: "default.target",
-	}
 }
 
 // renderer adds files, keeping the first error.
@@ -1958,7 +1854,7 @@ func (s *Service) credentialLines() ([]credentialLine, error) {
 // tailnet, its volume holding the node, and the serve config proxying HTTPS
 // to the service's port. containerboot fills in ${TS_CERT_DOMAIN}, the
 // node's name on the tailnet.
-func (s *Service) renderTailnet(r *renderer, quadlet func(string, unit)) error {
+func (s *Service) renderTailnet(r *renderer, pd *pod.Pod) error {
 	p, t := r.p, s.Tailnet
 	if _, ok := s.Containers["tailscale"]; ok {
 		return fmt.Errorf("%s: container tailscale has the name of the tailnet's sidecar", s.Name)
@@ -1975,26 +1871,25 @@ func (s *Service) renderTailnet(r *renderer, quadlet func(string, unit)) error {
 		return err
 	}
 	r.file(p.Config+"/tailscale-serve.json", r.owner, string(serve)+"\n", s.Name+"-tailscale.service", nil)
-	quadlet(s.Name+"-tailscale.volume", volumeUnit(s.Name+"-tailscale"))
-	quadlet(s.Name+"-tailscale.container", s.containerUnit(containerSpec{
-		image:          s.Sidecars.Tailscale,
-		autoUpdate:     "registry",
-		containerName:  s.Name + "-tailscale",
-		dropCapability: []string{"ALL"},
-		environment: []string{
+	pd.Volume("tailscale")
+	pd.Add(&pod.Container{
+		Image:          s.Sidecars.Tailscale,
+		AutoUpdate:     "registry",
+		Name:           s.Name + "-tailscale",
+		DropCapability: []string{"ALL"},
+		Environment: []string{
 			"TS_HOSTNAME=" + s.Name,
 			"TS_STATE_DIR=/var/lib/tailscale",
 			"TS_USERSPACE=true",
 			"TS_AUTH_ONCE=true",
 			"TS_SERVE_CONFIG=/config/serve.json",
 		},
-		noNewPrivileges: true,
-		pod:             s.Name + ".pod",
-		secret:          []string{key + ",type=env,target=TS_AUTHKEY"},
-		volume: []string{
+		NoNewPrivileges: true,
+		Secret:          []string{key + ",type=env,target=TS_AUTHKEY"},
+		Volume: []string{
 			s.Name + "-tailscale.volume:/var/lib/tailscale:z",
 			p.Config + "/tailscale-serve.json:/config/serve.json:ro,z",
 		},
-	}))
+	})
 	return nil
 }

@@ -161,17 +161,6 @@
       "contents": "files/etc/systemd/system/exitnode-restore@.service"
     },
     {
-      "path": "/home/exitnode/.config/containers/systemd/exitnode-state.volume",
-      "owner": "exitnode:exitnode",
-      "mode": "0644",
-      "unit": "exitnode-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "exitnode"
-      },
-      "contents": "files/home/exitnode/.config/containers/systemd/exitnode-state.volume"
-    },
-    {
       "path": "/home/exitnode/.config/containers/systemd/exitnode.pod",
       "owner": "exitnode:exitnode",
       "mode": "0644",
@@ -181,6 +170,17 @@
         "user": "exitnode"
       },
       "contents": "files/home/exitnode/.config/containers/systemd/exitnode.pod"
+    },
+    {
+      "path": "/home/exitnode/.config/containers/systemd/exitnode-state.volume",
+      "owner": "exitnode:exitnode",
+      "mode": "0644",
+      "unit": "exitnode-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "exitnode"
+      },
+      "contents": "files/home/exitnode/.config/containers/systemd/exitnode-state.volume"
     },
     {
       "path": "/home/exitnode/.config/containers/systemd/exitnode-node.container",

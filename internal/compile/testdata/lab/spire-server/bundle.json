@@ -182,6 +182,23 @@
       "contents": "files/home/spire-server/.config/entries.json"
     },
     {
+      "path": "/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "contents": "files/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup"
+    },
+    {
+      "path": "/home/spire-server/.config/containers/systemd/spire-server.pod",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "unit": "spire-server-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "spire-server"
+      },
+      "contents": "files/home/spire-server/.config/containers/systemd/spire-server.pod"
+    },
+    {
       "path": "/home/spire-server/.config/containers/systemd/spire-server-data.volume",
       "owner": "spire-server:spire-server",
       "mode": "0644",
@@ -213,23 +230,6 @@
         "user": "spire-server"
       },
       "contents": "files/home/spire-server/.config/containers/systemd/spire-server-admin.volume"
-    },
-    {
-      "path": "/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup",
-      "owner": "spire-server:spire-server",
-      "mode": "0644",
-      "contents": "files/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup"
-    },
-    {
-      "path": "/home/spire-server/.config/containers/systemd/spire-server.pod",
-      "owner": "spire-server:spire-server",
-      "mode": "0644",
-      "unit": "spire-server-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "spire-server"
-      },
-      "contents": "files/home/spire-server/.config/containers/systemd/spire-server.pod"
     },
     {
       "path": "/home/spire-server/.config/containers/systemd/spire-server-app.container",

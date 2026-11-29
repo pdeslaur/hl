@@ -161,15 +161,11 @@
       "contents": "files/etc/systemd/system/library-restore@.service"
     },
     {
-      "path": "/home/library/.config/containers/systemd/library-config.volume",
+      "path": "/home/library/.config/Caddyfile.proxy",
       "owner": "library:library",
       "mode": "0644",
-      "unit": "library-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "library"
-      },
-      "contents": "files/home/library/.config/containers/systemd/library-config.volume"
+      "unit": "library-proxy.service",
+      "contents": "files/home/library/.config/Caddyfile.proxy"
     },
     {
       "path": "/home/library/.config/containers/systemd/library.pod",
@@ -181,6 +177,17 @@
         "user": "library"
       },
       "contents": "files/home/library/.config/containers/systemd/library.pod"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-config.volume",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-config.volume"
     },
     {
       "path": "/home/library/.config/containers/systemd/library-accounts.container",
@@ -203,13 +210,6 @@
         "user": "library"
       },
       "contents": "files/home/library/.config/containers/systemd/library-app.container"
-    },
-    {
-      "path": "/home/library/.config/Caddyfile.proxy",
-      "owner": "library:library",
-      "mode": "0644",
-      "unit": "library-proxy.service",
-      "contents": "files/home/library/.config/Caddyfile.proxy"
     },
     {
       "path": "/home/library/.config/containers/systemd/library-caddy.volume",
