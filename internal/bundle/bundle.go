@@ -59,6 +59,9 @@ type Platform struct {
 	// LSM is the security module the host enforces, which modules adapt to:
 	// "apparmor", "selinux" or "none". The agent ignores it.
 	LSM LSM `json:"lsm"`
+	// NetConfig configures the host's network: "netplan" or
+	// "networkmanager"; empty where hl leaves it alone. The agent ignores it.
+	NetConfig string `json:"netconfig,omitempty"`
 }
 
 // Bundle is everything hl installs on one host, with secrets and downloaded

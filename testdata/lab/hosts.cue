@@ -73,7 +73,7 @@ for name in ["pi01", "pi02"] {
 }
 
 hosts: pi01: {
-	platform: schema.#RaspberryPi
+	platform: schema.#Ubuntu & {arch: "arm64"}
 	modules: {
 		vlans: netplan.#Netplan & {
 			vlans: [for n in networks if n.macvlan.vlan != _|_ {
@@ -165,7 +165,7 @@ hosts: pi02: {
 // A cloud instance with no public SSH, reached through its provider's bastion,
 // forwarding HTTPS to a peer over WireGuard.
 hosts: relay: {
-	platform: schema.#VPS
+	platform: schema.#Ubuntu & {arch: "arm64"}
 	ssh: {
 		host: "10.20.0.10"
 		user: "ubuntu"

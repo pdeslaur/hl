@@ -11,7 +11,7 @@ import (
 hl.#Lab
 
 hosts: pi: {
-	platform: schema.#RaspberryPi
+	platform: schema.#Ubuntu & {arch: "arm64"}
 	ssh: host: "pi.example.com"
 	cert: domains: []
 	modules: time: chrony.#Chrony & {servers: ["time.example.com"]}
