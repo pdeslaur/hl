@@ -37,8 +37,12 @@ checks:
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
+  # Through go vet, which caches each package's analysis in $GOCACHE: unchanged
+  # packages aren't analyzed again.
   modernize:
-    cmd: go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0 ./...
+    script: |
+      GOBIN=/tmp/bin go install golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0
+      go vet -vettool=/tmp/bin/modernize ./...
     trigger: [presubmit, postsubmit]
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
@@ -63,13 +67,19 @@ checks:
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com, vuln.go.dev]
 
-  # hl embeds the agent's builds, which aren't committed.
+  # hl embeds the agent's builds, which aren't committed. The gobuild cache adds
+  # -count=1 to GOFLAGS, which turns off Go's test cache; without it, a package
+  # whose code and inputs haven't changed reuses its last result. The tests
+  # are hermetic: no network, a fake 1Password, a local transport.
   test:
     steps:
       - name: generate
         cmd: go generate ./internal/agentbin
       - name: test
-        cmd: go test -race ./...
+        script: |
+          GOFLAGS=$(echo "$GOFLAGS" | sed 's/-count=1//')
+          export GOFLAGS
+          go test -race ./...
     timeout: 20m
     trigger: [presubmit, postsubmit]
     network:
