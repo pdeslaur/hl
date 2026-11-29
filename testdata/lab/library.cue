@@ -13,6 +13,8 @@ services: library: {
 		domains: ["library.example.com"]
 		// Its apps read ahead, then stop reading for a while.
 		writeIdle: "5m"
+		// Caddy's own CA, which its apps trust.
+		acme: internal: {}
 		auth: {
 			clientID:        "00000000-0000-0000-0000-000000000005"
 			clientAssertion: "spiffe"

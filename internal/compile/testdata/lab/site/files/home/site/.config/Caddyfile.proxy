@@ -71,11 +71,8 @@ www.example.org, example.org {
 </body>
 </html>` {http.error.status_code}
     }
-    tls {
-        dns cloudflare_sts {
-            url https://cloudflare-sts.example.com
-            profile spiffe://example.com/svc/site:acme
-        }
+    tls admin@example.org {
+        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
     }
 }
 

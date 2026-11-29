@@ -35,5 +35,5 @@ hl backup vaultwarden
 
 ## Not built yet
 
-- `acme.dns` providers without cloudflare-sts, and Caddy's internal CA (02.2); the sidecar image with `caddy-dns/cloudflare`.
+- `acme.dns.generic` (02.2); the sidecar image with `caddy-dns/cloudflare`.
 - Neutral `https` and `proxy` (02.2b).

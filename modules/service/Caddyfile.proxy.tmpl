@@ -174,12 +174,19 @@
 </body>
 </html>` {http.error.status_code}
     }
-    tls {
+{{- if .ACME.Internal}}
+    tls internal
+{{- else}}
+    tls{{with .ACME.Email}} {{.}}{{end}} {
+{{- if .STS}}
         dns cloudflare_sts {
-            url {{.BrokerURL}}
-            profile {{.ACMEProfile}}
+            url {{.STS.URL}}
+            profile {{.STS.SPIFFEID}}:acme
         }
-{{- with .ACMEDNS}}{{if .Resolvers}}
+{{- else}}
+        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+{{- end}}
+{{- with .ACME.DNS}}{{if .Resolvers}}
         resolvers{{range .Resolvers}} {{.}}{{end}}
 {{- end}}{{if .PropagationDelay}}
         propagation_delay {{.PropagationDelay}}
@@ -187,6 +194,7 @@
         propagation_timeout {{.PropagationTimeout}}
 {{- end}}{{end}}
     }
+{{- end}}
 }
 {{- range $l := .Limited}}
 {{- if $l.Get}}

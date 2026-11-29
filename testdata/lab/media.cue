@@ -28,8 +28,9 @@ services: media: {
 		// Its forwarder carries TCP alone.
 		http3:     false
 		writeIdle: "10m"
-		// The VPN's DNS lags behind the zone's.
-		acmeDNS: {
+		// Through cloudflare-sts. The VPN's DNS lags behind the zone's.
+		acme: dns: {
+			cloudflareSTS: {}
 			resolvers: ["1.1.1.1"]
 			propagationDelay:   "2m"
 			propagationTimeout: "60m"
