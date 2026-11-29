@@ -27,7 +27,7 @@ const (
 	yellow = "\x1b[33m"
 )
 
-// minWidth is the narrowest host column: a short name, like rasp01.
+// minWidth is the narrowest host column: a short name, like node01.
 const minWidth = 6
 
 // Handler writes records as lines to a writer.
