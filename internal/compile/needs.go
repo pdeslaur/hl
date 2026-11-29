@@ -6,6 +6,7 @@ import (
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/netns"
+	"github.com/pdeslaur/hl/modules/podman"
 	"github.com/pdeslaur/hl/modules/registry"
 	"github.com/pdeslaur/hl/modules/restic"
 )
@@ -48,11 +49,12 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 // requests contradicting each other fail, naming both requesters.
 func provide(reqs []request, shims []string) ([]instance, error) {
 	var (
-		macvlan, backups bool
-		report           *modules.Report
-		reporter         string
+		pods, macvlan, backups bool
+		report                 *modules.Report
+		reporter               string
 	)
 	for _, r := range reqs {
+		pods = pods || r.needs.Podman
 		macvlan = macvlan || r.needs.Macvlan
 		if r.needs.Restic == nil {
 			continue
@@ -67,6 +69,9 @@ func provide(reqs []request, shims []string) ([]instance, error) {
 	}
 
 	var out []instance
+	if pods {
+		out = append(out, instance{"podman", &podman.Podman{}})
+	}
 	if macvlan || len(shims) > 0 {
 		out = append(out, instance{"netns", &netns.Netns{Shims: shims}})
 	}

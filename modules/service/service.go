@@ -560,10 +560,10 @@ func (s *Service) paths(h modules.Host) paths {
 	return p
 }
 
-// Needs asks for a macvlan on a macvlan network, and restic for its
+// Needs asks for podman, a macvlan on a macvlan network, and restic for its
 // backup, if it backs up.
 func (s *Service) Needs() modules.Needs {
-	n := modules.Needs{Macvlan: s.Net.Macvlan != nil}
+	n := modules.Needs{Podman: true, Macvlan: s.Net.Macvlan != nil}
 	if s.backsUp() {
 		n.Restic = &modules.Restic{Report: s.Backup.Report}
 	}

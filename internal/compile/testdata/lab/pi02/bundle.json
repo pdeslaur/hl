@@ -15,6 +15,7 @@
     "nfs-client",
     "jq",
     "chrony",
+    "podman",
     "dhcp-client",
     "restic"
   ],

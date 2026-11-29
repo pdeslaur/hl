@@ -10,7 +10,23 @@
     "lsm": "apparmor",
     "netconfig": "networkmanager"
   },
+  "packages": [
+    "podman"
+  ],
   "dirs": null,
-  "files": null,
+  "files": [
+    {
+      "path": "/etc/systemd/user/podman.socket",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.socket"
+    },
+    {
+      "path": "/etc/systemd/user/podman.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.service"
+    }
+  ],
   "units": null
 }

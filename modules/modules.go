@@ -218,6 +218,8 @@ func Render(t *template.Template, name string, data any) (string, error) {
 // on a host and renders the host modules providing them, picked by the
 // host's platform.
 type Needs struct {
+	// Podman asks for rootless podman, which every service runs on.
+	Podman bool
 	// Macvlan asks for macvlans on the host's link: a network namespace of
 	// the service's own, its address from DHCP.
 	Macvlan bool
