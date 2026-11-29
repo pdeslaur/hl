@@ -31,6 +31,15 @@ const (
 	Transactional PackageManager = "transactional"
 )
 
+// LSM is a Linux security module a host enforces.
+type LSM string
+
+const (
+	AppArmor LSM = "apparmor"
+	SELinux  LSM = "selinux"
+	NoLSM    LSM = "none"
+)
+
 // InitDDir holds BusyBox init scripts. A script's presence enables it:
 // init runs every S* script at boot.
 const InitDDir = "/etc/init.d"
@@ -47,6 +56,9 @@ type Platform struct {
 	// Packages installs the packages bundles need; empty on a host without a
 	// package manager.
 	Packages PackageManager `json:"packages,omitempty"`
+	// LSM is the security module the host enforces, which modules adapt to:
+	// "apparmor", "selinux" or "none". The agent ignores it.
+	LSM LSM `json:"lsm"`
 }
 
 // Bundle is everything hl installs on one host, with secrets and downloaded

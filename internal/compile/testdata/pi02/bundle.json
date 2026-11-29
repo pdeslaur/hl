@@ -6,7 +6,8 @@
     "stateDir": "/var/lib/hl",
     "init": "systemd",
     "sudo": true,
-    "packages": "transactional"
+    "packages": "transactional",
+    "lsm": "selinux"
   },
   "packages": [
     "restic",

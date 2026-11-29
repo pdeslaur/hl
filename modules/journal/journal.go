@@ -31,17 +31,16 @@ const svidDir = "/run/journal-upload"
 
 // Upload mirrors #Upload.
 type Upload struct {
-	URL     string `json:"url"`
-	Name    string `json:"name"`
-	Unit    string `json:"unit"`
-	SELinux bool   `json:"selinux"`
+	URL  string `json:"url"`
+	Name string `json:"name"`
+	Unit string `json:"unit"`
 }
 
 // Render installs systemd-journal-upload and a drop-in for its unit that
 // fetches the unit's SVID before each start and authenticates with it, and
 // a timer restarting it every 12 hours. A changed drop-in restarts it, which
 // resumes from its saved cursor.
-// With SELinux, it also installs a policy module labeling the server's port
+// On a host enforcing SELinux, it also installs a policy module labeling the server's port
 // as journal-remote's, the one port the policy lets journal-upload reach,
 // and the SVID's directory as its state, which it may read.
 func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
@@ -50,7 +49,7 @@ func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
 	}
 	system := bundle.Manager{Init: bundle.Systemd}
 	b.Package("systemd-journal-remote")
-	if u.SELinux {
+	if h.Platform.LSM == bundle.SELinux {
 		if err := u.selinux(b); err != nil {
 			return err
 		}
