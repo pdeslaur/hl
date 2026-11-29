@@ -9,7 +9,8 @@ import (
 hl.#Lab
 
 hosts: pi: {
-	platform: schema.#RaspberryPi
+	// Raspberry Pi OS: Debian, its network managed by NetworkManager.
+	platform: schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}
 	ssh: host: "pi.example.com"
 }
 

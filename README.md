@@ -127,12 +127,13 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 	sudo:     *false | bool   // run the agent through sudo
 	packages?: "apt" | "transactional" // absent: no package manager
 	lsm:      "apparmor" | "selinux" | "none" // the security module modules adapt to
+	netconfig?: "netplan" | "networkmanager" // absent: hl leaves the network alone
 }
 
 #JetKVM:      #Platform & {arch: "arm", stateDir: "/userdata/hl", init: "initd", lsm: "none"}
-#RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt", lsm: "apparmor"}
-#VPS:         #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt", lsm: "apparmor"}
-#MicroOS:     #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "transactional", lsm: "selinux"}
+#Debian:      #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt", lsm: "apparmor", netconfig: _}
+#Ubuntu:      #Debian & {netconfig: "netplan"}
+#MicroOS:     #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "transactional", lsm: "selinux", netconfig: "networkmanager"}
 
 #Host: {
 	platform: #Platform
@@ -375,19 +376,20 @@ Some services need the whole fleet: dns01proxy needs an account per host `cert`,
 
 ## Platforms
 
-| | `schema.#RaspberryPi` | `schema.#VPS` | `schema.#MicroOS` | `schema.#JetKVM` |
+| | `schema.#Debian` | `schema.#Ubuntu` | `schema.#MicroOS` | `schema.#JetKVM` |
 |-|---------|-----|---------|----------|
-| Architecture | linux/arm64 | linux/arm64 | the host's | linux/arm/v7 |
-| Access | SSH, then sudo | SSH through a bastion, then sudo | SSH, then sudo | SSH as root (Developer Mode) |
+| Architecture | the host's | the host's | the host's | linux/arm/v7 |
+| Access | SSH, then sudo | SSH, then sudo | SSH, then sudo | SSH as root (Developer Mode) |
 | Init | systemd | systemd | systemd | BusyBox init, `/etc/init.d/S*` scripts |
 | Packages | apt | apt | transactional-update, after a reboot | none: binaries ship in the bundle |
 | Security module | AppArmor | AppArmor | SELinux | none |
+| Network configuration | the host's: `netplan` or `networkmanager` | netplan | NetworkManager | left alone |
 | Persistent storage | everything | everything | everything but the read-only root | `/userdata` only; firmware updates replace the root filesystem |
 | File transfer | stdin over an exec session | same | same | same; no sftp-server needed |
 | Agent state | `/var/lib/hl` | `/var/lib/hl` | `/var/lib/hl` | `/userdata/hl` |
 | Services | yes | yes | yes | no |
 
-`#VPS` is a cloud instance running Ubuntu, such as an OCI Ampere A1; its fields are a Pi's, and it names no provider: its bastion does.
+Platforms are operating systems, not machines: a Raspberry Pi running Ubuntu is `schema.#Ubuntu & {arch: "arm64"}`, one running Raspberry Pi OS `schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}`. A cloud instance is its OS too; a bastion, not the platform, says how it's reached. `#Debian` makes the host name what configures its network, as stock Debian's ifupdown isn't one hl writes for.
 
 `#MicroOS` is openSUSE MicroOS. Its root is read-only and updated in snapshots: packages go into a new snapshot with `transactional-update`, there only once the host boots into it, so an apply that installs one stops after installing, as does one finding a snapshot already waiting (`/run/reboot-needed`): the agent exits with status 75. `hl host add` and `hl host apply` then ask whether to reboot the host; on yes they reboot it, wait for its SSH to answer with a new boot ID, and apply again. Without a terminal to ask on, they stop. The host sets its `arch`.
 

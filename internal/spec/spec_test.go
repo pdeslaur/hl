@@ -95,6 +95,7 @@ func TestLoadRejects(t *testing.T) {
 		{"bad-domain", "hosts.console.cert.domains.0"},
 		{"unknown-field", "hosts.console.sudo"},
 		{"bad-platform", "hosts.console.platform.init"},
+		{"debian-netconfig", "hosts.pi01.platform.netconfig"},
 		{"unknown-host", "pi09"},
 		{"duplicate-uid", "_uids"},
 		{"shared-name", "_names.pi01"},

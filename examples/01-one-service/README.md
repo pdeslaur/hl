@@ -6,7 +6,7 @@ The service runs as its own Linux user, in a rootless podman pod with its own ne
 
 ## Needs
 
-- A Pi running Raspberry Pi OS, reachable over SSH with a key, as a user with passwordless sudo.
+- A Raspberry Pi running Raspberry Pi OS, reachable over SSH with a key, as a user with passwordless sudo.
 
 ## Run
 

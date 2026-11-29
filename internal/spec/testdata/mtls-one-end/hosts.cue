@@ -11,7 +11,7 @@ hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
 
-hosts: pi01: {platform: schema.#RaspberryPi, ssh: host: "pi01.example.com"}
+hosts: pi01: {platform: schema.#Ubuntu & {arch: "arm64"}, ssh: host: "pi01.example.com"}
 
 // radarr lets gatus call it, but gatus doesn't declare the call.
 services: gatus: {module: "service", host: "pi01", uid: 2000, calls: {}}

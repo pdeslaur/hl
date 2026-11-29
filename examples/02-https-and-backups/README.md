@@ -35,7 +35,7 @@ hl backup vaultwarden
 
 ## Not built yet
 
-- `schema.#Ubuntu` and amd64 hosts: the agent built for linux/amd64 (`DECISIONS.md` 02.6).
+- amd64 hosts: the agent built for linux/amd64 (`DECISIONS.md` 02.6).
 - Capabilities between services and hosts: a macvlan and restic, provided by `netns` and `restic` (01.3).
 - `acme.dns` providers without cloudflare-sts, and Caddy's internal CA (02.2); the sidecar image with `caddy-dns/cloudflare`.
 - Neutral `https` and `proxy` (02.2b).

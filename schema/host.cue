@@ -16,20 +16,27 @@ package schema
 	// The security module the host enforces, which modules adapt to: Debian
 	// and Ubuntu confine with AppArmor, openSUSE with SELinux.
 	lsm: "apparmor" | "selinux" | "none"
+	// What configures the host's network, which the VLANs services need are
+	// written for. Absent on a host whose network hl leaves alone.
+	netconfig?: "netplan" | "networkmanager"
 }
 
 // #JetKVM keeps the agent in /userdata: firmware updates replace the rest.
 #JetKVM: #Platform & {arch: "arm", stateDir: "/userdata/hl", init: "initd", lsm: "none"}
 
-#RaspberryPi: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt", lsm: "apparmor"}
+// #Debian is Debian, or a distribution built on it such as Raspberry Pi OS,
+// reached as a user with sudo. The host sets its arch and what configures its
+// network: stock Debian's ifupdown isn't one hl writes for.
+#Debian: #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt", lsm: "apparmor", netconfig: _}
 
-// #VPS is a cloud instance running Ubuntu, reached as its default user.
-#VPS: #Platform & {arch: "arm64", stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "apt", lsm: "apparmor"}
+// #Ubuntu is Ubuntu, its network configured with netplan. The host sets its
+// arch.
+#Ubuntu: #Debian & {netconfig: "netplan"}
 
 // #MicroOS is openSUSE MicroOS, whose root is read-only: packages are
 // installed into a new snapshot, there once the host reboots. The host sets
 // its arch.
-#MicroOS: #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "transactional", lsm: "selinux"}
+#MicroOS: #Platform & {stateDir: "/var/lib/hl", init: "systemd", sudo: true, packages: "transactional", lsm: "selinux", netconfig: "networkmanager"}
 
 #Host: {
 	platform: #Platform
