@@ -26,27 +26,14 @@ checks:
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
-  # staticcheck and gopls keep analysis caches of their own, which Checks has
-  # no cache type for; under $GOCACHE, the gobuild cache persists them, and
-  # Go's trimming leaves directories it didn't make alone.
   staticcheck:
-    script: |
-      export STATICCHECK_CACHE="${GOCACHE:?}/staticcheck"
-      echo "DEBUG GOCACHE=$GOCACHE GOFLAGS=$GOFLAGS GOCACHEPROG=$(go env GOCACHEPROG)"; env | grep -iE '^GO|CACHE' || true; mount | grep -iE 'cache|go' || true; ls -la "$GOCACHE" | head -8; ls "$GOCACHE" | wc -l; ls "$GOMODCACHE" | head; du -sh "$GOCACHE" "$GOMODCACHE" 2>&1 || true
-      go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+    cmd: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
     trigger: [presubmit, postsubmit]
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
-  # Through go vet, which caches each package's analysis in $GOCACHE: unchanged
-  # packages aren't analyzed again.
   modernize:
-    script: |
-      du -sh "$GOCACHE" 2>&1 || true
-      export GOBIN=/tmp/bin
-      time go install golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0
-      time go vet -vettool=/tmp/bin/modernize ./...
-      time go vet -vettool=/tmp/bin/modernize ./...
+    cmd: go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0 ./...
     trigger: [presubmit, postsubmit]
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
@@ -55,8 +42,6 @@ checks:
   # It prints its diagnostics but always exits zero.
   gopls:
     script: |
-      export GOPLSCACHE="${GOCACHE:?}/gopls"
-      du -sh "$GOCACHE" "$GOPLSCACHE" 2>&1 || true
       diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
       if [ -n "$diagnostics" ]; then
         echo "$diagnostics"
@@ -85,7 +70,6 @@ checks:
           GOFLAGS=$(echo "$GOFLAGS" | sed 's/-count=1//')
           export GOFLAGS
           go test -race ./...
-          echo "DEBUG after: $(du -sh "$GOCACHE")"
     timeout: 20m
     trigger: [presubmit, postsubmit]
     network:
