@@ -1,0 +1,25 @@
+version: 1
+
+# Throwaway: what the gobuild cache carries from one run to the next.
+checks:
+  probe:
+    script: |
+      echo "== markers left by earlier runs"
+      ls -la "${GOCACHE:?}/hl-probe" 2>&1 || true
+      cat "$GOCACHE"/hl-probe/* 2>/dev/null || true
+      mkdir -p "$GOCACHE/hl-probe"
+      stamp=$(date -u +%Y%m%dT%H%M%SZ)
+      echo "written by the run at $stamp" > "$GOCACHE/hl-probe/$stamp"
+      echo "== wrote marker $stamp"
+
+      echo "== go vet: analyzer runs (0 = every package from the cache)"
+      go vet -x ./... 2>&1 | grep -c 'vet.cfg' || true
+
+      export GOBIN=/tmp/bin
+      go install golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0
+      echo "== go vet -vettool=modernize: analyzer runs"
+      go vet -x -vettool=/tmp/bin/modernize ./... 2>&1 | grep -c 'vet.cfg' || true
+      echo "== same, again in this VM"
+      go vet -x -vettool=/tmp/bin/modernize ./... 2>&1 | grep -c 'vet.cfg' || true
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
