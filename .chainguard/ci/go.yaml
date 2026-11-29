@@ -32,7 +32,7 @@ checks:
   staticcheck:
     script: |
       export STATICCHECK_CACHE="${GOCACHE:?}/staticcheck"
-      echo "DEBUG GOCACHE=$GOCACHE GOFLAGS=$GOFLAGS"; du -sh "$GOCACHE" "$STATICCHECK_CACHE" "$GOMODCACHE" 2>&1 || true
+      echo "DEBUG GOCACHE=$GOCACHE GOFLAGS=$GOFLAGS GOCACHEPROG=$(go env GOCACHEPROG)"; env | grep -iE '^GO|CACHE' || true; mount | grep -iE 'cache|go' || true; ls -la "$GOCACHE" | head -8; ls "$GOCACHE" | wc -l; ls "$GOMODCACHE" | head; du -sh "$GOCACHE" "$GOMODCACHE" 2>&1 || true
       go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
     trigger: [presubmit, postsubmit]
     network:
@@ -83,6 +83,7 @@ checks:
           GOFLAGS=$(echo "$GOFLAGS" | sed 's/-count=1//')
           export GOFLAGS
           go test -race ./...
+          echo "DEBUG after: $(du -sh "$GOCACHE")"
     timeout: 20m
     trigger: [presubmit, postsubmit]
     network:
