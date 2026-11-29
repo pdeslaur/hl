@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=tailnet-state
+
+[Install]
+WantedBy=default.target
