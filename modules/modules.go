@@ -107,6 +107,9 @@ type Builder struct {
 	instance string
 	owners   map[string]string // path → instance that added it
 	err      error
+	// held are units added while holding, added on release.
+	held    []bundle.Unit
+	holding bool
 }
 
 // NewBuilder returns a builder adding to b on behalf of instance. owners is
@@ -183,9 +186,29 @@ func (b *Builder) Secret(s bundle.PodmanSecret) {
 
 // Unit adds a unit.
 func (b *Builder) Unit(u bundle.Unit) {
+	if b.holding {
+		b.held = append(b.held, u)
+		return
+	}
 	if b.claim("unit:" + u.Name) {
 		b.b.Units = append(b.b.Units, u)
 	}
+}
+
+// Hold runs f, holding the units it adds until Release, which adds them
+// after the units added in between: the agent runs a bundle's units in order.
+func (b *Builder) Hold(f func() error) error {
+	b.holding = true
+	defer func() { b.holding = false }()
+	return f()
+}
+
+// Release adds the held units.
+func (b *Builder) Release() {
+	for _, u := range b.held {
+		b.Unit(u)
+	}
+	b.held = nil
 }
 
 // RootOwner is the owner of the files and directories a module adds for the

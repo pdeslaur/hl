@@ -20,6 +20,7 @@ import (
 
 	// Facets, which register themselves.
 	_ "github.com/pdeslaur/hl/modules/tailscale"
+	_ "github.com/pdeslaur/hl/modules/wireguard"
 )
 
 // Modules is every module hl knows.
