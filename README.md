@@ -121,7 +121,7 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 
 ```cue
 #Platform: {
-	arch:     "arm" | "arm64" // GOARCH of the agent; arm is armv7
+	arch:     "arm" | "arm64" | "amd64" // GOARCH of the agent; arm is armv7
 	stateDir: =~"^/"          // agent binary, lock and manifest
 	init:     "initd" | "systemd"
 	sudo:     *false | bool   // run the agent through sudo
@@ -451,7 +451,7 @@ Before sending, the CLI resolves every secret of the host in one call, fetches a
 
 ## Agent
 
-`hl-agent` is a separate binary from `hl`: no CUE, no 1Password SDK, no SSH client, so it stays small enough for a JetKVM (about 5.4 MB for armv7, a third of it go-tpm and crypto/x509 for `hl-agent devid`). `go generate ./internal/agentbin` builds it for linux/arm64 and linux/arm/v7, and `hl` embeds both.
+`hl-agent` is a separate binary from `hl`: no CUE, no 1Password SDK, no SSH client, so it stays small enough for a JetKVM (about 5.4 MB for armv7, a third of it go-tpm and crypto/x509 for `hl-agent devid`). `go generate ./internal/agentbin` builds it for linux/arm64, linux/amd64 and linux/arm/v7, and `hl` embeds all three.
 
 An apply is three exchanges over one SSH connection, however many bundles (the host layer and its services) go to the host:
 

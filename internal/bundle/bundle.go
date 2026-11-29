@@ -46,7 +46,7 @@ const InitDDir = "/etc/init.d"
 
 // Platform is what the agent needs to know about a host.
 type Platform struct {
-	// Arch is the GOARCH of the agent binary: "arm" (v7) or "arm64".
+	// Arch is the GOARCH of the agent binary: "arm" (v7), "arm64" or "amd64".
 	Arch string `json:"arch"`
 	// StateDir holds the agent binary, its lock and the manifest.
 	StateDir string `json:"stateDir"`
