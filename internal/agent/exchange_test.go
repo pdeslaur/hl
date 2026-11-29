@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 // Two services in one exchange reload each manager once, then run each

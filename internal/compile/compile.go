@@ -8,10 +8,10 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
-	"github.com/pdeslaur/home-infra/hl/modules"
-	"github.com/pdeslaur/home-infra/hl/modules/registry"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/registry"
 )
 
 // Host compiles the bundle of the named host. Instances render in the order

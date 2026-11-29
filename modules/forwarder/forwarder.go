@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/modules"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
 )
 
 //go:embed *.tmpl forwarder-firewall forwarder-countries

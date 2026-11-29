@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/agent/initd"
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/agent/initd"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 var owner = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())

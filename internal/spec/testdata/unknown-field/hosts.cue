@@ -1,6 +1,6 @@
 package homelab
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import "github.com/pdeslaur/hl/schema"
 
 hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]

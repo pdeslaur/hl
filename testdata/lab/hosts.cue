@@ -4,21 +4,21 @@
 package lab
 
 import (
-	"github.com/pdeslaur/home-infra/hl/bastions/oci"
-	"github.com/pdeslaur/home-infra/hl/schema"
-	"github.com/pdeslaur/home-infra/hl/modules/chrony"
-	"github.com/pdeslaur/home-infra/hl/modules/cockpit"
-	"github.com/pdeslaur/home-infra/hl/modules/forwarder"
-	"github.com/pdeslaur/home-infra/hl/modules/jetkvm"
-	"github.com/pdeslaur/home-infra/hl/modules/journal"
-	"github.com/pdeslaur/home-infra/hl/modules/lego"
-	"github.com/pdeslaur/home-infra/hl/modules/netns"
-	"github.com/pdeslaur/home-infra/hl/modules/netplan"
-	"github.com/pdeslaur/home-infra/hl/modules/networkmanager"
-	"github.com/pdeslaur/home-infra/hl/modules/nfs"
-	"github.com/pdeslaur/home-infra/hl/modules/restic"
-	"github.com/pdeslaur/home-infra/hl/modules/spire"
-	"github.com/pdeslaur/home-infra/hl/modules/sshd"
+	"github.com/pdeslaur/hl/bastions/oci"
+	"github.com/pdeslaur/hl/schema"
+	"github.com/pdeslaur/hl/modules/chrony"
+	"github.com/pdeslaur/hl/modules/cockpit"
+	"github.com/pdeslaur/hl/modules/forwarder"
+	"github.com/pdeslaur/hl/modules/jetkvm"
+	"github.com/pdeslaur/hl/modules/journal"
+	"github.com/pdeslaur/hl/modules/lego"
+	"github.com/pdeslaur/hl/modules/netns"
+	"github.com/pdeslaur/hl/modules/netplan"
+	"github.com/pdeslaur/hl/modules/networkmanager"
+	"github.com/pdeslaur/hl/modules/nfs"
+	"github.com/pdeslaur/hl/modules/restic"
+	"github.com/pdeslaur/hl/modules/spire"
+	"github.com/pdeslaur/hl/modules/sshd"
 )
 
 hosts: [Name=string]: schema.#Host & {

@@ -5,10 +5,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/secrets"
-	"github.com/pdeslaur/home-infra/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/agentbin"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/secrets"
+	"github.com/pdeslaur/hl/internal/transport"
 )
 
 // agentBinary is hl-agent built for this machine, outside the repo.

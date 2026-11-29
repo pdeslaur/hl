@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/deploy"
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/deploy"
+	"github.com/pdeslaur/hl/internal/spec"
 )
 
 func statusCmd(cfg *config) *cobra.Command {

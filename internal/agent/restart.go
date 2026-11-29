@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 // Restart restarts the main units each scope last applied, as the manifest

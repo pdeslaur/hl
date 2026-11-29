@@ -9,9 +9,9 @@ import (
 	"path"
 	"strconv"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/modules"
-	"github.com/pdeslaur/home-infra/hl/modules/spire"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/spire"
 )
 
 //go:embed *.tmpl

@@ -20,12 +20,12 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
-	"github.com/pdeslaur/home-infra/hl/internal/artifact"
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/devid"
-	"github.com/pdeslaur/home-infra/hl/internal/secrets"
-	"github.com/pdeslaur/home-infra/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/agentbin"
+	"github.com/pdeslaur/hl/internal/artifact"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/devid"
+	"github.com/pdeslaur/hl/internal/secrets"
+	"github.com/pdeslaur/hl/internal/transport"
 )
 
 // Deployer plans and applies bundles.

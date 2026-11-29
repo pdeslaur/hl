@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
-	"github.com/pdeslaur/home-infra/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/transport"
 )
 
 // rebootWait is how long rebootHost waits for a host to come back.

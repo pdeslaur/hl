@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/modules"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
 )
 
 // A mount point outside the tmpfs couldn't be created on the read-only root.

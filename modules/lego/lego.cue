@@ -1,6 +1,6 @@
 package lego
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import "github.com/pdeslaur/hl/schema"
 
 // #Lego obtains a certificate from Let's Encrypt with a DNS-01 challenge
 // solved through dns01proxy, and renews it daily, from a BusyBox init script or a systemd timer.

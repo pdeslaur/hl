@@ -3,7 +3,7 @@ package lab
 import (
 	"encoding/json"
 
-	"github.com/pdeslaur/home-infra/hl/modules/spire"
+	"github.com/pdeslaur/hl/modules/spire"
 )
 
 // A SPIRE server whose registration entries come from the services that set

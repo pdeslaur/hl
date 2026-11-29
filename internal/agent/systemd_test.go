@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/agent/systemd"
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/agent/systemd"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 // fakeSystem records commands and knows a fixed set of users. Units of

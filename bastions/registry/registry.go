@@ -4,8 +4,8 @@
 package registry
 
 import (
-	"github.com/pdeslaur/home-infra/hl/bastions"
-	"github.com/pdeslaur/home-infra/hl/bastions/oci"
+	"github.com/pdeslaur/hl/bastions"
+	"github.com/pdeslaur/hl/bastions/oci"
 )
 
 // Bastions is every bastion provider hl knows.

@@ -1,6 +1,6 @@
 package lab
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import "github.com/pdeslaur/hl/schema"
 
 networks: [string]: schema.#Network
 

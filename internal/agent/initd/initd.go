@@ -13,7 +13,7 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 // Driver runs <bundle.InitDDir>/<unit> <verb>. Scripts must implement

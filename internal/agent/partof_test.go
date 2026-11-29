@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 // podSpec is a pod and a container part of it, each with a file of its own.

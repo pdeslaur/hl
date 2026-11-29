@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/pdeslaur/home-infra/hl/bastions"
+	"github.com/pdeslaur/hl/bastions"
 )
 
 var now = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)

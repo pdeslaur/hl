@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/spec"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")

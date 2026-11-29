@@ -1,6 +1,6 @@
 package lab
 
-import "github.com/pdeslaur/home-infra/hl/modules/service"
+import "github.com/pdeslaur/hl/modules/service"
 
 _pocketid: issuer: "https://id.example.com"
 

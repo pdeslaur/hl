@@ -5,8 +5,8 @@ package restic
 import (
 	"embed"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/modules"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
 )
 
 // Env is the environment file the report units run with. Only root reads it:

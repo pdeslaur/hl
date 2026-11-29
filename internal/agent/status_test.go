@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 func TestStatus(t *testing.T) {

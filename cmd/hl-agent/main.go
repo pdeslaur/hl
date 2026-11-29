@@ -28,11 +28,11 @@ import (
 	"github.com/chainguard-dev/clog"
 	"github.com/google/go-tpm/legacy/tpm2"
 
-	"github.com/pdeslaur/home-infra/hl/internal/agent"
-	"github.com/pdeslaur/home-infra/hl/internal/agent/initd"
-	"github.com/pdeslaur/home-infra/hl/internal/agent/systemd"
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/devid"
+	"github.com/pdeslaur/hl/internal/agent"
+	"github.com/pdeslaur/hl/internal/agent/initd"
+	"github.com/pdeslaur/hl/internal/agent/systemd"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/devid"
 )
 
 func main() {

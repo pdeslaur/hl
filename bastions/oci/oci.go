@@ -24,7 +24,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/pdeslaur/home-infra/hl/bastions"
+	"github.com/pdeslaur/hl/bastions"
 )
 
 // Bastion is an OCI Bastion in a region, whose subnet reaches the host.

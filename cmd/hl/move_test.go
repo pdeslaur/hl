@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/spec"
 )
 
 func TestOtherServiceHosts(t *testing.T) {

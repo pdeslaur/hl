@@ -1,4 +1,4 @@
-module github.com/pdeslaur/home-infra/hl
+module github.com/pdeslaur/hl
 
 go 1.26.2
 

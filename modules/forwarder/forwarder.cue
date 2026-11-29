@@ -1,6 +1,6 @@
 package forwarder
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import "github.com/pdeslaur/hl/schema"
 
 // #Forwarder forwards public ports to peers over WireGuard, without
 // terminating them: nftables DNATs each port to its peer's tunnel address,

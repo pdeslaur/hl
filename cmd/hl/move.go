@@ -12,11 +12,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/compile"
-	"github.com/pdeslaur/home-infra/hl/internal/deploy"
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
-	"github.com/pdeslaur/home-infra/hl/modules/service"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/compile"
+	"github.com/pdeslaur/hl/internal/deploy"
+	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/modules/service"
 )
 
 func serviceMoveCmd(cfg *config) *cobra.Command {

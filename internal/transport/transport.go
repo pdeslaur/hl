@@ -20,8 +20,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/pdeslaur/home-infra/hl/bastions"
-	"github.com/pdeslaur/home-infra/hl/internal/console"
+	"github.com/pdeslaur/hl/bastions"
+	"github.com/pdeslaur/hl/internal/console"
 )
 
 // Conn runs shell commands on one host.

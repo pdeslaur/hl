@@ -7,7 +7,7 @@ import (
 	"list"
 	"strings"
 
-	"github.com/pdeslaur/home-infra/hl/schema"
+	"github.com/pdeslaur/hl/schema"
 )
 
 // #Entries renders the registration entries of the services that set spiffe,

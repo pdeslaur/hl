@@ -1,6 +1,6 @@
 package restic
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import "github.com/pdeslaur/hl/schema"
 
 // #Restic adds the units reporting the result of each service's backup. The
 // services' repositories and passwords are their own: #Service.backup.

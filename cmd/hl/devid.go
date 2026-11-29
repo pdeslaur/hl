@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/home-infra/hl/internal/deploy"
-	"github.com/pdeslaur/home-infra/hl/internal/devid"
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/deploy"
+	"github.com/pdeslaur/hl/internal/devid"
+	"github.com/pdeslaur/hl/internal/spec"
 )
 
 func hostDevIDCmd(cfg *config) *cobra.Command {

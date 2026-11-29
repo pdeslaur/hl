@@ -16,7 +16,7 @@ import (
 	"cuelang.org/go/cue/load"
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/bundle"
 )
 
 // Spec is the fully-defaulted, validated spec.

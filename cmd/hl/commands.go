@@ -16,14 +16,14 @@ import (
 	"github.com/chainguard-dev/clog"
 	"github.com/spf13/cobra"
 
-	bastionRegistry "github.com/pdeslaur/home-infra/hl/bastions/registry"
-	"github.com/pdeslaur/home-infra/hl/internal/agentbin"
-	"github.com/pdeslaur/home-infra/hl/internal/bundle"
-	"github.com/pdeslaur/home-infra/hl/internal/compile"
-	"github.com/pdeslaur/home-infra/hl/internal/deploy"
-	"github.com/pdeslaur/home-infra/hl/internal/secrets"
-	"github.com/pdeslaur/home-infra/hl/internal/spec"
-	"github.com/pdeslaur/home-infra/hl/internal/transport"
+	bastionRegistry "github.com/pdeslaur/hl/bastions/registry"
+	"github.com/pdeslaur/hl/internal/agentbin"
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/compile"
+	"github.com/pdeslaur/hl/internal/deploy"
+	"github.com/pdeslaur/hl/internal/secrets"
+	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/transport"
 )
 
 func checkCmd(cfg *config) *cobra.Command {

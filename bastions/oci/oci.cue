@@ -1,6 +1,6 @@
 package oci
 
-import "github.com/pdeslaur/home-infra/hl/schema"
+import "github.com/pdeslaur/hl/schema"
 
 // #Bastion is an OCI Bastion whose subnet reaches the host: hl opens
 // port-forwarding sessions on it to the host's ssh.host, port 22, named "hl",

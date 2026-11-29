@@ -14,7 +14,7 @@ import (
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/home-infra/hl/internal/console"
+	"github.com/pdeslaur/hl/internal/console"
 )
 
 type config struct {

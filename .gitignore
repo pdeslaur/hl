@@ -1,0 +1,9 @@
+# macOS
+.DS_Store
+
+# hl-agent builds embedded by hl
+/internal/agentbin/bin/hl-agent-*
+
+# Binaries go build leaves in the module when run without -o
+/hl
+/hl-agent
