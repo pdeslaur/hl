@@ -45,8 +45,8 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	return b, nil
 }
 
-// Service compiles the bundle of a service, scoped to it, for the host that
-// lists it.
+// Service compiles the bundle of a service, scoped to it, for the host it
+// names.
 func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	raw, ok := s.Services[name]
 	if !ok {
@@ -85,7 +85,7 @@ func checkPackages(b *bundle.Bundle) error {
 	return nil
 }
 
-// HostOf returns the host that lists the service, or "".
+// HostOf returns the host the service names, or "".
 func HostOf(s *spec.Spec, service string) string {
 	for _, name := range s.HostNames() {
 		if slices.Contains(s.Hosts[name].Services, service) {

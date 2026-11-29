@@ -56,10 +56,17 @@ func TestEmbeddedCUE(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	roots, err := filepath.Glob(filepath.Join(root, "*.cue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range roots {
+		want = append(want, filepath.Base(p))
+	}
 	want = append(want, "cue.mod/module.cue")
 
 	var got []string
-	err := fs.WalkDir(hl.CUE, ".", func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(hl.CUE, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

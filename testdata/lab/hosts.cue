@@ -4,6 +4,7 @@
 package lab
 
 import (
+	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/bastions/oci"
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/modules/chrony"
@@ -20,6 +21,9 @@ import (
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/modules/sshd"
 )
+
+// The lab's hosts, networks and services, with hl's fleet-wide checks.
+hl.#Lab
 
 hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
@@ -70,7 +74,7 @@ hosts: pi01: {
 	modules: {
 		vlans: netplan.#Netplan & {
 			vlans: [for n in networks if n.vlan != _|_ {
-				id:   n.vlan
+				id: n.vlan
 				if n.mtu != _|_ {mtu: n.mtu}
 			}]
 		}
@@ -109,7 +113,6 @@ hosts: pi01: {
 		// Its journal goes to the site's events API, which takes it as pi01's.
 		"journal": journal.#Upload & {url: "https://www.example.org:9445/api/events"}
 	}
-	services: ["dns01proxy", "site", "media"]
 }
 
 hosts: pi02: {
@@ -121,7 +124,7 @@ hosts: pi02: {
 	modules: {
 		vlans: networkmanager.#NetworkManager & {
 			vlans: [for n in networks if n.vlan != _|_ {
-				id:   n.vlan
+				id: n.vlan
 				if n.mtu != _|_ {mtu: n.mtu}
 			}]
 		}
@@ -155,7 +158,6 @@ hosts: pi02: {
 		// site's is labeled as one.
 		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events", selinux: true}
 	}
-	services: ["exitnode", "spire-server", "library"]
 }
 
 // A cloud instance with no public SSH, reached through its provider's bastion,

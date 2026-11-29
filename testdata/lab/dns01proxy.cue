@@ -8,6 +8,7 @@ import (
 // The ACME DNS-01 proxy: one account per host running lego,
 // each holding the bcrypt hash of its derived password.
 services: dns01proxy: {
+	host:    "pi01"
 	uid:     2000
 	network: "dmz"
 	files: "config.toml": parts: list.Concat([[{text: """

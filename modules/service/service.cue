@@ -14,6 +14,8 @@ import (
 	module: "service"
 	// The service's key in services; also its user and group.
 	name: string
+	// The host it runs on.
+	host: string
 	// Also the gid, and the MAC: uid 2004 → b2:3f:d8:00:20:04.
 	uid: int & >=1000 & <=9999
 	// Name of the network, and its definition.

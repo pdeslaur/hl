@@ -95,10 +95,11 @@ Adding a module means writing Go and a CUE definition, and rebuilding `hl`. Appl
 
 ```
 cue.mod/module.cue          the CUE module github.com/pdeslaur/hl
+lab.cue                     package hl: #Lab, a whole spec's fields and its fleet-wide checks
 schema/                     package schema: #Host, #Platform, #Secret, #Artifact, #Network
 modules/<name>/             package <name>: the module's CUE definitions, next to its Go code
 bastions/<provider>/        package <provider>: the bastion's CUE definition, next to its Go code
-<spec>/                     your spec, one package: hosts, networks, services, checks
+<spec>/                     your spec, one package embedding hl.#Lab: hosts, networks, services
   <service>/                data files a service embeds
 ```
 
@@ -140,8 +141,6 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 	}
 	link: *"eth0" | string     // carries its services' networks: untagged, or <link>.<vlan>
 	cert: domains: [...string] // the host's own certificate, through dns01proxy
-	services: *[] | [...string]
-	if platform.init == "initd" {services: []} // services run under systemd
 	modules: [string]: #Module // instances by name; `module` names the Go module
 }
 
@@ -196,31 +195,41 @@ CUE details that matter here:
 - A field label shadows an import of the same name: `lego: lego.#Lego` refers to itself. Quote the label (`"lego":`) or alias the import.
 - A field that only exists through a pattern constraint (`hosts: [Name=string]: …`) can't be referenced by its bare name from a literal; use the full path (`hosts[name].cert.domains`).
 
-### Fleet-wide checks
+### The lab and its checks
 
-Invariants across hosts and services are unification too, in hidden fields (`testdata/lab/checks.cue`):
+A spec embeds `hl.#Lab` (`lab.cue`, package `hl` at the module's root), which types its `hosts`, `networks` and `services`, places each service on the host it names, and holds the fleet-wide checks. Any other top-level field of a spec is hidden; decoding rejects the rest.
 
 ```cue
-// Every enabled service exists: referencing a missing one is an evaluation error.
-_enabled: [for _, h in hosts for s in h.services {services[s]}]
+package lab
 
-// Each service runs on exactly one host: a second host for the same key conflicts.
-_placement: {for hn, h in hosts for s in h.services {(s): hn}}
+import "github.com/pdeslaur/hl"
 
-// Every defined service is enabled somewhere.
-_orphans: {for n, _ in services {(n): _placement[n]}}
+hl.#Lab
 
-// uids are unique: two services with the same uid conflict on the key.
-_uids: {for n, s in services {"\(s.uid)": n}}
+services: media: {
+	host: "pi01" // a host's services are derived from these
+	...
+}
+```
 
-// Host and service names are disjoint, so a command argument names one or the other.
+The checks are unification too, in hidden fields of `#Lab`:
+
+```cue
+// Each service runs on a host of the lab.
+_placement: {for n, s in services {(n): hosts[s.host] & {}}}
+
+// uids are unique.
+_uids: {for n, s in services if s.uid != _|_ {"\(s.uid)": n}}
+
+// Host and service names are disjoint, so a command's argument names one
+// or the other.
 _names: {
 	for n, _ in hosts {(n): "host"}
 	for n, _ in services {(n): "service"}
 }
 ```
 
-The lab's checks also require both ends of each mTLS edge to agree.
+They also require both ends of each mTLS edge to agree: the callee's `mtls.callers` and the caller's `calls`.
 
 ### Loading
 
@@ -276,7 +285,7 @@ A module needing a program declares its Debian package with `b.Package(...)`, re
 
 ## Services
 
-A service is one instance of the `service` module, whose options are `#Service` (`modules/service/service.cue`, which documents each option). A host runs the services listed in its `services`; each is compiled into its own bundle, scoped to the service, so `hl apply media` touches media's files and units only.
+A service is one instance of the `service` module, whose options are `#Service` (`modules/service/service.cue`, which documents each option). A service names the host it runs on in `host`; each is compiled into its own bundle, scoped to the service, so `hl apply media` touches media's files and units only.
 
 The spec fills in what every service shares (`testdata/lab/services.cue`, abridged):
 
@@ -555,6 +564,7 @@ This relies on backups grouping by service, not host: they forget with `restic f
 ```
 go.mod                Go module github.com/pdeslaur/hl
 cue.go                hl's CUE module, embedded
+lab.cue               hl.#Lab
 cmd/hl/               CLI (cobra)
 cmd/hl-agent/         on-host agent (stdlib flag)
 schema/               framework CUE schema
@@ -582,7 +592,7 @@ testdata/lab/         a made-up homelab the tests compile
 
 All of it runs with `go test ./...`, without hosts or 1Password:
 
-- **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an unknown init system, an enabled service that doesn't exist).
+- **Spec**: the lab in `testdata/lab/` loads; fixtures under `internal/spec/testdata/` must fail (services on an initd host, a domain outside the hosts' pattern, an unknown field, an unknown init system, a service on a host that doesn't exist, a shared uid, a host and service of one name, an mTLS edge declared at one end, an unknown top-level field).
 - **Modules**: every module's options match its CUE definition (see [Loading](#loading)), and the `service` module refuses broken references.
 - **Compiler**: one golden snapshot per host and service of the lab under `internal/compile/testdata/`, and none left over from removed ones: `bundle.json` and every rendered file, secrets as placeholders. `go test ./internal/compile -update` rewrites them; review the diff.
 - **Agent**: reconcile against a temp directory with init scripts that log their calls: first apply then no changes, dry runs writing nothing, adopting, drift, restoring, mode-only changes, removals within a scope, missing and corrupt blobs, the lock.

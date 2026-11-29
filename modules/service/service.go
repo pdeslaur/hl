@@ -27,7 +27,9 @@ var tmpl = modules.Templates(files)
 
 // Service mirrors #Service.
 type Service struct {
-	Name        string                  `json:"name"`
+	Name string `json:"name"`
+	// Host renders nothing here: hl.#Lab places the service by it.
+	Host        string                  `json:"host"`
 	UID         int                     `json:"uid"`
 	Network     string                  `json:"network"`
 	Net         Network                 `json:"net"`
