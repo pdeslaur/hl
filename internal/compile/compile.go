@@ -23,14 +23,24 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	}
 
 	instances := slices.Sorted(maps.Keys(h.Modules))
-
-	b := &bundle.Bundle{Host: name, Scope: bundle.ScopeHost, Platform: h.Platform}
-	owners := map[string]string{}
+	var ms []instance
 	for _, inst := range instances {
 		m, err := registry.Modules.Decode(h.Modules[inst])
 		if err != nil {
 			return nil, fmt.Errorf("host %s, module %s: %w", name, inst, err)
 		}
+		ms = append(ms, instance{inst, m})
+	}
+	ps, err := providers(s, name)
+	if err != nil {
+		return nil, fmt.Errorf("host %s: %w", name, err)
+	}
+	ms = append(ms, ps...)
+
+	b := &bundle.Bundle{Host: name, Scope: bundle.ScopeHost, Platform: h.Platform}
+	owners := map[string]string{}
+	for _, in := range ms {
+		inst, m := in.name, in.module
 		bld := modules.NewBuilder(b, inst, owners)
 		if err := m.Render(modules.Host{Name: name, Platform: h.Platform, Link: h.Link}, bld); err != nil {
 			return nil, fmt.Errorf("host %s, module %s: %w", name, inst, err)

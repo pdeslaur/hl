@@ -212,3 +212,34 @@ func Render(t *template.Template, name string, data any) (string, error) {
 	}
 	return buf.String(), nil
 }
+
+// Needs is what a module asks of its host, in hl's terms rather than a host
+// module's: the API between services and the host. hl merges every request
+// on a host and renders the host modules providing them, picked by the
+// host's platform.
+type Needs struct {
+	// Macvlan asks for macvlans on the host's link: a network namespace of
+	// the service's own, its address from DHCP.
+	Macvlan bool
+	// Restic asks for restic and the units reporting each backup's result.
+	Restic *Restic
+}
+
+// Restic is a request for restic.
+type Restic struct {
+	// Report is where backups report their results; nil leaves it to
+	// other requests.
+	Report *Report
+}
+
+// Report is a Gatus instance receiving each backup's result as the external
+// endpoint backups_<name>.
+type Report struct {
+	URL   string `json:"url"`
+	Token Secret `json:"token"`
+}
+
+// Requester is a module that asks its host for capabilities.
+type Requester interface {
+	Needs() Needs
+}

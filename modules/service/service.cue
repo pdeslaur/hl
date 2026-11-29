@@ -61,6 +61,13 @@ import (
 			// name it: //iam.googleapis.com/projects/<number>/locations/...
 			audience: =~"^//iam\\.googleapis\\.com/"
 		}
+		// Gatus receiving each backup's result as the external endpoint
+		// backups_<name>. Every service on a host that sets it must agree:
+		// the host's report units are shared.
+		report?: {
+			url:   =~"^https://"
+			token: schema.#Secret
+		}
 	}
 	// Named volumes restic skips, such as downloads in progress.
 	noBackup: *[] | [...=~"^[a-z0-9-]+$"]

@@ -11,14 +11,14 @@
     "netconfig": "netplan"
   },
   "packages": [
-    "restic",
-    "curl",
-    "isc-dhcp-client",
     "systemd-journal-remote",
     "nfs-common",
     "tpm-udev",
     "jq",
-    "chrony"
+    "chrony",
+    "isc-dhcp-client",
+    "restic",
+    "curl"
   ],
   "users": [
     {
@@ -52,107 +52,6 @@
     }
   ],
   "files": [
-    {
-      "path": "/etc/restic-report-env",
-      "owner": "root:root",
-      "mode": "0600",
-      "contents": "files/etc/restic-report-env"
-    },
-    {
-      "path": "/etc/systemd/system/restic-succeeded@.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/restic-succeeded@.service"
-    },
-    {
-      "path": "/etc/systemd/system/restic-failed@.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/restic-failed@.service"
-    },
-    {
-      "path": "/etc/systemd/user/podman.socket",
-      "owner": "root:root",
-      "mode": "0644",
-      "contents": "files/etc/systemd/user/podman.socket"
-    },
-    {
-      "path": "/etc/systemd/user/podman.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "contents": "files/etc/systemd/user/podman.service"
-    },
-    {
-      "path": "/usr/local/sbin/netns-dhclient-script",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/netns-dhclient-script"
-    },
-    {
-      "path": "/usr/local/sbin/netns-pin",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/netns-pin"
-    },
-    {
-      "path": "/usr/local/sbin/hl-credentials",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/hl-credentials"
-    },
-    {
-      "path": "/etc/apparmor.d/local/sbin.dhclient",
-      "owner": "root:root",
-      "mode": "0644",
-      "trigger": [
-        "apparmor_parser",
-        "-r",
-        "/etc/apparmor.d/sbin.dhclient"
-      ],
-      "contents": "files/etc/apparmor.d/local/sbin.dhclient"
-    },
-    {
-      "path": "/etc/sysctl.d/60-shim-eth0.conf",
-      "owner": "root:root",
-      "mode": "0644",
-      "contents": "files/etc/sysctl.d/60-shim-eth0.conf"
-    },
-    {
-      "path": "/etc/systemd/network/50-shim-eth0.netdev",
-      "owner": "root:root",
-      "mode": "0644",
-      "trigger": [
-        "networkctl",
-        "reload"
-      ],
-      "contents": "files/etc/systemd/network/50-shim-eth0.netdev"
-    },
-    {
-      "path": "/etc/systemd/network/50-shim-eth0.network",
-      "owner": "root:root",
-      "mode": "0644",
-      "trigger": [
-        "networkctl",
-        "reload"
-      ],
-      "contents": "files/etc/systemd/network/50-shim-eth0.network"
-    },
-    {
-      "path": "/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf",
-      "owner": "root:root",
-      "mode": "0644",
-      "trigger": [
-        "networkctl",
-        "reload"
-      ],
-      "contents": "files/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf"
-    },
     {
       "path": "/etc/systemd/system/systemd-journal-upload.service.d/hl.conf",
       "owner": "root:root",
@@ -344,6 +243,107 @@
         "apply"
       ],
       "contents": "files/etc/netplan/60-vlans.yaml"
+    },
+    {
+      "path": "/etc/systemd/user/podman.socket",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.socket"
+    },
+    {
+      "path": "/etc/systemd/user/podman.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.service"
+    },
+    {
+      "path": "/usr/local/sbin/netns-dhclient-script",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-dhclient-script"
+    },
+    {
+      "path": "/usr/local/sbin/netns-pin",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-pin"
+    },
+    {
+      "path": "/usr/local/sbin/hl-credentials",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/hl-credentials"
+    },
+    {
+      "path": "/etc/apparmor.d/local/sbin.dhclient",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "apparmor_parser",
+        "-r",
+        "/etc/apparmor.d/sbin.dhclient"
+      ],
+      "contents": "files/etc/apparmor.d/local/sbin.dhclient"
+    },
+    {
+      "path": "/etc/sysctl.d/60-shim-eth0.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/sysctl.d/60-shim-eth0.conf"
+    },
+    {
+      "path": "/etc/systemd/network/50-shim-eth0.netdev",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "networkctl",
+        "reload"
+      ],
+      "contents": "files/etc/systemd/network/50-shim-eth0.netdev"
+    },
+    {
+      "path": "/etc/systemd/network/50-shim-eth0.network",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "networkctl",
+        "reload"
+      ],
+      "contents": "files/etc/systemd/network/50-shim-eth0.network"
+    },
+    {
+      "path": "/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "networkctl",
+        "reload"
+      ],
+      "contents": "files/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf"
+    },
+    {
+      "path": "/etc/restic-report-env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-report-env"
+    },
+    {
+      "path": "/etc/systemd/system/restic-succeeded@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/restic-succeeded@.service"
+    },
+    {
+      "path": "/etc/systemd/system/restic-failed@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/restic-failed@.service"
     }
   ],
   "units": [

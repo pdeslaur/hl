@@ -49,6 +49,12 @@ import (
 	// uids are unique.
 	_uids: {for n, s in services {"\(s.uid)": n}}
 
+	// A host's shims are on the lab's untagged macvlan networks.
+	_shims: {for h, v in hosts for n in v.shims {"\(h).\(n)": {
+		macvlan:  networks[n].macvlan & {}
+		untagged: (networks[n].macvlan.vlan == _|_) & true
+	}}}
+
 	// Host and service names are disjoint, so a command's argument names one
 	// or the other.
 	_names: {

@@ -47,3 +47,11 @@ services: [Name=string]: S=(service.#Service & {
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
 	}
 })
+
+// Gatus receiving pi01's backup results. whoami sets none, leaving it to the
+// other services on its host, which agree.
+_report: {
+	url: "https://status.example.com"
+	token: op: "op://Lab/Secrets/Status/BACKUP_TOKEN"
+}
+for s in ["dns01proxy", "media", "site"] {services: (s): backup: report: _report}
