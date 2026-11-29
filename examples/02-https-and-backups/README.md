@@ -35,7 +35,6 @@ hl backup vaultwarden
 
 ## Not built yet
 
-- amd64 hosts: the agent built for linux/amd64 (`DECISIONS.md` 02.6).
 - `acme.dns` providers without cloudflare-sts, and Caddy's internal CA (02.2); the sidecar image with `caddy-dns/cloudflare`.
 - Neutral `https` and `proxy` (02.2b).
 - The `tailnet` service module.

@@ -14,6 +14,7 @@ import (
 
 //go:generate env CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-arm ../../cmd/hl-agent
 //go:generate env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-arm64 ../../cmd/hl-agent
+//go:generate env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-amd64 ../../cmd/hl-agent
 
 //go:embed bin
 var bins embed.FS

@@ -213,6 +213,7 @@ func fileBlob(p string) (bundle.Blob, error) {
 var unames = map[string][]string{
 	"arm":   {"armv7l"},
 	"arm64": {"aarch64"},
+	"amd64": {"x86_64"},
 }
 
 // Session is an agent installed on a connected host.
