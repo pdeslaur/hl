@@ -622,7 +622,7 @@ func TestRestart(t *testing.T) {
 }
 
 // An empty bundle stops a scope's units and deletes its files, and the scope
-// is no longer applied: what hl service remove sends.
+// is no longer applied: what hl remove sends.
 func TestEmptyBundleRemovesScope(t *testing.T) {
 	h := newHarness(t)
 	h.b.Scope = "tool"
@@ -656,7 +656,7 @@ func TestEmptyBundleRemovesScope(t *testing.T) {
 }
 
 // A bundle holding its main units leaves them stopped, and a unit run with
-// them stopped starts them after: what hl service move does on the new host.
+// them stopped starts them after: what hl move does on the new host.
 func TestHoldMainThenRunStopped(t *testing.T) {
 	h := newHarness(t)
 	h.b.Scope = "tool"

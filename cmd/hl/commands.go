@@ -376,7 +376,7 @@ func sshProxyCmd(cfg *config) *cobra.Command {
 one, for ssh to speak over. In ~/.ssh/config:
 
   Host 10.20.0.10
-    ProxyCommand hl ssh-proxy relay`,
+    ProxyCommand hl host ssh-proxy relay`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

@@ -84,7 +84,7 @@ func Dial(ctx context.Context, host, username, envSock string, b bastions.Bastio
 }
 
 // Proxy connects to host's SSH port, through b when it isn't nil, for ssh to
-// speak over: hl ssh-proxy is its ProxyCommand.
+// speak over: hl host ssh-proxy is its ProxyCommand.
 func Proxy(ctx context.Context, host, envSock string, b bastions.Bastion) (net.Conn, error) {
 	auth, done, err := authenticate(ctx, host, envSock)
 	if err != nil {

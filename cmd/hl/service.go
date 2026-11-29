@@ -21,19 +21,13 @@ import (
 	"github.com/pdeslaur/hl/modules/service"
 )
 
-func serviceCmd(cfg *config) *cobra.Command {
-	cmd := &cobra.Command{Use: "service", Short: "Operate one service"}
-	cmd.AddCommand(serviceLogsCmd(cfg), serviceExecCmd(cfg), serviceRestartCmd(cfg), serviceStopCmd(cfg), serviceBackupCmd(cfg), serviceRestoreCmd(cfg), serviceMoveCmd(cfg), serviceRemoveCmd(cfg))
-	return cmd
-}
-
-func serviceRemoveCmd(cfg *config) *cobra.Command {
+func removeCmd(cfg *config) *cobra.Command {
 	var dryRun, purge bool
 	cmd := &cobra.Command{
 		Use:   "remove <service>",
-		Short: "Stop a service and remove what hl installed for it, except where hosts.cue places it",
+		Short: "Stop a service and remove what hl installed for it, except where the spec places it",
 		Long: `Stop a service and remove what hl installed for it, on every host but
-the one hosts.cue places it on: the next hl apply would bring it back
+the one the spec places it on: the next hl apply would bring it back
 there. This removes a service that left the spec, or that moved to another
 host.
 
@@ -92,7 +86,7 @@ too. Backups and NAS-backed paths stay.`,
 			}
 			if len(found) == 0 {
 				if h := compile.HostOf(s, name); h != "" {
-					return fmt.Errorf("%s is only on %s, where hosts.cue places it", name, h)
+					return fmt.Errorf("%s is only on %s, where the spec places it", name, h)
 				}
 				return fmt.Errorf("%s is on no host", name)
 			}
@@ -125,7 +119,7 @@ func changes(rep *bundle.Report) bool {
 }
 
 // removalHosts returns the hosts to remove a service from: every host but
-// the one hosts.cue places it on. The service may have left the spec.
+// the one the spec places it on. The service may have left the spec.
 func removalHosts(s *spec.Spec, name string) ([]string, error) {
 	if _, ok := s.Hosts[name]; ok || name == bundle.ScopeHost {
 		return nil, fmt.Errorf("%q is a host, not a service", name)
@@ -140,16 +134,16 @@ func removalHosts(s *spec.Spec, name string) ([]string, error) {
 	return hosts, nil
 }
 
-func serviceBackupCmd(cfg *config) *cobra.Command {
+func backupCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
 		Use:   "backup <service...>",
 		Short: "Back up services' volumes now, with their pods stopped",
 		Long: `Back up services' volumes now, as their timers do every 6 hours, but
 with their pods stopped, so the snapshot is consistent, as before a move.
 Each pod starts again once its backup succeeds; if a backup fails, its pod
-stays stopped, and hl service restart starts it again. The result is
+stays stopped, and hl restart starts it again. The result is
 reported as the scheduled backups' are.`,
-		Example: `  hl service backup homebox`,
+		Example: `  hl backup homebox`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -187,7 +181,7 @@ reported as the scheduled backups' are.`,
 	}
 }
 
-func serviceRestoreCmd(cfg *config) *cobra.Command {
+func restoreCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
 		Use:   "restore <service> [snapshot]",
 		Short: "Restore a service's volumes from a restic snapshot, the latest by default",
@@ -255,13 +249,13 @@ last two on every apply.`,
 // instance name can hold.
 var snapshotRE = regexp.MustCompile(`^(latest|[0-9a-f]{8,64})$`)
 
-func serviceRestartCmd(cfg *config) *cobra.Command {
+func restartCmd(cfg *config) *cobra.Command {
 	var containers []string
 	cmd := &cobra.Command{
 		Use:   "restart <service...> [-c container]...",
 		Short: "Restart services' pods, as last applied, or some of their containers",
-		Example: `  hl service restart media
-  hl service restart media exitnode -c mtls-site`,
+		Example: `  hl restart media
+  hl restart media exitnode -c mtls-site`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -296,11 +290,11 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 	return cmd
 }
 
-func serviceStopCmd(cfg *config) *cobra.Command {
+func stopCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "stop <service...>",
-		Short:   "Stop services' pods until hl service restart, an apply restarting them, or a reboot",
-		Example: `  hl service stop homebox`,
+		Short:   "Stop services' pods until hl restart, an apply restarting them, or a reboot",
+		Example: `  hl stop homebox`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -387,13 +381,13 @@ func serviceHost(s *spec.Spec, name string) (string, error) {
 	return host, nil
 }
 
-func serviceLogsCmd(cfg *config) *cobra.Command {
+func logsCmd(cfg *config) *cobra.Command {
 	var opts logsOptions
 	cmd := &cobra.Command{
 		Use:   "logs <service> [-c container]",
 		Short: "Show a service's journal: its units and containers, or one container's",
-		Example: `  hl service logs media -f
-  hl service logs spire-server -c keybroker -n 20`,
+		Example: `  hl logs media -f
+  hl logs spire-server -c keybroker -n 20`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -458,13 +452,13 @@ func logsCommand(service string, sudo bool, o logsOptions) string {
 	return cmd
 }
 
-func serviceExecCmd(cfg *config) *cobra.Command {
+func execCmd(cfg *config) *cobra.Command {
 	var container string
 	cmd := &cobra.Command{
 		Use:   "exec <service> [-c container] -- <command...>",
 		Short: "Run a command in one of a service's containers",
-		Example: `  hl service exec media -- curl -sS http://site:8080/healthz
-  hl service exec media -c mtls-site -- ls /`,
+		Example: `  hl exec media -- curl -sS http://site:8080/healthz
+  hl exec media -c mtls-site -- ls /`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
