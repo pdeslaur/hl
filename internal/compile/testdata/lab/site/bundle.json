@@ -227,17 +227,6 @@
       "contents": "files/home/site/.config/www/style.css"
     },
     {
-      "path": "/home/site/.config/containers/systemd/site-keys.volume",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/containers/systemd/site-keys.volume"
-    },
-    {
       "path": "/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup",
       "owner": "site:site",
       "mode": "0644",
@@ -251,15 +240,11 @@
       "contents": "files/home/site/.config/keybroker.env"
     },
     {
-      "path": "/home/site/.config/containers/systemd/site-secrets.container",
+      "path": "/home/site/.config/Caddyfile.proxy",
       "owner": "site:site",
       "mode": "0644",
-      "unit": "site-secrets.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/containers/systemd/site-secrets.container"
+      "unit": "site-proxy.service",
+      "contents": "files/home/site/.config/Caddyfile.proxy"
     },
     {
       "path": "/home/site/.config/containers/systemd/site.pod",
@@ -271,6 +256,28 @@
         "user": "site"
       },
       "contents": "files/home/site/.config/containers/systemd/site.pod"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-keys.volume",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-keys.volume"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-secrets.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-secrets.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-secrets.container"
     },
     {
       "path": "/home/site/.config/containers/systemd/site-api.container",
@@ -337,13 +344,6 @@
         "user": "site"
       },
       "contents": "files/home/site/.config/containers/systemd/site-web.container"
-    },
-    {
-      "path": "/home/site/.config/Caddyfile.proxy",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-proxy.service",
-      "contents": "files/home/site/.config/Caddyfile.proxy"
     },
     {
       "path": "/home/site/.config/containers/systemd/site-caddy.volume",

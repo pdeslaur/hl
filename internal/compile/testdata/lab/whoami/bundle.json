@@ -67,6 +67,13 @@
   ],
   "files": [
     {
+      "path": "/home/whoami/.config/tailscale-serve.json",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-tailscale.service",
+      "contents": "files/home/whoami/.config/tailscale-serve.json"
+    },
+    {
       "path": "/home/whoami/.config/containers/systemd/whoami.pod",
       "owner": "whoami:whoami",
       "mode": "0644",
@@ -87,13 +94,6 @@
         "user": "whoami"
       },
       "contents": "files/home/whoami/.config/containers/systemd/whoami-app.container"
-    },
-    {
-      "path": "/home/whoami/.config/tailscale-serve.json",
-      "owner": "whoami:whoami",
-      "mode": "0644",
-      "unit": "whoami-tailscale.service",
-      "contents": "files/home/whoami/.config/tailscale-serve.json"
     },
     {
       "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.volume",
