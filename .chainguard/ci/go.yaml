@@ -32,6 +32,7 @@ checks:
   staticcheck:
     script: |
       export STATICCHECK_CACHE="${GOCACHE:?}/staticcheck"
+      echo "DEBUG GOCACHE=$GOCACHE GOFLAGS=$GOFLAGS"; du -sh "$GOCACHE" "$STATICCHECK_CACHE" "$GOMODCACHE" 2>&1 || true
       go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
     trigger: [presubmit, postsubmit]
     network:
@@ -41,6 +42,7 @@ checks:
   # packages aren't analyzed again.
   modernize:
     script: |
+      du -sh "$GOCACHE" 2>&1 || true
       GOBIN=/tmp/bin go install golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0
       go vet -vettool=/tmp/bin/modernize ./...
     trigger: [presubmit, postsubmit]
@@ -52,6 +54,7 @@ checks:
   gopls:
     script: |
       export GOPLSCACHE="${GOCACHE:?}/gopls"
+      du -sh "$GOCACHE" "$GOPLSCACHE" 2>&1 || true
       diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
       if [ -n "$diagnostics" ]; then
         echo "$diagnostics"
