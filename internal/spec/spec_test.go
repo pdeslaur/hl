@@ -21,7 +21,7 @@ func TestLoadLab(t *testing.T) {
 	if !ok {
 		t.Fatalf("no console in %v", s.HostNames())
 	}
-	if want := (bundle.Platform{Arch: "arm", StateDir: "/userdata/hl", Init: bundle.InitD}); console.Platform != want {
+	if want := (bundle.Platform{Arch: "arm", StateDir: "/userdata/hl", Init: bundle.InitD, LSM: bundle.NoLSM}); console.Platform != want {
 		t.Errorf("platform = %+v, want %+v", console.Platform, want)
 	}
 	if console.SSH.Host != "console.example.com" || console.SSH.User != "root" || console.SSH.Bastion != nil {

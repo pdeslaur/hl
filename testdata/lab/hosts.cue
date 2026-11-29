@@ -131,8 +131,7 @@ hosts: pi02: {
 				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
 		}
-		// SELinux, not AppArmor, confines dhclient and the namespaces' tools.
-		dhclient: netns.#Netns & {apparmor: false, selinux: true}
+		dhclient: netns.#Netns
 		// Under MicroOS's read-only /mnt.
 		nas: nfs.#NFS & {
 			server: "nas.example.com"
@@ -159,7 +158,7 @@ hosts: pi02: {
 		}
 		// SELinux confines journal-upload to journal-remote's port, so the
 		// site's is labeled as one.
-		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events", selinux: true}
+		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events"}
 	}
 }
 

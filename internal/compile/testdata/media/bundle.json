@@ -6,7 +6,8 @@
     "stateDir": "/var/lib/hl",
     "init": "systemd",
     "sudo": true,
-    "packages": "apt"
+    "packages": "apt",
+    "lsm": "apparmor"
   },
   "packages": [
     "podman",

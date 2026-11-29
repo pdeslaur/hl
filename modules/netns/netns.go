@@ -53,14 +53,13 @@ var tmpl = modules.Templates(files)
 
 // Netns mirrors #Netns.
 type Netns struct {
-	Shims    []string `json:"shims"`
-	AppArmor bool     `json:"apparmor"`
-	SELinux  bool     `json:"selinux"`
+	Shims []string `json:"shims"`
 }
 
 // Render adds the scripts, an AppArmor rule letting dhclient run its own on a
-// host with AppArmor (the stock profile only allows /sbin/dhclient-script), a
-// policy module on a host with SELinux, the shims, and masks for podman's API.
+// host enforcing AppArmor (the stock profile only allows
+// /sbin/dhclient-script), a policy module on a host enforcing SELinux, the
+// shims, and masks for podman's API.
 func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("isc-dhcp-client")
 	// Mask podman's API in every user's manager: nothing uses it, and Debian
@@ -74,12 +73,12 @@ func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
 	b.File(bundle.File{Path: PinScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})
 	b.File(bundle.File{Path: CredentialsScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(credentialsScript)}})
-	if n.AppArmor {
+	switch h.Platform.LSM {
+	case bundle.AppArmor:
 		b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: modules.RootOwner, Mode: 0o644,
 			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/sbin.dhclient"},
 			Parts:   []bundle.Part{bundle.Text(DHCPScript + " mrPUx,\n")}})
-	}
-	if n.SELinux {
+	case bundle.SELinux:
 		b.Dir(bundle.Dir{Path: "/usr/local/share/selinux", Owner: modules.RootOwner, Mode: 0o755})
 		b.File(bundle.File{Path: SELinuxModule, Owner: modules.RootOwner, Mode: 0o644,
 			Trigger: []string{"semodule", "-i", SELinuxModule},
