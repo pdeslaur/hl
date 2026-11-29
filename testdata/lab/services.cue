@@ -7,10 +7,11 @@ _pocketid: issuer: "https://id.example.com"
 services: [Name=string]: S=(service.#Service & {
 	name: Name
 	if S.network != _|_ {net: networks[S.network]}
-	backup: {
+	// Every service backs up unless it declines with backup: false.
+	backup: *{
 		repository: "/mnt/nas/backups/services"
 		password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
-	}
+	} | false
 	keybroker: {
 		url:      "https://spire-server.example.com:8443"
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/spire-server"

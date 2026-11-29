@@ -54,6 +54,13 @@ func checkCmd(cfg *config) *cobra.Command {
 				}
 				fmt.Fprintf(out, "%s on %s: %d files, %d units\n", name, b.Host, len(b.Files), len(b.Units))
 			}
+			warnings, err := compile.Warnings(s, serviceNames(s))
+			if err != nil {
+				return err
+			}
+			for _, w := range warnings {
+				fmt.Fprintf(out, "warning: %s\n", w)
+			}
 			return nil
 		},
 	}
@@ -83,6 +90,13 @@ The agent is installed or upgraded first, since it isn't managed state.`,
 			targets, err := resolve(s, args)
 			if err != nil {
 				return err
+			}
+			warnings, err := compile.Warnings(s, args)
+			if err != nil {
+				return err
+			}
+			for _, w := range warnings {
+				fmt.Fprintf(cmd.OutOrStdout(), "warning: %s\n", w)
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 				if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {

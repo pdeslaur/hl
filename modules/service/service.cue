@@ -46,7 +46,10 @@ import (
 	// The service's own restic repository, <repository>/<name>, and its
 	// password, hex(HMAC-SHA256(password, name)). Only the service can
 	// decrypt its repository: a compromised service reads no other's backups.
-	backup: {
+	// Without one, hl check and hl plan warn of named volumes outside
+	// noBackup, and hl move refuses to leave them behind without
+	// --discard-data; false acknowledges that the service keeps no backups.
+	backup?: false | {
 		// Directory the service's user creates its repository in.
 		repository: =~"^/"
 		password:   schema.#Secret

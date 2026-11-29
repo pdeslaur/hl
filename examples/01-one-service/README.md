@@ -24,8 +24,3 @@ hl logs whoami -f
 - **`host:` on the service** places it. Moving it is changing that line and running `hl move`.
 - **Podman's default network** when a service names none: its own namespace, `ports` published on the host's address. Ports below 1024 are refused, since rootless podman can't publish them.
 - **No backup block**: the service has no volumes, so nothing to back up. A service with volumes and no backup gets a warning from `hl check`.
-
-## Not built yet
-
-- Capabilities between services and hosts: here none, as the service has no macvlan and no backup (`DECISIONS.md` 01.3).
-- Optional backups and the warning (01.4).
