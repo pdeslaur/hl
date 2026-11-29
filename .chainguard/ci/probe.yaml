@@ -1,6 +1,6 @@
 version: 1
 
-# Throwaway: what the gobuild cache carries from one run to the next.
+# Throwaway: what the gobuild cache carries from one run to the next (run B).
 checks:
   probe:
     script: |
