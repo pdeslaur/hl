@@ -2,13 +2,10 @@
 
 package lab
 
-import (
-	"github.com/pdeslaur/hl"
-	"github.com/pdeslaur/hl/modules/journal"
-)
+import "github.com/pdeslaur/hl/modules/journal"
 
 // Every Pi's journal goes to VictoriaLogs, each uploader authenticated with an
-// SVID of its own.
+// SVID of its own, limited to one path.
 for name in ["pi01", "pi02", "pi03"] {
 	hosts: (name): modules: "journal": journal.#Upload & {
 		url: "https://victorialogs.home.arpa:9443/insert/journald"
@@ -23,8 +20,7 @@ services: victorialogs: {
 	mtls: {
 		port:   9443
 		target: 9428
-		// GAP(05.6): a host's unit as a caller by host and unit, rather than
-		// its SPIFFE ID spelled out.
+		// Each host's journal-upload unit; hl registers its identity.
 		callers: {for h in ["pi01", "pi02", "pi03"] {
 			(h): {
 				host: {name: h, unit: "journal-upload"}
@@ -40,11 +36,11 @@ services: victorialogs: {
 	}
 }
 
-// GAP(05.4): only images an approver signed are installed. The approver mirrors
-// each image's newest version matching its tag (":10" is the newest 10.x.x)
-// into the mirror and signs it; hl renders quadlets naming the mirror, and
-// each host's policy.json rejects anything the key didn't sign.
-images: hl.#Approval & {
+// Only images the approver signed are installed. The approver mirrors each
+// image's newest version matching its tag (":10" is the newest 10.x.x) and
+// signs it; hl renders quadlets naming the mirror, and each host's policy.json
+// rejects anything the key didn't sign.
+images: {
 	mirror:    "us-docker.pkg.dev/lab-images/approved"
 	publicKey: _ @embed(file=approver.pub, type=text)
 	// Accepted unsigned for a while, so a broken approver doesn't block an
@@ -52,14 +48,15 @@ images: hl.#Approval & {
 	unsigned: ["docker.io/victoriametrics/victoria-logs:v1"]
 }
 
-// GAP(05.5): hlet, the dashboard's narrow path to each host. Every service
-// may be restarted from the dashboard by default.
-hlet: hl.#Hlet & {
+// A dashboard with a card per service, and hlet on each host acting for it.
+// Every service may be restarted from it unless it says otherwise.
+hlet: {
 	dashboard: "dashboard"
 	// The identity host gets hlet read-only: a snapshot, no actions.
 	readOnly: ["pi03"]
 }
 
+// hl fills in its containers.
 services: dashboard: {
 	host:    "pi02"
 	uid:     2007
@@ -72,8 +69,6 @@ services: dashboard: {
 			clientAssertion: "spiffe"
 		}
 	}
-	// GAP(05.5): the dashboard's image is hl's; it compiles the spec into its
-	// bundle and calls hlet on each host over mTLS.
 }
 
 services: pocketid: hlet: actions: ["restart"] // stopped, it takes the dashboard's login with it

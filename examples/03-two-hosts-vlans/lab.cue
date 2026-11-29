@@ -4,63 +4,48 @@ import (
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/modules/chrony"
-	"github.com/pdeslaur/hl/modules/nfs"
 	"github.com/pdeslaur/hl/modules/sshd"
 )
 
 hl.#Lab
 
 networks: {
-	dmz: vlan:  10
-	apps: vlan: 60
+	dmz: macvlan: vlan:  10
+	apps: macvlan: vlan: 60
 }
 
-// GAP(03.4): every host's own layer, as a pattern constraint.
-hosts: [string]: {
-	// GAP(03.3): no cert: domains.
-	modules: {
-		time: chrony.#Chrony & {servers: ["time.cloudflare.com", "nts.netnod.se"]}
-		ssh: sshd.#SSHD
-		nas: nfs.#NFS & {
-			server: "nas.home.arpa"
-			mounts: "/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
-		}
-	}
-	// GAP(03.1): no netplan or networkmanager instance. Each host's link
-	// carries the VLANs of the services placed on it, through the module its
-	// platform uses.
+// The NAS that services' shares and backups come from.
+nas: server: "nas.home.arpa"
+
+// Every host's own layer. hl adds the rest from the services placed on it:
+// netns, restic, a VLAN interface for each of their networks, and their NFS
+// mounts.
+hosts: [string]: modules: {
+	time: chrony.#Chrony & {servers: ["time.cloudflare.com", "nts.netnod.se"]}
+	ssh: sshd.#SSHD
 }
 
 hosts: pi01: {
 	platform: schema.#RaspberryPi
 	ssh: host: "pi01.home.arpa"
-	modules: nas: mounts: "/mnt/nas/media": {
-		description: "NAS media share"
-		export:      "/export/media"
-		options:     "ro,hard,_netdev"
-	}
 }
 
 hosts: pi02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
 	ssh: host: "pi02.home.arpa"
 	link: "end0"
-	// Under MicroOS's read-only root.
-	modules: nas: tmpfs: "/mnt"
 }
 
 services: [string]: {
 	timeZone: "America/New_York"
 	backup: {
-		repository: "/mnt/nas/backups/services"
+		repository: nfs: export: "/export/backups"
 		password: op: "op://Lab/Restic/password"
 	}
-	https?: acme: _acme
-}
-
-_acme: {
-	email: "admin@example.com"
-	dns: cloudflare: token: op: "op://Lab/Cloudflare/dns-token"
+	https?: acme: {
+		email: "admin@example.com"
+		dns: cloudflare: token: op: "op://Lab/Cloudflare/dns-token"
+	}
 }
 
 services: whoami: {
@@ -103,6 +88,8 @@ services: jellyfin: {
 	https: {
 		port: 8096
 		domains: ["media.example.com"]
+		// Clients that read ahead, then pause.
+		caddy: writeIdle: "5m"
 	}
 	noBackup: ["cache"]
 	containers: app: {
@@ -110,8 +97,8 @@ services: jellyfin: {
 		volumes: {
 			"/config": "config"
 			"/cache":  "cache"
-			// GAP(03.2): only pi01 mounts it; hl checks the service's host does.
-			"/media": "/mnt/nas/media:ro"
+			// Mounted on whichever host runs Jellyfin.
+			"/media": nfs: {export: "/export/media", ro: true}
 		}
 	}
 }

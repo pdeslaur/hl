@@ -1,6 +1,6 @@
-# Gap decisions
+# Decisions
 
-Working notes from walking the gaps; folded into the examples and their READMEs once done.
+The choices behind the examples, numbered by the lab where each first comes up. Each lab's README lists the ones it needs that aren't built yet.
 
 - **01.1** Explicit `hl.#Lab`, embedded in one line; closed; holds field types, fleet checks, later lab-level blocks.
 - **01.2** `host:` on the service.

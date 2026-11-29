@@ -1,30 +1,37 @@
 # 04: an identity plane
 
-[03](../03-two-hosts-vlans/)'s lab, with every workload holding a SPIFFE identity. A third Pi runs the SPIRE server alone; each host's SPIRE agent attests with a DevID key in its TPM; services prove who they are to each other and to the services they call, instead of sharing passwords.
+[03](../03-two-hosts-vlans/)'s lab, with every workload holding a SPIFFE identity. A third Pi runs the SPIRE server alone; each host's SPIRE agent attests to it; services prove who they are to each other and to the services they call, instead of sharing passwords.
 
-- **SPIRE**: `pi03`, on its own VLAN, runs the SPIRE server and the key broker. Each host runs an agent, attested with the DevID `hl host devid` made in its TPM. Each service setting `spiffe`, or using anything that needs it, gets an entry, `spiffe://lab.example.com/svc/<name>`, selecting its user's systemd manager.
-- **mTLS between services**: Homepage shows Jellyfin's status, calling its API through a ghostunnel client in Homepage's pod and a ghostunnel server in Jellyfin's, each checking the other's SPIFFE ID. Jellyfin admits a bodiless `GET` of two paths, nothing else.
-- **Derived secrets**: Paperless's secret key and database password are derived by the key broker from Paperless's SPIFFE ID. Nobody stores them; a restore on another host derives the same values.
-- **SSO**: PocketID, on its own VLAN, signs users in with passkeys. Homepage and Paperless are behind it, through the Caddy sidecar, each OIDC client authenticated with the service's JWT-SVID instead of a client secret.
+- **SPIRE**: `identity` turns it on. `pi03`, on its own VLAN, runs the SPIRE server and the key broker, a service hl fills in. Each host whose services use an identity gets an agent: `pi02` and `pi03` attest with the DevID `hl host devid` made in their TPMs, `pi01`, a Pi 4 without one, with a key and certificate on disk. Each service using an identity gets `spiffe://lab.example.com/svc/<name>`.
+- **mTLS between services**: Homepage shows Jellyfin's status through a ghostunnel client in Homepage's pod and a ghostunnel server in Jellyfin's, each checking the other's SPIFFE ID. Jellyfin admits a bodiless `GET` of two paths, nothing else. Homepage only names the call; hl works out the port, address and ID from Jellyfin's side.
+- **Derived secrets**: Paperless's secret key and database password come from the key broker, derived from Paperless's SPIFFE ID. Nobody stores them; a restore on another host derives the same values.
+- **SSO**: PocketID, on its own VLAN, signs users in with passkeys. Homepage and Paperless are behind it, each OIDC client authenticated with the service's JWT-SVID instead of a client secret.
 
 ## Needs
 
-- [03](../03-two-hosts-vlans/)'s lab, and a third Pi with a TPM (a Pi 5 with a TPM HAT), `pi03`.
+- [03](../03-two-hosts-vlans/)'s lab, and a third Pi with a TPM (a Pi 5 with a TPM HAT), `pi03`. `pi02` gets a TPM too; `pi01` doesn't need one.
 - VLANs 30 (`identity`) and 40 (`infra`) on the switch; the firewall letting every VLAN reach `spire-server` on 8081 and 8443, and `pocketid` on 443.
 
 ## Run
 
 ```bash
-hl host devid pi01 && hl host devid pi02 && hl host devid pi03
+hl host devid pi02 && hl host devid pi03
+hl host devid pi01         # x509pop: a key and certificate on disk
 hl host apply pi01 pi02 pi03
 hl apply spire-server
 hl apply pocketid homepage jellyfin paperless
 ```
 
-## Gaps
+## What it shows
 
-- **04.1, the identity plane as one block.** SPIRE takes about 200 lines of a spec today: the server as a service, its entries reconciler, the key broker beside it, an agent instance on each host with its release, trust bundle and DevID blobs, `spire.#Entries` computed from `hosts` and `services`, and each service's `keybroker` and `cloudflareSTS` blocks. `identity: hl.#SPIRE` would hold the trust domain, the server's host and release, and render all of it. A lab without `identity` gets no SPIRE, and `hl check` refuses options that need it.
-- **04.2, DevIDs from `hl host devid`.** The agent's DevID certificate and blobs are in the spec today as literals. `hl host devid` writes them to `spire/devid/<host>.*` under the spec; `identity` would read them from there, by host name. A rotated DevID needs the old and new IDs during the change, as `agents` lists today: kept as `identity.agents.<host>.next`.
-- **04.3, mTLS wiring.** The caller's `calls` needs a local port, the callee's address and SPIFFE ID, which every spec computes from the callee's `mtls` with the same 30 lines today. hl derives them: a call names the callee, and its address is the callee's DNS name, `<name>.<identity.domain>` by default.
-- **04.4, SSO as one block.** Each service's `https.auth.issuer` is the spec's own constant today. `sso: hl.#PocketID` names the service running it and its issuer, and `https.auth` needs only the client's ID. Is PocketID the only provider worth naming, or is the block a generic OIDC issuer with PocketID as one kind?
-- **04.5, the SPIRE server's own service.** The server, its entries reconciler and the key broker are containers of one service today, written in the spec. Under 04.1 they're rendered by hl, and the lab only places the service. Its images, `spire-entries` and `keybroker`, are ours; are they hl's to ship, or the identity plane's to name?
+- **`identity`**: without it, `spiffe`, `derive`, `mtls`, `calls` and SPIFFE client assertions fail `hl check`.
+- **DevIDs by convention** in `spire/devid/`, overridable per host with `hosts.<host>.identity.devid` and as a directory with `identity.devidDir`.
+- **`sso`**: a generic OIDC issuer; `kind` enables what an issuer supports beyond OIDC, like PocketID's SPIFFE client assertions. The issuer is an ordinary service.
+
+## Not built yet
+
+- `identity`, the server's service filled in, agents as needs (`DECISIONS.md` 04.1, 04.5).
+- DevIDs read by convention, and `x509pop` (04.2). Where the x509pop CA's key lives is still to settle.
+- `calls` derived from the callee (04.3).
+- `sso`, and `https.auth` neutral across proxies (04.4).
+- `keybroker` and `spire-entries` built in this repository (04.5).

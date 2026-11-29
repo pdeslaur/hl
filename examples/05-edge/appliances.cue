@@ -1,23 +1,33 @@
 package lab
 
 import (
+	"list"
+	"strings"
+
+	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/modules/jetkvm"
 	"github.com/pdeslaur/hl/modules/lego"
 )
 
 // A JetKVM attached to pi03, with a certificate for its UI. It runs no
-// services and has no systemd or package manager: lego ships in the bundle.
+// services and has no systemd, package manager or SPIRE agent: lego ships in
+// the bundle, and reaches the DNS-01 proxy below with a password of its own.
 hosts: kvm: {
 	platform: schema.#JetKVM
 	ssh: {host: "kvm.home.arpa", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			// GAP(03.3): the certificate's domains are lego's, not the host's.
 			domains: ["kvm.example.com"]
 			email: "admin@example.com"
-			// GAP(05.2): dns01proxy's URL and this host's account come from
-			// the lab's dns01proxy, which gets an account per host running lego.
+			dns: generic: {
+				provider: "httpreq"
+				env: {
+					HTTPREQ_ENDPOINT: text: "https://dns01.example.com"
+					HTTPREQ_USERNAME: text: "kvm"
+					HTTPREQ_PASSWORD: _dns01Key & {hmac: "kvm"}
+				}
+			}
 			release: {
 				url:     "https://github.com/go-acme/lego/releases/download/v4.28.1/lego_v4.28.1_linux_armv7.tar.gz"
 				sha256:  "1111111111111111111111111111111111111111111111111111111111111111"
@@ -30,22 +40,42 @@ hosts: kvm: {
 	}
 }
 
-// Hosts' own certificates, for UIs outside any service, through a DNS-01
-// proxy holding the zone's token: each host gets an account for its own
-// domains alone.
-// GAP(05.2): accounts from every host running lego.
+// Each host's password for the proxy is HMAC(key, its name).
+_dns01Key: op: "op://Lab/DNS01Proxy/key"
+
+// The DNS-01 proxy holds the zone's token, so hosts without an identity don't:
+// an account per host whose lego uses it, limited to that host's domains.
+_dns01Accounts: {
+	for i in (hl.#LegoInstances & {"hosts": hosts}).out
+	if i.dns.generic.env.HTTPREQ_USERNAME != _|_ {
+		(i.dns.generic.env.HTTPREQ_USERNAME.text): i.domains
+	}
+}
+
 services: dns01proxy: {
 	host:    "pi01"
 	uid:     2000
 	network: "dmz"
+	files: "config.toml": parts: list.Concat([[{text: """
+		hostnames = ["dns01.example.com"]
+		listen = [":8443"]
+
+		"""}], for user in list.SortStrings([for u, _ in _dns01Accounts {u}]) {[
+		{text: "\n[[accounts]]\nuser_id = \"\(user)\"\npassword = \""},
+		_dns01Key & {hmac: user, bcrypt: true},
+		{text: "\"\nallow_domains = [\(strings.Join([for d in _dns01Accounts[user] {"\"\(d)\""}], ", "))]\n"},
+	]}])
 	secrets: {
 		API_TOKEN: op: "op://Lab/Cloudflare/dns-token"
 		CACHE_KEY: derive: {}
 	}
 	containers: app: {
 		image: "ghcr.io/example/dns01proxy:1"
+		exec:  "run --config /etc/dns01proxy/config.toml"
 		secrets: ["API_TOKEN,type=env", "CACHE_KEY,type=env"]
-		caps: add: ["NET_BIND_SERVICE"]
-		volumes: "/data": "data"
+		volumes: {
+			"/data":                       "data"
+			"/etc/dns01proxy/config.toml": "~/.config/config.toml:ro"
+		}
 	}
 }

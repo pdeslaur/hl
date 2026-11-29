@@ -7,35 +7,35 @@ import (
 
 hl.#Lab
 
-networks: lan: {}
+// The home network, untagged on the host's link: a service on it gets a
+// macvlan of its own, its address from the router's DHCP.
+networks: lan: macvlan: {}
 
 hosts: pi: {
 	platform: schema.#RaspberryPi
 	ssh: host: "pi.home.arpa"
-	// GAP(01.3): restic's host module comes from the services backing up here.
 }
 
-// GAP(02.3): what every service shares, as a pattern constraint.
+// What every service shares.
 services: [string]: {
 	host:     *"pi" | string
-	network:  *"lan" | string
 	timeZone: "America/New_York"
 	backup: {
 		repository: "/srv/backups"
-		// GAP(02.1): a secret from the environment hl runs in.
-		// GAP(02.4): each service's repository password is derived from it.
+		// Each service's repository password is derived from it and the
+		// service's name.
 		password: env: "LAB_RESTIC_PASSWORD"
 	}
 }
 
-// GAP(02.2): ACME through a DNS provider's API, without cloudflare-sts.
-_acme: {
-	email: "admin@example.com"
-	dns: cloudflare: token: env: "LAB_CLOUDFLARE_DNS_TOKEN"
-}
-
+// Reached on the tailnet as https://whoami.<tailnet>.ts.net, with a
+// certificate from Tailscale: no domain, no DNS provider.
 services: whoami: {
 	uid: 2001
+	tailnet: {
+		port: 8080
+		authKey: env: "LAB_TAILSCALE_AUTHKEY"
+	}
 	containers: app: {
 		image: "docker.io/traefik/whoami:v1"
 		exec:  "--port 8080"
@@ -43,12 +43,15 @@ services: whoami: {
 }
 
 services: vaultwarden: {
-	uid: 2002
+	uid:     2002
+	network: "lan"
 	https: {
 		port: 8080
 		domains: ["vault.example.com"]
-		acme: _acme
-		// GAP(02.5): the Caddy sidecar's image is a default the lab may override.
+		acme: {
+			email: "admin@example.com"
+			dns: cloudflare: token: env: "LAB_CLOUDFLARE_DNS_TOKEN"
+		}
 	}
 	containers: app: {
 		image: "docker.io/vaultwarden/server:1"

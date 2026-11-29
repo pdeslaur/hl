@@ -6,67 +6,61 @@ import (
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/modules/chrony"
-	"github.com/pdeslaur/hl/modules/nfs"
 	"github.com/pdeslaur/hl/modules/sshd"
 )
 
 hl.#Lab
 
 networks: {
-	dmz: vlan:      10
-	identity: vlan: 30
-	infra: vlan:    40
-	apps: vlan:     60
+	dmz: macvlan: vlan:      10
+	identity: macvlan: vlan: 30
+	infra: macvlan: vlan:    40
+	apps: macvlan: vlan:     60
 }
 
-// GAP(04.1): SPIRE as one block: the server's service, an agent on every
-// host, registration entries, the key broker, and each service's identity.
+nas: server: "nas.home.arpa"
+
+// SPIFFE identities for the lab's workloads. hl renders the SPIRE server's
+// service, its registration entries and the key broker, and adds an agent to
+// every host whose services or host modules use an identity. Each agent
+// attests with the DevID `hl host devid` made in its host's TPM, read from
+// spire/devid/<host>.*.
 identity: hl.#SPIRE & {
 	trustDomain: "lab.example.com"
-	// Services' DNS names, which mTLS callers dial.
+	// Services' DNS names, which mTLS callers dial: <service>.<domain>.
 	domain: "home.arpa"
 	server: {
-		// GAP(04.5): the service hl renders for the server.
 		service: "spire-server"
 		release: {
 			url:    "https://github.com/spiffe/spire/releases/download/v1.14.0/spire-1.14.0-linux-arm64-musl.tar.gz"
 			sha256: "0000000000000000000000000000000000000000000000000000000000000000"
 		}
 	}
-	// GAP(04.2): each host's DevID from spire/devid/<host>.*, as
-	// `hl host devid` writes it.
 }
 
-// GAP(04.4): SSO through one issuer, for every service's https.auth.
-sso: hl.#PocketID & {
-	service: "pocketid"
-	issuer:  "https://id.example.com"
+// Single sign-on through one OIDC issuer, for every service's https.auth.
+sso: {
+	issuer: "https://id.example.com"
+	// PocketID accepts a JWT-SVID as a client's credential.
+	kind: "pocketid"
 }
 
 hosts: [string]: modules: {
 	time: chrony.#Chrony & {servers: ["time.cloudflare.com", "nts.netnod.se"]}
 	ssh: sshd.#SSHD
-	nas: nfs.#NFS & {
-		server: "nas.home.arpa"
-		mounts: "/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
-	}
 }
 
+// A Pi 4, without a TPM: its agent attests with a key and certificate on disk.
 hosts: pi01: {
 	platform: schema.#RaspberryPi
-	ssh: host: "pi01.home.arpa"
-	modules: nas: mounts: "/mnt/nas/media": {
-		description: "NAS media share"
-		export:      "/export/media"
-		options:     "ro,hard,_netdev"
-	}
+	ssh: host:        "pi01.home.arpa"
+	identity: attest: "x509pop"
 }
 
 hosts: pi02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
 	ssh: host: "pi02.home.arpa"
 	link: "end0"
-	modules: nas: tmpfs: "/mnt"
 }
 
 // The identity host runs the SPIRE server alone.
@@ -74,29 +68,29 @@ hosts: pi03: {
 	platform: schema.#MicroOS & {arch: "arm64"}
 	ssh: host: "pi03.home.arpa"
 	link: "end0"
-	modules: nas: tmpfs: "/mnt"
 }
 
 services: [string]: {
 	timeZone: "America/New_York"
 	backup: {
-		repository: "/mnt/nas/backups/services"
+		repository: nfs: export: "/export/backups"
 		password: op: "op://Lab/Restic/password"
 	}
 	https?: acme: {
 		email: "admin@example.com"
 		dns: cloudflare: token: op: "op://Lab/Cloudflare/dns-token"
 	}
-	// GAP(04.1): no keybroker or cloudflareSTS blocks; identity provides them.
 }
 
+// hl fills in its containers: the server, its entries reconciler and the key
+// broker.
 services: "spire-server": {
 	host:    "pi03"
 	uid:     2010
 	network: "identity"
-	// GAP(04.5): containers, entries and the key broker rendered by identity.
 }
 
+// The issuer is the lab's own service; hl only needs its URL.
 services: pocketid: {
 	host:    "pi02"
 	uid:     2011
@@ -126,14 +120,13 @@ services: homepage: {
 	https: {
 		port: 3000
 		domains: ["home.example.com"]
-		// GAP(04.4): the issuer comes from sso.
 		auth: {
 			clientID:        "00000000-0000-4000-8000-000000000004"
 			clientAssertion: "spiffe"
 		}
 	}
-	// GAP(04.3): hl derives the local port, address and SPIFFE ID from
-	// jellyfin's mtls.
+	// A ghostunnel client on 127.0.0.1:9444, the port Jellyfin gives Homepage,
+	// dialing jellyfin.home.arpa and checking Jellyfin's SPIFFE ID.
 	calls: jellyfin: {}
 	files: {
 		"services.yaml": _ @embed(file=homepage/services.yaml, type=text)
@@ -159,6 +152,8 @@ services: jellyfin: {
 	mtls: {
 		port:   9443
 		target: 8096
+		// Homepage gets a listener of its own, passing a bodiless GET of these
+		// paths alone.
 		callers: homepage: {port: 9444, get: ["/System/Info/Public", "/Sessions"]}
 	}
 	noBackup: ["cache"]
@@ -167,7 +162,7 @@ services: jellyfin: {
 		volumes: {
 			"/config": "config"
 			"/cache":  "cache"
-			"/media":  "/mnt/nas/media:ro"
+			"/media": nfs: {export: "/export/media", ro: true}
 		}
 	}
 }
@@ -185,6 +180,8 @@ services: paperless: {
 			forwardClaims: {"X-Remote-User": "preferred_username"}
 		}
 	}
+	// Derived by the key broker from Paperless's SPIFFE ID: stored nowhere,
+	// the same on any host.
 	secrets: {
 		SECRET_KEY: derive: {}
 		DB_PASSWORD: derive: {bytes: 24, encoding: "base64"}
