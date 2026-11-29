@@ -15,4 +15,4 @@ hosts: pi01: {platform: schema.#Ubuntu & {arch: "arm64"}, ssh: host: "pi01.examp
 
 // radarr lets gatus call it, but gatus doesn't declare the call.
 services: gatus: {module: "service", host: "pi01", uid: 2000, calls: {}}
-services: radarr: {module: "service", host: "pi01", uid: 2001, mtls: callers: gatus: {}}
+services: radarr: {module: "service", host: "pi01", uid: 2001, mtls: {target: 7878, callers: gatus: id: "spiffe://example.com/svc/gatus"}}

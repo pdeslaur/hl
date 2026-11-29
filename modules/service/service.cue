@@ -365,7 +365,7 @@ import (
 	//   from cloudflare-sts for the broker's <spiffeID>:tunnel profile at
 	//   each start, and whose ingress sends each of domains to the Caddy
 	//   sidecar. Implies spiffe.
-	tunnel?: {token: schema.#Secret} | {id: =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
+	tunnel?: {token: schema.#Secret, id?: _|_} | {id: =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", token?: _|_}
 }
 
 // #Auth puts the service behind PocketID SSO. Each service registers its own
@@ -378,7 +378,8 @@ import (
 #Auth: {
 	issuer:   string
 	clientID: string
-	{clientSecret: schema.#Secret} | {clientAssertion: "spiffe"}
+	// Each excludes the other's field: CUE leaves an embedded disjunct open.
+	{clientSecret: schema.#Secret, clientAssertion?: _|_} | {clientAssertion: "spiffe", clientSecret?: _|_}
 
 	// Paths that skip auth, e.g. "/api/v3/*".
 	bypassPaths: *[] | [...string]
