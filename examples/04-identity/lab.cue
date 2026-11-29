@@ -18,7 +18,7 @@ networks: {
 	apps: macvlan: vlan:     60
 }
 
-nas: server: "nas.home.arpa"
+nas: server: "nas.example.com"
 
 // SPIFFE identities for the lab's workloads. hl renders the SPIRE server's
 // service, its registration entries and the key broker, and adds an agent to
@@ -28,7 +28,7 @@ nas: server: "nas.home.arpa"
 identity: hl.#SPIRE & {
 	trustDomain: "lab.example.com"
 	// Services' DNS names, which mTLS callers dial: <service>.<domain>.
-	domain: "home.arpa"
+	domain: "example.com"
 	server: {
 		service: "spire-server"
 		release: {
@@ -50,24 +50,25 @@ hosts: [string]: modules: {
 	ssh: sshd.#SSHD
 }
 
-// A Pi 4, without a TPM: its agent attests with a key and certificate on disk.
-hosts: pi01: {
-	platform: schema.#RaspberryPi
-	ssh: host:        "pi01.home.arpa"
+// A host without a TPM: its agent attests with a key and certificate on disk.
+hosts: srv01: {
+	platform: schema.#Ubuntu & {arch: "amd64"}
+	link: "enp1s0"
+	ssh: host:        "srv01.example.com"
 	identity: attest: "x509pop"
 }
 
-hosts: pi02: {
+hosts: srv02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
-	ssh: host: "pi02.home.arpa"
-	link: "end0"
+	ssh: host: "srv02.example.com"
+	link: "enp1s0"
 }
 
 // The identity host runs the SPIRE server alone.
-hosts: pi03: {
-	platform: schema.#MicroOS & {arch: "arm64"}
-	ssh: host: "pi03.home.arpa"
-	link: "end0"
+hosts: srv03: {
+	platform: schema.#MicroOS & {arch: "amd64"}
+	ssh: host: "srv03.example.com"
+	link: "enp1s0"
 }
 
 services: [string]: {
@@ -85,14 +86,14 @@ services: [string]: {
 // hl fills in its containers: the server, its entries reconciler and the key
 // broker.
 services: "spire-server": {
-	host:    "pi03"
+	host:    "srv03"
 	uid:     2010
 	network: "identity"
 }
 
 // The issuer is the lab's own service; hl only needs its URL.
 services: pocketid: {
-	host:    "pi02"
+	host:    "srv02"
 	uid:     2011
 	network: "infra"
 	https: {
@@ -114,7 +115,7 @@ services: pocketid: {
 }
 
 services: homepage: {
-	host:    "pi02"
+	host:    "srv02"
 	uid:     2004
 	network: "apps"
 	https: {
@@ -126,7 +127,7 @@ services: homepage: {
 		}
 	}
 	// A ghostunnel client on 127.0.0.1:9444, the port Jellyfin gives Homepage,
-	// dialing jellyfin.home.arpa and checking Jellyfin's SPIFFE ID.
+	// dialing jellyfin.example.com and checking Jellyfin's SPIFFE ID.
 	calls: jellyfin: {}
 	files: {
 		"services.yaml": _ @embed(file=homepage/services.yaml, type=text)
@@ -142,7 +143,7 @@ services: homepage: {
 }
 
 services: jellyfin: {
-	host:    "pi01"
+	host:    "srv01"
 	uid:     2003
 	network: "dmz"
 	https: {
@@ -168,7 +169,7 @@ services: jellyfin: {
 }
 
 services: paperless: {
-	host:    "pi02"
+	host:    "srv02"
 	uid:     2005
 	network: "apps"
 	https: {

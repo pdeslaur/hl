@@ -10,7 +10,7 @@ hl.#Lab
 
 hosts: pi: {
 	platform: schema.#RaspberryPi
-	ssh: host: "pi.home.arpa"
+	ssh: host: "pi.example.com"
 }
 
 services: whoami: {

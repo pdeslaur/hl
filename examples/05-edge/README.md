@@ -6,14 +6,14 @@
 - **A Cloudflare tunnel** for Paperless, its credentials from cloudflare-sts as Paperless's SPIFFE ID; certificates come from cloudflare-sts too, so no host holds a Cloudflare token.
 - **Offsite backups**: each repository copied daily to its folder of a Cloud Storage bucket, through workload identity federation.
 - **A JetKVM** (`appliances.cue`): BusyBox init, no package manager, a root filesystem replaced by firmware updates, no SPIRE agent. Its certificate comes from lego, shipped in the bundle, through a DNS-01 proxy holding one account per host, built from the lab's lego instances.
-- **Logs** (`operations.cue`): every Pi's journal goes to VictoriaLogs, each uploader holding an SVID of its own, limited to one path.
+- **Logs** (`operations.cue`): every server's journal goes to VictoriaLogs, each uploader holding an SVID of its own, limited to one path.
 - **Image approval**: an approver mirrors and signs the newest version matching each image's tag, and hosts reject anything it didn't sign.
 - **hlet**: a dashboard with a card per service, restarting or stopping the ones that allow it, through a narrow, unprivileged service on each host.
 
 ## Needs
 
 - [04](../04-identity/)'s lab.
-- An OCI Ampere instance and an OCI Bastion; a JetKVM in Developer Mode.
+- An arm64 OCI instance running Ubuntu, and an OCI Bastion; a JetKVM in Developer Mode.
 - cloudflare-sts deployed for the zone, with a profile per service.
 - A Cloud Storage bucket and a workload identity pool trusting SPIRE's OIDC discovery.
 - The approver, deployed with hl's OpenTofu module for GCP or AWS, and its public key as `approver.pub`.
@@ -24,7 +24,7 @@
 hl apply jellyfin          # generates its WireGuard key: wireguard/jellyfin.pub
 hl host add edge           # peers with it
 hl host add kvm
-hl host apply pi01 pi02 pi03
+hl host apply srv01 srv02 srv03
 hl apply dns01proxy victorialogs dashboard paperless
 ```
 

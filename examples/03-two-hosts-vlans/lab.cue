@@ -15,7 +15,7 @@ networks: {
 }
 
 // The NAS that services' shares and backups come from.
-nas: server: "nas.home.arpa"
+nas: server: "nas.example.com"
 
 // Every host's own layer. hl adds the rest from the services placed on it:
 // netns, restic, a VLAN interface for each of their networks, and their NFS
@@ -25,15 +25,16 @@ hosts: [string]: modules: {
 	ssh: sshd.#SSHD
 }
 
-hosts: pi01: {
-	platform: schema.#RaspberryPi
-	ssh: host: "pi01.home.arpa"
+hosts: srv01: {
+	platform: schema.#Ubuntu & {arch: "amd64"}
+	link: "enp1s0"
+	ssh: host: "srv01.example.com"
 }
 
-hosts: pi02: {
+hosts: srv02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
-	ssh: host: "pi02.home.arpa"
-	link: "end0"
+	ssh: host: "srv02.example.com"
+	link: "enp1s0"
 }
 
 services: [string]: {
@@ -49,7 +50,7 @@ services: [string]: {
 }
 
 services: whoami: {
-	host:    "pi02"
+	host:    "srv02"
 	uid:     2001
 	network: "apps"
 	containers: app: {
@@ -59,8 +60,8 @@ services: whoami: {
 }
 
 services: vaultwarden: {
-	// Moves to pi02 with `hl move vaultwarden` once this changes.
-	host:    "pi01"
+	// Moves to srv02 with `hl move vaultwarden` once this changes.
+	host:    "srv01"
 	uid:     2002
 	network: "dmz"
 	https: {
@@ -82,7 +83,7 @@ services: vaultwarden: {
 }
 
 services: jellyfin: {
-	host:    "pi01"
+	host:    "srv01"
 	uid:     2003
 	network: "dmz"
 	https: {

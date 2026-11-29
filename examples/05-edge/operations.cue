@@ -4,24 +4,24 @@ package lab
 
 import "github.com/pdeslaur/hl/modules/journal"
 
-// Every Pi's journal goes to VictoriaLogs, each uploader authenticated with an
+// Every server's journal goes to VictoriaLogs, each uploader authenticated with an
 // SVID of its own, limited to one path.
-for name in ["pi01", "pi02", "pi03"] {
+for name in ["srv01", "srv02", "srv03"] {
 	hosts: (name): modules: "journal": journal.#Upload & {
-		url: "https://victorialogs.home.arpa:9443/insert/journald"
+		url: "https://victorialogs.example.com:9443/insert/journald"
 		if hosts[name].platform.packages == "transactional" {selinux: true}
 	}
 }
 
 services: victorialogs: {
-	host:    "pi01"
+	host:    "srv01"
 	uid:     2006
 	network: "apps"
 	mtls: {
 		port:   9443
 		target: 9428
 		// Each host's journal-upload unit; hl registers its identity.
-		callers: {for h in ["pi01", "pi02", "pi03"] {
+		callers: {for h in ["srv01", "srv02", "srv03"] {
 			(h): {
 				host: {name: h, unit: "journal-upload"}
 				requests: [{method: "POST", path: "/insert/journald"}]
@@ -53,12 +53,12 @@ images: {
 hlet: {
 	dashboard: "dashboard"
 	// The identity host gets hlet read-only: a snapshot, no actions.
-	readOnly: ["pi03"]
+	readOnly: ["srv03"]
 }
 
 // hl fills in its containers.
 services: dashboard: {
-	host:    "pi02"
+	host:    "srv02"
 	uid:     2007
 	network: "apps"
 	https: {

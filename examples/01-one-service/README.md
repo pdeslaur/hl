@@ -2,7 +2,7 @@
 
 One Raspberry Pi on a home network, running one service, `whoami`, which answers with the request it got. No VLANs, no TLS, no backups, no secrets, and no host modules: hl adds what the service needs on its host.
 
-The service runs as its own Linux user, in a rootless podman pod with its own network namespace, podman's default. Its port is published on the host's address: `http://pi.home.arpa:8080`.
+The service runs as its own Linux user, in a rootless podman pod with its own network namespace, podman's default. Its port is published on the host's address: `http://pi.example.com:8080`.
 
 ## Needs
 

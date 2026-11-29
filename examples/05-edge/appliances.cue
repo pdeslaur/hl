@@ -10,12 +10,12 @@ import (
 	"github.com/pdeslaur/hl/modules/lego"
 )
 
-// A JetKVM attached to pi03, with a certificate for its UI. It runs no
+// A JetKVM attached to srv03, with a certificate for its UI. It runs no
 // services and has no systemd, package manager or SPIRE agent: lego ships in
 // the bundle, and reaches the DNS-01 proxy below with a password of its own.
 hosts: kvm: {
 	platform: schema.#JetKVM
-	ssh: {host: "kvm.home.arpa", user: "root"}
+	ssh: {host: "kvm.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
 			domains: ["kvm.example.com"]
@@ -53,7 +53,7 @@ _dns01Accounts: {
 }
 
 services: dns01proxy: {
-	host:    "pi01"
+	host:    "srv01"
 	uid:     2000
 	network: "dmz"
 	files: "config.toml": parts: list.Concat([[{text: """

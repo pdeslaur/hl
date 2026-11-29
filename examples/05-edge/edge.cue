@@ -12,7 +12,7 @@ import (
 // addresses, from its uid, and wires both ends; public keys come from
 // wireguard/<name>.pub, which hl writes when a host first generates its key.
 hosts: edge: {
-	platform: schema.#VPS
+	platform: schema.#Ubuntu & {arch: "arm64"}
 	ssh: {
 		host: "10.20.0.10"
 		user: "ubuntu"

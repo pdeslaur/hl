@@ -11,14 +11,15 @@ hl.#Lab
 // macvlan of its own, its address from the router's DHCP.
 networks: lan: macvlan: {}
 
-hosts: pi: {
-	platform: schema.#RaspberryPi
-	ssh: host: "pi.home.arpa"
+hosts: srv01: {
+	platform: schema.#Ubuntu & {arch: "amd64"}
+	link: "enp1s0"
+	ssh: host: "srv01.example.com"
 }
 
 // What every service shares.
 services: [string]: {
-	host:     *"pi" | string
+	host:     *"srv01" | string
 	timeZone: "America/New_York"
 	backup: {
 		repository: "/srv/backups"

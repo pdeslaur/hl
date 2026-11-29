@@ -5,10 +5,10 @@ Five labs, each a complete spec, from one service on one Raspberry Pi to a fleet
 | Lab | Hosts | Shows |
 |---|---|---|
 | [01-one-service](01-one-service/) | one Pi | one service, nothing else |
-| [02-https-and-backups](02-https-and-backups/) | one Pi | a macvlan, HTTPS with ACME, a tailnet, restic to a local disk, secrets from the environment |
-| [03-two-hosts-vlans](03-two-hosts-vlans/) | two Pis | VLANs, a NAS, host modules, 1Password, moving a service |
-| [04-identity](04-identity/) | three Pis | SPIRE with and without a TPM, mTLS between services, derived secrets, SSO |
-| [05-edge](05-edge/) | three Pis, a VPS, a JetKVM | a forwarder behind a bastion, a Cloudflare tunnel, journal upload, image approval, hlet |
+| [02-https-and-backups](02-https-and-backups/) | one amd64 server | a macvlan, HTTPS with ACME, a tailnet, restic to a local disk, secrets from the environment |
+| [03-two-hosts-vlans](03-two-hosts-vlans/) | an amd64 and an arm64 server | VLANs, a NAS, host modules, 1Password, moving a service |
+| [04-identity](04-identity/) | three servers | SPIRE with and without a TPM, mTLS between services, derived secrets, SSO |
+| [05-edge](05-edge/) | three servers, a cloud instance, a JetKVM | a forwarder behind a bastion, a Cloudflare tunnel, journal upload, image approval, hlet |
 
 Every lab compiles in `hl`'s tests, with a golden snapshot of each bundle, and together they use every module and option.
 
