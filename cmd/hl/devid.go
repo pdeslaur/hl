@@ -34,7 +34,7 @@ only with --replace.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			host := args[0]
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}

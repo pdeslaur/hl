@@ -26,7 +26,7 @@ that aren't active, including failed units of a service's user manager that
 hl doesn't declare, such as the containers quadlet generates.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}

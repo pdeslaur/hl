@@ -32,7 +32,7 @@ func checkCmd(cfg *config) *cobra.Command {
 		Short: "Load and validate the spec and compile every host and service, without network access",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := spec.Load(cmd.Context(), cfg.Spec)
+			s, err := spec.Load(cmd.Context(), cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -68,7 +68,7 @@ every service by default. A host's own layer is planned with hl host plan.
 The agent is installed or upgraded first, since it isn't managed state.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -105,7 +105,7 @@ func applyCmd(cfg *config) *cobra.Command {
 host's networking.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -144,7 +144,7 @@ func hostAddCmd(cfg *config) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -165,7 +165,7 @@ stopping at the first that fails. Their services are applied with hl apply.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -195,7 +195,7 @@ func hostPlanCmd(cfg *config) *cobra.Command {
 anything, every host by default. Their services are planned with hl plan.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -380,7 +380,7 @@ one, for ssh to speak over. In ~/.ssh/config:
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}

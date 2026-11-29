@@ -16,6 +16,7 @@ import (
 	"cuelang.org/go/cue/load"
 	"github.com/chainguard-dev/clog"
 
+	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/internal/bundle"
 )
 
@@ -69,8 +70,16 @@ func (s *Spec) HostNames() []string {
 // Load loads the CUE package in dir, validates it, including the hidden
 // fields that hold fleet-wide checks, and decodes it. Fields the Go structs
 // don't know are an error, so the schema and the structs can't drift apart.
-func Load(ctx context.Context, dir string) (*Spec, error) {
-	insts := load.Instances([]string{"."}, &load.Config{Dir: dir})
+//
+// A spec in a CUE module of its own lists github.com/pdeslaur/hl@v0 in its
+// deps, and imports hl's packages from the module embedded in hl, extracted
+// into cache.
+func Load(ctx context.Context, dir, cache string) (*Spec, error) {
+	reg, err := newRegistry(hl.CUE, cache)
+	if err != nil {
+		return nil, err
+	}
+	insts := load.Instances([]string{"."}, &load.Config{Dir: dir, Registry: reg})
 	if len(insts) != 1 {
 		return nil, fmt.Errorf("loading %s: expected one CUE instance, got %d", dir, len(insts))
 	}

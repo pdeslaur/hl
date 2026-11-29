@@ -1,0 +1,15 @@
+// A spec in a CUE module of its own, importing hl's packages from the module
+// embedded in hl.
+package lab
+
+import (
+	"github.com/pdeslaur/hl/schema"
+	"github.com/pdeslaur/hl/modules/chrony"
+)
+
+hosts: pi: schema.#Host & {
+	platform: schema.#RaspberryPi
+	ssh: host: "pi.example.com"
+	cert: domains: []
+	modules: time: chrony.#Chrony & {servers: ["time.example.com"]}
+}
