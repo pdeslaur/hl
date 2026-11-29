@@ -30,7 +30,7 @@ import (
 
 // Deployer plans and applies bundles.
 type Deployer struct {
-	Secrets  secrets.Resolver
+	Secrets  secrets.Providers
 	HTTP     *http.Client
 	CacheDir string
 	// Agent returns the agent binary for a GOARCH.
@@ -65,7 +65,7 @@ func (d *Deployer) Materialize(ctx context.Context, bundles []*bundle.Bundle) ([
 	return ms, nil
 }
 
-func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map[string]string) (*Materialized, error) {
+func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map[secrets.Ref]string) (*Materialized, error) {
 
 	m := &Materialized{
 		Resolved: &bundle.Resolved{
@@ -122,14 +122,17 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 	return m, nil
 }
 
-func (d *Deployer) resolveSecrets(ctx context.Context, bundles []*bundle.Bundle) (map[string]string, error) {
-	seen := map[string]bool{}
-	var refs []string
+func (d *Deployer) resolveSecrets(ctx context.Context, bundles []*bundle.Bundle) (map[secrets.Ref]string, error) {
+	seen := map[secrets.Ref]bool{}
+	var refs []secrets.Ref
 	add := func(parts []bundle.Part) {
 		for _, p := range parts {
-			if p.Secret != nil && !seen[p.Secret.Ref] {
-				seen[p.Secret.Ref] = true
-				refs = append(refs, p.Secret.Ref)
+			if p.Secret == nil {
+				continue
+			}
+			if r := ref(p.Secret); !seen[r] {
+				seen[r] = true
+				refs = append(refs, r)
 			}
 		}
 	}
@@ -148,7 +151,12 @@ func (d *Deployer) resolveSecrets(ctx context.Context, bundles []*bundle.Bundle)
 	return d.Secrets.ResolveAll(ctx, refs)
 }
 
-func render(parts []bundle.Part, values map[string]string) ([]byte, error) {
+// ref names a bundle secret for its provider.
+func ref(s *bundle.Secret) secrets.Ref {
+	return secrets.Ref{Provider: s.Provider, Ref: s.Ref}
+}
+
+func render(parts []bundle.Part, values map[secrets.Ref]string) ([]byte, error) {
 	// Each bcrypt hash takes about a second, and a config may hold dozens.
 	out := make([]string, len(parts))
 	var wg sync.WaitGroup
@@ -157,9 +165,9 @@ func render(parts []bundle.Part, values map[string]string) ([]byte, error) {
 			out[i] = p.Text + string(p.Data)
 			continue
 		}
-		v, ok := values[p.Secret.Ref]
+		v, ok := values[ref(p.Secret)]
 		if !ok {
-			return nil, fmt.Errorf("secret %s was not resolved", p.Secret.Ref)
+			return nil, fmt.Errorf("secret %s %s was not resolved", p.Secret.Provider, p.Secret.Ref)
 		}
 		switch {
 		case p.Secret.Bcrypt:

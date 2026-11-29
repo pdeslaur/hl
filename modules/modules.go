@@ -39,14 +39,23 @@ type Secret struct {
 	Env string `json:"env,omitempty"`
 }
 
-// Ref returns the secret's reference as secrets.Providers resolves it: its
-// 1Password reference, env://<name> for an environment variable, or "" for
-// no secret.
-func (s Secret) Ref() string {
+// IsSet reports whether the secret names one, for options that may hold
+// text instead.
+func (s Secret) IsSet() bool { return s.Op != "" || s.Env != "" }
+
+// Bundle returns the secret as a bundle holds it, by its provider.
+func (s Secret) Bundle() *bundle.Secret {
 	if s.Env != "" {
-		return "env://" + s.Env
+		return &bundle.Secret{Provider: "env", Ref: s.Env}
 	}
-	return s.Op
+	return &bundle.Secret{Provider: "op", Ref: s.Op}
+}
+
+// HMAC returns the secret replaced by hex(HMAC-SHA256(secret, name)).
+func (s Secret) HMAC(name string) *bundle.Secret {
+	b := s.Bundle()
+	b.HMAC = name
+	return b
 }
 
 // Table maps the id an instance names in its `module` field to a

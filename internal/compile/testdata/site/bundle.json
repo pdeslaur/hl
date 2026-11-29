@@ -450,6 +450,7 @@
       "parts": [
         {
           "secret": {
+            "provider": "op",
             "ref": "op://Lab/Secrets/Site/TUNNEL_ID"
           }
         },
@@ -458,6 +459,7 @@
         },
         {
           "secret": {
+            "provider": "op",
             "ref": "op://Lab/Secrets/Site/TUNNEL_SECRET"
           }
         }
@@ -470,6 +472,7 @@
       "parts": [
         {
           "secret": {
+            "provider": "op",
             "ref": "op://Lab/Secrets/Site/TUNNEL_ID"
           }
         }
@@ -482,6 +485,7 @@
       "parts": [
         {
           "secret": {
+            "provider": "op",
             "ref": "op://Lab/Secrets/Site/TUNNEL_SECRET"
           }
         }
@@ -494,6 +498,7 @@
       "parts": [
         {
           "secret": {
+            "provider": "op",
             "ref": "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
           }
         }

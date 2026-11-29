@@ -12,13 +12,12 @@ import (
 	"os"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/1password/onepassword-sdk-go"
 )
 
-// Resolver resolves secret references, like op://vault/item/field or
-// env://NAME, to their values.
+// Resolver is one provider: it resolves its references, like
+// op://vault/item/field for 1Password, to their values.
 type Resolver interface {
 	ResolveAll(ctx context.Context, refs []string) (map[string]string, error)
 }
@@ -80,61 +79,62 @@ func (o OnePassword) ResolveAll(ctx context.Context, refs []string) (map[string]
 	return out, nil
 }
 
-// Providers resolves each reference with the provider its scheme names, the
-// part before "://": op for 1Password, env for an environment variable.
-// Each provider gets its references in one call.
+// Ref names a secret: the provider that holds it, and that provider's
+// reference to it.
+type Ref struct {
+	Provider string
+	Ref      string
+}
+
+// Providers resolves each secret with the provider that holds it, by name:
+// op for 1Password, env for hl's environment. Each provider gets its
+// references in one call.
 type Providers map[string]Resolver
 
-// ResolveAll resolves every reference, batched by provider.
-func (p Providers) ResolveAll(ctx context.Context, refs []string) (map[string]string, error) {
-	byScheme := map[string][]string{}
+// ResolveAll resolves every secret, batched by provider.
+func (p Providers) ResolveAll(ctx context.Context, refs []Ref) (map[Ref]string, error) {
+	byProvider := map[string][]string{}
 	for _, r := range refs {
-		scheme, _, ok := strings.Cut(r, "://")
-		if !ok {
-			return nil, fmt.Errorf("secret %q names no provider", r)
+		if _, ok := p[r.Provider]; !ok {
+			return nil, fmt.Errorf("secret %q: no provider %q (known: %v)", r.Ref, r.Provider, slices.Sorted(maps.Keys(p)))
 		}
-		if _, ok := p[scheme]; !ok {
-			return nil, fmt.Errorf("secret %q: no provider %q (known: %v)", r, scheme, slices.Sorted(maps.Keys(p)))
-		}
-		byScheme[scheme] = append(byScheme[scheme], r)
+		byProvider[r.Provider] = append(byProvider[r.Provider], r.Ref)
 	}
-	out := make(map[string]string, len(refs))
-	for _, scheme := range slices.Sorted(maps.Keys(byScheme)) {
-		vals, err := p[scheme].ResolveAll(ctx, byScheme[scheme])
+	out := make(map[Ref]string, len(refs))
+	for _, name := range slices.Sorted(maps.Keys(byProvider)) {
+		vals, err := p[name].ResolveAll(ctx, byProvider[name])
 		if err != nil {
 			return nil, err
 		}
-		maps.Copy(out, vals)
+		for ref, v := range vals {
+			out[Ref{Provider: name, Ref: ref}] = v
+		}
 	}
 	return out, nil
 }
 
-// Env resolves env://<name> to the value of hl's environment variable name,
-// which must be set.
+// Env resolves the names of hl's environment variables to their values. Each
+// must be set.
 type Env struct {
 	// Lookup is os.LookupEnv, unless a test replaces it.
 	Lookup func(string) (string, bool)
 }
 
-// ResolveAll resolves every reference.
-func (e Env) ResolveAll(_ context.Context, refs []string) (map[string]string, error) {
+// ResolveAll resolves every variable.
+func (e Env) ResolveAll(_ context.Context, names []string) (map[string]string, error) {
 	lookup := e.Lookup
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
-	out := make(map[string]string, len(refs))
+	out := make(map[string]string, len(names))
 	var unset []string
-	for _, r := range refs {
-		name, ok := strings.CutPrefix(r, "env://")
-		if !ok {
-			return nil, fmt.Errorf("secret %q isn't an environment variable", r)
-		}
+	for _, name := range names {
 		v, ok := lookup(name)
 		if !ok {
 			unset = append(unset, name)
 			continue
 		}
-		out[r] = v
+		out[name] = v
 	}
 	if len(unset) > 0 {
 		return nil, fmt.Errorf("resolving secrets: environment variables %v are unset", unset)

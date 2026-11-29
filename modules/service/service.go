@@ -241,8 +241,8 @@ type SecretPart struct {
 	Derive *Derive `json:"derive,omitempty"`
 }
 
-// ref returns the part's secret reference, or "" for text or a derived secret.
-func (p SecretPart) ref() string { return modules.Secret{Op: p.Op, Env: p.Env}.Ref() }
+// secret returns the part's secret, unset for text or a derived secret.
+func (p SecretPart) secret() modules.Secret { return modules.Secret{Op: p.Op, Env: p.Env} }
 
 // Derive mirrors #Derive, and is a secret as keybroker fetch takes it.
 type Derive struct {
@@ -286,8 +286,8 @@ func (s PodmanSecret) fetchParts() ([]fetchPart, error) {
 		switch {
 		case p.Derive != nil:
 			parts = append(parts, fetchPart{Derive: p.Derive})
-		case p.ref() != "":
-			return nil, fmt.Errorf("joins a derived secret with the secret %s", p.ref())
+		case p.secret().IsSet():
+			return nil, fmt.Errorf("joins a derived secret with the secret %s", p.secret().Bundle().Ref)
 		case strings.ContainsAny(p.Text, "\n\r\x00"):
 			return nil, fmt.Errorf("text %q spans lines, which an env file can't hold", p.Text)
 		default:
@@ -299,7 +299,7 @@ func (s PodmanSecret) fetchParts() ([]fetchPart, error) {
 
 func (s PodmanSecret) parts() ([]bundle.Part, error) {
 	if s.Parts == nil {
-		return []bundle.Part{{Secret: &bundle.Secret{Ref: modules.Secret{Op: s.Op, Env: s.Env}.Ref()}}}, nil
+		return []bundle.Part{{Secret: modules.Secret{Op: s.Op, Env: s.Env}.Bundle()}}, nil
 	}
 	return bundleParts(s.Parts)
 }
@@ -350,12 +350,14 @@ func bundleParts(ps []SecretPart) ([]bundle.Part, error) {
 		switch {
 		case p.Derive != nil:
 			return nil, fmt.Errorf("derived secret %s: only containers read derived secrets, from env files", p.Derive.Name)
-		case p.ref() == "":
+		case !p.secret().IsSet():
 			parts = append(parts, bundle.Text(p.Text))
 		case p.Bcrypt && p.HMAC == "":
-			return nil, fmt.Errorf("secret %s: bcrypt hashes a derived password, but hmac is unset", p.ref())
+			return nil, fmt.Errorf("secret %s: bcrypt hashes a derived password, but hmac is unset", p.secret().Bundle().Ref)
 		default:
-			parts = append(parts, bundle.Part{Secret: &bundle.Secret{Ref: p.ref(), HMAC: p.HMAC, Bcrypt: p.Bcrypt}})
+			secret := p.secret().HMAC(p.HMAC)
+			secret.Bcrypt = p.Bcrypt
+			parts = append(parts, bundle.Part{Secret: secret})
 		}
 	}
 	return parts, nil
@@ -579,7 +581,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	// backup and restore units. Its password is the service's own.
 	b.File(bundle.File{Path: p.ResticEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
 		bundle.Text("RESTIC_REPOSITORY=" + p.Repository + "\nRESTIC_PASSWORD="),
-		{Secret: &bundle.Secret{Ref: s.Backup.Password.Ref(), HMAC: s.Name}},
+		{Secret: s.Backup.Password.HMAC(s.Name)},
 		bundle.Text("\n"),
 	}})
 	r.system("/etc/systemd/system/"+BackupUnit(s.Name).Name, "backup.service.tmpl", "", &systemMgr)
@@ -881,7 +883,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			switch {
 			case a.ClientSecret != nil:
 				oidc := s.Name + "-caddy-oidc"
-				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: a.ClientSecret.Ref()}}}})
+				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: a.ClientSecret.Bundle()}}})
 				secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
 			case a.ClientAssertion != "":
 				// Signed with the JWT-SVIDs Caddy already fetches.
@@ -910,7 +912,7 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 			}
 			if t.Token != nil {
 				token := s.Name + "-tunnel-token"
-				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: t.Token.Ref()}}}})
+				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: t.Token.Bundle()}}})
 				quadlet(s.Name+"-cloudflared.container", s.containerUnit(containerSpec{
 					image:           s.Sidecars.Cloudflared,
 					autoUpdate:      "registry",
@@ -1509,7 +1511,7 @@ func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
 		for _, name := range slices.Sorted(maps.Keys(m)) {
-			hs = append(hs, caddyHeader{name, sp.mark(bundle.Secret{Ref: m[name].Ref()})})
+			hs = append(hs, caddyHeader{name, sp.mark(*m[name].Bundle())})
 		}
 		return hs
 	}
@@ -1728,7 +1730,7 @@ func RestoreUnitFile(name string) string {
 func (s *Service) renderOffsite(r *renderer, systemMgr *bundle.Manager) {
 	p, o := r.p, s.Backup.Offsite
 	password := func() bundle.Part {
-		return bundle.Part{Secret: &bundle.Secret{Ref: s.Backup.Password.Ref(), HMAC: s.Name}}
+		return bundle.Part{Secret: s.Backup.Password.HMAC(s.Name)}
 	}
 	r.b.File(bundle.File{Path: p.OffsiteEnv, Owner: modules.RootOwner, Mode: 0o600, Parts: []bundle.Part{
 		bundle.Text("RESTIC_REPOSITORY=gs:" + o.Bucket + ":/" + s.Name + "\nRESTIC_PASSWORD="),
