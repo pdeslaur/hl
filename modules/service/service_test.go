@@ -297,7 +297,7 @@ func TestReferencesAreChecked(t *testing.T) {
 			derive(s, "URL", PodmanSecret{Parts: []SecretPart{{Op: "Svc/USER"}, {Derive: &Derive{Name: "PASSWORD"}}}})
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"URL,type=env"}}
 		},
-		want: "joins a derived secret with the 1Password field Svc/USER",
+		want: "joins a derived secret with the secret Svc/USER",
 	}, {
 		name: "derived secret in a file",
 		edit: func(s *Service) {

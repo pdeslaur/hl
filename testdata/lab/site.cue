@@ -65,7 +65,7 @@ services: site: {
 			text:    _ @embed(file=site/style.css, type=text)
 			restart: false
 		}
-		"api.env": parts: [{text: "API_TOKEN="}, {op: "op://Lab/Secrets/Site/API_TOKEN"}, {text: "\n"}]
+		"api.env": parts: [{text: "API_TOKEN="}, {env: "SITE_API_TOKEN"}, {text: "\n"}]
 	}
 	secrets: {
 		TUNNEL_ID: op:     "op://Lab/Secrets/Site/TUNNEL_ID"

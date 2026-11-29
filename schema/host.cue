@@ -65,9 +65,11 @@ package schema
 	...
 }
 
-// #Secret is a 1Password secret reference: op://vault/item/field, or
-// op://vault/item/section/field.
-#Secret: {op: =~"^op://[^/]+/[^/]+/.+"}
+// #Secret is a secret hl resolves when it runs, from one of its providers: a
+// 1Password reference, op://vault/item/field or
+// op://vault/item/section/field, or an environment variable of hl's, for
+// a lab keeping its secrets elsewhere.
+#Secret: {op: =~"^op://[^/]+/[^/]+/.+"} | {env: =~"^[A-Za-z_][A-Za-z0-9_]*$"}
 
 // #Artifact is a file downloaded when hl runs and checked against sha256.
 #Artifact: {

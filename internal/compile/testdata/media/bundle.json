@@ -435,6 +435,7 @@
       "parts": [
         {
           "secret": {
+            "provider": "op",
             "ref": "op://Lab/Secrets/Media/WIREGUARD_KEY"
           }
         }

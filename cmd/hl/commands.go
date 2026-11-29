@@ -450,7 +450,10 @@ func serviceNames(s *spec.Spec) []string {
 
 func deployer(cfg *config) *deploy.Deployer {
 	return &deploy.Deployer{
-		Secrets:  secrets.OnePassword{Account: cfg.OPAccount},
+		Secrets: secrets.Providers{
+			"op":  secrets.OnePassword{Account: cfg.OPAccount},
+			"env": secrets.Env{},
+		},
 		HTTP:     http.DefaultClient,
 		CacheDir: cfg.Cache,
 		Agent:    agentbin.For,

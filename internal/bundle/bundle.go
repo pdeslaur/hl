@@ -155,9 +155,12 @@ func Text(s string) Part { return Part{Text: s} }
 // Bytes returns a Part holding b.
 func Bytes(b []byte) Part { return Part{Data: b} }
 
-// Secret is a 1Password secret.
+// Secret is a secret one of hl's providers resolves.
 type Secret struct {
-	// Ref is a 1Password secret reference, e.g. "op://Lab/Secrets/DNS01_PROXY_KEY".
+	// Provider names it: op for 1Password, env for hl's environment.
+	Provider string `json:"provider"`
+	// Ref is the provider's reference to it: a 1Password secret reference,
+	// e.g. "op://Lab/Secrets/DNS01_PROXY_KEY", or a variable's name.
 	Ref string `json:"ref"`
 	// HMAC, when set, replaces the secret with hex(HMAC-SHA256(secret, HMAC)).
 	HMAC string `json:"hmac,omitempty"`

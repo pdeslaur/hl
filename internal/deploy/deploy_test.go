@@ -141,7 +141,7 @@ func newHarness(t *testing.T) *harness {
 		sec:  sec,
 		conn: &countingConn{},
 		d: &Deployer{
-			Secrets:  sec,
+			Secrets:  secrets.Providers{"op": sec},
 			HTTP:     srv.Client(),
 			CacheDir: t.TempDir(),
 			Agent:    func(string) (agentbin.Binary, error) { return agentBinary, nil },
@@ -155,7 +155,7 @@ func newHarness(t *testing.T) *harness {
 				{Path: "/opt/tool/bin/tool", Owner: owner, Mode: 0o755, Unit: "S99tool",
 					Artifact: &bundle.Artifact{URL: srv.URL + "/tool.tar.gz", SHA256: hex.EncodeToString(h[:]), Extract: "tool"}},
 				{Path: "/opt/tool/tool.env", Owner: owner, Mode: 0o600, Unit: "S99tool", Parts: []bundle.Part{
-					bundle.Text("PASSWORD="), {Secret: &bundle.Secret{Ref: "KEY", HMAC: "console"}}, bundle.Text("\n"),
+					bundle.Text("PASSWORD="), {Secret: &bundle.Secret{Provider: "op", Ref: "KEY", HMAC: "console"}}, bundle.Text("\n"),
 				}},
 				{Path: "/opt/tool/tool.conf", Owner: owner, Mode: 0o644, Unit: "S99tool", Parts: []bundle.Part{bundle.Text("a=1\nb=2\n")}},
 				{Path: "/etc/init.d/S99tool", Owner: owner, Mode: 0o755, Unit: "S99tool", Parts: script("S99tool")},
@@ -418,7 +418,7 @@ func TestPrintShowsRedactedDiff(t *testing.T) {
 func TestSecretsResolvedOnce(t *testing.T) {
 	h := newHarness(t)
 	h.b.Files = append(h.b.Files, bundle.File{Path: "/opt/tool/other.env", Owner: h.b.Files[0].Owner, Mode: 0o600,
-		Parts: []bundle.Part{{Secret: &bundle.Secret{Ref: "KEY"}}}})
+		Parts: []bundle.Part{{Secret: &bundle.Secret{Provider: "op", Ref: "KEY"}}}})
 	if _, err := h.d.Materialize(context.Background(), []*bundle.Bundle{h.b}); err != nil {
 		t.Fatal(err)
 	}
@@ -515,9 +515,9 @@ func TestOneExchangePerHost(t *testing.T) {
 
 func TestRenderBcrypt(t *testing.T) {
 	parts := []bundle.Part{
-		bundle.Text("password = \""), {Secret: &bundle.Secret{Ref: "KEY", HMAC: "anki", Bcrypt: true}}, bundle.Text("\"\n"),
+		bundle.Text("password = \""), {Secret: &bundle.Secret{Provider: "op", Ref: "KEY", HMAC: "anki", Bcrypt: true}}, bundle.Text("\"\n"),
 	}
-	got, err := render(parts, map[string]string{"KEY": "test-key"})
+	got, err := render(parts, map[secrets.Ref]string{{Provider: "op", Ref: "KEY"}: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
