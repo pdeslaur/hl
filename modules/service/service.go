@@ -37,6 +37,7 @@ type Service struct {
 	Net         Network                 `json:"net"`
 	Ports       []int                   `json:"ports"`
 	HTTPS       *HTTPS                  `json:"https,omitempty"`
+	Tailnet     *Tailnet                `json:"tailnet,omitempty"`
 	Files       map[string]File         `json:"files"`
 	Secrets     map[string]PodmanSecret `json:"secrets"`
 	Backup      *Backup                 `json:"backup,omitempty"`
@@ -75,6 +76,7 @@ type Sidecars struct {
 	Caddy           string `json:"caddy"`
 	Cloudflared     string `json:"cloudflared"`
 	CloudflaredSVID string `json:"cloudflaredSVID"`
+	Tailscale       string `json:"tailscale"`
 	SMTPRelay       string `json:"smtpRelay"`
 	Ghostunnel      string `json:"ghostunnel"`
 	Keybroker       string `json:"keybroker"`
@@ -249,6 +251,12 @@ type ACMEDNS struct {
 	Resolvers          []string `json:"resolvers"`
 	PropagationDelay   string   `json:"propagationDelay"`
 	PropagationTimeout string   `json:"propagationTimeout"`
+}
+
+// Tailnet mirrors #Service.tailnet.
+type Tailnet struct {
+	Port    int            `json:"port"`
+	AuthKey modules.Secret `json:"authKey"`
 }
 
 // Tunnel mirrors #HTTPS.tunnel: a token or an id.
@@ -1011,6 +1019,12 @@ func (s *Service) renderPod(r *renderer, userMgr *bundle.Manager) error {
 				spec.volume = append(spec.volume, p.Config+"/cloudflared.yml:/etc/cloudflared/config.yml:ro,z")
 				quadlet(s.Name+"-cloudflared.container", s.containerUnit(spec))
 			}
+		}
+	}
+
+	if s.Tailnet != nil {
+		if err := s.renderTailnet(r, quadlet); err != nil {
+			return err
 		}
 	}
 
@@ -1841,6 +1855,11 @@ func (s *Service) renderRestore(r *renderer, systemMgr *bundle.Manager) {
 		// The Caddy sidecar's certificates, so they aren't issued again.
 		volumes = append(volumes, s.Name+"-caddy")
 	}
+	if s.Tailnet != nil {
+		// The tailscale sidecar's node, so it keeps its name and needs no new
+		// key.
+		volumes = append(volumes, s.Name+"-tailscale")
+	}
 	if len(volumes) == 0 {
 		return
 	}
@@ -1908,4 +1927,49 @@ func (s *Service) credentialLines() ([]credentialLine, error) {
 		lines = append(lines, credentialLine{Name: name, UID: c.User, GID: c.Group})
 	}
 	return lines, nil
+}
+
+// renderTailnet adds the tailscale sidecar serving the service on the
+// tailnet, its volume holding the node, and the serve config proxying HTTPS
+// to the service's port. containerboot fills in ${TS_CERT_DOMAIN}, the
+// node's name on the tailnet.
+func (s *Service) renderTailnet(r *renderer, quadlet func(string, unit)) error {
+	p, t := r.p, s.Tailnet
+	if _, ok := s.Containers["tailscale"]; ok {
+		return fmt.Errorf("%s: container tailscale has the name of the tailnet's sidecar", s.Name)
+	}
+	key := s.Name + "-tailscale-authkey"
+	r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: key, Unit: p.Pod, Parts: []bundle.Part{{Secret: t.AuthKey.Bundle()}}})
+	serve, err := json.MarshalIndent(map[string]any{
+		"TCP": map[string]any{"443": map[string]bool{"HTTPS": true}},
+		"Web": map[string]any{"${TS_CERT_DOMAIN}:443": map[string]any{
+			"Handlers": map[string]any{"/": map[string]string{"Proxy": fmt.Sprintf("http://127.0.0.1:%d", t.Port)}},
+		}},
+	}, "", "  ")
+	if err != nil {
+		return err
+	}
+	r.file(p.Config+"/tailscale-serve.json", r.owner, string(serve)+"\n", s.Name+"-tailscale.service", nil)
+	quadlet(s.Name+"-tailscale.volume", volumeUnit(s.Name+"-tailscale"))
+	quadlet(s.Name+"-tailscale.container", s.containerUnit(containerSpec{
+		image:          s.Sidecars.Tailscale,
+		autoUpdate:     "registry",
+		containerName:  s.Name + "-tailscale",
+		dropCapability: []string{"ALL"},
+		environment: []string{
+			"TS_HOSTNAME=" + s.Name,
+			"TS_STATE_DIR=/var/lib/tailscale",
+			"TS_USERSPACE=true",
+			"TS_AUTH_ONCE=true",
+			"TS_SERVE_CONFIG=/config/serve.json",
+		},
+		noNewPrivileges: true,
+		pod:             s.Name + ".pod",
+		secret:          []string{key + ",type=env,target=TS_AUTHKEY"},
+		volume: []string{
+			s.Name + "-tailscale.volume:/var/lib/tailscale:z",
+			p.Config + "/tailscale-serve.json:/config/serve.json:ro,z",
+		},
+	}))
+	return nil
 }

@@ -8,6 +8,11 @@ services: whoami: {
 	ports: [8080]
 	// Stateless: nothing to back up.
 	backup: false
+	// Also on the tailnet, as https://whoami.<tailnet>.ts.net.
+	tailnet: {
+		port: 8080
+		authKey: op: "op://Lab/Secrets/TAILSCALE_AUTHKEY"
+	}
 	containers: app: {
 		image: "docker.io/traefik/whoami:v1"
 		exec:  "--port 8080"

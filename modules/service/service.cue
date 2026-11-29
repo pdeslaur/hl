@@ -31,6 +31,16 @@ import (
 	// 1024.
 	ports?: [...int & >=1024 & <65536]
 	https?: #HTTPS
+	// Serves the service on the tailnet as https://<name>.<tailnet>.ts.net,
+	// with Tailscale's certificate, through a tailscale sidecar in its pod:
+	// tailscaled in userspace, logging in with authKey only when its node in
+	// the sidecar's volume isn't, and tailscale serve proxying HTTPS to port on
+	// localhost. Needs nothing inbound, so it works on podman's default
+	// network. Restores carry the node, so a moved service keeps its name.
+	tailnet?: {
+		port:    int & >0 & <65536
+		authKey: schema.#Secret
+	}
 	// Files in ~/.config by name, e.g. an app's config for a container to
 	// mount as "~/.config/<name>": text, or parts joining text and secrets
 	// like a podman secret's. A name may be in a directory of ~/.config,

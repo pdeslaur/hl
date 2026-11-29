@@ -89,6 +89,35 @@
       "contents": "files/home/whoami/.config/containers/systemd/whoami-app.container"
     },
     {
+      "path": "/home/whoami/.config/tailscale-serve.json",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-tailscale.service",
+      "contents": "files/home/whoami/.config/tailscale-serve.json"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.volume",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-tailscale.volume"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.container",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-tailscale.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-tailscale.container"
+    },
+    {
       "path": "/home/whoami/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
       "owner": "whoami:whoami",
       "mode": "0644",
@@ -108,6 +137,21 @@
         "user": "whoami"
       },
       "contents": "files/home/whoami/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "whoami",
+      "name": "whoami-tailscale-authkey",
+      "unit": "whoami-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/TAILSCALE_AUTHKEY"
+          }
+        }
+      ]
     }
   ],
   "units": [
@@ -135,6 +179,15 @@
         "user": "whoami"
       },
       "name": "whoami-app.service",
+      "onChange": "restart",
+      "partOf": "whoami-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "name": "whoami-tailscale.service",
       "onChange": "restart",
       "partOf": "whoami-pod.service"
     }
