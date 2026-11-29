@@ -43,6 +43,9 @@ import (
 	// Services run under systemd.
 	_systemd: {for n, s in services {(n): hosts[s.host].platform.init & "systemd"}}
 
+	// No two services on a host publish the same port.
+	_ports: {for n, s in services if s.ports != _|_ for p in s.ports {"\(s.host):\(p)": n}}
+
 	// uids are unique.
 	_uids: {for n, s in services {"\(s.uid)": n}}
 

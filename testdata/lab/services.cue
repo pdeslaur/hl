@@ -6,7 +6,7 @@ _pocketid: issuer: "https://id.example.com"
 
 services: [Name=string]: S=(service.#Service & {
 	name: Name
-	net:  networks[S.network]
+	if S.network != _|_ {net: networks[S.network]}
 	backup: {
 		repository: "/mnt/nas/backups/services"
 		password: op: "op://Lab/Secrets/RESTIC_PASSWORD"

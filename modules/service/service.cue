@@ -20,10 +20,17 @@ import (
 	sidecars: schema.#Sidecars
 	// Also the gid, and the MAC: uid 2004 → b2:3f:d8:00:20:04.
 	uid: int & >=1000 & <=9999
-	// Name of the network, and its definition.
-	network: string
-	net:     schema.#Network
-	https?:  #HTTPS
+	// Name of the network, and its definition. Without one, the pod is on
+	// podman's default network, in a namespace of its own, reaching out
+	// through the host and reached on the host's address at its ports.
+	// https, mtls, wireguard and credentials need a macvlan network.
+	network?: string
+	net?:     schema.#Network
+	// Ports published on the host's address, on podman's default network:
+	// the same port in the pod. Rootless podman can't publish ports below
+	// 1024.
+	ports?: [...int & >=1024 & <65536]
+	https?: #HTTPS
 	// Files in ~/.config by name, e.g. an app's config for a container to
 	// mount as "~/.config/<name>": text, or parts joining text and secrets
 	// like a podman secret's. A name may be in a directory of ~/.config,

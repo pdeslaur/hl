@@ -343,3 +343,75 @@ func TestReferencesAreChecked(t *testing.T) {
 		})
 	}
 }
+
+func TestNetworkFitsOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*Service)
+		want string
+	}{{
+		name: "ports on a macvlan",
+		edit: func(s *Service) { s.Network, s.Ports = "lan", []int{8080} },
+		want: "on network lan, every port is the service's own",
+	}, {
+		name: "https on the default network",
+		edit: func(s *Service) { s.HTTPS = &HTTPS{Port: 8080, Domains: []string{"svc.example.com"}} },
+		want: "https needs a macvlan network",
+	}, {
+		name: "mtls on the default network",
+		edit: func(s *Service) { s.MTLS = &MTLS{} },
+		want: "mtls needs a macvlan network",
+	}, {
+		name: "credentials on the default network",
+		edit: func(s *Service) { s.Credentials = map[string]Credential{"key": {Container: "app", Path: "/key"}} },
+		want: "credentials needs a macvlan network",
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Service{Name: "svc", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+			tc.edit(s)
+			if err := renderService(t, s); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestDefaultNetwork checks that a service on podman's default network gets
+// none of a macvlan's units, and publishes its ports.
+func TestDefaultNetwork(t *testing.T) {
+	s := &Service{Name: "svc", UID: 2099, Ports: []int{8080, 9090}, Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	mb := modules.NewBuilder(b, s.Name, map[string]string{})
+	if err := s.Render(h, mb); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range b.Units {
+		if strings.Contains(u.Name, "netns") || strings.Contains(u.Name, "network") || strings.Contains(u.Name, "dhcp") {
+			t.Errorf("unit %s on the default network", u.Name)
+		}
+	}
+	for _, p := range b.Packages {
+		if p == "isc-dhcp-client" {
+			t.Error("isc-dhcp-client on the default network")
+		}
+	}
+	var pod string
+	for _, f := range b.Files {
+		if strings.HasSuffix(f.Path, "/svc.pod") {
+			for _, p := range f.Parts {
+				pod += p.Text
+			}
+		}
+	}
+	for _, want := range []string{"PublishPort=8080:8080\n", "PublishPort=9090:9090\n"} {
+		if !strings.Contains(pod, want) {
+			t.Errorf("pod doesn't hold %q:\n%s", want, pod)
+		}
+	}
+	for _, unwanted := range []string{"Network=", "network-ready"} {
+		if strings.Contains(pod, unwanted) {
+			t.Errorf("pod holds %q:\n%s", unwanted, pod)
+		}
+	}
+}
