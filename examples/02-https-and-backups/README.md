@@ -2,7 +2,7 @@
 
 One amd64 server running Ubuntu, `srv01`, with Vaultwarden behind HTTPS on an address of its own, `whoami` on a Tailscale network, and both backed up to a USB disk. Still no VLANs, no identity plane, no password manager.
 
-- **A macvlan**: Vaultwarden gets its own MAC on the LAN, derived from its uid (2002 → `b2:3f:d8:00:20:02`), and its address from the router's DHCP. Reserve one for that MAC and point `vault.example.com` at it. hl adds `netns` to the host's layer for it.
+- **A macvlan**: Vaultwarden gets its own MAC on the LAN, derived from its uid (2002 → `b2:3f:d8:00:20:02`), and its address from the router's DHCP. Reserve one for that MAC and point `vault.example.com` at it. hl adds what that takes to the host's layer.
 - **HTTPS**: a Caddy sidecar in Vaultwarden's pod terminates TLS, its certificate from Let's Encrypt through a DNS-01 challenge with a Cloudflare token limited to the zone's DNS. DNS-01 needs no inbound port: nothing is exposed to the internet.
 - **A tailnet**: `whoami` joins a Tailscale network as its own node, reached at `https://whoami.<tailnet>.ts.net` with a certificate from Tailscale.
 - **Backups**: restic every 6 hours of each service's volumes and `~/.config`, into its own repository under `/srv/backups`, its password derived from the lab's and the service's name, so no service reads another's backups. hl adds `restic` to the host's layer.
@@ -18,7 +18,7 @@ One amd64 server running Ubuntu, `srv01`, with Vaultwarden behind HTTPS on an ad
 
 ```bash
 export LAB_CLOUDFLARE_DNS_TOKEN=... LAB_RESTIC_PASSWORD=... LAB_TAILSCALE_AUTHKEY=...
-hl host add srv01  # netns and restic, which the services now need
+hl host add srv01  # what the macvlan and backups now need
 hl plan
 hl apply whoami vaultwarden
 hl backup vaultwarden
@@ -36,9 +36,7 @@ hl backup vaultwarden
 ## Not built yet
 
 - `schema.#Ubuntu` and amd64 hosts: the agent built for linux/amd64 (`DECISIONS.md` 02.6).
-- Host modules from services' needs, `netns` and `restic` (01.3).
-- Network kinds and `networks: <name>: macvlan` (01.5).
-- Secret providers, `env` first (02.1).
+- Capabilities between services and hosts: a macvlan and restic, provided by `netns` and `restic` (01.3).
 - `acme.dns` providers without cloudflare-sts, and Caddy's internal CA (02.2); the sidecar image with `caddy-dns/cloudflare`.
 - Neutral `https` and `proxy` (02.2b).
 - The `tailnet` service module.

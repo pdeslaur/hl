@@ -17,9 +17,9 @@ networks: {
 // The NAS that services' shares and backups come from.
 nas: server: "nas.example.com"
 
-// Every host's own layer. hl adds the rest from the services placed on it:
-// netns, restic, a VLAN interface for each of their networks, and their NFS
-// mounts.
+// Every host's own layer. hl adds what the services placed on it need: their
+// macvlans, restic, a VLAN interface for each of their networks, and their
+// NFS mounts.
 hosts: [string]: modules: {
 	time: chrony.#Chrony & {servers: ["time.cloudflare.com", "nts.netnod.se"]}
 	ssh: sshd.#SSHD
