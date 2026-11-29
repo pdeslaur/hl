@@ -1,0 +1,25 @@
+// Package podman installs what every service's rootless podman shares on a
+// host: the podman capability (modules.Needs), which every service asks for.
+package podman
+
+import (
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
+)
+
+// Podman installs podman, so a host has it before its first service
+// arrives, and masks podman's API in every user's systemd manager.
+type Podman struct{}
+
+// Render installs podman and masks its API: nothing uses it, and Debian
+// starts it whenever a user's manager starts, both directly and through its
+// socket, which sometimes fails. Masked in /etc/systemd/user rather than in
+// each service user's own units, which can't exist before lingering starts
+// that user's manager. An empty unit file is masked.
+func (*Podman) Render(_ modules.Host, b *modules.Builder) error {
+	b.Package("podman")
+	for _, u := range []string{"podman.socket", "podman.service"} {
+		b.File(bundle.File{Path: "/etc/systemd/user/" + u, Owner: modules.RootOwner, Mode: 0o644})
+	}
+	return nil
+}

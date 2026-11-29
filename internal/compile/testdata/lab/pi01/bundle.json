@@ -16,6 +16,7 @@
     "tpm-udev",
     "jq",
     "chrony",
+    "podman",
     "isc-dhcp-client",
     "restic",
     "curl"

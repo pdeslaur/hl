@@ -30,15 +30,19 @@ func TestProvide(t *testing.T) {
 		want:  []string{"netns"},
 		netns: &netns.Netns{Shims: []string{"eth0"}},
 	}, {
-		name: "macvlans and backups merge",
+		name: "podman, macvlans and backups merge",
 		reqs: []request{
-			{"a", modules.Needs{Macvlan: true, Restic: backup(report)}},
-			{"b", modules.Needs{Restic: backup(nil)}},
-			{"c", modules.Needs{Macvlan: true, Restic: backup(report)}},
+			{"a", modules.Needs{Podman: true, Macvlan: true, Restic: backup(report)}},
+			{"b", modules.Needs{Podman: true, Restic: backup(nil)}},
+			{"c", modules.Needs{Podman: true, Macvlan: true, Restic: backup(report)}},
 		},
-		want:   []string{"netns", "restic"},
+		want:   []string{"podman", "netns", "restic"},
 		netns:  &netns.Netns{},
 		restic: &restic.Restic{Report: report},
+	}, {
+		name: "podman alone, on podman's default network",
+		reqs: []request{{"a", modules.Needs{Podman: true}}},
+		want: []string{"podman"},
 	}, {
 		name:   "backups reporting nowhere",
 		reqs:   []request{{"a", modules.Needs{Restic: backup(nil)}}},
