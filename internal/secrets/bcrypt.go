@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"slices"
 
 	//lint:ignore SA1019 bcrypt is built on blowfish; dns01proxy accepts only bcrypt.
@@ -22,21 +23,26 @@ var bcryptEncoding = base64.NewEncoding("./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk
 // same key and name always give the same hash, and the config only changes
 // when an account does.
 func Bcrypt(key, name string) string {
+	return bcryptWithCost(key, name, bcryptCost)
+}
+
+// bcryptWithCost is Bcrypt at the given cost, which tests keep low.
+func bcryptWithCost(key, name string, cost int) string {
 	m := hmac.New(sha256.New, []byte(key))
 	m.Write([]byte(name))
 	salt := m.Sum(nil)[:16]
-	return "$2b$14$" + bcryptEncoding.EncodeToString(salt) + bcryptEncoding.EncodeToString(bcryptHash([]byte(HMAC(key, name)), salt))
+	return fmt.Sprintf("$2b$%02d$", cost) + bcryptEncoding.EncodeToString(salt) + bcryptEncoding.EncodeToString(bcryptHash([]byte(HMAC(key, name)), salt, cost))
 }
 
 // bcryptHash is the algorithm golang.org/x/crypto/bcrypt implements, for a
 // password of at most 72 bytes, returning the 23 bytes the hash encodes.
-func bcryptHash(password, salt []byte) []byte {
+func bcryptHash(password, salt []byte, cost int) []byte {
 	key := append(slices.Clip(password), 0)
 	c, err := blowfish.NewSaltedCipher(key, salt)
 	if err != nil {
 		panic(err) // the key is 1 to 73 bytes, which blowfish accepts
 	}
-	for range 1 << bcryptCost {
+	for range 1 << cost {
 		blowfish.ExpandKey(key, c)
 		blowfish.ExpandKey(salt, c)
 	}
