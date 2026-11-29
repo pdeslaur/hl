@@ -1,5 +1,5 @@
 // Package restic adds the units reporting the result of each service's
-// backup. Its options are #Restic in restic.cue.
+// backup. hl adds it to hosts whose services back up (modules.Needs).
 package restic
 
 import (
@@ -25,15 +25,10 @@ var files embed.FS
 
 var tmpl = modules.Templates(files)
 
-// Restic mirrors #Restic.
+// Restic provides restic to the services that back up with it.
 type Restic struct {
-	Report *Report `json:"report,omitempty"`
-}
-
-// Report is where restic runs report their results.
-type Report struct {
-	URL   string         `json:"url"`
-	Token modules.Secret `json:"token"`
+	// Report is where their backups report; nil reports nowhere.
+	Report *modules.Report
 }
 
 // Render installs restic, which the services' backups run, so a host has it

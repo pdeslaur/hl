@@ -173,9 +173,10 @@ type Macvlan struct {
 
 // Backup mirrors #Service.backup.
 type Backup struct {
-	Repository string         `json:"repository"`
-	Password   modules.Secret `json:"password"`
-	Offsite    *Offsite       `json:"offsite,omitempty"`
+	Repository string          `json:"repository"`
+	Password   modules.Secret  `json:"password"`
+	Offsite    *Offsite        `json:"offsite,omitempty"`
+	Report     *modules.Report `json:"report,omitempty"`
 }
 
 // Offsite mirrors #Service.backup.offsite.
@@ -508,6 +509,15 @@ func (s *Service) paths(h modules.Host) paths {
 		p.Shim = ""
 	}
 	return p
+}
+
+// Needs asks for a macvlan on a macvlan network, and restic for its
+// backup.
+func (s *Service) Needs() modules.Needs {
+	return modules.Needs{
+		Macvlan: s.Net.Macvlan != nil,
+		Restic:  &modules.Restic{Report: s.Backup.Report},
+	}
 }
 
 // Render adds everything the service needs on the host.

@@ -38,6 +38,8 @@ type Host struct {
 	// Link carries its services' networks, untagged or as <link>.<vlan>.
 	Link string `json:"link"`
 	Cert Cert   `json:"cert"`
+	// Shims are the untagged networks the host has a shim on.
+	Shims []string `json:"shims"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.

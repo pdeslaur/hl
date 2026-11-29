@@ -1,5 +1,7 @@
 // Package netns installs what every service's network namespace shares on a
-// host. Its options are #Netns in netns.cue.
+// host: the macvlan capability (modules.Needs) on a platform whose services
+// take their addresses with dhclient. hl adds it to hosts whose services, or
+// shims, ask for it.
 package netns
 
 import (
@@ -51,9 +53,14 @@ var (
 
 var tmpl = modules.Templates(files)
 
-// Netns mirrors #Netns.
+// Netns installs the scripts the service module's system units run on each
+// service's network namespace, following the platform's lsm, and masks
+// podman's API, which no service uses, in every user's systemd manager.
 type Netns struct {
-	Shims []string `json:"shims"`
+	// Shims are the links with a shim: a bridge-mode macvlan through which the
+	// host reaches its own services on the link's untagged networks, from
+	// hosts.<h>.networks.<n>.shim.
+	Shims []string
 }
 
 // Render adds the scripts, an AppArmor rule letting dhclient run its own on a

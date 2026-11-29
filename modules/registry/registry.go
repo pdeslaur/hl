@@ -11,11 +11,9 @@ import (
 	"github.com/pdeslaur/hl/modules/jetkvm"
 	"github.com/pdeslaur/hl/modules/journal"
 	"github.com/pdeslaur/hl/modules/lego"
-	"github.com/pdeslaur/hl/modules/netns"
 	"github.com/pdeslaur/hl/modules/netplan"
 	"github.com/pdeslaur/hl/modules/networkmanager"
 	"github.com/pdeslaur/hl/modules/nfs"
-	"github.com/pdeslaur/hl/modules/restic"
 	"github.com/pdeslaur/hl/modules/service"
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/modules/sshd"
@@ -32,9 +30,7 @@ var Modules = modules.Table{
 	"journal.upload":   func() modules.Module { return new(journal.Upload) },
 	"netplan":          func() modules.Module { return new(netplan.Netplan) },
 	"networkmanager":   func() modules.Module { return new(networkmanager.NetworkManager) },
-	"netns":            func() modules.Module { return new(netns.Netns) },
 	"nfs":              func() modules.Module { return new(nfs.NFS) },
-	"restic":           func() modules.Module { return new(restic.Restic) },
 	"service":          func() modules.Module { return new(service.Service) },
 	"spire.agent":      func() modules.Module { return new(spire.Agent) },
 	"sshd":             func() modules.Module { return new(sshd.SSHD) },

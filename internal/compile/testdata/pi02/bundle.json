@@ -11,12 +11,12 @@
     "netconfig": "networkmanager"
   },
   "packages": [
-    "restic",
-    "dhcp-client",
     "systemd-journal-remote",
     "nfs-client",
     "jq",
-    "chrony"
+    "chrony",
+    "dhcp-client",
+    "restic"
   ],
   "users": [
     {
@@ -28,11 +28,6 @@
     }
   ],
   "dirs": [
-    {
-      "path": "/usr/local/share/selinux",
-      "owner": "root:root",
-      "mode": "0755"
-    },
     {
       "path": "/usr/local/share/journal-upload",
       "owner": "root:root",
@@ -57,78 +52,14 @@
       "path": "/usr/local/libexec/spire",
       "owner": "root:root",
       "mode": "0755"
+    },
+    {
+      "path": "/usr/local/share/selinux",
+      "owner": "root:root",
+      "mode": "0755"
     }
   ],
   "files": [
-    {
-      "path": "/etc/systemd/system/restic-succeeded@.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/restic-succeeded@.service"
-    },
-    {
-      "path": "/etc/systemd/system/restic-failed@.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/restic-failed@.service"
-    },
-    {
-      "path": "/etc/systemd/user/podman.socket",
-      "owner": "root:root",
-      "mode": "0644",
-      "contents": "files/etc/systemd/user/podman.socket"
-    },
-    {
-      "path": "/etc/systemd/user/podman.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "contents": "files/etc/systemd/user/podman.service"
-    },
-    {
-      "path": "/usr/local/sbin/netns-dhclient-script",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/netns-dhclient-script"
-    },
-    {
-      "path": "/usr/local/sbin/netns-pin",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/netns-pin"
-    },
-    {
-      "path": "/usr/local/sbin/hl-credentials",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/hl-credentials"
-    },
-    {
-      "path": "/usr/local/share/selinux/hl-netns.cil",
-      "owner": "root:root",
-      "mode": "0644",
-      "trigger": [
-        "semodule",
-        "-i",
-        "/usr/local/share/selinux/hl-netns.cil"
-      ],
-      "contents": "files/usr/local/share/selinux/hl-netns.cil"
-    },
-    {
-      "path": "/etc/modules-load.d/hl-macvlan.conf",
-      "owner": "root:root",
-      "mode": "0644",
-      "trigger": [
-        "modprobe",
-        "macvlan"
-      ],
-      "contents": "files/etc/modules-load.d/hl-macvlan.conf"
-    },
     {
       "path": "/usr/local/share/journal-upload/hl-journal-upload.cil",
       "owner": "root:root",
@@ -354,6 +285,75 @@
         "nmcli connection load /etc/NetworkManager/system-connections/end0.30.nmconnection \u0026\u0026 nmcli connection up end0.30"
       ],
       "contents": "files/etc/NetworkManager/system-connections/end0.30.nmconnection"
+    },
+    {
+      "path": "/etc/systemd/user/podman.socket",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.socket"
+    },
+    {
+      "path": "/etc/systemd/user/podman.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.service"
+    },
+    {
+      "path": "/usr/local/sbin/netns-dhclient-script",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-dhclient-script"
+    },
+    {
+      "path": "/usr/local/sbin/netns-pin",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-pin"
+    },
+    {
+      "path": "/usr/local/sbin/hl-credentials",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/hl-credentials"
+    },
+    {
+      "path": "/usr/local/share/selinux/hl-netns.cil",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "semodule",
+        "-i",
+        "/usr/local/share/selinux/hl-netns.cil"
+      ],
+      "contents": "files/usr/local/share/selinux/hl-netns.cil"
+    },
+    {
+      "path": "/etc/modules-load.d/hl-macvlan.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "modprobe",
+        "macvlan"
+      ],
+      "contents": "files/etc/modules-load.d/hl-macvlan.conf"
+    },
+    {
+      "path": "/etc/systemd/system/restic-succeeded@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/restic-succeeded@.service"
+    },
+    {
+      "path": "/etc/systemd/system/restic-failed@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/restic-failed@.service"
     }
   ],
   "units": [

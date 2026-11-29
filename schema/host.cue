@@ -57,6 +57,15 @@ package schema
 	// dns01proxy gets one account per host.
 	cert: domains: [...string]
 
+	// Untagged macvlan networks of the lab the host has a shim on: a
+	// bridge-mode macvlan on the link, through which the host reaches its own
+	// services on that network, which the link itself can't. It takes its own
+	// addresses, by DHCP and SLAAC, without a default route, and the dhclient
+	// script of each service on the network routes the service's addresses
+	// through it. The link's netplan id must be its name: the shim attaches
+	// through a drop-in for netplan's file.
+	shims: *[] | [...string]
+
 	// Module instances, by name. The instance's `module` field names the Go
 	// module that renders it.
 	modules: [string]: #Module

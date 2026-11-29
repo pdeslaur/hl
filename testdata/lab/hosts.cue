@@ -13,11 +13,9 @@ import (
 	"github.com/pdeslaur/hl/modules/jetkvm"
 	"github.com/pdeslaur/hl/modules/journal"
 	"github.com/pdeslaur/hl/modules/lego"
-	"github.com/pdeslaur/hl/modules/netns"
 	"github.com/pdeslaur/hl/modules/netplan"
 	"github.com/pdeslaur/hl/modules/networkmanager"
 	"github.com/pdeslaur/hl/modules/nfs"
-	"github.com/pdeslaur/hl/modules/restic"
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/modules/sshd"
 )
@@ -74,6 +72,8 @@ for name in ["pi01", "pi02"] {
 
 hosts: pi01: {
 	platform: schema.#Ubuntu & {arch: "arm64"}
+	// Reaches its own services on the LAN through a shim, which its link can't.
+	shims: ["lan"]
 	modules: {
 		vlans: netplan.#Netplan & {
 			vlans: [for n in networks if n.macvlan.vlan != _|_ {
@@ -81,21 +81,12 @@ hosts: pi01: {
 				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
 		}
-		// The untagged networks' link: the host reaches their services through
-		// the shim.
-		dhclient: netns.#Netns & {shims: ["eth0"]}
 		nas: nfs.#NFS & {
 			server: "nas.example.com"
 			mounts: {
 				"/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
 				// Its writer waits out the NAS instead of failing.
 				"/mnt/nas/media": {description: "NAS media share", export: "/export/media", options: "hard,_netdev"}
-			}
-		}
-		backup: restic.#Restic & {
-			report: {
-				url: "https://status.example.com"
-				token: op: "op://Lab/Secrets/Status/BACKUP_TOKEN"
 			}
 		}
 		"spire": spire.#Agent & {
@@ -131,15 +122,12 @@ hosts: pi02: {
 				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
 		}
-		dhclient: netns.#Netns
 		// Under MicroOS's read-only /mnt.
 		nas: nfs.#NFS & {
 			server: "nas.example.com"
 			tmpfs:  "/mnt"
 			mounts: "/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
 		}
-		// Backups reporting nowhere.
-		backup: restic.#Restic
 		// Attesting with a DevID in the TPM.
 		"spire": spire.#Agent & {
 			release: {
