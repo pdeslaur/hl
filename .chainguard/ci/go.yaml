@@ -1,8 +1,8 @@
 version: 1
 
 # The repository's checks. Each also runs after merging, so the trunk cache
-# pull requests start from stays filled. The module proxy
-# redirects large modules' downloads to storage.googleapis.com.
+# pull requests start from stays filled. The module proxy redirects large
+# modules' downloads to storage.googleapis.com.
 checks:
   gofmt:
     script: |
