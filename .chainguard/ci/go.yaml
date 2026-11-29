@@ -1,7 +1,8 @@
 version: 1
 
 # The checks .github/workflows/ci.yaml runs. Each also runs after merging, so
-# the trunk cache pull requests start from stays filled.
+# the trunk cache pull requests start from stays filled. The module proxy
+# redirects large modules' downloads to storage.googleapis.com.
 checks:
   gofmt:
     script: |
@@ -17,25 +18,25 @@ checks:
     cmd: go mod tidy -diff
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
   vet:
     cmd: go vet ./...
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
   staticcheck:
     cmd: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
   modernize:
     cmd: go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@v0.52.0 ./...
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
   # gopls runs analyzers that vet and staticcheck don't, such as writestring.
   # It prints its diagnostics but always exits zero.
@@ -48,13 +49,13 @@ checks:
       fi
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
   govulncheck:
     cmd: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org, vuln.go.dev]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com, vuln.go.dev]
 
   # hl embeds the agent's builds, which aren't committed.
   test:
@@ -66,4 +67,4 @@ checks:
     timeout: 20m
     trigger: [presubmit, postsubmit]
     network:
-      egress: [proxy.golang.org, sum.golang.org]
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
