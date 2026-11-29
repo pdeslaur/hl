@@ -56,9 +56,14 @@ type Cert struct {
 	Domains []string `json:"domains"`
 }
 
-// Network is a macvlan network on its host's link. VLAN is 0 for the
-// untagged LAN.
+// Network is a network services run on, by its kind.
 type Network struct {
+	Macvlan Macvlan `json:"macvlan"`
+}
+
+// Macvlan is a macvlan network on its host's link. VLAN is 0 for the
+// untagged LAN.
+type Macvlan struct {
 	VLAN int `json:"vlan,omitempty"`
 	MTU  int `json:"mtu,omitempty"`
 }

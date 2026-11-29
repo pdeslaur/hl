@@ -76,7 +76,7 @@ func TestLoadLab(t *testing.T) {
 		t.Errorf("pi01's services = %s, want dns01proxy,media,site", got)
 	}
 
-	if got, want := s.Networks["vpn"], (Network{VLAN: 20, MTU: 1384}); got != want {
+	if got, want := s.Networks["vpn"], (Network{Macvlan: Macvlan{VLAN: 20, MTU: 1384}}); got != want {
 		t.Errorf("vpn = %+v, want %+v", got, want)
 	}
 
