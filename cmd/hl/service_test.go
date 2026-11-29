@@ -97,7 +97,7 @@ func TestMovedServices(t *testing.T) {
 		"pi01": {{Scope: "site", Applied: applied}, {Scope: "media"}},
 		"pi03": {{Scope: "site"}, {Scope: "media", Applied: applied}},
 	})
-	want := "site is on pi01: move it with hl service move site; media is on pi03: move it with hl service move media"
+	want := "site is on pi01: move it with hl move site; media is on pi03: move it with hl move media"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %s", err, want)
 	}

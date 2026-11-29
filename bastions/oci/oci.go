@@ -121,7 +121,7 @@ type sessions interface {
 // as long as the session lasts. The bastion refuses security keys, so a
 // session can't use the agent's own: this key only logs in to the bastion,
 // and the host behind it still checks the agent's keys. Kept in the agent, it
-// never touches the disk, and later runs and ssh through hl ssh-proxy find it
+// never touches the disk, and later runs and ssh through hl host ssh-proxy find it
 // to reuse the session.
 func sessionKey(auth bastions.SSH) (ssh.PublicKey, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)

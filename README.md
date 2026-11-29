@@ -60,7 +60,8 @@ hl host plan [host...]       # what applying hosts' own layers would change; all
 hl apply <service...>        # apply services; never a host's own layer
 hl host add <host>           # first apply of a host's layer
 hl host apply <host...>      # apply hosts' own layers, one at a time
-hl status [host|service...]  # units hl applied that aren't active; -a for all
+hl status [service...]       # services' units that aren't active; -a for all
+hl host status [host...]     # the same for hosts' own layers and their services
 ```
 
 Configuration comes from the environment:
@@ -385,7 +386,7 @@ type Bundle struct {
 	Scope    string   // "host" for the host layer, or a service name
 	Platform Platform // Arch, StateDir, Init, Sudo
 	Packages []string // named for the platform's package manager, installed when missing; never removed
-	Users    []User   // name, uid, gid, home, shell, linger; removed only by hl service remove --purge
+	Users    []User   // name, uid, gid, home, shell, linger; removed only by hl remove --purge
 	Dirs     []Dir    // path, owner "user:group", mode; parents are 0755
 	Files    []File
 	Secrets  []PodmanSecret // {User, Name, Unit, Parts []Part}: a user's podman secret; a change restarts Unit
@@ -446,7 +447,7 @@ Reconcile runs under one exclusive lock on the state directory, for all the bund
    - *remove* a manifest entry of the bundle's scope that left the bundle, unless another bundle of the exchange claims it: a file moving scope is handed over.
 4. **Dirs**: create and chmod/chown. Missing parents are created 0755 with the directory's owner, so a volume directory under a new user's `~/.local/share/containers` doesn't leave podman's storage owned by root.
 5. **Files**: stream every needed blob to `<path>.hl-tmp` next to its target, checking its sha256, so large files never sit in memory. Only once every blob has arrived and matched, set owner and mode and rename into place. A missing or corrupt blob leaves every file untouched.
-6. **Removals**: stop units of the scope that left the bundle, disable those enabled at boot, then delete their files. Entries of other scopes are never touched, so a service apply can't remove host files. A bundle that declares nothing removes its whole scope, which the manifest then forgets: that's `hl service remove`, which deletes a service's macvlan before the same MAC appears on another host.
+6. **Removals**: stop units of the scope that left the bundle, disable those enabled at boot, then delete their files. Entries of other scopes are never touched, so a service apply can't remove host files. A bundle that declares nothing removes its whole scope, which the manifest then forgets: that's `hl remove`, which deletes a service's macvlan before the same MAC appears on another host.
 7. **Podman secrets**: `podman secret inspect` reads each secret's `hash` label, the value's sha256; `podman secret create --replace` writes a changed one, value on stdin, and its unit restarts. Values are held in memory, never written to disk. A labelled secret its bundle no longer declares is removed once the units have run; one without the label, created by hand, is left alone.
 8. **Manifest**: write `manifest.json` (path → sha256, owner, mode, unit, scope; units by scope; users by the scope that declared them) before any unit runs, so a failing unit doesn't leave written files unaccounted for.
 9. **Reload**: `daemon-reload` once per manager whose unit, drop-in or quadlet files were written or removed. Then delete the users an empty bundle lists in `RemoveUsers`: `loginctl disable-linger`, stop `user@<uid>.service`, and `userdel -r`. The agent only deletes a user it created for that scope, never a uid below 1000, nor the owner of another scope's file.
@@ -466,35 +467,34 @@ The other agent commands:
 ## CLI
 
 ```
-hl check                         load and validate the spec, render every host, no network
-hl plan   [service...]           render services, dry-run on their hosts, print the diff; all by default
-hl host plan [host...]           the same for hosts' own layers
-hl apply  <service...>           render and apply services; never touches the host layer
-hl status [host|service...]      units hl applied that aren't active; -a for all
+hl check                     load and validate the spec, render every host, no network
+hl plan    [service...]      render services, dry-run on their hosts, print the diff; all by default
+hl apply   <service...>      render and apply services; never touches the host layer
+hl status  [service...]      units hl applied to services that aren't active; -a for all
+hl logs    <svc>             its journal, units and containers; -f follows, -c one container, --since, -n
+hl exec    <svc> -- <cmd>    run a command in its app container; -c picks another
+hl restart <svc...>          restart the pod; -c restarts some of its containers
+hl stop    <svc...>          stop the pod until restart, an apply restarting it, or a reboot
+hl backup  <svc...>          back up its volumes now, with the pod stopped
+hl restore <svc> [snapshot]  apply it, then replace its volumes with a restic snapshot
+hl move    <svc>             move it, with its data, to the host the spec now places it on
+hl remove  <svc>             stop it and delete its files wherever the spec doesn't place it
 
-hl host add   <host>             first apply of a host's layer
-hl host apply <host>             apply the host's layer again
-hl host devid <host>             make a DevID in its TPM for SPIRE's tpm_devid; writes it under the spec
-
-hl service logs    <svc>             its journal, units and containers; -f follows, -c one container, --since, -n
-hl service exec    <svc> -- <cmd>    run a command in its app container; -c picks another
-hl service restart <svc...>          restart the pod; -c restarts some of its containers
-hl service stop    <svc...>          stop the pod until restart, an apply restarting it, or a reboot
-hl service backup  <svc...>          back up its volumes now, with the pod stopped
-hl service restore <svc> [snapshot]  apply it, then replace its volumes with a restic snapshot
-hl service move    <svc>             move it, with its data, to the host the spec now places it on
-hl service remove  <svc>             stop it and delete its files wherever the spec doesn't place it
-
-hl ssh-proxy <host>              connect stdin and stdout to the host's SSH port: ssh's ProxyCommand
+hl host plan   [host...]     the same as plan, for hosts' own layers
+hl host add    <host>        first apply of a host's layer
+hl host apply  <host...>     apply hosts' layers again
+hl host status [host...]     a host's layer and every service on it; -a for all
+hl host devid  <host>        make a DevID in its TPM for SPIRE's tpm_devid; writes it under the spec
+hl host ssh-proxy <host>     connect stdin and stdout to the host's SSH port: ssh's ProxyCommand
 ```
 
-Commands acting on one host or one service are grouped under `hl host` and `hl service`; fleet-wide commands stay at the top level. Keeping the host layer out of `hl apply` means a service deploy can never run `netplan apply`.
+The top level is services, the unit a spec is mostly made of; commands about hosts are under `hl host`. Keeping the host layer out of `hl apply` means a service deploy can never run `netplan apply`.
 
-- `plan` arguments name hosts or services, which the spec keeps disjoint. A host plans its layer and each of its services, a service only itself: each is a separate bundle, planned over the host's one connection. Hosts are planned concurrently.
+- `plan` and `status` take services, `host plan` and `host status` hosts; the spec keeps the names disjoint, so a host given to a service command gets an error naming the host command. Each scope is a separate bundle, planned over its host's one connection, and hosts are planned concurrently.
 - `host add` refuses a host whose layer was already applied, and `host apply` one whose layer never was, so the first apply of a host layer is always deliberate.
 - `host devid` writes `spire/devid/<host>.pem`, `.pub` and `.priv` under the spec (`--dir` changes it) and prints the certificate's SHA-1 fingerprint, the end of the agent's SPIFFE ID. The key is ECDSA P-256, created under SPIRE's high-range ECC storage root key and bound to the TPM (`fixedTPM`, `fixedParent`), and the certificate names the host and never expires. A new DevID is a new agent ID, so it refuses to overwrite one without `--replace`.
-- `service remove` plans an empty bundle of the service's scope on every host but the one the spec places it on, and applies it where that changes something; it also cleans up after a service moved by hand. A service removed from the spec, or renamed, keeps running until then. `--purge` also deletes its user, home and volumes; `--dry-run` only plans.
-- `service logs` runs `journalctl _UID=<uid>` over SSH, since every process of a service runs as its user. `service exec` runs `podman exec` through `systemd-run --user -M <svc>@`, without stdin or a terminal, so it runs commands, not shells. `service restart -c` restarts containers through their units, which also starts a sidecar that failed. None of them needs the agent, except `service restart` without `-c` and `service stop`.
+- `remove` plans an empty bundle of the service's scope on every host but the one the spec places it on, and applies it where that changes something; it also cleans up after a service moved by hand. A service removed from the spec, or renamed, keeps running until then. `--purge` also deletes its user, home and volumes; `--dry-run` only plans.
+- `logs` runs `journalctl _UID=<uid>` over SSH, since every process of a service runs as its user. `exec` runs `podman exec` through `systemd-run --user -M <svc>@`, without stdin or a terminal, so it runs commands, not shells. `restart -c` restarts containers through their units, which also starts a sidecar that failed. None of them needs the agent, except `restart` without `-c` and `stop`.
 
 `hl` connects with `golang.org/x/crypto/ssh`. Like `ssh`, it takes the agent from `IdentityAgent` in `~/.ssh/config`, falling back to `SSH_AUTH_SOCK`, also where it says `none`, and the user from `User` there when the spec has none. Host keys are checked against `~/.ssh/known_hosts`, offering only the key types listed there for the host. Before a security key (`sk-*`) signs, hl asks to touch it, naming the host, since the agent signs without a word: on a terminal, as a line animated in place below the rest, which `✅ Security key touched` replaces once it signs (or `❌`, red, if it doesn't); elsewhere, as two lines. Logging uses `log/slog` through `clog`, with `internal/console`'s handler: the time, the host a line is about in an aligned column, then the message; levels show as colors, not labels (errors red, warnings bold yellow, debug dim), only on a terminal and without `NO_COLOR`.
 
@@ -513,40 +513,40 @@ type Bastion interface {
 
 - **`oci`** (`oci.#Bastion & {id, region}`): an OCI Bastion. hl reuses an active port-forwarding session named `hl` to the host's port 22, made with one of the agent's keys and lasting 30 minutes more, or creates one for 3 hours and waits for it, about a minute. The bastion refuses security keys, so a new session gets its own ed25519 key, generated by hl and added to the agent for the session's 3 hours: it never touches the disk, and only logs in to the bastion, the host behind it still checking the agent's own keys. A session's key reaches the bastion host seconds after the session is active, so logging in to a session less than two minutes old is retried every 5 seconds. It logs in to `host.bastion.<region>.oci.oraclecloud.com` as the session and opens a `direct-tcpip` channel to the host. It signs API requests with the session token of `~/.oci/config`'s profile (`profile`, `DEFAULT` by default), which `oci session authenticate` writes; no API key.
 
-`hl ssh-proxy <host>` gives plain `ssh` the same connection:
+`hl host ssh-proxy <host>` gives plain `ssh` the same connection:
 
 ```
 Host 10.20.0.10
-  ProxyCommand hl ssh-proxy relay
+  ProxyCommand hl host ssh-proxy relay
 ```
 
-Under `IdentityAgent none`, ssh unsets `SSH_AUTH_SOCK` for its `ProxyCommand`, so pass the agent explicitly: `ProxyCommand env SSH_AUTH_SOCK=$HOME/.ssh/agent.sock hl ssh-proxy relay`.
+Under `IdentityAgent none`, ssh unsets `SSH_AUTH_SOCK` for its `ProxyCommand`, so pass the agent explicitly: `ProxyCommand env SSH_AUTH_SOCK=$HOME/.ssh/agent.sock hl host ssh-proxy relay`.
 
 ## Restoring and moving services
 
 ### Restore
 
-`hl service restore <svc> [snapshot]` puts a service's volumes back from restic: `latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad upstream image that migrated data, a host that died.
+`hl restore <svc> [snapshot]` puts a service's volumes back from restic: `latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad upstream image that migrated data, a host that died.
 
 The `service` module renders `<svc>-restore@.service`, a system unit template whose instance names the snapshot. As the service user, it runs `podman volume create --ignore` for each backed-up volume, as starting the pod would, then `podman unshare restic restore <snapshot>:<volume dir> --tag <svc> --target <volume dir> --delete` for each. Backups are taken inside `podman unshare`, so restoring the same way maps the container's uids onto whatever subuid range this host gives the user. `--delete` removes what the snapshot doesn't hold, such as a SQLite `-wal` file next to a database the snapshot replaces. `latest` is the latest snapshot tagged with the service, from whichever host took it.
 
-`hl service restore` applies the service, so its restore unit and volumes match the spec, then runs `hl-agent run-stopped` with the restore unit. If the restore fails, the pod stays stopped: its volumes may be half restored.
+`hl restore` applies the service, so its restore unit and volumes match the spec, then runs `hl-agent run-stopped` with the restore unit. If the restore fails, the pod stays stopped: its volumes may be half restored.
 
 Not restored: `noBackup` volumes; `~/.config`, which hl writes on every apply; secrets, which come from 1Password or the key broker; and NAS-backed paths, which every host mounts from the same share. A volume added since the snapshot fails the restore.
 
 ### Move
 
-Change the host a service is listed under, then run `hl service move <svc>`. It finds the one other host the service is on, as `hl service remove` does, and runs, in order:
+Change the host a service is listed under, then run `hl move <svc>`. It finds the one other host the service is on, as `hl remove` does, and runs, in order:
 
 1. **Old host**: `hl-agent run-stopped` with `<svc>-backup.service` and `KeepStopped`: the pod stops, the backup runs, and the pod stays stopped, so databases are consistent and nothing writes after the snapshot.
-2. **Old host**: the empty bundle, as `hl service remove` sends, which deletes the macvlan before the same MAC appears elsewhere. The user, home and volumes stay, until `hl service remove --purge`.
+2. **Old host**: the empty bundle, as `hl remove` sends, which deletes the macvlan before the same MAC appears elsewhere. The user, home and volumes stay, until `hl remove --purge`.
 3. **New host**: the service's bundle with `HoldMain`, so the pod doesn't start on empty volumes, then `hl-agent run-stopped` with the restore unit and `latest`, the snapshot from step 1. The pod starts once the restore succeeds.
 
-A service whose volumes backups don't hold skips the backup and the restore. `--dry-run` plans steps 2 and 3. A failed backup leaves the pod stopped on the old host, and `hl service restart` starts it again; a failed restore leaves it stopped on the new host, and `hl service restore` retries. The MAC comes from the uid, so the service keeps its DHCP reservation, IP and DNS records; its Caddy volume is restored too, so certificates aren't re-issued.
+A service whose volumes backups don't hold skips the backup and the restore. `--dry-run` plans steps 2 and 3. A failed backup leaves the pod stopped on the old host, and `hl restart` starts it again; a failed restore leaves it stopped on the new host, and `hl restore` retries. The MAC comes from the uid, so the service keeps its DHCP reservation, IP and DNS records; its Caddy volume is restored too, so certificates aren't re-issued.
 
-If the old host is unreachable, `--old-host-gone` skips steps 1 and 2 and restores the latest snapshot, at most about 6 hours old: the disaster-recovery path. Once the old host is back, `hl service remove` cleans it up.
+If the old host is unreachable, `--old-host-gone` skips steps 1 and 2 and restores the latest snapshot, at most about 6 hours old: the disaster-recovery path. Once the old host is back, `hl remove` cleans it up.
 
-A move is a command rather than something `hl apply` infers. Applying a service whose host changed would install it fresh on the new host while the old host still runs it: the same MAC twice on the network, empty volumes, and both hosts backing it up under one tag. So `hl apply` and `hl service restore` refuse a service never applied on its host that another host has applied, pointing at `hl service move`, and `hl plan` warns.
+A move is a command rather than something `hl apply` infers. Applying a service whose host changed would install it fresh on the new host while the old host still runs it: the same MAC twice on the network, empty volumes, and both hosts backing it up under one tag. So `hl apply` and `hl restore` refuse a service never applied on its host that another host has applied, pointing at `hl move`, and `hl plan` warns.
 
 This relies on backups grouping by service, not host: they forget with `restic forget --tag <svc> --group-by tags --prune`, so a service has one history wherever it ran; restores pick by tag only; and volume names derive from the service's name, so they're the same on every host.
 

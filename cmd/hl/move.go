@@ -19,28 +19,28 @@ import (
 	"github.com/pdeslaur/hl/modules/service"
 )
 
-func serviceMoveCmd(cfg *config) *cobra.Command {
+func moveCmd(cfg *config) *cobra.Command {
 	var dryRun, oldHostGone bool
 	cmd := &cobra.Command{
 		Use:   "move <service>",
-		Short: "Move a service, with its data, to the host hosts.cue places it on",
-		Long: `Move a service, with its data, to the host hosts.cue places it on,
-from the one it runs on. Change hosts.cue first.
+		Short: "Move a service, with its data, to the host the spec places it on",
+		Long: `Move a service, with its data, to the host the spec places it on,
+from the one it runs on. Change its host in the spec first.
 
 On the old host, the service's pod is stopped and its backup run, so the
-snapshot is consistent; then the service is removed, as hl service remove
+snapshot is consistent; then the service is removed, as hl remove
 does, which deletes its macvlan before its MAC appears on the new host.
-Its user, home and volumes stay there until hl service remove --purge.
+Its user, home and volumes stay there until hl remove --purge.
 On the new host, the service is applied without starting its pod, its
 volumes are restored from the latest snapshot, and the pod starts.
 
 If the backup fails, the pod stays stopped on the old host; hl service
 restart starts it again. If the restore fails, the pod stays stopped on the
-new host; hl service restore retries it.
+new host; hl restore retries it.
 
 --old-host-gone skips the old host, for one that died: the new host restores
 the latest snapshot, at most about 6 hours old. Once the old host is back,
-hl service remove cleans it up.`,
+hl remove cleans it up.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -113,7 +113,7 @@ func runningHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 		return found[0], nil
 	default:
 		slices.Sort(found)
-		return "", fmt.Errorf("%s is on %s: hl service remove it from all but one", name, strings.Join(found, ", "))
+		return "", fmt.Errorf("%s is on %s: hl remove it from all but one", name, strings.Join(found, ", "))
 	}
 }
 
@@ -186,9 +186,9 @@ func planOrApply(ctx context.Context, sess *deploy.Session, ms []*deploy.Materia
 }
 
 // checkNotElsewhere fails if a service never applied on host is applied on
-// another host: hosts.cue moved it, and applying it here would run it twice,
+// another host: the spec moved it, and applying it here would run it twice,
 // with the same MAC, its volumes empty here, and both hosts backing it up.
-// Only the other hosts hosts.cue gives services are asked, and only about
+// Only the other hosts the spec gives services are asked, and only about
 // services new to host, so most applies ask no other host.
 func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized) error {
 	if len(ms) == 0 {
@@ -245,11 +245,11 @@ func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *dep
 	return movedServices(elsewhere)
 }
 
-// otherServiceHosts returns the hosts but host that hosts.cue gives services:
+// otherServiceHosts returns the hosts but host that the spec gives services:
 // a service moved away from one of them can still run there. A host given
 // none, such as a VPS forwarding traffic, isn't asked, sparing its bastion; a
-// host whose last service hosts.cue moved away isn't either, which is why
-// moves go through hl service move.
+// host whose last service the spec moved away isn't either, which is why
+// moves go through hl move.
 func otherServiceHosts(s *spec.Spec, host string) []string {
 	var others []string
 	for _, h := range s.HostNames() {
@@ -267,7 +267,7 @@ func movedServices(elsewhere map[string][]*bundle.Status) error {
 	for _, h := range slices.Sorted(maps.Keys(elsewhere)) {
 		for _, st := range elsewhere[h] {
 			if !st.Applied.IsZero() {
-				errs = append(errs, fmt.Sprintf("%s is on %s: move it with hl service move %s", st.Scope, h, st.Scope))
+				errs = append(errs, fmt.Sprintf("%s is on %s: move it with hl move %s", st.Scope, h, st.Scope))
 			}
 		}
 	}
