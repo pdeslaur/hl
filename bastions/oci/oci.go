@@ -188,16 +188,14 @@ func session(ctx context.Context, api sessions, bastionID, addr string, keys []*
 		return nil, err
 	}
 	created, err := api.CreateSession(ctx, bastion.CreateSessionRequest{
-		CreateSessionDetails: bastion.CreateSessionDetails{
-			BastionId:           &bastionID,
-			DisplayName:         new(displayName),
-			KeyType:             bastion.CreateSessionDetailsKeyTypePub,
-			KeyDetails:          &bastion.PublicKeyDetails{PublicKeyContent: new(string(bytes.TrimSpace(ssh.MarshalAuthorizedKey(key))))},
-			SessionTtlInSeconds: new(int(ttl / time.Second)),
-			TargetResourceDetails: bastion.CreatePortForwardingSessionTargetResourceDetails{
-				TargetResourcePrivateIpAddress: &ip,
-				TargetResourcePort:             &port,
-			},
+		BastionId:           &bastionID,
+		DisplayName:         new(displayName),
+		KeyType:             bastion.CreateSessionDetailsKeyTypePub,
+		KeyDetails:          &bastion.PublicKeyDetails{PublicKeyContent: new(string(bytes.TrimSpace(ssh.MarshalAuthorizedKey(key))))},
+		SessionTtlInSeconds: new(int(ttl / time.Second)),
+		TargetResourceDetails: bastion.CreatePortForwardingSessionTargetResourceDetails{
+			TargetResourcePrivateIpAddress: &ip,
+			TargetResourcePort:             &port,
 		},
 	})
 	if err != nil {

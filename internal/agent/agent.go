@@ -158,7 +158,7 @@ func (a *Agent) stat(p string) (diskState, error) {
 		if err != nil {
 			return err
 		}
-		st = diskState{FileState: bundle.FileState{Exists: true, Mode: bundle.Mode(fi.Mode().Perm())}}
+		st = diskState{Exists: true, Mode: bundle.Mode(fi.Mode().Perm())}
 		if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
 			st.uid, st.gid = int(sys.Uid), int(sys.Gid)
 			st.Owner = ownerName(st.uid, st.gid)

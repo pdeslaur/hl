@@ -1,0 +1,12 @@
+- Media:
+    - Jellyfin:
+        href: https://media.example.com
+        # Through the ghostunnel client in the pod, which Jellyfin admits
+        # for these GET paths alone.
+        widget:
+          type: jellyfin
+          url: http://jellyfin:9444
+          enableBlocks: true
+- Documents:
+    - Paperless:
+        href: https://docs.example.com
