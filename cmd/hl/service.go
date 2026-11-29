@@ -44,7 +44,7 @@ too. Backups and NAS-backed paths stay.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -153,7 +153,7 @@ reported as the scheduled backups' are.`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -204,7 +204,7 @@ last two on every apply.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -265,7 +265,7 @@ func serviceRestartCmd(cfg *config) *cobra.Command {
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -304,7 +304,7 @@ func serviceStopCmd(cfg *config) *cobra.Command {
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -397,7 +397,7 @@ func serviceLogsCmd(cfg *config) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
@@ -468,7 +468,7 @@ func serviceExecCmd(cfg *config) *cobra.Command {
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec)
+			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}

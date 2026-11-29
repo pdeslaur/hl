@@ -68,7 +68,7 @@ Configuration comes from the environment:
 | Variable | Default | |
 |---|---|---|
 | `HL_SPEC` | `.` | The spec's directory, relative to the working directory, which it is by default, as for terraform; an absolute path runs `hl` from anywhere. |
-| `HL_CACHE` | `hl` in the user's cache directory | Downloaded artifacts. |
+| `HL_CACHE` | `hl` in the user's cache directory | Downloaded artifacts, and hl's CUE module, extracted for a spec in another CUE module. |
 | `OP_ACCOUNT` | | The 1Password account secrets come from: its UUID, `account_uuid` in `op account list --format=json`, or its name in the app's sidebar. The UUID also works for `op --account`. |
 | `SSH_AUTH_SOCK` | | The SSH agent, when `~/.ssh/config` names no `IdentityAgent`, or `none`: ssh then signs with key files, printing its own prompt to touch a security key, and hl still signs through this agent. |
 | `NO_COLOR` | | Plans and applies are colored on a terminal unless it's set. |
@@ -101,9 +101,18 @@ bastions/<provider>/        package <provider>: the bastion's CUE definition, ne
   <service>/                data files a service embeds
 ```
 
-A CUE instance holds the files of one directory and its ancestors with the same package name, never its subdirectories. Shared definitions are therefore imported packages (`schema`, `modules/lego`), not files of the spec.
+A spec usually lives in a CUE module of its own, in another repository, and lists hl's among its dependencies:
 
-CUE modules can only depend on each other through a registry, and these packages aren't published to one: a spec in another repository can't import them yet.
+```cue
+// cue.mod/module.cue
+module: "example.com/lab@v0"
+language: version: "v0.17.0"
+deps: "github.com/pdeslaur/hl@v0": v: "v0.0.0"
+```
+
+hl embeds its CUE module and serves it to the spec itself, whatever version the spec's module file names: the schema is always the one the binary was built with, and no registry is involved. CUE's loader reads modules from disk, so hl extracts the embedded files into `$HL_CACHE/cue/`, once per version of its packages. Other dependencies still come from the registry CUE would use without hl. Plain `cue` can't resolve hl's packages, as it doesn't know about the embedded module.
+
+A CUE instance holds the files of one directory and its ancestors with the same package name, never its subdirectories. Shared definitions are therefore imported packages (`schema`, `modules/lego`), not files of the spec.
 
 ### Schema
 
@@ -545,6 +554,7 @@ This relies on backups grouping by service, not host: they forget with `restic f
 
 ```
 go.mod                Go module github.com/pdeslaur/hl
+cue.go                hl's CUE module, embedded
 cmd/hl/               CLI (cobra)
 cmd/hl-agent/         on-host agent (stdlib flag)
 schema/               framework CUE schema
@@ -596,4 +606,4 @@ go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@latest ./..
 - **References between instances are strings.** A file names the unit it restarts, and one instance points at another's path, by string: a typo surfaces at `hl check`, not when CUE evaluates. The `service` module keeps its own links in Go, so this only concerns links between instances.
 - **Unit order follows instance names** within a host layer. Fine for init scripts that don't depend on each other; systemd units carry their own ordering.
 - **`hl apply <svc>` doesn't require the host layer** to have been applied, though services depend on what it installs (the DHCP script, NAS mounts).
-- **CUE is pinned** in `go.mod`, and its packages aren't published to a registry.
+- **CUE is pinned** in `go.mod`, and hl's packages aren't published to a registry: only hl itself resolves them, so `cue export` and `cue vet` don't work on a spec outside this repository.

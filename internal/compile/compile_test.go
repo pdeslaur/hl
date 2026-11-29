@@ -19,7 +19,7 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
 func loadSpec(t *testing.T) *spec.Spec {
 	t.Helper()
-	s, err := spec.Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"))
+	s, err := spec.Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

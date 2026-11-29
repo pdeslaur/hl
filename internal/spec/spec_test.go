@@ -11,7 +11,7 @@ import (
 )
 
 func TestLoadLab(t *testing.T) {
-	s, err := Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"))
+	s, err := Load(context.Background(), filepath.Join("..", "..", "testdata", "lab"), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown-service", "gatus"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
-			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir))
+			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())
 			if err == nil {
 				t.Fatal("Load succeeded, want an error")
 			}
