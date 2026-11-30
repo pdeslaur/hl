@@ -42,6 +42,11 @@
       "mode": "0700"
     },
     {
+      "path": "/usr/local/libexec/nfs",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
       "path": "/etc/spire-agent",
       "owner": "root:root",
       "mode": "0755"
@@ -153,6 +158,31 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/mnt-nas-media.mount"
+    },
+    {
+      "path": "/usr/local/libexec/nfs/nfs-stale-check",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/libexec/nfs/nfs-stale-check"
+    },
+    {
+      "path": "/etc/systemd/system/nfs-stale-check.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nfs-stale-check.service"
+    },
+    {
+      "path": "/etc/systemd/system/nfs-stale-check.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "nfs-stale-check.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nfs-stale-check.timer"
     },
     {
       "path": "/usr/local/bin/spire-agent",
@@ -373,6 +403,14 @@
         "init": "systemd"
       },
       "name": "mnt-nas-media.mount",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "nfs-stale-check.timer",
       "onChange": "start",
       "enable": true
     },

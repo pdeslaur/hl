@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -74,6 +75,37 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 		}
 		b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Start, Enable: true})
 	}
+	if len(n.Mounts) > 0 {
+		return n.renderStaleCheck(b, system)
+	}
+	return nil
+}
+
+// StaleCheck remounts the shares it is given whose handles went stale.
+const StaleCheck = "/usr/local/libexec/nfs/nfs-stale-check"
+
+// staleCheckUnit is the oneshot running StaleCheck on every share, and its
+// timer's name.
+const staleCheckUnit = "nfs-stale-check"
+
+// renderStaleCheck adds StaleCheck and a timer running it on every share
+// every 2 minutes. A changed oneshot is only reloaded: the timer runs it.
+func (n *NFS) renderStaleCheck(b *modules.Builder, system bundle.Manager) error {
+	b.Dir(bundle.Dir{Path: path.Dir(StaleCheck), Owner: modules.RootOwner, Mode: 0o755})
+	if err := b.Template(bundle.File{Path: StaleCheck, Owner: modules.RootOwner, Mode: 0o755}, tmpl, "nfs-stale-check.tmpl", nil); err != nil {
+		return err
+	}
+	data := map[string]any{"Script": StaleCheck, "Mounts": slices.Sorted(maps.Keys(n.Mounts))}
+	for _, f := range []bundle.File{
+		{Path: "/etc/systemd/system/" + staleCheckUnit + ".service"},
+		{Path: "/etc/systemd/system/" + staleCheckUnit + ".timer", Unit: staleCheckUnit + ".timer"},
+	} {
+		f.Owner, f.Mode, f.Reloads = modules.RootOwner, 0o644, &system
+		if err := b.Template(f, tmpl, path.Base(f.Path)+".tmpl", data); err != nil {
+			return err
+		}
+	}
+	b.Unit(bundle.Unit{Manager: system, Name: staleCheckUnit + ".timer", OnChange: bundle.Start, Enable: true})
 	return nil
 }
 

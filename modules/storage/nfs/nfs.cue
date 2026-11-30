@@ -1,7 +1,8 @@
 package nfs
 
 // #NFS mounts shares of an NFS server at boot. systemd creates missing mount
-// points.
+// points. A timer remounts, every 2 minutes, any share whose handle went
+// stale, as when the server recreated its export.
 #NFS: {
 	module: "storage.nfs"
 	server: string
