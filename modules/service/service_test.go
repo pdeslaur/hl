@@ -2,11 +2,13 @@ package service
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/restic"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -81,10 +83,6 @@ func TestReferencesAreChecked(t *testing.T) {
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"TOKEN,type=env"}}
 		},
 		want: `uses secret "TOKEN"`,
-	}, {
-		name: "unknown noBackup volume",
-		edit: func(s *Service) { s.NoBackup = []string{"cache"} },
-		want: `noBackup names "cache"`,
 	}, {
 		name: "routes with auth",
 		edit: func(s *Service) {
@@ -470,82 +468,6 @@ func TestHostNetwork(t *testing.T) {
 	}
 }
 
-// TestOptionalBackup checks that a service without a backup renders none of
-// its units, asks its host for no restic, and warns of its volumes unless
-// they're in noBackup or the service sets backup: false.
-func TestOptionalBackup(t *testing.T) {
-	volumes := Ordered{{Key: "/data", Value: "data"}, {Key: "/cache", Value: "cache"}}
-	svc := func() *Service {
-		return &Service{Name: "svc", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: volumes}}}
-	}
-
-	s := svc()
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	mb := modules.NewBuilder(b, s.Name, map[string]string{})
-	if err := s.Render(h, mb); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range b.Files {
-		if strings.Contains(f.Path, "restic") || strings.Contains(f.Path, "backup") || strings.Contains(f.Path, "restore") || strings.Contains(f.Path, "offsite") {
-			t.Errorf("file %s without a backup", f.Path)
-		}
-	}
-	for _, u := range b.Units {
-		if strings.Contains(u.Name, "backup") || strings.Contains(u.Name, "offsite") {
-			t.Errorf("unit %s without a backup", u.Name)
-		}
-	}
-	for _, p := range b.Packages {
-		if p == "restic" {
-			t.Error("restic without a backup")
-		}
-	}
-	if s.Needs().Restic != nil {
-		t.Error("asks for restic without a backup")
-	}
-
-	if got := s.Unbacked(); strings.Join(got, ",") != "data,cache" {
-		t.Errorf("unbacked = %v, want data, cache", got)
-	}
-	if w := s.Warnings(); len(w) != 1 || !strings.Contains(w[0], "[data cache]") {
-		t.Errorf("warnings = %v, want one naming data and cache", w)
-	}
-
-	s = svc()
-	s.NoBackup = []string{"data", "cache"}
-	if w := s.Warnings(); len(w) != 0 {
-		t.Errorf("all in noBackup: warnings = %v, want none", w)
-	}
-
-	s = svc()
-	if err := json.Unmarshal([]byte("false"), &s.Backup); err != nil {
-		t.Fatal(err)
-	}
-	if s.Backup == nil || !s.Backup.Declined {
-		t.Fatalf("backup: false decoded as %+v", s.Backup)
-	}
-	if w := s.Warnings(); len(w) != 0 {
-		t.Errorf("backup: false: warnings = %v, want none", w)
-	}
-	if got := s.Unbacked(); len(got) != 2 {
-		t.Errorf("backup: false: unbacked = %v, want both volumes, which a move leaves behind", got)
-	}
-
-	s = svc()
-	s.Backup = &Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/f"}}
-	if s.Needs().Restic == nil || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
-		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), s.Unbacked(), s.Warnings())
-	}
-}
-
-func TestBackupRejectsUnknownFields(t *testing.T) {
-	var b Backup
-	if err := json.Unmarshal([]byte(`{"repository": "/srv", "pasword": {"op": "op://v/i/f"}}`), &b); err == nil || !strings.Contains(err.Error(), "pasword") {
-		t.Errorf("err = %v, want the unknown field named", err)
-	}
-}
-
 // TestHTTPSWithoutSpiffe checks that a service answering challenges with a
 // Cloudflare token needs no SPIFFE: Caddy gets the token as a podman secret
 // and no Workload API.
@@ -612,7 +534,7 @@ func TestFacet(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"name": "svc", "uid": 2099, "sidecar": {"image": "x.io/s"}, "backup": {"repository": "/srv/backups", "password": {"op": "op://v/i/p"}}, "containers": {"app": {"image": "x.io/a"}}}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Facets) != 1 || s.Facets[0].(*sidecar).Image != "x.io/s" {
+	if len(s.Facets) != 2 || s.Facets[1].(*sidecar).Image != "x.io/s" {
 		t.Fatalf("facets = %+v", s.Facets)
 	}
 	if err := json.Unmarshal([]byte(`{"name": "svc", "sidecar": {"imag": "x.io/s"}}`), &s); err == nil || !strings.Contains(err.Error(), "imag") {
@@ -624,8 +546,7 @@ func TestFacet(t *testing.T) {
 
 	s = Service{
 		Name: "svc", UID: 2099,
-		Backup:     &Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}},
-		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}},
+		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}, &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}}},
 		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Ordered{{Key: "/data", Value: "data"}}}},
 	}
 	b := &bundle.Bundle{}
@@ -637,7 +558,7 @@ func TestFacet(t *testing.T) {
 	var restore string
 	containers := map[string]bool{}
 	for _, f := range b.Files {
-		if f.Path == RestoreUnitFile("svc") {
+		if f.Path == restic.RestoreUnitFile("svc") {
 			restore = f.Parts[0].Text
 		}
 		containers[f.Path] = true
@@ -652,5 +573,53 @@ func TestFacet(t *testing.T) {
 	s.Containers["side"] = Container{Image: "x.io/t"}
 	if err := renderService(t, &s); err == nil || !strings.Contains(err.Error(), "svc-side.container is added twice") {
 		t.Errorf("err = %v, want the name clash refused", err)
+	}
+}
+
+// TestBackupDecision checks a service's backup decision: without a backup
+// facet it renders no backup, asks for no restic, and warns of its volumes,
+// which a move leaves behind; backup: false silences the warning; a backup
+// asks for restic and leaves nothing behind.
+func TestBackupDecision(t *testing.T) {
+	svc := func(facets ...modules.Facet) *Service {
+		volumes := Ordered{{Key: "/data", Value: "data"}, {Key: "/cache", Value: "cache"}}
+		return &Service{Name: "svc", UID: 2099, Facets: facets, Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: volumes}}}
+	}
+
+	s := svc()
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	if err := s.Render(h, modules.NewBuilder(b, s.Name, map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range b.Files {
+		if strings.Contains(f.Path, "restic") || strings.Contains(f.Path, "backup") || strings.Contains(f.Path, "restore") {
+			t.Errorf("file %s without a backup", f.Path)
+		}
+	}
+	if slices.Contains(b.Packages, "restic") || s.Needs().Restic != nil {
+		t.Error("restic without a backup")
+	}
+	if got := s.Unbacked(); strings.Join(got, ",") != "data,cache" {
+		t.Errorf("unbacked = %v, want data, cache", got)
+	}
+	if w := s.Warnings(); len(w) != 1 || !strings.Contains(w[0], "[data cache]") {
+		t.Errorf("warnings = %v, want one naming data and cache", w)
+	}
+
+	s = svc(&restic.Backup{Declined: true})
+	if w := s.Warnings(); len(w) != 0 {
+		t.Errorf("backup: false: warnings = %v, want none", w)
+	}
+	if got := s.Unbacked(); len(got) != 2 {
+		t.Errorf("backup: false: unbacked = %v, want both volumes", got)
+	}
+	if s.Needs().Restic != nil {
+		t.Error("backup: false asks for restic")
+	}
+
+	s = svc(&restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/f"}})
+	if s.Needs().Restic == nil || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
+		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), s.Unbacked(), s.Warnings())
 	}
 }

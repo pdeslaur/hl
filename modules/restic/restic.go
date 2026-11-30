@@ -1,5 +1,7 @@
-// Package restic adds the units reporting the result of each service's
-// backup. hl adds it to hosts whose services back up (modules.Needs).
+// Package restic backs services up with restic: the backup facet, a
+// service's backup field, and the host module providing restic and the
+// units reporting each backup's result, which hl adds to hosts whose
+// services back up (modules.Needs).
 package restic
 
 import (

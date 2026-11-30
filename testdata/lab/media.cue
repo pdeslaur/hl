@@ -76,7 +76,7 @@ services: media: {
 		inboundURL: "http://127.0.0.1:8000/matrix"
 	}
 	secrets: WIREGUARD_KEY: op: "op://Lab/Secrets/Media/WIREGUARD_KEY"
-	noBackup: ["inter", "vpn"]
+	backup: exclude: ["inter", "vpn"]
 	apparmor: {
 		profile: "media"
 		local: """

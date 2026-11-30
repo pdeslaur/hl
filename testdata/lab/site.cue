@@ -14,7 +14,7 @@ services: site: {
 	host:    "pi01"
 	uid:     2001
 	network: "lan"
-	noBackup: ["keys"]
+	backup: exclude: ["keys"]
 	backup: offsite: {
 		bucket:   "example-backups"
 		audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire"

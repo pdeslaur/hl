@@ -27,7 +27,7 @@ services: victorialogs: {
 			}
 		}}
 	}
-	noBackup: ["data"]
+	backup: exclude: ["data"]
 	containers: app: {
 		image: "docker.io/victoriametrics/victoria-logs:v1"
 		exec:  "-httpListenAddr=127.0.0.1:9428 -retentionPeriod=30d"

@@ -19,6 +19,7 @@ import (
 	"github.com/pdeslaur/hl/modules/sshd"
 
 	// Facets, which register themselves.
+	_ "github.com/pdeslaur/hl/modules/restic"
 	_ "github.com/pdeslaur/hl/modules/tailscale"
 	_ "github.com/pdeslaur/hl/modules/wireguard"
 )

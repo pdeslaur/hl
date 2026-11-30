@@ -301,14 +301,6 @@
     },
     {
       "manager": {
-        "init": "systemd"
-      },
-      "name": "library-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
         "init": "systemd",
         "user": "library"
       },
@@ -351,6 +343,14 @@
       "name": "library-proxy.service",
       "onChange": "restart",
       "partOf": "library-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "library-backup.timer",
+      "onChange": "start",
+      "enable": true
     }
   ]
 }

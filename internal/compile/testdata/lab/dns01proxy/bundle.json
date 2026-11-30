@@ -301,14 +301,6 @@
     },
     {
       "manager": {
-        "init": "systemd"
-      },
-      "name": "dns01proxy-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
         "init": "systemd",
         "user": "dns01proxy"
       },
@@ -342,6 +334,14 @@
       "name": "dns01proxy-app.service",
       "onChange": "restart",
       "partOf": "dns01proxy-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dns01proxy-backup.timer",
+      "onChange": "start",
+      "enable": true
     }
   ]
 }

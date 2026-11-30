@@ -138,12 +138,6 @@
       "contents": "files/etc/systemd/system/site-netns-bind.service"
     },
     {
-      "path": "/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup",
-      "owner": "site:site",
-      "mode": "0644",
-      "contents": "files/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup"
-    },
-    {
       "path": "/home/site/.config/keybroker.env",
       "owner": "site:site",
       "mode": "0644",
@@ -219,6 +213,12 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/site-offsite.timer"
+    },
+    {
+      "path": "/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup",
+      "owner": "site:site",
+      "mode": "0644",
+      "contents": "files/home/site/.local/share/containers/storage/volumes/site-keys/.nobackup"
     },
     {
       "path": "/home/site/.config/Caddyfile",
@@ -566,14 +566,6 @@
     },
     {
       "manager": {
-        "init": "systemd"
-      },
-      "name": "site-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
         "init": "systemd",
         "user": "site"
       },
@@ -706,6 +698,14 @@
       "name": "site-mtls-pi02.service",
       "onChange": "restart",
       "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "site-backup.timer",
+      "onChange": "start",
+      "enable": true
     },
     {
       "manager": {

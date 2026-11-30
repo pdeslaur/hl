@@ -18,7 +18,7 @@ import (
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/transport"
-	"github.com/pdeslaur/hl/modules/service"
+	"github.com/pdeslaur/hl/modules/restic"
 )
 
 func removeCmd(cfg *config) *cobra.Command {
@@ -160,7 +160,7 @@ reported as the scheduled backups' are.`,
 				if err != nil {
 					return err
 				}
-				if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) }) {
+				if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == restic.RestoreUnitFile(name) }) {
 					return fmt.Errorf("%s has no volumes that backups hold", name)
 				}
 			}
@@ -168,7 +168,7 @@ reported as the scheduled backups' are.`,
 			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
 					for _, name := range targets[h] {
-						r := bundle.StoppedRun{Scope: name, Unit: service.BackupUnit(name)}
+						r := bundle.StoppedRun{Scope: name, Unit: restic.BackupUnit(name)}
 						if err := sess.RunStopped(ctx, r); err != nil {
 							return err
 						}
@@ -193,8 +193,8 @@ The service is applied first, so that its restore unit and volumes match
 the spec. Then its pod is stopped, each volume backups hold is replaced by
 the snapshot's copy, files the snapshot doesn't hold included, and the pod
 starts again. If the restore fails, the pod stays stopped. Volumes listed
-in noBackup, ~/.config and secrets are left as they are: hl writes the
-last two on every apply.`,
+in backup.exclude, ~/.config and secrets are left as they are: hl writes
+the last two on every apply.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -217,7 +217,7 @@ last two on every apply.`,
 			if err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) }) {
+			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == restic.RestoreUnitFile(name) }) {
 				return fmt.Errorf("%s has no volumes that backups hold", name)
 			}
 			d := deployer(cfg)
@@ -233,7 +233,7 @@ last two on every apply.`,
 					if err := planOrApply(ctx, sess, ms, out, false); err != nil {
 						return err
 					}
-					r := bundle.StoppedRun{Scope: name, Unit: service.RestoreUnit(name, snapshot)}
+					r := bundle.StoppedRun{Scope: name, Unit: restic.RestoreUnit(name, snapshot)}
 					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}
