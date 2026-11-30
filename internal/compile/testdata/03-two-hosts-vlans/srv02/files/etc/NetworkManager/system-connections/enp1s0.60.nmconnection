@@ -1,0 +1,17 @@
+# Carries the services' macvlans on VLAN 60, without an address of its
+# own, not even link-local: the host would otherwise sit on the VLAN, its SSH
+# reachable from the services without crossing the firewall.
+[connection]
+id=enp1s0.60
+type=vlan
+interface-name=enp1s0.60
+
+[vlan]
+parent=enp1s0
+id=60
+
+[ipv4]
+method=disabled
+
+[ipv6]
+method=disabled

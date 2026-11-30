@@ -1,0 +1,11 @@
+[Unit]
+Requires=whoami-network-ready.service
+After=whoami-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/whoami/net
+PodName=whoami
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target

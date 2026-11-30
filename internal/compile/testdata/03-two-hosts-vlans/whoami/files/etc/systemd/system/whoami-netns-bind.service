@@ -1,0 +1,18 @@
+[Unit]
+Description=whoami netns ready
+After=network-whoami-apps.service
+After=dhcp-whoami-apps.service
+BindsTo=network-whoami-apps.service
+Wants=dhcp-whoami-apps.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/whoami/net; \
+  touch /run/hl/whoami/ready; \
+'
+ExecStop=-rm -f /run/hl/whoami/ready
+
+[Install]
+WantedBy=multi-user.target
