@@ -8,23 +8,23 @@
 {{- if not .HTTP3}}
         protocols h1 h2
 {{- end}}
-{{- if .WriteIdle}}
+{{- if .SendTimeout}}
         timeouts {
-            write_idle {{.WriteIdle}}
+            write_idle {{.SendTimeout}}
         }
 {{- end}}
     }
 }
 
-{{else if or (not .HTTP3) .WriteIdle -}}
+{{else if or (not .HTTP3) .SendTimeout -}}
 {
     servers {
 {{- if not .HTTP3}}
         protocols h1 h2
 {{- end}}
-{{- if .WriteIdle}}
+{{- if .SendTimeout}}
         timeouts {
-            write_idle {{.WriteIdle}}
+            write_idle {{.SendTimeout}}
         }
 {{- end}}
     }

@@ -342,39 +342,6 @@
       "contents": "files/home/media/.config/containers/systemd/media-vpn.container"
     },
     {
-      "path": "/home/media/.config/containers/systemd/media-caddy.volume",
-      "owner": "media:media",
-      "mode": "0644",
-      "unit": "media-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "media"
-      },
-      "contents": "files/home/media/.config/containers/systemd/media-caddy.volume"
-    },
-    {
-      "path": "/home/media/.config/containers/systemd/media-proxy.container",
-      "owner": "media:media",
-      "mode": "0644",
-      "unit": "media-proxy.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "media"
-      },
-      "contents": "files/home/media/.config/containers/systemd/media-proxy.container"
-    },
-    {
-      "path": "/home/media/.config/containers/systemd/media-cloudflared.container",
-      "owner": "media:media",
-      "mode": "0644",
-      "unit": "media-cloudflared.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "media"
-      },
-      "contents": "files/home/media/.config/containers/systemd/media-cloudflared.container"
-    },
-    {
       "path": "/home/media/.config/containers/systemd/media-smtp.container",
       "owner": "media:media",
       "mode": "0644",
@@ -406,6 +373,39 @@
         "user": "media"
       },
       "contents": "files/home/media/.config/containers/systemd/media-mtls-site.container"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-caddy.volume",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-caddy.volume"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-proxy.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-proxy.container"
+    },
+    {
+      "path": "/home/media/.config/containers/systemd/media-cloudflared.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-cloudflared.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-cloudflared.container"
     },
     {
       "path": "/home/media/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
@@ -538,24 +538,6 @@
         "init": "systemd",
         "user": "media"
       },
-      "name": "media-proxy.service",
-      "onChange": "restart",
-      "partOf": "media-pod.service"
-    },
-    {
-      "manager": {
-        "init": "systemd",
-        "user": "media"
-      },
-      "name": "media-cloudflared.service",
-      "onChange": "restart",
-      "partOf": "media-pod.service"
-    },
-    {
-      "manager": {
-        "init": "systemd",
-        "user": "media"
-      },
       "name": "media-smtp.service",
       "onChange": "restart",
       "partOf": "media-pod.service"
@@ -575,6 +557,24 @@
         "user": "media"
       },
       "name": "media-mtls-site.service",
+      "onChange": "restart",
+      "partOf": "media-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "media-proxy.service",
+      "onChange": "restart",
+      "partOf": "media-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "media-cloudflared.service",
       "onChange": "restart",
       "partOf": "media-pod.service"
     },

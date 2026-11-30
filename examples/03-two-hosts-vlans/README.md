@@ -28,7 +28,7 @@ hl move vaultwarden
 ## What it shows
 
 - **Needs unify**: two services on one host needing the same mount or VLAN get one; a service's need that contradicts the host's own declaration fails `hl check`, naming both.
-- **Proxy-specific options** in a sub-block: `https.caddy.writeIdle`.
+- **Proxy options under neutral names**: `https.timeouts.send`, Caddy's `write_idle`.
 
 ## Not built yet
 

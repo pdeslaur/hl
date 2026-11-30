@@ -7,12 +7,6 @@ package schema
 // #Sidecars are the images of the containers hl adds to services' pods.
 // hl.#Lab sets them for every service: point one at a fork or a mirror.
 #Sidecars: {
-	// Terminates TLS and checks SSO: Caddy with caddy-pocketid.
-	caddy: *"ghcr.io/pdeslaur/caddy-sso:latest" | #Image
-	// Runs a Cloudflare tunnel from a token.
-	cloudflared: *"docker.io/cloudflare/cloudflared:latest" | #Image
-	// Runs a Cloudflare tunnel whose credentials come from cloudflare-sts.
-	cloudflaredSVID: *"ghcr.io/pdeslaur/cloudflared-svid:latest" | #Image
 	// Sends a service's email through cloudflare-sts.
 	smtpRelay: *"ghcr.io/pdeslaur/smtp-relay:latest" | #Image
 	// The mTLS tunnels between services.

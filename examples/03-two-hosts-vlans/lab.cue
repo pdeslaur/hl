@@ -90,7 +90,7 @@ services: jellyfin: {
 		port: 8096
 		domains: ["media.example.com"]
 		// Clients that read ahead, then pause.
-		caddy: writeIdle: "5m"
+		timeouts: send: "5m"
 	}
 	backup: exclude: ["cache"]
 	containers: app: {

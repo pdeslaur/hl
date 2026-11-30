@@ -346,39 +346,6 @@
       "contents": "files/home/site/.config/containers/systemd/site-web.container"
     },
     {
-      "path": "/home/site/.config/containers/systemd/site-caddy.volume",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-pod.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/containers/systemd/site-caddy.volume"
-    },
-    {
-      "path": "/home/site/.config/containers/systemd/site-proxy.container",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-proxy.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/containers/systemd/site-proxy.container"
-    },
-    {
-      "path": "/home/site/.config/containers/systemd/site-cloudflared.container",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-cloudflared.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/containers/systemd/site-cloudflared.container"
-    },
-    {
       "path": "/home/site/.config/containers/systemd/site-mtls.container",
       "owner": "site:site",
       "mode": "0644",
@@ -421,6 +388,39 @@
         "user": "site"
       },
       "contents": "files/home/site/.config/containers/systemd/site-mtls-pi02.container"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-caddy.volume",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-caddy.volume"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-proxy.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-proxy.container"
+    },
+    {
+      "path": "/home/site/.config/containers/systemd/site-cloudflared.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-cloudflared.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-cloudflared.container"
     },
     {
       "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
@@ -650,24 +650,6 @@
         "init": "systemd",
         "user": "site"
       },
-      "name": "site-proxy.service",
-      "onChange": "restart",
-      "partOf": "site-pod.service"
-    },
-    {
-      "manager": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "name": "site-cloudflared.service",
-      "onChange": "restart",
-      "partOf": "site-pod.service"
-    },
-    {
-      "manager": {
-        "init": "systemd",
-        "user": "site"
-      },
       "name": "site-mtls.service",
       "onChange": "restart",
       "partOf": "site-pod.service"
@@ -696,6 +678,24 @@
         "user": "site"
       },
       "name": "site-mtls-pi02.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-proxy.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-cloudflared.service",
       "onChange": "restart",
       "partOf": "site-pod.service"
     },
