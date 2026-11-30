@@ -105,6 +105,7 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown-share", `_shares."gatus.app./data"`},
 		{"unplaced-identity-server", `services."spire-server".host`},
 		{"devid-without-key", "a.pem without its whole key"},
+		{"sso-assertion", `services.gatus.https.auth.clientAssertion: a JWT-SVID as the client's credential needs sso.kind: "pocketid"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())

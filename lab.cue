@@ -25,6 +25,8 @@ import (
 	nas?: schema.#NAS
 	// SPIRE, giving services and hosts' units their SPIFFE IDs.
 	identity?: schema.#SPIRE
+	// Single sign-on, for every service's https.auth.
+	sso?: schema.#SSO
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
 	// Services, named by their keys. Each runs on the host its host field names:
@@ -33,6 +35,10 @@ import (
 	// service looking up hosts, silently skips the service. A service takes the
 	// lab's sidecar images, its network's declaration as net, and the lab's nas
 	// and identity.
+	//
+	// Its https.auth signs users in with the lab's sso issuer, unless it
+	// names its own, and authenticates its client with a SPIFFE ID only with
+	// an issuer accepting it.
 	//
 	// Its mTLS callers that are services get their SPIFFE IDs, a host's
 	// unit setting its own. Its calls are wired from the callee's side: the
@@ -47,6 +53,10 @@ import (
 		if S.network != _|_ {net: _networks[S.network]}
 		if _nas != _|_ {nas: _nas}
 		if _identity != _|_ {identity: _identity}
+		if _sso != _|_ {
+			https?: auth?: issuer: *_sso.issuer | _
+			if _sso.kind != "pocketid" {https?: auth?: clientAssertion?: error("a JWT-SVID as the client's credential needs sso.kind: \"pocketid\"")}
+		}
 
 		mtls?: callers?: [C=string]: {
 			if _hosts[C] == _|_ {id: *"spiffe://\(_identity.trustDomain)/svc/\(C)" | _}
@@ -66,6 +76,8 @@ import (
 	let _nas = nas
 
 	let _identity = identity
+
+	let _sso = sso
 
 	let _hosts = hosts
 

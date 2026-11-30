@@ -32,5 +32,4 @@ hl apply pocketid homepage jellyfin paperless
 
 ## Not built yet
 
-- `sso`, and `https.auth` neutral across proxies (04.4).
-- `keybroker` and `spire-entries` built in this repository (04.5).
+- `keybroker` and `spire-entries` built in this repository (04.5), once it's public: hangar builds them until then.

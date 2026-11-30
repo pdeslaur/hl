@@ -1,6 +1,11 @@
 package lab
 
-_pocketid: issuer: "https://id.example.com"
+// Single sign-on through PocketID, which accepts a service's JWT-SVID as its
+// client's credential.
+sso: {
+	issuer: "https://id.example.com"
+	kind:   "pocketid"
+}
 
 // What every service shares. hl.#Lab types each as hl.#Service, names it
 // by its key and gives it its network's declaration.
@@ -13,7 +18,6 @@ services: [Name=string]: {
 		}
 	} | false
 	cloudflareSTS: url: "https://cloudflare-sts.example.com"
-	https?: auth?: issuer: _pocketid.issuer
 	// SPIRE gives services their identities, and ghostunnel carries their
 	// mTLS, from a mirror.
 	workloadidentity?: spire: {}

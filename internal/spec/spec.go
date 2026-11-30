@@ -37,6 +37,9 @@ type Spec struct {
 	// Identity is the lab's SPIRE, nil without one. Services read it from
 	// their own options too.
 	Identity *spire.Lab `json:"identity,omitempty"`
+	// SSO is the lab's single sign-on, which hl.#Lab passes to services'
+	// https.auth.
+	SSO json.RawMessage `json:"sso,omitempty"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }
