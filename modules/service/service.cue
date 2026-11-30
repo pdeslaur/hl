@@ -24,6 +24,8 @@ import "github.com/pdeslaur/hl/schema"
 	net?:     schema.#Network
 	// The lab's NAS, whose shares volumes and backups may be on.
 	nas?: schema.#NAS
+	// The lab's identity plane, which gives the service its SPIFFE ID.
+	identity?: schema.#SPIRE
 	// Ports published on the host's address, on podman's default network:
 	// the same port in the pod. Rootless podman can't publish ports below
 	// 1024.
@@ -40,22 +42,11 @@ import "github.com/pdeslaur/hl/schema"
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
-	// The key broker derived secrets come from: a oneshot unit outside the
-	// pod fetches them, as the service's SVID, from the host's own address.
-	// Derived secrets imply workloadidentity (hl.#Service).
-	keybroker?: {
-		url:      =~"^https://"
-		spiffeID: =~"^spiffe://"
-	}
-
 	// cloudflare-sts, which https, a tunnel with an id and smtp act through
 	// with the service's JWT-SVIDs, for the broker's profiles named
-	// <spiffeID>:acme, <spiffeID>:tunnel and <spiffeID>:email.
-	cloudflareSTS?: {
-		url: =~"^https://"
-		// The service's own SPIFFE ID.
-		spiffeID: =~"^spiffe://"
-	}
+	// <spiffeID>:acme, <spiffeID>:tunnel and <spiffeID>:email, the service's
+	// SPIFFE ID from the lab's identity.
+	cloudflareSTS?: url: =~"^https://"
 
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".
 	// Containers don't set TZ themselves.

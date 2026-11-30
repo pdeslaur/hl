@@ -11,6 +11,7 @@ import (
 	"github.com/pdeslaur/hl/modules/network/networkmanager"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
 // plain is a host module that doesn't merge: requests for it must be equal.
@@ -24,6 +25,7 @@ func TestProvide(t *testing.T) {
 	backup := func(r *restic.Report) []modules.HostModule {
 		return []modules.HostModule{{Name: "restic", Module: &restic.Restic{Report: r}}}
 	}
+	agent := &spire.Agent{Lab: spire.Lab{TrustDomain: "example.com"}}
 	asking := func(option string) []modules.HostModule {
 		return []modules.HostModule{{Name: "plain", Module: &plain{option}}}
 	}
@@ -33,6 +35,7 @@ func TestProvide(t *testing.T) {
 		reqs      []request
 		shims     []string
 		netconfig string
+		agent     *spire.Agent
 		want      []instance
 		wantErr   string
 	}{{
@@ -107,9 +110,21 @@ func TestProvide(t *testing.T) {
 		name:    "a VLAN on a platform leaving the network alone",
 		reqs:    []request{{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}}},
 		wantErr: "a asks for VLAN 10, but the platform sets no netconfig to add it with",
+	}, {
+		name: "SPIFFE IDs through the host's agent, among requested modules",
+		reqs: []request{
+			{"a", modules.Needs{SPIFFE: true, Modules: backup(nil)}},
+			{"hosts.h.modules.journal", modules.Needs{SPIFFE: true}},
+		},
+		agent: agent,
+		want:  []instance{{"restic", &restic.Restic{}}, {"spire", agent}},
+	}, {
+		name:    "a SPIFFE ID in a lab without identity",
+		reqs:    []request{{"a", modules.Needs{}}, {"b", modules.Needs{SPIFFE: true}}},
+		wantErr: "b uses a SPIFFE ID, but the lab sets no identity",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := provide(tc.reqs, tc.shims, tc.netconfig)
+			got, err := provide(tc.reqs, tc.shims, tc.netconfig, tc.agent)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tc.wantErr)

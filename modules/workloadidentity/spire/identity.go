@@ -7,7 +7,6 @@ import (
 )
 
 func init() {
-	modules.Register("workloadidentity.spire.agent", func() any { return new(Agent) })
 	modules.Register("workloadidentity.spire", func() any { return new(Identity) })
 }
 

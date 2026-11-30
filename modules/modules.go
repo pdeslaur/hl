@@ -224,6 +224,9 @@ type Needs struct {
 	// VLANs asks for VLAN interfaces on the host's link, carrying the
 	// macvlans of tagged networks.
 	VLANs []VLAN
+	// SPIFFE asks for the SPIRE agent, from the lab's identity, for
+	// workloads proving a SPIFFE ID: a service's, or a unit of the host's own.
+	SPIFFE bool
 	// Modules asks for host modules of a facet's own, such as the one
 	// installing what a backup runs.
 	Modules []HostModule

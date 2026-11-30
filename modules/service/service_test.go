@@ -37,8 +37,17 @@ func renderService(t *testing.T, s *Service) error {
 	return mb.Err()
 }
 
-// identity gives s a workload identity, unless it has one.
+// lab is the identity of the lab the tests' services are in.
+var lab = func() *spire.Lab {
+	l := &spire.Lab{TrustDomain: "td", Domain: "example"}
+	l.Server.Service = "broker"
+	return l
+}()
+
+// identity gives s a workload identity, unless it has one, in a lab with
+// identity.
 func identity(s *Service) {
+	s.Identity = lab
 	if !s.spiffe() {
 		s.Facets = append(s.Facets, &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}})
 	}
@@ -56,14 +65,13 @@ func noIdentity(s *Service) {
 func derive(s *Service, name string, secret PodmanSecret) {
 	s.Secrets = map[string]PodmanSecret{name: secret}
 	identity(s)
-	s.Keybroker = &Keybroker{URL: "https://broker:8443", SPIFFEID: "spiffe://td/svc/broker"}
 }
 
 // cloudflareSTS adds what the sidecars acting through cloudflare-sts need to
 // s.
 func cloudflareSTS(s *Service) {
 	identity(s)
-	s.CloudflareSTS = &CloudflareSTS{URL: "https://cloudflare-sts.example", SPIFFEID: "spiffe://td/svc/svc"}
+	s.CloudflareSTS = &CloudflareSTS{URL: "https://cloudflare-sts.example"}
 }
 
 func TestReferencesAreChecked(t *testing.T) {
@@ -192,13 +200,13 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "only containers read derived secrets",
 	}, {
-		name: "derived secret without keybroker",
+		name: "derived secret in a lab without identity",
 		edit: func(s *Service) {
 			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
-			s.Keybroker = nil
+			s.Identity = nil
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env"}}
 		},
-		want: "derived secrets need keybroker",
+		want: "svc uses a SPIFFE ID, but the lab sets no identity",
 	}, {
 		name: "credential for a missing container",
 		edit: func(s *Service) {

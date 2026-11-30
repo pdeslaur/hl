@@ -22,24 +22,30 @@ import (
 	networks: [string]: schema.#Network
 	// The NFS server whose shares services' volumes and backups may be on.
 	nas?: schema.#NAS
+	// SPIRE, giving services and hosts' units their SPIFFE IDs.
+	identity?: schema.#SPIRE
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
 	// Services, named by their keys. Each runs on the host its host field names:
 	// hl derives each host's services from it, never CUE, as a comprehension
 	// over services whose condition is caught in a reference cycle, such as a
 	// service looking up hosts, silently skips the service. A service takes the
-	// lab's sidecar images, its network's declaration as net, and the lab's nas.
+	// lab's sidecar images, its network's declaration as net, and the lab's nas
+	// and identity.
 	services: [Name=string]: S=(#Service & {
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}
 		if _nas != _|_ {nas: _nas}
+		if _identity != _|_ {identity: _identity}
 	})
 	let _sidecars = sidecars
 
 	let _networks = networks
 
 	let _nas = nas
+
+	let _identity = identity
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl
@@ -67,6 +73,11 @@ import (
 				"\(n).backup": nas.shares[s.backup.restic.repository.nfs.share] & {}
 			}
 		}
+	}
+
+	// The SPIRE server is one of the lab's services.
+	if identity != _|_ {
+		_identityServer: services[identity.server.service] & {}
 	}
 
 	// A host's shims are on the lab's untagged macvlan networks.

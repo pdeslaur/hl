@@ -39,7 +39,6 @@ hl apply dns01proxy victorialogs dashboard paperless
 
 - Forwarder wiring and WireGuard key files (`DECISIONS.md` 05.1).
 - `lego`'s `acme.dns`, and `hl.#LegoInstances` (05.2).
-- `cloudflareSTS` without its `spiffeID` (05.3).
 - `images`, the approver, its OpenTofu modules (05.4). See `IMAGE-UPDATES.md` in home-infra.
 - `hlet`, the dashboard and `hl-agent snapshot` (05.5). See `HLET.md` in home-infra.
 - Callers named by host and unit (05.6).

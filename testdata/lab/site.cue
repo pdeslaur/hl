@@ -29,7 +29,7 @@ services: site: {
 			// pi01's journal-upload, a unit of the host's own, posts events: their
 			// source is the query hl sets, whatever the uploader sends.
 			pi01: {
-				id:   "spiffe://\(_spire.trustDomain)/host/pi01/journal-upload"
+				id:   "spiffe://\(identity.trustDomain)/host/pi01/journal-upload"
 				port: 9445
 				requests: [{method: "POST", path: "/api/events/*"}]
 				query: source: "pi01"
@@ -37,7 +37,7 @@ services: site: {
 			}
 			// pi02's reach a listener of the app's for it alone.
 			pi02: {
-				id:     "spiffe://\(_spire.trustDomain)/host/pi02/journal-upload"
+				id:     "spiffe://\(identity.trustDomain)/host/pi02/journal-upload"
 				port:   9446
 				target: 9001
 				requests: [{method: "POST", path: "/api/events/*"}]

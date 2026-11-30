@@ -40,6 +40,9 @@ type Upload struct {
 	Unit string `json:"unit"`
 }
 
+// Needs asks for the SPIRE agent, which gives the upload unit its SVID.
+func (u *Upload) Needs() modules.Needs { return modules.Needs{SPIFFE: true} }
+
 // Render installs systemd-journal-upload and a drop-in for its unit that
 // fetches the unit's SVID before each start and authenticates with it, and
 // a timer restarting it every 12 hours. A changed drop-in restarts it, which
