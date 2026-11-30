@@ -18,7 +18,7 @@ import (
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/transport"
-	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/backup"
 )
 
 func removeCmd(cfg *config) *cobra.Command {
@@ -160,7 +160,7 @@ reported as the scheduled backups' are.`,
 				if err != nil {
 					return err
 				}
-				if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == restic.RestoreUnitFile(name) }) {
+				if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) }) {
 					return fmt.Errorf("%s has no volumes that backups hold", name)
 				}
 			}
@@ -168,7 +168,7 @@ reported as the scheduled backups' are.`,
 			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
 					for _, name := range targets[h] {
-						r := bundle.StoppedRun{Scope: name, Unit: restic.BackupUnit(name)}
+						r := bundle.StoppedRun{Scope: name, Unit: backup.BackupUnit(name)}
 						if err := sess.RunStopped(ctx, r); err != nil {
 							return err
 						}
@@ -184,8 +184,8 @@ reported as the scheduled backups' are.`,
 func restoreCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
 		Use:   "restore <service> [snapshot]",
-		Short: "Restore a service's volumes from a restic snapshot, the latest by default",
-		Long: `Restore a service's volumes from a restic snapshot: "latest", the
+		Short: "Restore a service's volumes from a backup snapshot, the latest by default",
+		Long: `Restore a service's volumes from a backup snapshot: "latest", the
 default, or a snapshot ID. The latest is the service's, whichever host
 took it.
 
@@ -217,7 +217,7 @@ the last two on every apply.`,
 			if err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == restic.RestoreUnitFile(name) }) {
+			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) }) {
 				return fmt.Errorf("%s has no volumes that backups hold", name)
 			}
 			d := deployer(cfg)
@@ -233,7 +233,7 @@ the last two on every apply.`,
 					if err := planOrApply(ctx, sess, ms, out, false); err != nil {
 						return err
 					}
-					r := bundle.StoppedRun{Scope: name, Unit: restic.RestoreUnit(name, snapshot)}
+					r := bundle.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, snapshot)}
 					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}
@@ -245,7 +245,7 @@ the last two on every apply.`,
 	}
 }
 
-// snapshotRE matches what restic restore takes for a snapshot, and a unit
+// snapshotRE matches the snapshots hl restore takes, which a unit
 // instance name can hold.
 var snapshotRE = regexp.MustCompile(`^(latest|[0-9a-f]{8,64})$`)
 

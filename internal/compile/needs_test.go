@@ -1,61 +1,83 @@
 package compile
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup/restic"
 	"github.com/pdeslaur/hl/modules/service/netns"
+	"github.com/pdeslaur/hl/modules/service/podman"
 )
 
+// plain is a host module that doesn't merge: requests for it must be equal.
+type plain struct{ Option string }
+
+func (*plain) Render(modules.Host, *modules.Builder) error { return nil }
+
 func TestProvide(t *testing.T) {
-	report := &modules.Report{URL: "https://status.example.com", Token: modules.Secret{Op: "op://v/i/token"}}
-	other := &modules.Report{URL: "https://status.example.org", Token: modules.Secret{Op: "op://v/i/token"}}
-	backup := func(r *modules.Report) *modules.Restic { return &modules.Restic{Report: r} }
+	report := &restic.Report{URL: "https://status.example.com", Token: modules.Secret{Op: "op://v/i/token"}}
+	other := &restic.Report{URL: "https://status.example.org", Token: modules.Secret{Op: "op://v/i/token"}}
+	backup := func(r *restic.Report) []modules.HostModule {
+		return []modules.HostModule{{Name: "restic", Module: &restic.Restic{Report: r}}}
+	}
+	asking := func(option string) []modules.HostModule {
+		return []modules.HostModule{{Name: "plain", Module: &plain{option}}}
+	}
 
 	for _, tc := range []struct {
 		name    string
 		reqs    []request
 		shims   []string
-		want    []string // instance names
-		netns   *netns.Netns
-		restic  *restic.Restic
+		want    []instance
 		wantErr string
 	}{{
 		name: "nothing asked",
 	}, {
 		name:  "a shim alone",
 		shims: []string{"eth0"},
-		want:  []string{"netns"},
-		netns: &netns.Netns{Shims: []string{"eth0"}},
+		want:  []instance{{"netns", &netns.Netns{Shims: []string{"eth0"}}}},
 	}, {
 		name: "podman, macvlans and backups merge",
 		reqs: []request{
-			{"a", modules.Needs{Podman: true, Macvlan: true, Restic: backup(report)}},
-			{"b", modules.Needs{Podman: true, Restic: backup(nil)}},
-			{"c", modules.Needs{Podman: true, Macvlan: true, Restic: backup(report)}},
+			{"a", modules.Needs{Podman: true, Macvlan: true, Modules: backup(report)}},
+			{"b", modules.Needs{Podman: true, Modules: backup(nil)}},
+			{"c", modules.Needs{Podman: true, Macvlan: true, Modules: backup(report)}},
 		},
-		want:   []string{"podman", "netns", "restic"},
-		netns:  &netns.Netns{},
-		restic: &restic.Restic{Report: report},
+		want: []instance{{"podman", &podman.Podman{}}, {"netns", &netns.Netns{}}, {"restic", &restic.Restic{Report: report}}},
 	}, {
 		name: "podman alone, on podman's default network",
 		reqs: []request{{"a", modules.Needs{Podman: true}}},
-		want: []string{"podman"},
+		want: []instance{{"podman", &podman.Podman{}}},
 	}, {
-		name:   "backups reporting nowhere",
-		reqs:   []request{{"a", modules.Needs{Restic: backup(nil)}}},
-		want:   []string{"restic"},
-		restic: &restic.Restic{},
+		name: "backups reporting nowhere",
+		reqs: []request{{"a", modules.Needs{Modules: backup(nil)}}},
+		want: []instance{{"restic", &restic.Restic{}}},
+	}, {
+		name: "a backup reporting nowhere leaves it to a later one",
+		reqs: []request{{"a", modules.Needs{Modules: backup(nil)}}, {"b", modules.Needs{Modules: backup(report)}}},
+		want: []instance{{"restic", &restic.Restic{Report: report}}},
 	}, {
 		name: "reports disagree",
 		reqs: []request{
-			{"a", modules.Needs{Restic: backup(report)}},
-			{"b", modules.Needs{Restic: backup(nil)}},
-			{"c", modules.Needs{Restic: backup(other)}},
+			{"a", modules.Needs{Modules: backup(report)}},
+			{"b", modules.Needs{Modules: backup(nil)}},
+			{"c", modules.Needs{Modules: backup(other)}},
 		},
-		wantErr: "a and c report their backups to different places",
+		wantErr: "a and c ask for different restic modules: they report their backups to different places",
+	}, {
+		name: "equal requests for a module that doesn't merge",
+		reqs: []request{{"a", modules.Needs{Modules: asking("x")}}, {"b", modules.Needs{Modules: asking("x")}}},
+		want: []instance{{"plain", &plain{"x"}}},
+	}, {
+		name:    "different requests for a module that doesn't merge",
+		reqs:    []request{{"a", modules.Needs{Modules: asking("x")}}, {"b", modules.Needs{Modules: asking("y")}}},
+		wantErr: "a and b ask for different plain modules",
+	}, {
+		name: "requested modules render in the order of their names",
+		reqs: []request{{"a", modules.Needs{Modules: append(backup(nil), asking("x")...)}}},
+		want: []instance{{"plain", &plain{"x"}}, {"restic", &restic.Restic{}}},
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := provide(tc.reqs, tc.shims)
@@ -68,22 +90,8 @@ func TestProvide(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var names []string
-			for _, in := range got {
-				names = append(names, in.name)
-				switch m := in.module.(type) {
-				case *netns.Netns:
-					if strings.Join(m.Shims, ",") != strings.Join(tc.netns.Shims, ",") {
-						t.Errorf("netns shims = %v, want %v", m.Shims, tc.netns.Shims)
-					}
-				case *restic.Restic:
-					if m.Report != tc.restic.Report {
-						t.Errorf("restic report = %v, want %v", m.Report, tc.restic.Report)
-					}
-				}
-			}
-			if strings.Join(names, ",") != strings.Join(tc.want, ",") {
-				t.Errorf("instances = %v, want %v", names, tc.want)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("instances:\n got %+v\nwant %+v", got, tc.want)
 			}
 		})
 	}

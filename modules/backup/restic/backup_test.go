@@ -65,7 +65,7 @@ func TestFinish(t *testing.T) {
 	if u := file(t, out, "/etc/systemd/system/svc-backup.service"); !strings.Contains(u, "--host pi") || !strings.Contains(u, "/home/svc/.config") {
 		t.Errorf("backup unit:\n%s", u)
 	}
-	restore := file(t, out, RestoreUnitFile("svc"))
+	restore := file(t, out, backup.RestoreUnitFile("svc"))
 	if !strings.Contains(restore, "volume create --ignore svc-data\n") || !strings.Contains(restore, "volume create --ignore svc-caddy\n") || strings.Contains(restore, "svc-cache") {
 		t.Errorf("restore unit doesn't restore exactly data and caddy:\n%s", restore)
 	}
@@ -93,7 +93,7 @@ func TestDecode(t *testing.T) {
 	if r, ok := b.Impl.(*Backup); !ok || r.Repository != "/srv" || len(b.Exclude) != 1 {
 		t.Errorf("decoded %+v, %+v", b, b.Impl)
 	}
-	if b.Needs().Restic == nil {
+	if m := b.Needs().Modules; len(m) != 1 || m[0].Name != "restic" {
 		t.Error("backup doesn't ask for restic")
 	}
 	err := json.Unmarshal([]byte(`{"restic": {"repository": "/srv", "pasword": {"op": "op://v/i/f"}}}`), &b)

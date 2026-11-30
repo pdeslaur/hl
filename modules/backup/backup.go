@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -26,11 +27,32 @@ type Backup struct {
 	Impl Implementation `json:"-"`
 }
 
-// Implementation backs a service up.
+// Implementation backs a service up. Its units are the ones hl runs to back
+// the service up and restore it: BackupUnit, and RestoreUnit's template at
+// RestoreUnitFile when it backs up volumes.
 type Implementation interface {
 	// Back backs up the service's ~/.config and volumes, the pod's named
-	// volumes but the excluded ones, which it leaves out.
+	// volumes but the excluded ones, which it leaves out, adding its units.
 	Back(s modules.Service, volumes, excluded []string, b *modules.Builder) error
+}
+
+// BackupUnit returns the unit backing up a service's volumes and ~/.config,
+// which hl backup and hl move run with its pod stopped.
+func BackupUnit(service string) bundle.Unit {
+	return bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: service + "-backup.service"}
+}
+
+// RestoreUnit returns the unit restoring a service's backed-up volumes from
+// a snapshot, "latest" or an ID, which hl restore and hl move run with its
+// pod stopped.
+func RestoreUnit(service, snapshot string) bundle.Unit {
+	return bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: service + "-restore@" + snapshot + ".service"}
+}
+
+// RestoreUnitFile is the path of the template of a service's restore units,
+// which a service has if its backup holds volumes.
+func RestoreUnitFile(service string) string {
+	return "/etc/systemd/system/" + service + "-restore@.service"
 }
 
 // UnmarshalJSON decodes backup: false as a declined backup, and otherwise

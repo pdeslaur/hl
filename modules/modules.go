@@ -3,7 +3,7 @@
 // composes modules by listing instances under a host's `modules`, and the
 // instance's `module` field names the Go module that renders it.
 //
-// modules/registry lists every module hl knows.
+// modules/standard lists every module hl knows.
 package modules
 
 import (
@@ -251,22 +251,24 @@ type Needs struct {
 	// Macvlan asks for macvlans on the host's link: a network namespace of
 	// the service's own, its address from DHCP.
 	Macvlan bool
-	// Restic asks for restic and the units reporting each backup's result.
-	Restic *Restic
+	// Modules asks for host modules of a facet's own, such as the one
+	// installing what a backup runs.
+	Modules []HostModule
 }
 
-// Restic is a request for restic.
-type Restic struct {
-	// Report is where backups report their results; nil leaves it to
-	// other requests.
-	Report *Report
+// HostModule asks for a host module, rendered under its name. A host renders
+// each name once: requests for one name must be equal, or merge (Merger).
+type HostModule struct {
+	Name   string
+	Module Module
 }
 
-// Report is a Gatus instance receiving each backup's result as the external
-// endpoint backups_<name>.
-type Report struct {
-	URL   string `json:"url"`
-	Token Secret `json:"token"`
+// Merger is a host module that requests for the same name merge into, such
+// as one where a request leaving an option unset takes another's.
+type Merger interface {
+	// Merge returns the module serving both requests, or an error if they
+	// contradict each other.
+	Merge(other Module) (Module, error)
 }
 
 // Requester is a module that asks its host for capabilities.

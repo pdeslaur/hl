@@ -269,7 +269,7 @@ func (b *Builder) Unit(bundle.Unit)
 
 `modules/standard` is an explicit table from ids to constructors for host modules. Facets register themselves from their package's `init` (`modules.Register("service.mesh", ...)`), and so do their implementations (`modules.Register("mesh.tailscale", ...)`); `modules/standard` imports their packages. Every module, concept or implementation, lives at the path its id names: `modules/<concept>/<implementation>`, such as `modules/time/chrony` for `time.chrony`. The compiler renders a host's instances in the order of their names, then the modules providing what its services need.
 
-**Capabilities** are the API between services and hosts. A module asks its host for capabilities in hl's terms (`modules.Needs`): every service asks for podman; one on a macvlan network asks for a macvlan, and one that backs up for restic, with `backup.restic.report` if it sets one. hl merges the requests of a host's services and renders the host modules providing them, `podman`, `netns` and `restic`, which a spec never declares. Requests for one capability merge; two contradicting each other, such as services on one host reporting their backups to different places, fail `hl check`, naming both. A module embeds its templates (`text/template`) and data files, and renders only from its options and the host's name and platform. Secrets stay `bundle.Secret` references; downloads stay `bundle.Artifact` references.
+**Capabilities** are the API between services and hosts. A module asks its host for capabilities (`modules.Needs`): every service asks for podman, and one on a macvlan network for a macvlan, in hl's terms; a facet asks for host modules of its own by name, as restic's backups ask for `restic`, with `backup.restic.report` if they set one. hl merges the requests of a host's services and renders the host modules providing them, such as `podman`, `netns` and `restic`, which a spec never declares. Requests for one module must be equal or merge (`modules.Merger`); two contradicting each other, such as services on one host reporting their backups to different places, fail `hl check`, naming both. A module embeds its templates (`text/template`) and data files, and renders only from its options and the host's name and platform. Secrets stay `bundle.Secret` references; downloads stay `bundle.Artifact` references.
 
 | Module | Renders |
 |--------|---------|
@@ -505,7 +505,7 @@ hl exec    <svc> -- <cmd>    run a command in its app container; -c picks anothe
 hl restart <svc...>          restart the pod; -c restarts some of its containers
 hl stop    <svc...>          stop the pod until restart, an apply restarting it, or a reboot
 hl backup  <svc...>          back up its volumes now, with the pod stopped
-hl restore <svc> [snapshot]  apply it, then replace its volumes with a restic snapshot
+hl restore <svc> [snapshot]  apply it, then replace its volumes with a backup snapshot
 hl move    <svc>             move it, with its data, to the host the spec now places it on
 hl remove  <svc>             stop it and delete its files wherever the spec doesn't place it
 
@@ -555,9 +555,9 @@ Under `IdentityAgent none`, ssh unsets `SSH_AUTH_SOCK` for its `ProxyCommand`, s
 
 ### Restore
 
-`hl restore <svc> [snapshot]` puts a service's volumes back from restic: `latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad upstream image that migrated data, a host that died.
+`hl restore <svc> [snapshot]` puts a service's volumes back from its backups: `latest`, the default, or a snapshot ID. Uses: a corrupted database, a bad upstream image that migrated data, a host that died.
 
-The `service` module renders `<svc>-restore@.service`, a system unit template whose instance names the snapshot. As the service user, it runs `podman volume create --ignore` for each backed-up volume, as starting the pod would, then `podman unshare restic restore <snapshot>:<volume dir> --tag <svc> --target <volume dir> --delete` for each. Backups are taken inside `podman unshare`, so restoring the same way maps the container's uids onto whatever subuid range this host gives the user. `--delete` removes what the snapshot doesn't hold, such as a SQLite `-wal` file next to a database the snapshot replaces. `latest` is the latest snapshot tagged with the service, from whichever host took it.
+Every backup implementation renders `<svc>-restore@.service`, a system unit template whose instance names the snapshot, and `<svc>-backup.service`, which `hl backup` and `hl move` run (`modules/backup`). As the service user, restic's runs `podman volume create --ignore` for each backed-up volume, as starting the pod would, then `podman unshare restic restore <snapshot>:<volume dir> --tag <svc> --target <volume dir> --delete` for each. Backups are taken inside `podman unshare`, so restoring the same way maps the container's uids onto whatever subuid range this host gives the user. `--delete` removes what the snapshot doesn't hold, such as a SQLite `-wal` file next to a database the snapshot replaces. `latest` is the latest snapshot tagged with the service, from whichever host took it.
 
 `hl restore` applies the service, so its restore unit and volumes match the spec, then runs `hl-agent run-stopped` with the restore unit. If the restore fails, the pod stays stopped: its volumes may be half restored.
 

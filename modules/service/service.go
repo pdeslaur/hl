@@ -456,7 +456,7 @@ func (s *Service) paths(h modules.Host) paths {
 }
 
 // Needs asks for podman, a macvlan on a macvlan network, and what its
-// facets ask for, such as restic for its backup.
+// facets ask for, such as what its backup runs.
 func (s *Service) Needs() modules.Needs {
 	n := modules.Needs{Podman: true, Macvlan: s.Net.Macvlan != nil}
 	for _, f := range s.Facets {
@@ -467,9 +467,7 @@ func (s *Service) Needs() modules.Needs {
 		fn := r.Needs()
 		n.Podman = n.Podman || fn.Podman
 		n.Macvlan = n.Macvlan || fn.Macvlan
-		if fn.Restic != nil {
-			n.Restic = fn.Restic
-		}
+		n.Modules = append(n.Modules, fn.Modules...)
 	}
 	return n
 }

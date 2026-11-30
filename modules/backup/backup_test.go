@@ -76,8 +76,8 @@ func TestDeclined(t *testing.T) {
 	if err := finish(t, &b, "data"); err != nil {
 		t.Fatal(err)
 	}
-	if b.Needs().Restic != nil {
-		t.Error("declined backup asks for restic")
+	if len(b.Needs().Modules) != 0 {
+		t.Error("declined backup asks for host modules")
 	}
 	if got := b.Unbacked([]string{"data"}); len(got) != 1 {
 		t.Errorf("unbacked = %v, want data", got)
