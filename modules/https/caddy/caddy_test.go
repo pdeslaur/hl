@@ -101,3 +101,53 @@ func TestExtendRefuses(t *testing.T) {
 		})
 	}
 }
+
+// TestGenericDNS checks a provider named by its Caddy module: its block's
+// lines in the Caddyfile, and its secrets in the sidecar's environment, never
+// in the Caddyfile.
+func TestGenericDNS(t *testing.T) {
+	generic := &Generic{
+		Provider: "porkbun",
+		Env:      map[string]modules.Secret{"PB_SECRET": {Env: "LAB_PB_SECRET"}, "PB_KEY": {Env: "LAB_PB_KEY"}},
+		Options:  map[string]string{"api_secret_key": "{env.PB_SECRET}", "api_key": "{env.PB_KEY}"},
+	}
+	h := &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: ACME{DNS: &ACMEDNS{Generic: generic}}}}
+	b, p, err := extend(t, h, service())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caddyfile := b.Files[0].Parts[0].Text
+	want := `
+        dns porkbun {
+            api_key {env.PB_KEY}
+            api_secret_key {env.PB_SECRET}
+        }
+`
+	if !strings.Contains(caddyfile, want) {
+		t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
+	}
+	if c := p.Container("svc-proxy"); c == nil || strings.Join(c.Secret, " ") != "svc-caddy-dns-pb-key,type=env,target=PB_KEY svc-caddy-dns-pb-secret,type=env,target=PB_SECRET" {
+		t.Errorf("proxy = %+v", c)
+	}
+	if len(b.Secrets) != 2 || b.Secrets[0].Name != "svc-caddy-dns-pb-key" || b.Secrets[0].Parts[0].Secret.Ref != "LAB_PB_KEY" {
+		t.Errorf("secrets = %+v", b.Secrets)
+	}
+
+	// Without options, the provider reads its own environment.
+	generic.Options = nil
+	if b, _, err = extend(t, h, service()); err != nil {
+		t.Fatal(err)
+	}
+	if caddyfile := b.Files[0].Parts[0].Text; !strings.Contains(caddyfile, "        dns porkbun\n") {
+		t.Errorf("Caddyfile lacks a bare dns porkbun:\n%s", caddyfile)
+	}
+
+	// A name the sidecar sets itself is refused.
+	for _, name := range []string{"XDG_DATA_HOME", "CADDY_OIDC_CLIENT_SECRET"} {
+		generic.Env = map[string]modules.Secret{name: {Env: "X"}}
+		h.Auth = &https.Auth{ClientSecret: &modules.Secret{Env: "OIDC"}}
+		if _, _, err := extend(t, h, service()); err == nil || !strings.Contains(err.Error(), "generic.env."+name+" is set by the Caddy sidecar") {
+			t.Errorf("env %s: err = %v", name, err)
+		}
+	}
+}

@@ -45,6 +45,7 @@ type ACME struct {
 type ACMEDNS struct {
 	Cloudflare         *Cloudflare `json:"cloudflare,omitempty"`
 	CloudflareSTS      *struct{}   `json:"cloudflareSTS,omitempty"`
+	Generic            *Generic    `json:"generic,omitempty"`
 	Resolvers          []string    `json:"resolvers"`
 	PropagationDelay   string      `json:"propagationDelay"`
 	PropagationTimeout string      `json:"propagationTimeout"`
@@ -53,6 +54,14 @@ type ACMEDNS struct {
 // Cloudflare mirrors #ACMEDNS.cloudflare.
 type Cloudflare struct {
 	Token modules.Secret `json:"token"`
+}
+
+// Generic mirrors #Generic: a DNS provider by its Caddy module's name, the
+// secrets in its sidecar's environment, and its block's lines.
+type Generic struct {
+	Provider string                    `json:"provider"`
+	Env      map[string]modules.Secret `json:"env"`
+	Options  map[string]string         `json:"options"`
 }
 
 // Ports returns the ports the sidecar listens on in the pod.
@@ -112,6 +121,22 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 			// Signed with the JWT-SVIDs Caddy already fetches.
 		default:
 			return fmt.Errorf("https.auth sets neither clientSecret nor clientAssertion")
+		}
+	}
+	if d := c.ACME.DNS; d != nil && d.Generic != nil {
+		// The provider's secrets, by the names its options read, beside the
+		// sidecar's own.
+		set := func(name string) bool {
+			return slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, name+"=") }) ||
+				slices.ContainsFunc(secrets, func(s string) bool { return strings.HasSuffix(s, ",target="+name) })
+		}
+		for _, name := range slices.Sorted(maps.Keys(d.Generic.Env)) {
+			if set(name) {
+				return fmt.Errorf("https.caddy.acme.dns.generic.env.%s is set by the Caddy sidecar", name)
+			}
+			sec := s.Name + "-caddy-dns-" + strings.ReplaceAll(strings.ToLower(name), "_", "-")
+			secret(sec, d.Generic.Env[name])
+			secrets = append(secrets, sec+",type=env,target="+name)
 		}
 	}
 	p.Volume("caddy")

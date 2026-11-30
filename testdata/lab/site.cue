@@ -52,10 +52,21 @@ services: site: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]
 		routes: [{port: 9000, paths: ["/api/*", "/healthz"]}]
-		// Cloudflare's API with a token limited to the zone's DNS.
+		// Cloudflare's API through the plugin's own options: one token
+		// editing the zone's DNS, another only reading its zones.
 		caddy: acme: {
 			email: "admin@example.org"
-			dns: cloudflare: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
+			dns: generic: {
+				provider: "cloudflare"
+				env: {
+					CF_DNS_TOKEN:  op: "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
+					CF_ZONE_TOKEN: op: "op://Lab/Secrets/Site/CLOUDFLARE_ZONE_TOKEN"
+				}
+				options: {
+					api_token:  "{env.CF_DNS_TOKEN}"
+					zone_token: "{env.CF_ZONE_TOKEN}"
+				}
+			}
 		}
 	}
 	files: {

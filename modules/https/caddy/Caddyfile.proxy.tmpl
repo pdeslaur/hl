@@ -184,6 +184,13 @@
             url {{.STS.URL}}
             profile {{.STS.SPIFFEID}}:acme
         }
+{{- else if .ACME.DNS.Generic}}{{with .ACME.DNS.Generic}}
+        dns {{.Provider}}{{if .Options}} {
+{{- range $k, $v := .Options}}
+            {{$k}} {{$v}}
+{{- end}}
+        }{{end}}
+{{- end}}
 {{- else}}
         dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 {{- end}}

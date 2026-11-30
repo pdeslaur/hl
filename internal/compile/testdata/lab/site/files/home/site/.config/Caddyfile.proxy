@@ -73,7 +73,10 @@ www.example.org, example.org {
 </html>` {http.error.status_code}
     }
     tls admin@example.org {
-        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+        dns cloudflare {
+            api_token {env.CF_DNS_TOKEN}
+            zone_token {env.CF_ZONE_TOKEN}
+        }
     }
 }
 
