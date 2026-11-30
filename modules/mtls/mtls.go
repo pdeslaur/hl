@@ -34,7 +34,13 @@ type MTLS struct {
 
 // Caller mirrors an entry of #MTLS.callers.
 type Caller struct {
-	ID          string            `json:"id"`
+	ID string `json:"id"`
+	// Host is a host's unit calling, rather than a service, which hl.#Lab
+	// reads.
+	Host *struct {
+		Name string `json:"name"`
+		Unit string `json:"unit"`
+	} `json:"host,omitempty"`
 	Port        int               `json:"port,omitempty"`
 	Target      int               `json:"target,omitempty"`
 	Get         []string          `json:"get,omitempty"`

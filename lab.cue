@@ -40,8 +40,8 @@ import (
 	// names its own, and authenticates its client with a SPIFFE ID only with
 	// an issuer accepting it.
 	//
-	// Its mTLS callers that are services get their SPIFFE IDs, a host's
-	// unit setting its own. Its calls are wired from the callee's side: the
+	// Its mTLS callers get their SPIFFE IDs: a service's, or a host's unit's,
+	// named by host: {name, unit}. Its calls are wired from the callee's side: the
 	// client listens on the target the callee forwards it to, the caller's
 	// own or the callee's, and dials the callee's listener for it, its own
 	// port or the callee's, at the callee's dnsName, <callee>.<domain> by
@@ -58,8 +58,9 @@ import (
 			if _sso.kind != "pocketid" {https?: auth?: clientAssertion?: error("a JWT-SVID as the client's credential needs sso.kind: \"pocketid\"")}
 		}
 
-		mtls?: callers?: [C=string]: {
-			if _hosts[C] == _|_ {id: *"spiffe://\(_identity.trustDomain)/svc/\(C)" | _}
+		mtls?: callers?: [C=string]: X={
+			if X.host == _|_ if _hosts[C] == _|_ {id: *"spiffe://\(_identity.trustDomain)/svc/\(C)" | _}
+			if X.host != _|_ {id: *"spiffe://\(_identity.trustDomain)/host/\(X.host.name)/\(X.host.unit)" | _}
 		}
 		mtls?: calls?: [Callee=string]: {
 			let e = _mtlsEnds[Callee]
@@ -149,7 +150,7 @@ import (
 	if identity != _|_ {
 		let entries = spire.#Entries & {
 			trustDomain: identity.trustDomain
-			"hosts": {for n, h in hosts {(n): workloads: {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
+			"hosts": {for n, w in _hostWorkloads {(n): workloads: w}}
 			agents: {for h, _ in hosts {(h): [if _agents[h] != _|_ for c in _agents[h].certificates {(spire.#AgentID & {trustDomain: identity.trustDomain, attest: _agents[h].attest, certificate: c}).id}]}}
 			"services": {for n, s in services {(n): {
 				host: s.host
@@ -198,11 +199,18 @@ import (
 	}
 
 	// Both ends declare each mTLS edge: the callee's mtls.callers and the
-	// caller's mtls.calls. A caller that isn't a service is a host.
+	// caller's mtls.calls. A caller that isn't a service is a host, or a
+	// host's unit, which that host's modules register.
 	_callers: {for n, s in services if s.mtls.callers != _|_ {
 		(n): [for c, _ in s.mtls.callers {c}]
 	}}
 	_mtlsCallers: {for n, cs in _callers for c in cs if services[c] != _|_ {"\(c)->\(n)": services[c].mtls.calls[n]}}
-	_mtlsHostCallers: {for n, cs in _callers for c in cs if services[c] == _|_ {"\(c)->\(n)": hosts[c]}}
+	_mtlsHostCallers: {for n, s in services if s.mtls.callers != _|_ for c, v in s.mtls.callers if services[c] == _|_ if v.host == _|_ {"\(c)->\(n)": hosts[c]}}
+	// A host's unit calling is a workload of that host.
+	_mtlsHostUnits: {for n, s in services if s.mtls.callers != _|_ for c, v in s.mtls.callers if v.host != _|_ {"\(c)->\(n)": _hostWorkloads[v.host.name][v.host.unit]}}
+
+	// Each host's units with SPIFFE IDs of their own, by workload name: those
+	// of host modules registering one.
+	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
 	_mtlsCalls: {for n, s in services if s.mtls.calls != _|_ for c, _ in s.mtls.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
 }

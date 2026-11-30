@@ -29,7 +29,7 @@ services: site: {
 			// pi01's journal-upload, a unit of the host's own, posts events: their
 			// source is the query hl sets, whatever the uploader sends.
 			pi01: {
-				id:   "spiffe://\(identity.trustDomain)/host/pi01/journal-upload"
+				host: {name: "pi01", unit: "journal-upload"}
 				port: 9445
 				requests: [{method: "POST", path: "/api/events/*"}]
 				query: source: "pi01"
@@ -37,11 +37,18 @@ services: site: {
 			}
 			// pi02's reach a listener of the app's for it alone.
 			pi02: {
-				id:     "spiffe://\(identity.trustDomain)/host/pi02/journal-upload"
+				host: {name: "pi02", unit: "journal-upload"}
 				port:   9446
 				target: 9001
 				requests: [{method: "POST", path: "/api/events/*"}]
 				query: source: "pi02"
+			}
+			// relay's, under a name of the call's own.
+			"relay-journal": {
+				host: {name: "relay", unit: "journal-upload"}
+				port: 9447
+				requests: [{method: "POST", path: "/api/events/*"}]
+				query: source: "relay"
 			}
 		}
 	}
@@ -59,7 +66,7 @@ services: site: {
 			dns: generic: {
 				provider: "cloudflare"
 				env: {
-					CF_DNS_TOKEN:  op: "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
+					CF_DNS_TOKEN: op:  "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
 					CF_ZONE_TOKEN: op: "op://Lab/Secrets/Site/CLOUDFLARE_ZONE_TOKEN"
 				}
 				options: {

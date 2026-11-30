@@ -23,8 +23,9 @@ package mtls
 // request headers by name, or by prefix ending in *, before the request
 // reaches target. A caller setting get or requests can set a target of its
 // own, which the proxy sends its requests to instead, like a second
-// listener of the app's for it alone. A caller that isn't a service, such
-// as a host's unit, sets its own id.
+// listener of the app's for it alone. A caller that is a host's unit rather
+// than a service, a workload a host module registers, names it by host:
+// {name, unit}, and hl.#Lab derives its id from it.
 //
 // calls are the services this one calls, by name, each listing it in its
 // callers: a client for each listens on 127.0.0.1:localPort and connects to
@@ -39,8 +40,16 @@ package mtls
 	port?:    int & >=1024 & <65536
 	target?:  int & >0 & <65536
 	callers?: [string]: {
-		// The caller's SPIFFE ID, which hl.#Lab derives for a service.
-		id:      =~"^spiffe://"
+		// The caller's SPIFFE ID, which hl.#Lab derives for a service or a
+		// host's unit.
+		id: =~"^spiffe://"
+		// A unit of a host's own rather than a service: a workload a host
+		// module registers, such as logs.journal's journal-upload, whose ID
+		// is spiffe://<trust domain>/host/<name>/<unit>.
+		host?: {
+			name: string
+			unit: string
+		}
 		port?:   int & >=1024 & <65536
 		target?: int & >0 & <65536
 		get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
