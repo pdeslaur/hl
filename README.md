@@ -593,7 +593,7 @@ pod/                  a service's pod, rendered as quadlets
 cmd/hl/               CLI (cobra)
 cmd/hl-agent/         on-host agent (stdlib flag)
 schema/               framework CUE schema
-modules/              Module, Table, Builder, Facet, Concept, Register
+modules/              Module, Builder, Facet, Concept, Register, Decode
 modules/standard/     the modules hl ships, and the Go/CUE option test
 modules/service/      the core service, and podman and netns, which every service host gets
 modules/<concept>/    a concept: the options and interface its implementations share

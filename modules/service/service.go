@@ -20,6 +20,10 @@ import (
 	"github.com/pdeslaur/hl/pod"
 )
 
+func init() {
+	modules.Register("service", func() any { return new(Service) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

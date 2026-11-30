@@ -14,6 +14,10 @@ import (
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
+func init() {
+	modules.Register("logs.journal", func() any { return new(Upload) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

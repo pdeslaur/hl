@@ -18,10 +18,14 @@ type Concept interface {
 }
 
 // Implementations returns the keys of the implementations registered for
-// the concept a service field sets, sorted.
+// the concept a service field sets, sorted. Host modules sharing the prefix, such
+// as edge.wireguard.forwarder, aren't implementations.
 func Implementations(field string) []string {
 	var keys []string
 	for id := range registered {
+		if _, host := NewModule(id); host {
+			continue
+		}
 		if key, ok := strings.CutPrefix(id, field+"."); ok {
 			keys = append(keys, key)
 		}

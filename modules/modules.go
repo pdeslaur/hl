@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"maps"
 	"slices"
 	"text/template"
 
@@ -56,42 +55,6 @@ func (s Secret) HMAC(name string) *bundle.Secret {
 	b := s.Bundle()
 	b.HMAC = name
 	return b
-}
-
-// Table maps the id an instance names in its `module` field to a
-// constructor of the module.
-type Table map[string]func() Module
-
-// IDs returns the table's module ids, sorted.
-func (t Table) IDs() []string {
-	return slices.Sorted(maps.Keys(t))
-}
-
-// Decode returns the module an instance names, with its options set.
-func (t Table) Decode(raw json.RawMessage) (Module, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return nil, err
-	}
-	var id string
-	if err := json.Unmarshal(fields["module"], &id); err != nil {
-		return nil, fmt.Errorf("no module id: %w", err)
-	}
-	new, ok := t[id]
-	if !ok {
-		return nil, fmt.Errorf("unknown module %q (known: %v)", id, t.IDs())
-	}
-	delete(fields, "module")
-	opts, err := json.Marshal(fields)
-	if err != nil {
-		return nil, err
-	}
-
-	m := new()
-	if err := Strict(opts, m); err != nil {
-		return nil, fmt.Errorf("module %s: %w", id, err)
-	}
-	return m, nil
 }
 
 // Strict decodes data into v, rejecting unknown fields.

@@ -88,10 +88,20 @@ To add one:
 1. Write the package at `modules/<concept>/<implementation>`. Its CUE
    definition sets `module: "<concept>.<implementation>"`. A new concept's
    directory also gets a `doc.go` saying what the concept is.
-2. Add `"<id>": func() modules.Module { return new(pkg.Type) }` to
-   `standard.Modules` (`modules/standard/standard.go`).
+2. Register it from the package's `init`:
 
-`TestEveryModuleHasADefinition` checks that every id in `standard.Modules`
+   ```go
+   func init() {
+   	modules.Register("time.chrony", func() any { return new(Chrony) })
+   }
+   ```
+
+   A host module is whatever registers a `modules.Module`, so an id under a
+   facet's concept, such as `edge.wireguard.forwarder`, is never taken
+   for one of its implementations.
+3. Blank-import the package in `modules/standard/standard.go`.
+
+`TestEveryModuleHasADefinition` checks that every registered host module
 has a CUE definition, and the reverse.
 
 See `modules/time/chrony` for a small example.

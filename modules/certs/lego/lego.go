@@ -11,6 +11,10 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("certs.lego", func() any { return new(Lego) })
+}
+
 //go:embed *.tmpl isrg-roots.pem
 var files embed.FS
 

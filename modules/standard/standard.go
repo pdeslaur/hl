@@ -1,29 +1,29 @@
-// Package standard lists the modules hl ships, by the id an instance names
-// in its `module` field: <concept>.<implementation>, its package's path
-// under modules. Each id matches the `module` value of the module's CUE
-// definition.
+// Package standard imports the modules hl ships, each registering itself
+// under its id: a host module's, <concept>.<implementation>, is its
+// package's path under modules and the `module` value of its CUE
+// definition; a facet's is service.<field>.
 package standard
 
 import (
-	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/certs/lego"
-	"github.com/pdeslaur/hl/modules/devices/jetkvm"
-	"github.com/pdeslaur/hl/modules/edge/wireguard"
-	"github.com/pdeslaur/hl/modules/logs/journal"
-	"github.com/pdeslaur/hl/modules/network/netplan"
-	"github.com/pdeslaur/hl/modules/network/networkmanager"
-	"github.com/pdeslaur/hl/modules/service"
-	"github.com/pdeslaur/hl/modules/ssh/sshd"
-	"github.com/pdeslaur/hl/modules/storage/nfs"
-	"github.com/pdeslaur/hl/modules/time/chrony"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	// Host modules.
+	_ "github.com/pdeslaur/hl/modules/certs/lego"
+	_ "github.com/pdeslaur/hl/modules/devices/jetkvm"
+	_ "github.com/pdeslaur/hl/modules/logs/journal"
+	_ "github.com/pdeslaur/hl/modules/network/netplan"
+	_ "github.com/pdeslaur/hl/modules/network/networkmanager"
+	_ "github.com/pdeslaur/hl/modules/service"
+	_ "github.com/pdeslaur/hl/modules/ssh/sshd"
+	_ "github.com/pdeslaur/hl/modules/storage/nfs"
+	_ "github.com/pdeslaur/hl/modules/time/chrony"
 
-	// Facets, the concepts, and their implementations, which register
-	// themselves.
+	// Facets, the concepts, and their implementations, some of which also
+	// register host modules, as edge.wireguard does its forwarder and
+	// workloadidentity.spire the host's agent.
 	_ "github.com/pdeslaur/hl/modules/backup"
 	_ "github.com/pdeslaur/hl/modules/backup/restic"
 	_ "github.com/pdeslaur/hl/modules/edge"
 	_ "github.com/pdeslaur/hl/modules/edge/cloudflared"
+	_ "github.com/pdeslaur/hl/modules/edge/wireguard"
 	_ "github.com/pdeslaur/hl/modules/https"
 	_ "github.com/pdeslaur/hl/modules/https/caddy"
 	_ "github.com/pdeslaur/hl/modules/mesh"
@@ -31,6 +31,7 @@ import (
 	_ "github.com/pdeslaur/hl/modules/mtls"
 	_ "github.com/pdeslaur/hl/modules/mtls/ghostunnel"
 	_ "github.com/pdeslaur/hl/modules/workloadidentity"
+	_ "github.com/pdeslaur/hl/modules/workloadidentity/spire"
 
 	// Extensions, which add fields of their own to services.
 	_ "github.com/pdeslaur/hl/modules/apparmor"
@@ -39,19 +40,3 @@ import (
 	_ "github.com/pdeslaur/hl/modules/oidc"
 	_ "github.com/pdeslaur/hl/modules/smtp"
 )
-
-// Modules is every host module hl ships.
-var Modules = modules.Table{
-	"certs.lego":                   func() modules.Module { return new(lego.Lego) },
-	"devices.jetkvm.blockHTTP":     func() modules.Module { return new(jetkvm.BlockHTTP) },
-	"devices.jetkvm.tls":           func() modules.Module { return new(jetkvm.TLS) },
-	"edge.wireguard.forwarder":     func() modules.Module { return new(wireguard.Forwarder) },
-	"logs.journal":                 func() modules.Module { return new(journal.Upload) },
-	"network.netplan":              func() modules.Module { return new(netplan.Netplan) },
-	"network.networkmanager":       func() modules.Module { return new(networkmanager.NetworkManager) },
-	"service":                      func() modules.Module { return new(service.Service) },
-	"ssh.sshd":                     func() modules.Module { return new(sshd.SSHD) },
-	"storage.nfs":                  func() modules.Module { return new(nfs.NFS) },
-	"time.chrony":                  func() modules.Module { return new(chrony.Chrony) },
-	"workloadidentity.spire.agent": func() modules.Module { return new(spire.Agent) },
-}

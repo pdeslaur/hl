@@ -9,6 +9,10 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("network.netplan", func() any { return new(Netplan) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

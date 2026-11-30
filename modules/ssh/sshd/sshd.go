@@ -10,6 +10,10 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("ssh.sshd", func() any { return new(SSHD) })
+}
+
 //go:embed sshd.conf
 var conf string
 
