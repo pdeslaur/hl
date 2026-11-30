@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/pdeslaur/hl/internal/bundle"
@@ -38,8 +37,6 @@ type Service struct {
 	Ports         []int                   `json:"ports"`
 	Files         map[string]File         `json:"files"`
 	Secrets       map[string]PodmanSecret `json:"secrets"`
-	Credentials   map[string]Credential   `json:"credentials"`
-	AppArmor      *AppArmor               `json:"apparmor,omitempty"`
 	TimeZone      string                  `json:"timeZone,omitempty"`
 	Keybroker     *Keybroker              `json:"keybroker,omitempty"`
 	CloudflareSTS *CloudflareSTS          `json:"cloudflareSTS,omitempty"`
@@ -47,13 +44,6 @@ type Service struct {
 	// Facets are the features set by fields of registered facets, such as
 	// mesh, by field name.
 	Facets []modules.Facet `json:"-"`
-}
-
-// Credential mirrors #Service.credentials: a secret sealed to the host's TPM,
-// decrypted into memory for one container.
-type Credential struct {
-	Container string `json:"container"`
-	Path      string `json:"path"`
 }
 
 // Keybroker mirrors #Service.keybroker.
@@ -253,12 +243,6 @@ func bundleParts(ps []SecretPart) ([]bundle.Part, error) {
 	return parts, nil
 }
 
-// AppArmor mirrors #Service.apparmor.
-type AppArmor struct {
-	Profile string `json:"profile"`
-	Local   string `json:"local"`
-}
-
 // Health mirrors #Container.health.
 type Health = pod.Health
 
@@ -321,15 +305,6 @@ type paths struct {
 	NetworkService, DHCPService  string
 	DHCPScript, Shim             string
 	ReadyService, ReadyPath, Pod string
-	// The service's TPM-sealed credentials, decrypted into CredentialsDir by
-	// CredentialsService before the namespace is marked ready.
-	CredentialsDir, CredentialsService, CredentialsScript string
-	Credentials                                           []credentialLine
-}
-
-// credentialLine is a credential and the container ids that read it.
-type credentialLine struct {
-	Name, UID, GID string
 }
 
 func (s *Service) paths(h modules.Host) paths {
@@ -360,13 +335,10 @@ func (s *Service) paths(h modules.Host) paths {
 		// A shim on the link, if the host has one, routes the host to the
 		// service: the link alone can't. A VLAN's services are reached
 		// through the router.
-		Shim:               netns.Shim(h.Link),
-		ReadyService:       s.Name + "-network-ready.service",
-		ReadyPath:          s.Name + "-network-ready.path",
-		Pod:                s.Name + "-pod.service",
-		CredentialsDir:     dir + "/credentials",
-		CredentialsService: s.Name + "-credentials.service",
-		CredentialsScript:  netns.CredentialsScript,
+		Shim:         netns.Shim(h.Link),
+		ReadyService: s.Name + "-network-ready.service",
+		ReadyPath:    s.Name + "-network-ready.path",
+		Pod:          s.Name + "-pod.service",
 	}
 	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
 		p.Iface = fmt.Sprintf("eth%d", m.VLAN)
@@ -409,11 +381,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	}
 	macvlan := s.Net.Macvlan != nil
 	p := s.paths(h)
-	creds, err := s.credentialLines()
-	if err != nil {
-		return err
-	}
-	p.Credentials = creds
 	r := renderer{b: b, h: h, p: p, owner: s.Name + ":" + s.Name}
 	userMgr := bundle.Manager{Init: bundle.Systemd, User: s.Name}
 	systemMgr := bundle.Manager{Init: bundle.Systemd}
@@ -449,11 +416,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		// Its macvlan and DHCP client, run by the system manager.
 		r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 		r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
-		// Its credentials, decrypted before the namespace is marked ready, so
-		// the pod never starts without them.
-		if len(p.Credentials) > 0 {
-			r.system("/etc/systemd/system/"+p.CredentialsService, "credentials.service.tmpl", "", &systemMgr)
-		}
 		r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	}
 	// The pod, its sidecars and its facets.
@@ -495,13 +457,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		}
 		b.Secret(bundle.PodmanSecret{User: s.Name, Name: name, Unit: p.Pod, Parts: parts})
 	}
-	if a := s.AppArmor; a != nil {
-		b.File(bundle.File{
-			Path: "/etc/apparmor.d/local/" + a.Profile, Owner: modules.RootOwner, Mode: 0o644, Unit: p.Pod,
-			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/" + a.Profile},
-			Parts:   []bundle.Part{bundle.Text(a.Local)},
-		})
-	}
 	if err := s.writePod(&r, pd, &userMgr); err != nil {
 		return err
 	}
@@ -520,9 +475,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 			{Manager: systemMgr, Name: p.NetworkService, OnChange: bundle.Restart, Enable: true},
 			{Manager: systemMgr, Name: p.DHCPService, OnChange: bundle.Restart, Enable: true},
 		}...)
-		if len(p.Credentials) > 0 {
-			units = append(units, bundle.Unit{Manager: systemMgr, Name: p.CredentialsService, OnChange: bundle.Restart, Enable: true})
-		}
 		// Fails until the holder and DHCP are up; the ready path waits for it.
 		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true})
 	}
@@ -626,15 +578,6 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 			}
 			vols = append(vols, line)
 		}
-		for _, name := range slices.Sorted(maps.Keys(s.Credentials)) {
-			if cred := s.Credentials[name]; cred.Container == n {
-				line := p.CredentialsDir + "/" + name + ":" + cred.Path + ":ro"
-				if c.Relabel {
-					line += ",z"
-				}
-				vols = append(vols, line)
-			}
-		}
 		var env []string
 		for _, e := range c.Env {
 			env = append(env, pod.QuoteEnv(e.Key+"="+e.Value))
@@ -668,6 +611,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 			NoNewPrivileges: c.NoNewPrivileges,
 			Notify:          c.Notify,
 			Oneshot:         c.Oneshot,
+			Relabel:         c.Relabel,
 			Secret:          podmanSecrets[n],
 			StopTimeout:     c.StopTimeout,
 			Sysctl:          c.Sysctls,
@@ -706,7 +650,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		Spiffe: s.spiffe(), CloudflareSTS: s.CloudflareSTS, Facets: s.Facets,
 	}
 	if s.Net.Macvlan != nil {
-		svc.NetNS, svc.NetworkService = p.NetNS, p.NetworkService
+		svc.NetNS, svc.NetworkService, svc.NetNSBind = p.NetNS, p.NetworkService, s.Name+"-netns-bind.service"
 	}
 	// Facets' units run after the service's own; Render releases them.
 	return r.b.Hold(func() error {
@@ -931,7 +875,6 @@ func (s *Service) checkNetwork() error {
 		set  bool
 	}{
 		{"mtls", hasMTLS},
-		{"credentials", len(s.Credentials) > 0},
 	} {
 		if o.set {
 			return fmt.Errorf("%s: %s needs a macvlan network, not %s", s.Name, o.name, kind)
@@ -994,27 +937,6 @@ func (s *Service) namedVolumes() []string {
 		}
 	}
 	return volumes
-}
-
-// credentialLines lists the service's credentials with the ids of the
-// container reading each. They must be numeric: the host maps them onto the
-// service's subordinate ids.
-func (s *Service) credentialLines() ([]credentialLine, error) {
-	var lines []credentialLine
-	for _, name := range slices.Sorted(maps.Keys(s.Credentials)) {
-		cred := s.Credentials[name]
-		c, ok := s.Containers[cred.Container]
-		if !ok {
-			return nil, fmt.Errorf("%s: credential %s: no container %s", s.Name, name, cred.Container)
-		}
-		for _, id := range []string{c.User, c.Group} {
-			if _, err := strconv.Atoi(id); err != nil {
-				return nil, fmt.Errorf("%s: credential %s: container %s's user and group must be numeric, not %q", s.Name, name, cred.Container, id)
-			}
-		}
-		lines = append(lines, credentialLine{Name: name, UID: c.User, GID: c.Group})
-	}
-	return lines, nil
 }
 
 // UnmarshalJSON decodes a service, its facets from the fields of registered

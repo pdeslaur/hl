@@ -205,8 +205,8 @@ its key.
 An extension adds a field of its own to services, for a feature with a
 single way of doing it, such as a sidecar from elsewhere. It has no
 concept or implementation key: the field holds its options, image
-included. `modules/smtp`, `modules/matrix` and `modules/oidc` are
-extensions, written the way a module from another Go module would be.
+included. `modules/smtp`, `modules/matrix`, `modules/oidc`, `modules/credentials`
+and `modules/apparmor` are extensions, written the way a module from another Go module would be.
 
 - Its package's CUE defines `#Extension`, which `facets.cue` embeds in
   `#Service`. It holds the field, optional, and may add to the service's
@@ -230,7 +230,8 @@ extensions, written the way a module from another Go module would be.
   `oidc`, would hide the field.
 - Its Go type mirrors the field and registers as `service.<field>`. Its
   `Extend` adds nothing when the CUE did it all, as matrix's and oidc's
-  do, or adds to the pod and bundle, as smtp adds its relay.
+  do, or adds to the pod and bundle, as smtp adds its relay and credentials
+  its decrypting unit. An extension's field may be a map, as credentials is.
 
 To add one, write the package, embed its `#Extension` in `#Service` in
 `facets.cue`, and blank-import it in `modules/standard/standard.go`.

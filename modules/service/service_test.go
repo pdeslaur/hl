@@ -10,6 +10,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/credentials"
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/https"
@@ -200,14 +201,14 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "credential for a missing container",
 		edit: func(s *Service) {
-			s.Credentials = map[string]Credential{"master": {Container: "broker", Path: "/master"}}
+			s.Facets = append(s.Facets, &credentials.Credentials{"master": {Container: "broker", Path: "/master"}})
 		},
 		want: "credential master: no container broker",
 	}, {
 		name: "credential for a named user",
 		edit: func(s *Service) {
 			s.Containers["app"] = Container{Image: "x.io/a", User: "app", Group: "10001"}
-			s.Credentials = map[string]Credential{"master": {Container: "app", Path: "/master"}}
+			s.Facets = append(s.Facets, &credentials.Credentials{"master": {Container: "app", Path: "/master"}})
 		},
 		want: `user and group must be numeric, not "app"`,
 	}, {
@@ -250,7 +251,9 @@ func TestNetworkFitsOptions(t *testing.T) {
 		want: "mtls needs a macvlan network",
 	}, {
 		name: "credentials on the default network",
-		edit: func(s *Service) { s.Credentials = map[string]Credential{"key": {Container: "app", Path: "/key"}} },
+		edit: func(s *Service) {
+			s.Facets = append(s.Facets, &credentials.Credentials{"key": {Container: "app", Path: "/key"}})
+		},
 		want: "credentials needs a macvlan network",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {

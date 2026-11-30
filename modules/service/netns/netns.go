@@ -29,10 +29,6 @@ const PinScript = "/usr/local/sbin/netns-pin"
 // SELinux; semodule names the module after the file.
 const SELinuxModule = "/usr/local/share/selinux/hl-netns.cil"
 
-// CredentialsScript decrypts a service's credential, sealed to the host's
-// TPM, into a file in memory only one of its containers' users reads.
-const CredentialsScript = "/usr/local/sbin/hl-credentials"
-
 // Shim returns the name of the host's shim on link.
 func Shim(link string) string {
 	return "shim-" + link
@@ -43,8 +39,6 @@ var (
 	dhcpScript string
 	//go:embed netns-pin
 	pinScript string
-	//go:embed hl-credentials
-	credentialsScript string
 	//go:embed hl-netns.cil
 	selinuxModule string
 	//go:embed *.tmpl
@@ -70,7 +64,6 @@ func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("isc-dhcp-client")
 	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
 	b.File(bundle.File{Path: PinScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})
-	b.File(bundle.File{Path: CredentialsScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(credentialsScript)}})
 	switch h.Platform.LSM {
 	case bundle.AppArmor:
 		b.File(bundle.File{Path: "/etc/apparmor.d/local/sbin.dhclient", Owner: modules.RootOwner, Mode: 0o644,

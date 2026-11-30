@@ -62,7 +62,10 @@ type Container struct {
 	Mount, Secret, Sysctl, Volume              []string
 	Health                                     *Health
 	NoNewPrivileges, Oneshot                   bool
-	StopTimeout                                int
+	// Relabel marks its bind mounts for SELinux relabeling, :z: a facet
+	// adding one follows it.
+	Relabel     bool
+	StopTimeout int
 
 	// Unit is the [Unit] section; Service lines follow the restart policy.
 	Unit, Service []Line
