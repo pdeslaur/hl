@@ -163,10 +163,7 @@ func hostAddCmd(cfg *config) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, ok := s.Hosts[args[0]]; !ok {
-				return fmt.Errorf("%q is not a host in the spec", args[0])
-			}
-			return applyHost(ctx, cfg, s, args[0], true)
+			return applyHosts(ctx, cfg, s, args, true)
 		},
 	}
 }
@@ -184,20 +181,7 @@ stopping at the first that fails. Their services are applied with hl apply.`,
 			if err != nil {
 				return err
 			}
-			for _, a := range args {
-				if _, ok := s.Hosts[a]; !ok {
-					return fmt.Errorf("%q is not a host in the spec", a)
-				}
-			}
-			for i, a := range args {
-				if err := applyHost(ctx, cfg, s, a, false); err != nil {
-					if rest := args[i+1:]; len(rest) > 0 {
-						return fmt.Errorf("%w; not applied: %s", err, strings.Join(rest, " "))
-					}
-					return err
-				}
-			}
-			return nil
+			return applyHosts(ctx, cfg, s, args, false)
 		},
 	}
 }
@@ -217,16 +201,9 @@ anything, every host by default. Their services are planned with hl plan.`,
 			if len(args) == 0 {
 				args = s.HostNames()
 			}
-			targets := map[string][]*bundle.Bundle{}
-			for _, a := range args {
-				if _, ok := s.Hosts[a]; !ok {
-					return fmt.Errorf("%q is not a host in the spec", a)
-				}
-				b, err := compile.Host(s, a)
-				if err != nil {
-					return err
-				}
-				targets[a] = []*bundle.Bundle{b}
+			targets, err := hostTargets(s, args)
+			if err != nil {
+				return err
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 				reps, err := sess.Plan(ctx, ms)
@@ -237,19 +214,50 @@ anything, every host by default. Their services are planned with hl plan.`,
 	}
 }
 
-// applyHost applies a host's layer. When the host needs a reboot to finish
-// installing packages, it offers to reboot it, then applies again.
-func applyHost(ctx context.Context, cfg *config, s *spec.Spec, name string, add bool) error {
-	h := s.Hosts[name]
-	b, err := compile.Host(s, name)
+// hostTargets compiles the layer of each named host.
+func hostTargets(s *spec.Spec, names []string) (map[string][]*bundle.Bundle, error) {
+	targets := map[string][]*bundle.Bundle{}
+	for _, a := range names {
+		if _, ok := s.Hosts[a]; !ok {
+			return nil, fmt.Errorf("%q is not a host in the spec", a)
+		}
+		b, err := compile.Host(s, a)
+		if err != nil {
+			return nil, err
+		}
+		targets[a] = []*bundle.Bundle{b}
+	}
+	return targets, nil
+}
+
+// applyHosts applies the hosts' layers one at a time in the order given,
+// stopping at the first that fails. Their secrets are resolved first, with
+// one call.
+func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, add bool) error {
+	targets, err := hostTargets(s, names)
 	if err != nil {
 		return err
 	}
 	d := deployer(cfg)
-	ms, err := d.Materialize(ctx, []*bundle.Bundle{b})
+	byHost, err := materializeByHost(ctx, d, names, targets)
 	if err != nil {
 		return err
 	}
+	for i, a := range names {
+		if err := applyHost(ctx, cfg, d, s, a, byHost[a], add); err != nil {
+			if rest := names[i+1:]; len(rest) > 0 {
+				return fmt.Errorf("%w; not applied: %s", err, strings.Join(rest, " "))
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// applyHost applies a host's layer. When the host needs a reboot to finish
+// installing packages, it offers to reboot it, then applies again.
+func applyHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name string, ms []*deploy.Materialized, add bool) error {
+	h := s.Hosts[name]
 	for {
 		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
 			return applyHostLayer(ctx, cfg, sess, ms, name, add)
@@ -313,21 +321,43 @@ func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
 	return targets, nil
 }
 
-// forEachHost connects to each host concurrently, installs the agent, and
-// calls f once with all of its bundles, so a host costs the same number of
-// exchanges however many services it runs. Output is printed host by host.
+// forEachHost resolves every host's secrets with one call, then connects to
+// each host concurrently, installs the agent, and calls f once with all of
+// its bundles, so a host costs the same number of exchanges however many
+// services it runs. Output is printed host by host.
 func forEachHost(ctx context.Context, cfg *config, s *spec.Spec, targets map[string][]*bundle.Bundle,
 	f func(*deploy.Session, []*deploy.Materialized, io.Writer) error) error {
 	d := deployer(cfg)
-	return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
-		ms, err := d.Materialize(ctx, targets[h])
-		if err != nil {
-			return err
-		}
+	hosts := slices.Sorted(maps.Keys(targets))
+	byHost, err := materializeByHost(ctx, d, hosts, targets)
+	if err != nil {
+		return err
+	}
+	return eachHost(ctx, hosts, func(h string, out io.Writer) error {
 		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-			return f(sess, ms, out)
+			return f(sess, byHost[h], out)
 		})
 	})
+}
+
+// materializeByHost materializes the hosts' bundles together, so that their
+// secrets are resolved with one call to each provider and 1Password asks
+// for approval once, and returns them by host.
+func materializeByHost(ctx context.Context, d *deploy.Deployer, hosts []string, targets map[string][]*bundle.Bundle) (map[string][]*deploy.Materialized, error) {
+	var all []*bundle.Bundle
+	for _, h := range hosts {
+		all = append(all, targets[h]...)
+	}
+	ms, err := d.Materialize(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+	byHost := make(map[string][]*deploy.Materialized, len(hosts))
+	for _, h := range hosts {
+		n := len(targets[h])
+		byHost[h], ms = ms[:n:n], ms[n:]
+	}
+	return byHost, nil
 }
 
 // eachHost calls f for each host concurrently, then prints what each call
