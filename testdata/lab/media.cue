@@ -22,6 +22,7 @@ services: media: {
 	// A caller checking the name it dials against the certificate finds it
 	// in the SVID.
 	spiffe: dnsNames: ["media.example.com"]
+	tunnel: id: "00000000-0000-4000-8000-000000000002"
 	https: {
 		port: 8000
 		domains: ["media.example.com"]
@@ -35,7 +36,6 @@ services: media: {
 			propagationDelay:   "2m"
 			propagationTimeout: "60m"
 		}
-		tunnel: id: "00000000-0000-4000-8000-000000000002"
 		auth: {
 			clientID:        "00000000-0000-0000-0000-000000000001"
 			clientAssertion: "spiffe"

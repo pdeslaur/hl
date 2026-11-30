@@ -20,6 +20,7 @@ import (
 
 	// Facets, which register themselves.
 	_ "github.com/pdeslaur/hl/modules/caddy"
+	_ "github.com/pdeslaur/hl/modules/cloudflared"
 	_ "github.com/pdeslaur/hl/modules/restic"
 	_ "github.com/pdeslaur/hl/modules/tailscale"
 	_ "github.com/pdeslaur/hl/modules/wireguard"

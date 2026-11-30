@@ -3,8 +3,7 @@ package caddy
 import "github.com/pdeslaur/hl/schema"
 
 // #HTTPS adds a Caddy sidecar obtaining certificates for domains, as acme
-// says, and proxying them to port on localhost, and optionally a cloudflared
-// sidecar connecting the pod to a Cloudflare tunnel.
+// says, and proxying them to port on localhost.
 #HTTPS: {
 	port: int & >0 & <65536
 	domains: [string, ...string]
@@ -27,25 +26,6 @@ import "github.com/pdeslaur/hl/schema"
 	image: *"ghcr.io/pdeslaur/caddy-sso:latest" | schema.#Image
 	acme: #ACME
 	auth?: #Auth
-	// Connects the service to a Cloudflare tunnel through a cloudflared
-	// sidecar, either:
-	// - token: the tunnel's token in a podman secret, its public hostnames,
-	//   and where they point in the pod, configured in Cloudflare;
-	// - id: a locally-managed tunnel, whose credentials the sidecar gets
-	//   from cloudflare-sts for the broker's <spiffeID>:tunnel profile at
-	//   each start, and whose ingress sends each of domains to the Caddy
-	//   sidecar. Implies spiffe.
-	tunnel?: {
-		token: schema.#Secret
-		id?:   _|_
-		// cloudflared's image.
-		image: *"docker.io/cloudflare/cloudflared:latest" | schema.#Image
-	} | {
-		id:     =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-		token?: _|_
-		// cloudflared's image, fetching its credentials from cloudflare-sts.
-		image: *"ghcr.io/pdeslaur/cloudflared-svid:latest" | schema.#Image
-	}
 }
 
 // #ACME is where the Caddy sidecar gets its certificates, either:

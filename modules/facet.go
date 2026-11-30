@@ -53,6 +53,9 @@ type Service struct {
 	// Limited are the service's mTLS callers limited to some requests, which
 	// its proxy serves.
 	Limited []Limited
+	// Facets are the service's facets, which a facet finds others among
+	// with Find.
+	Facets []Facet
 }
 
 // CloudflareSTS is a cloudflare-sts broker: its URL and its SPIFFE ID.
@@ -86,6 +89,39 @@ type Request struct {
 type Proxy interface {
 	// Ports returns the ports it listens on in the pod, and what each is.
 	Ports() map[int]string
+	// Hostnames returns the domains it serves.
+	Hostnames() []string
+}
+
+// Front is a facet in front of the service's proxy, such as a tunnel: it
+// dials the proxy on localhost:443 and passes on the client's address in a
+// header, which the proxy trusts from it alone.
+type Front interface {
+	ClientIPHeader() string
+}
+
+// Find returns the first of facets implementing T: how facets and the
+// service find one another, by what they do rather than by name.
+func Find[T any](facets []Facet) (T, bool) {
+	for _, f := range facets {
+		if t, ok := f.(T); ok {
+			return t, true
+		}
+	}
+	var zero T
+	return zero, false
+}
+
+// Broker returns the cloudflare-sts broker the service's sidecars act
+// through, which needs spiffe.
+func (s Service) Broker() (*CloudflareSTS, error) {
+	if s.CloudflareSTS == nil {
+		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, tunnel or smtp acts through")
+	}
+	if !s.Spiffe {
+		return nil, fmt.Errorf("sets no spiffe, which its https, tunnel or smtp acts through cloudflare-sts with")
+	}
+	return s.CloudflareSTS, nil
 }
 
 // registered maps a module's id to its constructor.
