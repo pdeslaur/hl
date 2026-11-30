@@ -17,6 +17,7 @@ Volume=/home/dns01proxy/.config/config.toml:/etc/dns01proxy/config.toml:ro,z
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

@@ -64,6 +64,10 @@ type Agent struct {
 	System   System
 	// SHA256 of the running agent binary, recorded in the manifest.
 	SHA256 string
+	// Settle is how long a unit that fails to start or restart may take to
+	// come up through its manager's restarts before it counts as failed;
+	// zero doesn't wait.
+	Settle time.Duration
 }
 
 func (a *Agent) path(p string) string { return filepath.Join(a.Root, p) }
@@ -835,7 +839,7 @@ func (a *Agent) run(ctx context.Context, u bundle.Unit, verb string) error {
 			return fmt.Errorf("%s enable: %w", u.Name, err)
 		}
 	}
-	if err := d.Run(ctx, u, verb); err != nil {
+	if err := a.runSettled(ctx, d, u, verb); err != nil {
 		return fmt.Errorf("%s %s: %w", u.Name, verb, err)
 	}
 	return nil

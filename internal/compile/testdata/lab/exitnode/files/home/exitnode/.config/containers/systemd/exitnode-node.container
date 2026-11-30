@@ -16,6 +16,7 @@ Volume=/run/user/2003/svids/node.jwt:/run/node/id-token:ro
 
 [Service]
 Restart=always
+RestartSec=5s
 ExecStartPre=/usr/local/libexec/spire/jwt-svid vpn.example /run/user/2003/svids/node.jwt
 
 [Install]

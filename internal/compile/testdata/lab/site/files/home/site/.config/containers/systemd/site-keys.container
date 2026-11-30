@@ -16,6 +16,7 @@ Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always
+RestartSec=5s
 ExecStartPost=-/usr/bin/systemctl --user --no-block reload site-api.service
 
 [Install]

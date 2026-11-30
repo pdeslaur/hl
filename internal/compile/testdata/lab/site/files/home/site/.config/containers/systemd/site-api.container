@@ -24,6 +24,7 @@ Volume=site-keys.volume:/etc/keys:ro,z
 
 [Service]
 Restart=always
+RestartSec=5s
 ExecReload=/usr/bin/podman kill --signal SIGHUP site-api
 
 [Install]

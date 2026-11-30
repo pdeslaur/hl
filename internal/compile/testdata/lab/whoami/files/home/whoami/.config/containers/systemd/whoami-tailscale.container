@@ -17,6 +17,7 @@ Volume=/home/whoami/.config/tailscale-serve.json:/config/serve.json:ro,z
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

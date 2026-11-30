@@ -22,6 +22,7 @@ Volume=media-vpn.volume:/state
 
 [Service]
 Restart=always
+RestartSec=5s
 TimeoutStartSec=5min
 
 [Install]

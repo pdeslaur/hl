@@ -17,6 +17,7 @@ Volume=library-config.volume:/config:z
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

@@ -20,10 +20,7 @@ func BrokerSidecar(service, name, image, brokerURL, profile string) *pod.Contain
 		},
 		Group:           "10001",
 		NoNewPrivileges: true,
-		// It exits when the broker refuses it, so it retries slower than
-		// systemd's start limit, 5 starts in 10s.
-		RestartSec: "5s",
-		User:       "10001",
-		Volume:     []string{SocketDir + ":" + SocketDir + ":ro"},
+		User:            "10001",
+		Volume:          []string{SocketDir + ":" + SocketDir + ":ro"},
 	}
 }

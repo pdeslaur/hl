@@ -15,6 +15,7 @@ Volume=/run/hl/spire-server/credentials/master:/var/lib/keybroker/master:ro,z
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

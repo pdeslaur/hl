@@ -60,7 +60,7 @@ func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) erro
 			for _, u := range mains[i] {
 				d, err := a.driver(u.Manager.Init)
 				if err == nil {
-					err = d.Run(ctx, u, verb)
+					err = a.runSettled(ctx, d, u, verb)
 				}
 				if err != nil {
 					errs[i] = errors.Join(errs[i], fmt.Errorf("%s %s: %w", u.Name, verb, err))

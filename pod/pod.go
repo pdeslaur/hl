@@ -4,6 +4,7 @@
 package pod
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -222,13 +223,17 @@ func (p *Pod) keys(c *Container) []Line {
 	return l
 }
 
-// service returns the container's [Service] section: restarted always, or
-// done once it exits successfully, until the pod stops, then its own lines.
+// defaultRestartSec spaces a container's restarts beyond systemd's start
+// limit, 5 starts in 10s: a container that exits while what it needs is
+// down, such as a callee restarting on another host, keeps retrying until
+// it's back rather than failing for good within a second.
+const defaultRestartSec = "5s"
+
+// service returns the container's [Service] section: restarted always,
+// every RestartSec or defaultRestartSec, or done once it exits successfully,
+// until the pod stops, then its own lines.
 func (c *Container) service() []Line {
-	s := []Line{{"Restart", "always"}}
-	if c.RestartSec != "" {
-		s = append(s, Line{"RestartSec", c.RestartSec})
-	}
+	s := []Line{{"Restart", "always"}, {"RestartSec", cmp.Or(c.RestartSec, defaultRestartSec)}}
 	if c.Oneshot {
 		s = []Line{{"Type", "oneshot"}, {"RemainAfterExit", "yes"}}
 	}

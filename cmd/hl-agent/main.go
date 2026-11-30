@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/chainguard-dev/clog"
 	"github.com/google/go-tpm/legacy/tpm2"
@@ -87,6 +88,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		},
 		System: agent.OS{},
 		SHA256: self,
+		Settle: time.Minute,
 	}
 
 	switch cmd {
