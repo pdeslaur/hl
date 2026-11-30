@@ -83,7 +83,9 @@ services: media: {
 			"""
 	}
 	containers: app: {
-		image:      "ghcr.io/example/media:latest"
+		image: "ghcr.io/example/media:latest"
+		// A quadlet key hl doesn't type.
+		quadlet: Container: ShmSize: "256m"
 		entrypoint: "/usr/bin/media"
 		exec:       "--config /config"
 		caps: add: ["SETUID", "SETGID"]

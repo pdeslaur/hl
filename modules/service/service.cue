@@ -195,4 +195,9 @@ import "github.com/pdeslaur/hl/schema"
 	// leaves the option off.
 	relabel: *true | bool
 	volumes: [=~"^/"]: =~"^[a-z0-9-]+(:ro)?$" | =~"^/" | =~"^~/"
+	// Quadlet keys hl doesn't type, by section of the container's unit,
+	// such as quadlet: Container: ShmSize: "1g", a list for a repeated key,
+	// added after hl's own: podman validates them at hl check. A [Container]
+	// key an option above sets is refused.
+	quadlet?: [=~"^[A-Z][A-Za-z]*$"]: [=~"^[A-Z][A-Za-z0-9]*$"]: string | [...string]
 }

@@ -161,10 +161,11 @@ func compare(path string, v cue.Value, typ reflect.Type, skip map[string]bool) [
 		typ = typ.Elem()
 	}
 	kind := v.IncompleteKind()
-	// A type with its own decoding (e.g. an object kept in key order) is
-	// checked by decoding the spec, not here; only a CUE struct fits it.
+	// A type with its own decoding (e.g. an object kept in key order, or a
+	// string or a list of them) is checked by decoding the spec, not here: a
+	// CUE struct fits it, or a value of its own kind.
 	if reflect.PointerTo(typ).Implements(reflect.TypeFor[json.Unmarshaler]()) {
-		if kind&cue.StructKind == 0 {
+		if kind&cue.StructKind == 0 && !(typ.Kind() == reflect.Slice && kind&cue.ListKind != 0) {
 			return []string{fmt.Sprintf("%s: Go %s decodes an object, CUE %s", label(path), typ, kind)}
 		}
 		return nil
