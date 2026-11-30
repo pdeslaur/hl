@@ -114,7 +114,8 @@ Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
 - `b` adds anything else, such as config files and secrets. Units a facet
   adds come after the service's own.
 
-A facet comes in two parts: a concept and its implementations.
+A facet comes in two parts, a concept and its implementations, unless it's
+an [extension](#an-extension).
 
 ### The concept
 
@@ -198,6 +199,41 @@ the concept or the service.
 `TestFacets` checks that `#Service` has a field for each registered facet,
 and no others. `TestFacetOptionsMatch` compares each implementation with
 its key.
+
+### An extension
+
+An extension adds a field of its own to services, for a feature with a
+single way of doing it, such as a sidecar from elsewhere. It has no
+concept or implementation key: the field holds its options, image
+included. `modules/smtp`, `modules/matrix` and `modules/oidc` are
+extensions, written the way a module from another Go module would be.
+
+- Its package's CUE defines `#Extension`, which `facets.cue` embeds in
+  `#Service`. It holds the field, optional, and may add to the service's
+  other fields when it's set, such as a container, a call in `mtls`, or
+  `workloadidentity: {}`. A field it reads, it declares as `_`, which
+  brings it into scope:
+
+  ```cue
+  #Extension: {
+  	oidc?: #OIDC
+  	let relay = oidc
+  	containers?: _
+  	if oidc != _|_ {
+  		workloadidentity: {}
+  		containers: oidc: {image: relay.image, env: ISSUER: relay.issuer}
+  	}
+  }
+  ```
+
+  An alias like `relay` is needed when a label it adds, here the container
+  `oidc`, would hide the field.
+- Its Go type mirrors the field and registers as `service.<field>`. Its
+  `Extend` adds nothing when the CUE did it all, as matrix's and oidc's
+  do, or adds to the pod and bundle, as smtp adds its relay.
+
+To add one, write the package, embed its `#Extension` in `#Service` in
+`facets.cue`, and blank-import it in `modules/standard/standard.go`.
 
 ### Optional interfaces
 
