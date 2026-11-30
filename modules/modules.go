@@ -221,9 +221,19 @@ type Needs struct {
 	// Macvlan asks for macvlans on the host's link: a network namespace of
 	// the service's own, its address from DHCP.
 	Macvlan bool
+	// VLANs asks for VLAN interfaces on the host's link, carrying the
+	// macvlans of tagged networks.
+	VLANs []VLAN
 	// Modules asks for host modules of a facet's own, such as the one
 	// installing what a backup runs.
 	Modules []HostModule
+}
+
+// VLAN is a tagged interface on the host's link, named <link>.<id>, without
+// an address of its own.
+type VLAN struct {
+	ID  int `json:"id"`
+	MTU int `json:"mtu,omitempty"`
 }
 
 // HostModule asks for a host module, rendered under its name. A host renders

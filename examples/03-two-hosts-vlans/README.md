@@ -32,5 +32,4 @@ hl move vaultwarden
 
 ## Not built yet
 
-- VLAN interfaces as a capability, the renderer from the platform (`DECISIONS.md` 03.1).
 - NFS shares named by volumes and backup repositories, `nas` (03.2).

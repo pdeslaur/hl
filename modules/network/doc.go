@@ -1,4 +1,5 @@
-// Package network is the concept of configuring a host's network, its VLANs
-// carrying the services' macvlans: its implementations, netplan and
-// networkmanager, register as network.<key>, one per platform's netconfig.
+// Package network is the concept of configuring a host's network: the VLAN
+// interfaces carrying its services' macvlans, a capability (modules.Needs)
+// that hl provides with the implementation the platform's netconfig names,
+// netplan or networkmanager.
 package network

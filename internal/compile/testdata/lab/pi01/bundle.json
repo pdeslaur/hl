@@ -260,16 +260,6 @@
       "contents": "files/etc/chrony/chrony.conf"
     },
     {
-      "path": "/etc/netplan/60-vlans.yaml",
-      "owner": "root:root",
-      "mode": "0600",
-      "trigger": [
-        "netplan",
-        "apply"
-      ],
-      "contents": "files/etc/netplan/60-vlans.yaml"
-    },
-    {
       "path": "/etc/systemd/user/podman.socket",
       "owner": "root:root",
       "mode": "0644",
@@ -339,6 +329,16 @@
         "reload"
       ],
       "contents": "files/etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf"
+    },
+    {
+      "path": "/etc/netplan/60-vlans.yaml",
+      "owner": "root:root",
+      "mode": "0600",
+      "trigger": [
+        "netplan",
+        "apply"
+      ],
+      "contents": "files/etc/netplan/60-vlans.yaml"
     },
     {
       "path": "/etc/restic-report-env",
