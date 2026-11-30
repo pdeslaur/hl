@@ -53,9 +53,6 @@ package schema
 	// VLANs as <link>.<vlan>. Raspberry Pi OS names it eth0; distributions
 	// keeping systemd's predictable names, end0 on a Pi.
 	link: *"eth0" | string
-	// Certificate the host obtains through dns01proxy for its own UI.
-	// dns01proxy gets one account per host.
-	cert: domains: [...string]
 
 	// Untagged macvlan networks of the lab the host has a shim on: a
 	// bridge-mode macvlan on the link, through which the host reaches its own

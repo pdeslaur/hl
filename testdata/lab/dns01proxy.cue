@@ -40,5 +40,5 @@ services: dns01proxy: {
 }
 
 _dns01proxyAccounts: {
-	for name, h in hosts if h.modules.lego != _|_ {(name): h.cert.domains}
+	for name, h in hosts if h.modules.lego != _|_ {(name): h.modules.lego.domains}
 }

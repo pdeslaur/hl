@@ -7,9 +7,7 @@ import (
 
 hl.#Lab
 
-hosts: [Name=string]: schema.#Host & {
-	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
-}
+hosts: [string]: schema.#Host
 
 hosts: pi01: {platform: schema.#Ubuntu & {arch: "arm64"}, ssh: host: "pi01.example.com"}
 

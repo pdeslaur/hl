@@ -23,7 +23,8 @@ import (
 hl.#Lab
 
 hosts: [Name=string]: schema.#Host & {
-	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
+	// A host's certificate names it, in the lab's domain.
+	modules: lego?: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
 
 hosts: console: {
@@ -31,7 +32,6 @@ hosts: console: {
 	ssh: {host: "console.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			domains: hosts.console.cert.domains
 			email:   _acme.email
 			dns01proxy: _acme.dns01proxy & {user: "console"}
 			release:    _legoARMv7
@@ -51,7 +51,6 @@ for name in ["pi01", "pi02"] {
 		modules: {
 			"lego": lego.#Lego & {
 				home:    "/var/lib/lego"
-				domains: hosts[name].cert.domains
 				email:   _acme.email
 				dns01proxy: _acme.dns01proxy & {user: name}
 				release: _legoARM64
@@ -108,8 +107,8 @@ hosts: pi02: {
 	// systemd's name for a Pi's ethernet, from its device tree.
 	link: "end0"
 	// A certificate with more than one domain.
-	cert: domains: ["pi02.example.com", "console.example.com"]
 	modules: {
+		lego: domains: ["pi02.example.com", "console.example.com"]
 		vlans: networkmanager.#NetworkManager & {
 			vlans: [for n in networks if n.macvlan.vlan != _|_ {
 				id: n.macvlan.vlan
