@@ -12,7 +12,7 @@ services: "spire-server": {
 	host:    "pi02"
 	uid:     2004
 	network: "identity"
-	noBackup: ["keys"]
+	backup: exclude: ["keys"]
 	files: "entries.json": json.Indent(json.Marshal(_entries.entries), "", "  ") + "\n"
 	containers: app: {
 		image:      "ghcr.io/spiffe/spire-server:1.16.0"

@@ -192,6 +192,11 @@ func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]b
 	// with their _key, which aren't options.
 	cueFields := map[string]cue.Value{}
 	for _, d := range disjuncts(v) {
+		// A disjunct that isn't a struct, as backup: false is, has no options:
+		// the Go type decodes it itself.
+		if d.IncompleteKind()&cue.StructKind == 0 {
+			continue
+		}
 		it, err := d.Fields(cue.Optional(true))
 		if err != nil {
 			return []string{fmt.Sprintf("%s: %v", label(path), err)}

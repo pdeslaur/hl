@@ -16,7 +16,7 @@ import (
 	"github.com/pdeslaur/hl/internal/compile"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
-	"github.com/pdeslaur/hl/modules/service"
+	"github.com/pdeslaur/hl/modules/restic"
 )
 
 func moveCmd(cfg *config) *cobra.Command {
@@ -42,7 +42,7 @@ new host; hl restore retries it.
 the latest snapshot, at most about 6 hours old. Once the old host is back,
 hl remove cleans it up.
 
-A service with volumes no backup holds, outside noBackup, is refused:
+A service with volumes no backup holds, one without a backup, is refused:
 --discard-data moves it without them, leaving them on the old host.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -68,7 +68,7 @@ A service with volumes no backup holds, outside noBackup, is refused:
 				return fmt.Errorf("no backup holds %s's volumes %v, which moving would leave behind on the old host: back them up, or move it without them with --discard-data", name, unbacked)
 			}
 			// A service whose volumes backups don't hold has no data to move.
-			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == service.RestoreUnitFile(name) })
+			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == restic.RestoreUnitFile(name) })
 			d := deployer(cfg)
 			if !oldHostGone {
 				from, err := runningHost(ctx, cfg, d, s, name, to)
@@ -136,7 +136,7 @@ func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, f
 				if dryRun {
 					fmt.Fprintf(out, "%s on %s: would stop and back up\n", name, h)
 				} else {
-					r := bundle.StoppedRun{Scope: name, Unit: service.BackupUnit(name), KeepStopped: true}
+					r := bundle.StoppedRun{Scope: name, Unit: restic.BackupUnit(name), KeepStopped: true}
 					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}
@@ -170,7 +170,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 				fmt.Fprintf(out, "%s on %s: would restore latest and start\n", name, h)
 				return nil
 			}
-			r := bundle.StoppedRun{Scope: name, Unit: service.RestoreUnit(name, "latest")}
+			r := bundle.StoppedRun{Scope: name, Unit: restic.RestoreUnit(name, "latest")}
 			if err := sess.RunStopped(ctx, r); err != nil {
 				return err
 			}

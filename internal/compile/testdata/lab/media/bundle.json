@@ -13,9 +13,9 @@
   "packages": [
     "podman",
     "isc-dhcp-client",
-    "restic",
     "wireguard-tools",
-    "nftables"
+    "nftables",
+    "restic"
   ],
   "users": [
     {
@@ -145,18 +145,6 @@
       "contents": "files/etc/systemd/system/media-netns-bind.service"
     },
     {
-      "path": "/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup",
-      "owner": "media:media",
-      "mode": "0644",
-      "contents": "files/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup"
-    },
-    {
-      "path": "/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup",
-      "owner": "media:media",
-      "mode": "0644",
-      "contents": "files/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup"
-    },
-    {
       "path": "/home/media/.config/Caddyfile.proxy",
       "owner": "media:media",
       "mode": "0644",
@@ -226,6 +214,18 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/media-restore@.service"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup",
+      "owner": "media:media",
+      "mode": "0644",
+      "contents": "files/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup"
+    },
+    {
+      "path": "/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup",
+      "owner": "media:media",
+      "mode": "0644",
+      "contents": "files/home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup"
     },
     {
       "path": "/home/media/.config/init/downloads.sh",
@@ -490,14 +490,6 @@
     },
     {
       "manager": {
-        "init": "systemd"
-      },
-      "name": "media-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
         "init": "systemd",
         "user": "media"
       },
@@ -592,6 +584,14 @@
       },
       "name": "media-wireguard.service",
       "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "media-backup.timer",
+      "onChange": "start",
       "enable": true
     }
   ]

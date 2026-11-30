@@ -92,7 +92,7 @@ services: jellyfin: {
 		// Clients that read ahead, then pause.
 		caddy: writeIdle: "5m"
 	}
-	noBackup: ["cache"]
+	backup: exclude: ["cache"]
 	containers: app: {
 		image: "docker.io/jellyfin/jellyfin:10"
 		volumes: {

@@ -166,7 +166,7 @@ services: jellyfin: {
 		// paths alone.
 		callers: homepage: {port: 9444, get: ["/System/Info/Public", "/Sessions"]}
 	}
-	noBackup: ["cache"]
+	backup: exclude: ["cache"]
 	containers: app: {
 		image: "docker.io/jellyfin/jellyfin:10"
 		volumes: {

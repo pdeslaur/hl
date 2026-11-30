@@ -283,14 +283,6 @@
     },
     {
       "manager": {
-        "init": "systemd"
-      },
-      "name": "exitnode-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
         "init": "systemd",
         "user": "exitnode"
       },
@@ -333,6 +325,14 @@
       "name": "exitnode-mtls-site.service",
       "onChange": "restart",
       "partOf": "exitnode-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "exitnode-backup.timer",
+      "onChange": "start",
+      "enable": true
     }
   ]
 }

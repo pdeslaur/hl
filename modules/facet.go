@@ -15,12 +15,28 @@ type Facet interface {
 	Extend(s Service, p *pod.Pod, b *Builder) error
 }
 
+// Finisher is a facet that also reads the whole pod, once every facet has
+// extended it, as backups do its volumes.
+type Finisher interface {
+	Finish(s Service, p *pod.Pod, b *Builder) error
+}
+
+// Backer is a facet deciding what the service's backups hold. Without one,
+// hl warns of the service's named volumes.
+type Backer interface {
+	// Unbacked returns those of the service's named volumes no backup holds.
+	Unbacked(volumes []string) []string
+}
+
 // Service is what a facet knows about the service it extends.
 type Service struct {
 	Name string
+	UID  int
 	Host Host
 	// Owner owns the service's files, as user:group.
 	Owner string
+	// Home is the service user's home.
+	Home string
 	// Config is the service's ~/.config.
 	Config string
 	// Pod is the pod's unit, which a file restarting the pod names.

@@ -43,37 +43,6 @@ import (
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
-	// The service's own restic repository, <repository>/<name>, and its
-	// password, hex(HMAC-SHA256(password, name)). Only the service can
-	// decrypt its repository: a compromised service reads no other's backups.
-	// Without one, hl check and hl plan warn of named volumes outside
-	// noBackup, and hl move refuses to leave them behind without
-	// --discard-data; false acknowledges that the service keeps no backups.
-	backup?: false | {
-		// Directory the service's user creates its repository in.
-		repository: =~"^/"
-		password:   schema.#Secret
-		// Copies the repository daily to the managed folder <name>/ of bucket,
-		// with the same password, authenticating to Cloud Storage as
-		// spiffe://<trust domain>/backup/<name> through workload identity
-		// federation: spire.#Entries renders its registration entry. Forgets
-		// old snapshots on every run, and prunes on Sundays.
-		offsite?: {
-			bucket: =~"^[a-z0-9][a-z0-9_.-]+$"
-			// The workload identity provider, as credential configurations
-			// name it: //iam.googleapis.com/projects/<number>/locations/...
-			audience: =~"^//iam\\.googleapis\\.com/"
-		}
-		// Gatus receiving each backup's result as the external endpoint
-		// backups_<name>. Every service on a host that sets it must agree:
-		// the host's report units are shared.
-		report?: {
-			url:   =~"^https://"
-			token: schema.#Secret
-		}
-	}
-	// Named volumes restic skips, such as downloads in progress.
-	noBackup: *[] | [...=~"^[a-z0-9-]+$"]
 	// Secrets sealed to the host's TPM, by name: made by hand, once, with
 	// `systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=<name> -
 	// /etc/credstore.encrypted/<service>-<name>.cred`. At boot, before the

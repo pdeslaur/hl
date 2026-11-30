@@ -1,6 +1,7 @@
 package hl
 
 import (
+	"github.com/pdeslaur/hl/modules/restic"
 	"github.com/pdeslaur/hl/modules/service"
 	"github.com/pdeslaur/hl/modules/tailscale"
 	wg "github.com/pdeslaur/hl/modules/wireguard"
@@ -12,6 +13,7 @@ import (
 // imported under another name: the field would hide it.
 #Service: {
 	service.#Service
+	backup?:    restic.#Backup
 	tailnet?:   tailscale.#Tailnet
 	wireguard?: wg.#WireGuard
 }

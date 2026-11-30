@@ -142,12 +142,6 @@
       "contents": "files/etc/systemd/system/spire-server-netns-bind.service"
     },
     {
-      "path": "/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup",
-      "owner": "spire-server:spire-server",
-      "mode": "0644",
-      "contents": "files/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup"
-    },
-    {
       "path": "/etc/restic-spire-server.env",
       "owner": "root:root",
       "mode": "0600",
@@ -179,6 +173,12 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/spire-server-restore@.service"
+    },
+    {
+      "path": "/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "contents": "files/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup"
     },
     {
       "path": "/home/spire-server/.config/entries.json",
@@ -340,14 +340,6 @@
     },
     {
       "manager": {
-        "init": "systemd"
-      },
-      "name": "spire-server-backup.timer",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
         "init": "systemd",
         "user": "spire-server"
       },
@@ -390,6 +382,14 @@
       "name": "spire-server-keybroker.service",
       "onChange": "restart",
       "partOf": "spire-server-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "spire-server-backup.timer",
+      "onChange": "start",
+      "enable": true
     }
   ]
 }
