@@ -150,3 +150,52 @@ func TestLoadDevIDs(t *testing.T) {
 		t.Error("certs/ghost.* added a host")
 	}
 }
+
+func TestLoadMTLSCalls(t *testing.T) {
+	s, err := Load(context.Background(), filepath.Join("testdata", "mtls-derived"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gatus struct {
+		MTLS struct {
+			Calls map[string]struct {
+				LocalPort int    `json:"localPort"`
+				Address   string `json:"address"`
+				SPIFFEID  string `json:"spiffeID"`
+			} `json:"calls"`
+		} `json:"mtls"`
+	}
+	if err := json.Unmarshal(s.Services["gatus"], &gatus); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		callee, address, id string
+		localPort           int
+	}{
+		// The caller's own listener and target, at the callee's DNS name.
+		{"radarr", "media.example.com:9444", "spiffe://lab.example.com/svc/radarr", 7879},
+		// The callee's port, on its host's address.
+		{"sonarr", "pi01.example.com:9443", "spiffe://lab.example.com/svc/sonarr", 8989},
+		// Set by the caller.
+		{"lidarr", "lidarr.internal:9443", "spiffe://lab.example.com/svc/lidarr", 8686},
+	} {
+		c := gatus.MTLS.Calls[tc.callee]
+		if c.Address != tc.address || c.SPIFFEID != tc.id || c.LocalPort != tc.localPort {
+			t.Errorf("call to %s = %+v, want %s, %s, %d", tc.callee, c, tc.address, tc.id, tc.localPort)
+		}
+	}
+
+	var radarr struct {
+		MTLS struct {
+			Callers map[string]struct {
+				ID string `json:"id"`
+			} `json:"callers"`
+		} `json:"mtls"`
+	}
+	if err := json.Unmarshal(s.Services["radarr"], &radarr); err != nil {
+		t.Fatal(err)
+	}
+	if id := radarr.MTLS.Callers["gatus"].ID; id != "spiffe://lab.example.com/svc/gatus" {
+		t.Errorf("radarr's caller gatus has ID %q, want the lab's", id)
+	}
+}

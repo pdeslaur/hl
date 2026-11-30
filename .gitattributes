@@ -1,2 +1,5 @@
-# Golden snapshots and test fixtures: collapsed in diffs.
-**/testdata/** linguist-generated=true
+# Golden snapshots and test fixtures: collapsed in diffs. Anchored patterns,
+# as GitHub's linguist doesn't match a leading **/.
+testdata/** linguist-generated=true
+internal/*/testdata/** linguist-generated=true
+modules/**/testdata/** linguist-generated=true

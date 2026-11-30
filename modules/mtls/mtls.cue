@@ -29,14 +29,17 @@ package mtls
 // calls are the services this one calls, by name, each listing it in its
 // callers: a client for each listens on 127.0.0.1:localPort and connects to
 // address, accepting only spiffeID, and the pod resolves the callee's name
-// to 127.0.0.1, so the app calls http://<callee>:<localPort>. The spec
+// to 127.0.0.1, so the app calls http://<callee>:<localPort>. hl.#Lab
 // derives address and spiffeID, and defaults localPort to the target the
 // callee forwards to: the caller's own, or its target.
 #MTLS: {
-	port?:   int & >=1024 & <65536
-	target?: int & >0 & <65536
+	// The name callers dial on a macvlan network, <name>.<domain> by
+	// default, for a service whose DNS name is another.
+	dnsName?: =~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+	port?:    int & >=1024 & <65536
+	target?:  int & >0 & <65536
 	callers?: [string]: {
-		// The caller's SPIFFE ID, which the spec derives.
+		// The caller's SPIFFE ID, which hl.#Lab derives for a service.
 		id:      =~"^spiffe://"
 		port?:   int & >=1024 & <65536
 		target?: int & >0 & <65536
