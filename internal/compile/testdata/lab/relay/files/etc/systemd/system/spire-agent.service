@@ -1,0 +1,54 @@
+[Unit]
+Description=SPIRE agent, serving SPIFFE identities to this host's services
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/spire-agent run -config /etc/spire-agent/agent.conf
+# Started once the Workload API answers, which it does only after the agent
+# attested: units ordered after it, such as one fetching an SVID before it
+# starts, find it ready. The health check fetches as the agent itself, which
+# no entry selects, and takes that refusal as healthy.
+ExecStartPost=/bin/sh -c 'until /usr/local/bin/spire-agent healthcheck -socketPath /run/spire/agent/public/api.sock >/dev/null 2>&1; do sleep 1; done'
+TimeoutStartSec=5min
+Restart=always
+RestartSec=5
+
+User=spire-agent
+Group=spire-agent
+StateDirectory=spire-agent
+StateDirectoryMode=0700
+# Every service's sidecars connect to the socket; the agent opens it to all.
+# Containers bind-mount the directory, so it outlives the agent: one created
+# again on restart would leave them the deleted one, without a socket.
+RuntimeDirectory=spire/agent/public
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# The x509pop key, readable by root alone, for the agent alone.
+LoadCredential=x509pop.key:/etc/spire-agent/x509pop/80edbd08a5f707278a6100b9499693e49cd06a51.key
+
+# Attestation reads /proc and asks systemd over the system bus, and the
+# DevID needs the TPM; nothing more.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# PrivateDevices= would hide the TPM: the pseudo-devices and it alone.
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -70,6 +70,9 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 	var agent *spire.Agent
 	if s.Identity != nil {
 		agent = &spire.Agent{Lab: *s.Identity, DevID: h.Identity.DevID}
+		if x := h.Identity.X509Pop; x != nil {
+			agent.X509Pop = x.Certificate
+		}
 	}
 	out, err := provide(reqs, shims, h.Platform.NetConfig, agent)
 	if err != nil {

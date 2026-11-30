@@ -74,7 +74,12 @@ type HostNAS struct {
 
 // HostIdentity mirrors #Host.identity.
 type HostIdentity struct {
-	DevID *spire.DevID `json:"devid,omitempty"`
+	Attest string       `json:"attest"`
+	DevID  *spire.DevID `json:"devid,omitempty"`
+	// X509Pop is the certificate of a host attesting with x509pop.
+	X509Pop *struct {
+		Certificate string `json:"certificate"`
+	} `json:"x509pop,omitempty"`
 	// Next is a DevID replacing DevID, which only the server reads.
 	Next *struct {
 		Certificate string `json:"certificate"`

@@ -17,8 +17,9 @@ const defaultDevIDDir = "spire/devid"
 // devidSource returns a CUE file of package pkg supplying, as defaults, each
 // host's DevID and the certificate of the one replacing it, from the files
 // `hl host devid` writes under dir: <host>.pem, .pub and .priv, and
-// <host>.next.pem. A host setting its own identity.devid or identity.next
-// keeps it; a file of a host the spec doesn't have is ignored. Being part of
+// <host>.next.pem. A <host>.pem without .pub and .priv is an x509pop
+// certificate, whose key is on the host. A host setting its own
+// identity.devid, identity.x509pop or identity.next keeps it; a file of a host the spec doesn't have is ignored. Being part of
 // the package from the start, rather than filled in once it's evaluated,
 // they reach every comprehension reading hosts.
 func devidSource(pkg, dir string) (string, error) {
@@ -52,15 +53,17 @@ func devidSource(pkg, dir string) (string, error) {
 		cert, err := os.ReadFile(file + ".pem")
 		switch {
 		case err == nil:
-			pub, err := os.ReadFile(file + ".pub")
-			if err != nil {
-				return "", fmt.Errorf("%s.pem without its key: %w", file, err)
+			pub, pubErr := os.ReadFile(file + ".pub")
+			priv, privErr := os.ReadFile(file + ".priv")
+			switch {
+			case pubErr == nil && privErr == nil:
+				fmt.Fprintf(&b, "\t\tdevid: {certificate: %s, public: %s, private: %s}\n", strconv.Quote(string(cert)), cueBytes(pub), cueBytes(priv))
+			case errors.Is(pubErr, fs.ErrNotExist) && errors.Is(privErr, fs.ErrNotExist):
+				// A certificate whose key is on the host, for x509pop.
+				fmt.Fprintf(&b, "\t\tx509pop: certificate: %s\n", strconv.Quote(string(cert)))
+			default:
+				return "", fmt.Errorf("%s.pem without its whole key: %w", file, errors.Join(pubErr, privErr))
 			}
-			priv, err := os.ReadFile(file + ".priv")
-			if err != nil {
-				return "", fmt.Errorf("%s.pem without its key: %w", file, err)
-			}
-			fmt.Fprintf(&b, "\t\tdevid: {certificate: %s, public: %s, private: %s}\n", strconv.Quote(string(cert)), cueBytes(pub), cueBytes(priv))
 		case !errors.Is(err, fs.ErrNotExist):
 			return "", err
 		}
@@ -78,6 +81,7 @@ func devidSource(pkg, dir string) (string, error) {
 hosts: [Name=string]: {
 	if _hlDevIDs[Name] != _|_ {
 		if _hlDevIDs[Name].devid != _|_ {identity: devid: *_hlDevIDs[Name].devid | _}
+		if _hlDevIDs[Name].x509pop != _|_ {identity: x509pop: *_hlDevIDs[Name].x509pop | _}
 		if _hlDevIDs[Name].next != _|_ {identity: next: *_hlDevIDs[Name].next | _}
 	}
 }

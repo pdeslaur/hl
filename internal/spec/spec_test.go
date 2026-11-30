@@ -104,7 +104,7 @@ func TestLoadRejects(t *testing.T) {
 		{"shim-vlan", `_shims."pi01.dmz"`},
 		{"unknown-share", `_shares."gatus.app./data"`},
 		{"unplaced-identity-server", `services."spire-server".host`},
-		{"devid-without-key", "a.pem without its key"},
+		{"devid-without-key", "a.pem without its whole key"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())

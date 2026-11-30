@@ -17,7 +17,7 @@ func hostDevIDCmd(cfg *config) *cobra.Command {
 	var replace, next bool
 	cmd := &cobra.Command{
 		Use:   "devid <host>",
-		Short: "Make a DevID in the host's TPM, for SPIRE's tpm_devid attestor",
+		Short: "Make the key and certificate the host's SPIRE agent attests with",
 		Long: `Make a DevID in the host's TPM, for SPIRE's tpm_devid attestor: a key
 made in the TPM and a certificate it signs for itself, with the host's name as
 its common name. Writes, under the spec's identity.devidDir (spire/devid by
@@ -35,7 +35,12 @@ only with --replace.
 To replace a DevID without the agent losing its entries, make the new one
 with --next, as <host>.next.*: the server accepts both agent IDs once
 applied. Then rename <host>.next.* to <host>.* and apply the host, whose
-agent attests with the new one.`,
+agent attests with the new one.
+
+A host whose identity.attest is x509pop has no TPM: the host makes an ECDSA
+key on its disk instead, in /etc/spire-agent/x509pop/<fingerprint>.key,
+readable by root alone and never leaving it, and signs the certificate with
+it. Only <host>.pem is written, which the server trusts as its own CA.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -68,9 +73,11 @@ agent attests with the new one.`,
 				}
 			}
 
+			// A host attesting with x509pop makes a key on its disk instead.
+			x509pop := s.Hosts[host].Identity.Attest == "x509pop"
 			var c *devid.Credential
 			err = withSession(ctx, cfg, deployer(cfg), s, host, func(sess *deploy.Session) error {
-				c, err = sess.DevID(ctx, devid.Request{CommonName: host})
+				c, err = sess.DevID(ctx, devid.Request{CommonName: host, X509Pop: x509pop})
 				return err
 			})
 			if err != nil {
@@ -84,10 +91,25 @@ agent attests with the new one.`,
 			if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
 				return err
 			}
-			for i, data := range [][]byte{c.Certificate, c.Public, c.Private} {
+			files := [][]byte{c.Certificate, c.Public, c.Private}
+			if x509pop {
+				// The certificate alone: hl reads a .pem without .pub and
+				// .priv as x509pop's.
+				files = files[:1]
+				for _, p := range paths[1:] {
+					if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+						return err
+					}
+				}
+			}
+			for i, data := range files {
 				if err := os.WriteFile(paths[i], data, 0o644); err != nil {
 					return err
 				}
+			}
+			if x509pop {
+				fmt.Printf("%s: wrote %s.pem, its key in %s on the host\nfingerprint %s\n", host, base, devid.X509PopKey(fp), fp)
+				return nil
 			}
 			fmt.Printf("%s: wrote %s.{pem,pub,priv}\nfingerprint %s\n", host, base, fp)
 			return nil
