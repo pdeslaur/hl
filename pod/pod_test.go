@@ -1,6 +1,9 @@
 package pod
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRender(t *testing.T) {
 	p := &Pod{
@@ -106,5 +109,41 @@ WantedBy=default.target
 	}
 	if c := p.Container("web-data"); c != nil {
 		t.Errorf("Container(web-data) = %+v, want nil", c)
+	}
+}
+
+func TestQuadlet(t *testing.T) {
+	p := &Pod{Name: "svc"}
+	p.Add(&Container{Name: "svc-app", Image: "x.io/a", Quadlet: map[string][]Line{
+		"Container": {{"ShmSize", "1g"}, {"Label", "a=1"}, {"Label", "b=2"}},
+		"Unit":      {{"After", "network-online.target"}},
+	}})
+	q, err := p.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ShmSize=1g\n", "Label=a=1\nLabel=b=2\n", "After=network-online.target\n"} {
+		if !strings.Contains(q[1].Text, want) {
+			t.Errorf("container lacks %q:\n%s", want, q[1].Text)
+		}
+	}
+}
+
+func TestQuadletRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		quadlet map[string][]Line
+		want    string
+	}{
+		{"a key hl sets", map[string][]Line{"Container": {{"Image", "x.io/b"}}}, "quadlet.Container.Image is a key hl sets"},
+		{"a key podman doesn't support", map[string][]Line{"Container": {{"Bogus", "1"}}}, "unsupported key 'Bogus' in group 'Container' in svc-app.container"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &Pod{Name: "svc"}
+			p.Add(&Container{Name: "svc-app", Image: "x.io/a", Quadlet: tc.quadlet})
+			if _, err := p.Render(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }

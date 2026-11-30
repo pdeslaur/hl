@@ -267,28 +267,42 @@ type Container struct {
 		Drop []string `json:"drop"`
 		Add  []string `json:"add"`
 	} `json:"caps"`
-	NoNewPrivileges bool     `json:"noNewPrivileges"`
-	AutoUpdate      string   `json:"autoUpdate"`
-	Env             Ordered  `json:"env"`
-	Mounts          []string `json:"mounts"`
-	Devices         []string `json:"devices"`
-	Secrets         []string `json:"secrets"`
-	Sysctls         []string `json:"sysctls"`
-	Health          *Health  `json:"health,omitempty"`
-	Notify          string   `json:"notify,omitempty"`
-	Oneshot         bool     `json:"oneshot"`
-	Requires        []string `json:"requires"`
-	BindsTo         []string `json:"bindsTo"`
-	Upholds         []string `json:"upholds"`
-	After           []string `json:"after"`
-	ReloadSignal    string   `json:"reloadSignal,omitempty"`
-	Reloads         []string `json:"reloads"`
-	WorkloadAPI     bool     `json:"workloadAPI"`
-	JWTSVID         *JWTSVID `json:"jwtSVID,omitempty"`
-	StartTimeout    string   `json:"startTimeout,omitempty"`
-	StopTimeout     int      `json:"stopTimeout,omitempty"`
-	Relabel         bool     `json:"relabel"`
-	Volumes         Ordered  `json:"volumes"`
+	NoNewPrivileges bool                         `json:"noNewPrivileges"`
+	AutoUpdate      string                       `json:"autoUpdate"`
+	Env             Ordered                      `json:"env"`
+	Mounts          []string                     `json:"mounts"`
+	Devices         []string                     `json:"devices"`
+	Secrets         []string                     `json:"secrets"`
+	Sysctls         []string                     `json:"sysctls"`
+	Health          *Health                      `json:"health,omitempty"`
+	Notify          string                       `json:"notify,omitempty"`
+	Oneshot         bool                         `json:"oneshot"`
+	Requires        []string                     `json:"requires"`
+	BindsTo         []string                     `json:"bindsTo"`
+	Upholds         []string                     `json:"upholds"`
+	After           []string                     `json:"after"`
+	ReloadSignal    string                       `json:"reloadSignal,omitempty"`
+	Reloads         []string                     `json:"reloads"`
+	WorkloadAPI     bool                         `json:"workloadAPI"`
+	JWTSVID         *JWTSVID                     `json:"jwtSVID,omitempty"`
+	StartTimeout    string                       `json:"startTimeout,omitempty"`
+	StopTimeout     int                          `json:"stopTimeout,omitempty"`
+	Relabel         bool                         `json:"relabel"`
+	Volumes         Ordered                      `json:"volumes"`
+	Quadlet         map[string]map[string]Values `json:"quadlet,omitempty"`
+}
+
+// Values is a quadlet key's value, or its values for a repeated key.
+type Values []string
+
+// UnmarshalJSON decodes a string as one value, or a list of them.
+func (v *Values) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*v = Values{s}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]string)(v))
 }
 
 // JWTSVID mirrors #Container.jwtSVID.
@@ -616,6 +630,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 			Notify:          c.Notify,
 			Oneshot:         c.Oneshot,
 			Relabel:         c.Relabel,
+			Quadlet:         c.quadlet(),
 			Secret:          podmanSecrets[n],
 			StopTimeout:     c.StopTimeout,
 			Sysctl:          c.Sysctls,
@@ -972,4 +987,21 @@ func (s *Service) UnmarshalJSON(data []byte) error {
 	}
 	s.Facets = facets
 	return nil
+}
+
+// quadlet returns the container's quadlet keys hl doesn't type, by
+// section, each section's keys sorted.
+func (c Container) quadlet() map[string][]pod.Line {
+	if len(c.Quadlet) == 0 {
+		return nil
+	}
+	out := map[string][]pod.Line{}
+	for section, keys := range c.Quadlet {
+		for _, key := range slices.Sorted(maps.Keys(keys)) {
+			for _, v := range keys[key] {
+				out[section] = append(out[section], pod.Line{Key: key, Value: v})
+			}
+		}
+	}
+	return out
 }

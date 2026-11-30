@@ -69,6 +69,10 @@ type Container struct {
 
 	// Unit is the [Unit] section; Service lines follow the restart policy.
 	Unit, Service []Line
+	// Quadlet holds lines hl doesn't type, by section, such as
+	// Container: ShmSize=1g, each added after hl's own. A [Container] key
+	// hl sets is refused: its option sets it.
+	Quadlet map[string][]Line
 }
 
 // Add adds a container.
@@ -126,36 +130,42 @@ func (p *Pod) Render() ([]Quadlet, error) {
 	keys.add("Network", p.Network)
 	keys.add("PodName", p.Name)
 	keys = append(keys, p.Keys...)
-	text, err := render(p.Unit, "Pod", keys, nil, true)
-	if err != nil {
-		return nil, err
-	}
-	out := []Quadlet{{File: p.Name + ".pod", Text: text}}
+	files := []*parser.UnitFile{unitFile(p.Name+".pod", p.Unit, "Pod", keys, nil, true)}
+	out := []Quadlet{{File: p.Name + ".pod"}}
 	for _, q := range p.units {
 		if q.container == nil {
 			name := p.Name + "-" + q.volume
-			text, err := render(nil, "Volume", []Line{{"VolumeName", name}}, nil, true)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, Quadlet{File: name + ".volume", Text: text})
+			files = append(files, unitFile(name+".volume", nil, "Volume", []Line{{"VolumeName", name}}, nil, true))
+			out = append(out, Quadlet{File: name + ".volume"})
 			continue
 		}
 		c := q.container
-		text, err := render(c.Unit, "Container", p.keys(c), c.service(), !c.Detached)
-		if err != nil {
+		f := unitFile(c.Name+".container", c.Unit, "Container", p.keys(c), c.service(), !c.Detached)
+		if err := addQuadlet(f, c.Quadlet); err != nil {
 			return nil, fmt.Errorf("container %s: %w", c.Name, err)
 		}
-		out = append(out, Quadlet{File: c.Name + ".container", Text: text, Container: c.Name + ".service"})
+		files = append(files, f)
+		out = append(out, Quadlet{File: c.Name + ".container", Container: c.Name + ".service"})
+	}
+	if err := validate(files); err != nil {
+		return nil, err
+	}
+	for i, f := range files {
+		text, err := f.ToString()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Filename, err)
+		}
+		out[i].Text = text
 	}
 	return out, nil
 }
 
-// render renders a unit: its [Unit] section, the main one, its [Service]
-// section and, if wanted, an [Install] section enabling it in
+// unitFile builds the unit named file: its [Unit] section, the main one,
+// its [Service] section and, if wanted, an [Install] section enabling it in
 // default.target. Empty sections are left out.
-func render(unit []Line, section string, main, service []Line, wanted bool) (string, error) {
+func unitFile(file string, unit []Line, section string, main, service []Line, wanted bool) *parser.UnitFile {
 	f := parser.NewUnitFile()
+	f.Filename = file
 	add := func(group string, lines []Line) {
 		for _, l := range lines {
 			f.Add(group, l.Key, l.Value)
@@ -167,7 +177,7 @@ func render(unit []Line, section string, main, service []Line, wanted bool) (str
 	if wanted {
 		f.Add("Install", "WantedBy", "default.target")
 	}
-	return f.ToString()
+	return f
 }
 
 // keys returns the container's [Container] section.

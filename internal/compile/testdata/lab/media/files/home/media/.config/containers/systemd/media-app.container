@@ -25,6 +25,7 @@ Volume=/mnt/nas/media:/data:z
 Volume=media-inter.volume:/inter:z
 Volume=/home/media/.config/settings.json:/config/settings.json:z
 Volume=/home/media/.config/init:/custom-cont-init.d:ro,z
+ShmSize=256m
 
 [Service]
 Restart=always
