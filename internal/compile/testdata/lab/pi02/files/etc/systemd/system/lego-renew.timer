@@ -1,5 +1,5 @@
 [Unit]
-Description=Renew the certificate of pi02.example.com, cockpit.example.com daily
+Description=Renew the certificate of pi02.example.com, console.example.com daily
 
 # Runs a minute after starting, at boot or after a change, then daily.
 [Timer]

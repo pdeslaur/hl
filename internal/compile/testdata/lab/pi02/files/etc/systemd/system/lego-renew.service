@@ -1,5 +1,5 @@
 [Unit]
-Description=Obtain or renew the certificate of pi02.example.com, cockpit.example.com
+Description=Obtain or renew the certificate of pi02.example.com, console.example.com
 After=network-online.target
 Wants=network-online.target
 

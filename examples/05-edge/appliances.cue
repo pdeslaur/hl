@@ -6,8 +6,8 @@ import (
 
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
-	"github.com/pdeslaur/hl/modules/jetkvm"
-	"github.com/pdeslaur/hl/modules/lego"
+	"github.com/pdeslaur/hl/modules/devices/jetkvm"
+	"github.com/pdeslaur/hl/modules/certs/lego"
 )
 
 // A JetKVM attached to srv03, with a certificate for its UI. It runs no

@@ -25,7 +25,7 @@ func TestLoadOwnModule(t *testing.T) {
 	if err := json.Unmarshal(s.Hosts["pi"].Modules["time"], &chrony); err != nil {
 		t.Fatal(err)
 	}
-	if chrony.Module != "chrony" || strings.Join(chrony.Servers, ",") != "time.example.com" {
+	if chrony.Module != "time.chrony" || strings.Join(chrony.Servers, ",") != "time.example.com" {
 		t.Errorf("chrony = %+v", chrony)
 	}
 }

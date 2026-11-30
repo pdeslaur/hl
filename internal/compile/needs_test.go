@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/netns"
-	"github.com/pdeslaur/hl/modules/restic"
+	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/service/netns"
 )
 
 func TestProvide(t *testing.T) {

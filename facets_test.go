@@ -9,7 +9,7 @@ import (
 	"cuelang.org/go/cue/load"
 
 	"github.com/pdeslaur/hl/modules"
-	_ "github.com/pdeslaur/hl/modules/registry"
+	_ "github.com/pdeslaur/hl/modules/standard"
 )
 
 // fields returns the regular fields of the definition #Service in the CUE

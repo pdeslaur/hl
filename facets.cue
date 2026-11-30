@@ -2,15 +2,15 @@ package hl
 
 import (
 	"github.com/pdeslaur/hl/modules/backup"
-	"github.com/pdeslaur/hl/modules/caddy"
-	"github.com/pdeslaur/hl/modules/cloudflared"
+	"github.com/pdeslaur/hl/modules/https/caddy"
+	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mesh"
-	"github.com/pdeslaur/hl/modules/restic"
+	"github.com/pdeslaur/hl/modules/backup/restic"
 	"github.com/pdeslaur/hl/modules/service"
-	"github.com/pdeslaur/hl/modules/tailscale"
-	"github.com/pdeslaur/hl/modules/wireguard"
+	"github.com/pdeslaur/hl/modules/mesh/tailscale"
+	"github.com/pdeslaur/hl/modules/edge/wireguard"
 )
 
 // #Service is a service: service.#Service, its pod, and a field for each

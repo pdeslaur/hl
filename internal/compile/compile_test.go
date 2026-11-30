@@ -192,10 +192,10 @@ func TestHostErrors(t *testing.T) {
 	}
 	s := &spec.Spec{Hosts: map[string]spec.Host{
 		"unknown-module": host(jetkvm, map[string]string{"a": `{"module": "nope"}`}),
-		"unknown-option": host(jetkvm, map[string]string{"a": `{"module": "jetkvm.blockHTTP", "initScript": "S15x", "port": 80}`}),
+		"unknown-option": host(jetkvm, map[string]string{"a": `{"module": "devices.jetkvm.blockHTTP", "initScript": "S15x", "port": 80}`}),
 		"conflict": host(jetkvm, map[string]string{
-			"a": `{"module": "jetkvm.blockHTTP", "initScript": "S15x"}`,
-			"b": `{"module": "jetkvm.blockHTTP", "initScript": "S15x"}`,
+			"a": `{"module": "devices.jetkvm.blockHTTP", "initScript": "S15x"}`,
+			"b": `{"module": "devices.jetkvm.blockHTTP", "initScript": "S15x"}`,
 		}),
 	}}
 	for name, want := range map[string]string{

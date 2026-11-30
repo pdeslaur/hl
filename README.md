@@ -277,7 +277,6 @@ func (b *Builder) Unit(bundle.Unit)
 | `lego` | a lego release, the ISRG roots, dns01proxy credentials and a renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily |
 | `jetkvm.tls` | a lego deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `jetkvm.blockHTTP` | an init script rejecting port 80 from the network |
-| `cockpit.tls` | a lego deploy hook copying the certificate into `/etc/cockpit/ws-certs.d` and restarting Cockpit if it runs |
 | `netplan` | `/etc/netplan/60-vlans.yaml`, a VLAN per tagged network without addresses of its own, `netplan apply` as its trigger |
 | `networkmanager` | a NetworkManager connection per tagged network, `/etc/NetworkManager/system-connections/<link>.<id>.nmconnection`, a VLAN without addresses of its own, loaded and brought up as its trigger; for MicroOS, where netplan isn't. Removing one leaves its connection until `nmcli connection reload` |
 | `podman` (provided) | podman, and podman's API socket and service masked in every user's manager, in `/etc/systemd/user`, before a service's user exists: nothing uses them, and Debian starts them with each manager |

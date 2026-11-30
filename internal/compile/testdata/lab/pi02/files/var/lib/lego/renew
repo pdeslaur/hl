@@ -12,5 +12,4 @@ exec /var/lib/lego/bin/lego run \
     --accept-tos \
     --dns httpreq \
     --dns.resolvers 1.1.1.1:53 \
-    --domains pi02.example.com --domains cockpit.example.com \
-    --deploy-hook /var/lib/lego/install-cert
+    --domains pi02.example.com --domains console.example.com

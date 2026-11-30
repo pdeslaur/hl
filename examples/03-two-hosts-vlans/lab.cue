@@ -3,8 +3,8 @@ package lab
 import (
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
-	"github.com/pdeslaur/hl/modules/chrony"
-	"github.com/pdeslaur/hl/modules/sshd"
+	"github.com/pdeslaur/hl/modules/time/chrony"
+	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
 
 hl.#Lab

@@ -11,7 +11,7 @@ import (
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/registry"
+	"github.com/pdeslaur/hl/modules/standard"
 )
 
 // Host compiles the bundle of the named host. Instances render in the order
@@ -25,7 +25,7 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	instances := slices.Sorted(maps.Keys(h.Modules))
 	var ms []instance
 	for _, inst := range instances {
-		m, err := registry.Modules.Decode(h.Modules[inst])
+		m, err := standard.Modules.Decode(h.Modules[inst])
 		if err != nil {
 			return nil, fmt.Errorf("host %s, module %s: %w", name, inst, err)
 		}
@@ -68,7 +68,7 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	}
 	h := s.Hosts[host]
 
-	m, err := registry.Modules.Decode(raw)
+	m, err := standard.Modules.Decode(raw)
 	if err != nil {
 		return nil, fmt.Errorf("service %s: %w", name, err)
 	}

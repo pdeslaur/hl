@@ -3,7 +3,7 @@ package lab
 import (
 	"encoding/json"
 
-	"github.com/pdeslaur/hl/modules/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
 // A SPIRE server whose registration entries come from the services that set
@@ -56,7 +56,7 @@ _spire: trustDomain: "example.com"
 
 _entries: spire.#Entries & {
 	trustDomain: _spire.trustDomain
-	"hosts": {for n, h in hosts {(n): workloads: {for _, m in h.modules if m.module == "journal.upload" {(m.name): m.unit}}}}
+	"hosts": {for n, h in hosts {(n): workloads: {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
 	agents: {
 		pi01: [
 			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01}).id,

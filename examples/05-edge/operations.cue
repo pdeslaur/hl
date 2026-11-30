@@ -2,7 +2,7 @@
 
 package lab
 
-import "github.com/pdeslaur/hl/modules/journal"
+import "github.com/pdeslaur/hl/modules/logs/journal"
 
 // Every server's journal goes to VictoriaLogs, each uploader authenticated with an
 // SVID of its own, limited to one path.

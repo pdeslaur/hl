@@ -9,11 +9,11 @@ import (
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
-	"github.com/pdeslaur/hl/modules/caddy"
-	"github.com/pdeslaur/hl/modules/cloudflared"
+	"github.com/pdeslaur/hl/modules/backup/restic"
 	"github.com/pdeslaur/hl/modules/edge"
+	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/https"
-	"github.com/pdeslaur/hl/modules/restic"
+	"github.com/pdeslaur/hl/modules/https/caddy"
 	"github.com/pdeslaur/hl/pod"
 )
 
