@@ -379,5 +379,11 @@
       "onChange": "start",
       "enable": true
     }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
   ]
 }

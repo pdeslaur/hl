@@ -28,5 +28,11 @@
       "contents": "files/etc/systemd/user/podman.service"
     }
   ],
-  "units": null
+  "units": null,
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
 }

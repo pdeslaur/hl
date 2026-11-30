@@ -34,6 +34,8 @@ type Resolved struct {
 	Files    []ResolvedFile   `json:"files"`
 	Secrets  []ResolvedSecret `json:"secrets,omitempty"`
 	Units    []bundle.Unit    `json:"units"`
+	// Requires are the programs the bundle needs, at a version.
+	Requires []bundle.Requirement `json:"requires,omitempty"`
 	// RemoveUsers are users the agent deletes, with their groups and homes,
 	// once the scope's units are stopped and its files removed. Only an empty
 	// bundle removes users.

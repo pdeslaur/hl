@@ -77,6 +77,7 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 			Users:    b.Users,
 			Dirs:     b.Dirs,
 			Units:    b.Units,
+			Requires: b.Requires,
 		},
 		blobs: map[string]wire.Blob{},
 		text:  map[string][]byte{},
