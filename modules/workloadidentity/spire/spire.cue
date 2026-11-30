@@ -75,12 +75,14 @@ import (
 	]}], 1)
 }
 
-// #DevIDAgentID is the ID of an agent attesting with tpm_devid: it ends with
-// the hex SHA-1 of the DevID certificate's DER.
-#DevIDAgentID: {
+// #AgentID is the ID of an agent attesting with a certificate, a DevID's
+// with tpm_devid or a key on disk's with x509pop: it ends with the hex
+// SHA-1 of the certificate's DER.
+#AgentID: {
 	trustDomain: string
-	// The DevID certificate, in PEM.
+	attest:      *"tpm_devid" | "x509pop"
+	// The certificate, in PEM.
 	certificate: string
 	_body: strings.Join([for l in strings.Split(strings.TrimSpace(certificate), "\n") if !strings.HasPrefix(l, "-----") {l}], "")
-	id: "spiffe://\(trustDomain)/spire/agent/tpm_devid/\(hex.Encode(sha1.Sum(base64.Decode(null, _body))))"
+	id: "spiffe://\(trustDomain)/spire/agent/\(attest)/\(hex.Encode(sha1.Sum(base64.Decode(null, _body))))"
 }

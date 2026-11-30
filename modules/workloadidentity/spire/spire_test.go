@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/modules"
 )
 
@@ -25,7 +26,7 @@ func TestAgent(t *testing.T) {
 		wantErr string
 	}{
 		{"the host's release, attesting with its DevID", &Agent{Lab: lab, DevID: devid}, host("arm64"), ""},
-		{"no DevID", &Agent{Lab: lab}, host("arm64"), "pi01 sets no identity.devid"},
+		{"no DevID", &Agent{Lab: lab}, host("arm64"), "pi01 has no DevID or x509pop certificate"},
 		{"no release for the host's arch", &Agent{Lab: lab, DevID: devid}, host("amd64"), "identity.agent.sha256 has no amd64 release"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,5 +58,55 @@ func TestAgent(t *testing.T) {
 				t.Errorf("agent.conf = %+v, want the server's address from the lab's domain", conf.Parts)
 			}
 		})
+	}
+}
+
+func TestAgentX509Pop(t *testing.T) {
+	lab := Lab{TrustDomain: "example.com", Domain: "example.com", Version: "1.16.0"}
+	lab.Server.Service, lab.Server.Port = "spire-server", 8081
+	lab.Agent.SHA256 = map[string]string{"amd64": strings.Repeat("3", 64)}
+	c, err := devid.ProvisionX509Pop(t.TempDir(), devid.Request{CommonName: "srv01", X509Pop: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp, err := devid.Fingerprint(c.Certificate)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "srv01", Platform: bundle.Platform{Arch: "amd64", Init: bundle.Systemd}}
+	if err := (&Agent{Lab: lab, X509Pop: string(c.Certificate)}).Render(h, modules.NewBuilder(b, "spire", map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range b.Files {
+		if len(f.Parts) > 0 {
+			files[f.Path] = f.Parts[0].Text
+		}
+	}
+	if files[conf+"/x509pop.pem"] != string(c.Certificate) {
+		t.Error("the certificate isn't in x509pop.pem")
+	}
+	for _, path := range []string{conf + "/devid.pem", conf + "/devid.pub", conf + "/devid.priv"} {
+		if _, ok := files[path]; ok {
+			t.Errorf("%s rendered for x509pop", path)
+		}
+	}
+	if !strings.Contains(files[conf+"/agent.conf"], `NodeAttestor "x509pop"`) ||
+		!strings.Contains(files[conf+"/agent.conf"], `private_key_path = "/run/credentials/spire-agent.service/x509pop.key"`) {
+		t.Errorf("agent.conf doesn't attest with x509pop:\n%s", files[conf+"/agent.conf"])
+	}
+	svc := files["/etc/systemd/system/"+unit]
+	if !strings.Contains(svc, "LoadCredential=x509pop.key:"+devid.X509PopKey(fp)+"\n") {
+		t.Errorf("the unit doesn't load the key named by the fingerprint:\n%s", svc)
+	}
+	if strings.Contains(svc, "tpmrm0") || strings.Contains(svc, "SupplementaryGroups=tss") {
+		t.Errorf("the unit reaches for a TPM:\n%s", svc)
+	}
+	for _, p := range b.Packages {
+		if p == "tpm-udev" {
+			t.Error("x509pop installs tpm-udev")
+		}
 	}
 }

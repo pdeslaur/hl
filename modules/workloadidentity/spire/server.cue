@@ -21,9 +21,9 @@ import (
 	sidecars: schema.#Sidecars
 	// The registration entries, from #Entries.
 	entries: #Entries
-	// The DevID certificates the agents may attest with, by host: the
-	// current one, then the one replacing it.
-	devids: [string]: [...string]
+	// How the hosts' agents attest, and the certificates they may attest
+	// with, by host: the current one, then the one replacing it.
+	agents: [string]: {attest: "tpm_devid" | "x509pop", certificates: [...string]}
 
 	// entries, past the container of the same name.
 	let _entries = entries
@@ -31,7 +31,11 @@ import (
 	let _conf = "/opt/spire/conf/server"
 	let _s3 = identity.server.bundlePublisher.s3
 	let _s3Secrets = ["AWS_ACCESS_KEY_ID,type=env", "AWS_SECRET_ACCESS_KEY,type=env"]
-	_devidPEM: strings.Join([for h in list.SortStrings([for h, _ in devids {h}]) for c in devids[h] {strings.TrimSpace(c) + "\n"}], "")
+	let _hosts = list.SortStrings([for h, _ in agents {h}])
+
+	// The certificates the server trusts, by node attestor.
+	_devidPEM: strings.Join([for h in _hosts if agents[h].attest == "tpm_devid" for c in agents[h].certificates {strings.TrimSpace(c) + "\n"}], "")
+	_x509popPEM: strings.Join([for h in _hosts if agents[h].attest == "x509pop" for c in agents[h].certificates {strings.TrimSpace(c) + "\n"}], "")
 	_ekPEM: strings.Join([for c in identity.server.endorsementCAs {strings.TrimSpace(c) + "\n"}], "")
 
 	service: {
@@ -47,6 +51,7 @@ import (
 				"devid.pem": _devidPEM
 				"ek.pem":    _ekPEM
 			}
+			if _x509popPEM != "" {"x509pop.pem": _x509popPEM}
 		}
 
 		containers: app: {
@@ -64,6 +69,7 @@ import (
 					"\(_conf)/devid.pem": "~/.config/devid.pem:ro"
 					"\(_conf)/ek.pem":    "~/.config/ek.pem:ro"
 				}
+				if _x509popPEM != "" {"\(_conf)/x509pop.pem": "~/.config/x509pop.pem:ro"}
 			}
 		}
 
@@ -128,7 +134,7 @@ import (
 		            keys_path = "/opt/spire/keys/keys.json"
 		        }
 		    }
-		\(_nodeAttestor)\(_bundlePublisher)}
+		\(_nodeAttestor)\(_x509popAttestor)\(_bundlePublisher)}
 
 		health_checks {
 		    listener_enabled = true
@@ -151,6 +157,20 @@ import (
 			        plugin_data {
 			            devid_ca_path = "\(_conf)/devid.pem"
 			            endorsement_ca_path = "\(_conf)/ek.pem"
+			        }
+			    }
+
+			"""
+	}
+
+	// Hosts without a TPM, each certificate its own CA.
+	_x509popAttestor: *"" | string
+	if _x509popPEM != "" {
+		_x509popAttestor: """
+
+			    NodeAttestor "x509pop" {
+			        plugin_data {
+			            ca_bundle_path = "\(_conf)/x509pop.pem"
 			        }
 			    }
 

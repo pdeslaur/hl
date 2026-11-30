@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/modules"
 )
 
@@ -36,12 +37,16 @@ const (
 )
 
 // Agent runs the SPIRE agent of a host, from the lab's identity. It attests
-// the host with the DevID `hl host devid` made in its TPM, and serves the
-// Workload API to every service at Socket, attesting workloads by their
-// systemd unit and unix user.
+// the host with the DevID `hl host devid` made in its TPM, or, on a host
+// without one, with x509pop: a key `hl host devid` made on its disk and a
+// certificate it signed for itself. It serves the Workload API to every
+// service at Socket, attesting workloads by their systemd unit and unix
+// user.
 type Agent struct {
 	Lab   Lab
 	DevID *DevID
+	// X509Pop is the certificate of a host attesting with x509pop.
+	X509Pop string
 }
 
 // DevID mirrors schema.#HostIdentity.devid: a DevID certificate and the
@@ -52,25 +57,36 @@ type DevID struct {
 	Private     []byte `json:"private"`
 }
 
-// agentConf is what agent.conf reads.
+// x509popCredential is the name the agent's unit passes the x509pop key
+// to the agent under.
+const x509popCredential = "x509pop.key"
+
+// agentConf is what agent.conf and the unit read.
 type agentConf struct {
 	TrustDomain, ServerAddress, TrustBundleURL, AvailabilityTarget string
 	ServerPort                                                     int
+	// X509PopKey is the key of the host's x509pop certificate, which the
+	// unit loads as a credential; empty for a DevID.
+	X509PopKey string
+	// X509PopCredential is where the agent reads it.
+	X509PopCredential string
 }
 
-// Render adds the agent's user, binary, config, the host's DevID and its
-// systemd service, restarted when any of them changes. systemd creates the
-// data directory and the socket's directory. The DevID's blobs are useless
-// off the TPM, which the agent opens through the tss group; tpm-udev gives
-// /dev/tpmrm0 to that group.
+// Render adds the agent's user, binary, config, the host's DevID or x509pop
+// certificate and its systemd service, restarted when any of them changes.
+// systemd creates the data directory and the socket's directory. The
+// DevID's blobs are useless off the TPM, which the agent opens through the
+// tss group; tpm-udev gives /dev/tpmrm0 to that group. An x509pop key stays
+// in X509PopDir, readable by root alone: the unit passes it to the agent as
+// a credential.
 // It also installs gcp-svid, for units fetching GCP credentials with their
 // SVIDs, and jwt-svid, for containers reading their JWT-SVIDs from files.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("the SPIRE agent doesn't support %s's init, %s", h.Name, h.Platform.Init)
 	}
-	if a.DevID == nil {
-		return fmt.Errorf("%s sets no identity.devid for its SPIRE agent to attest with", h.Name)
+	if a.DevID == nil && a.X509Pop == "" {
+		return fmt.Errorf("%s has no DevID or x509pop certificate for its SPIRE agent to attest with: run hl host devid %s", h.Name, h.Name)
 	}
 	sha, ok := a.Lab.Agent.SHA256[h.Platform.Arch]
 	if !ok {
@@ -89,19 +105,6 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
 	b.Dir(bundle.Dir{Path: conf, Owner: modules.RootOwner, Mode: 0o755})
-	b.Package("tpm-udev")
-	for _, f := range []struct {
-		name string
-		part bundle.Part
-	}{
-		{"devid.pem", bundle.Text(a.DevID.Certificate)},
-		{"devid.pub", bundle.Bytes(a.DevID.Public)},
-		{"devid.priv", bundle.Bytes(a.DevID.Private)},
-	} {
-		b.File(bundle.File{Path: conf + "/" + f.name, Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
-			Parts: []bundle.Part{f.part}})
-	}
-
 	c := agentConf{
 		TrustDomain:        a.Lab.TrustDomain,
 		ServerAddress:      a.Lab.Address(a.Lab.Server.Service),
@@ -109,6 +112,33 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 		TrustBundleURL:     a.Lab.Agent.TrustBundleURL,
 		AvailabilityTarget: a.Lab.Agent.AvailabilityTarget,
 	}
+	// The files the agent attests with, in conf.
+	type file struct {
+		name string
+		part bundle.Part
+	}
+	var files []file
+	if a.DevID != nil {
+		b.Package("tpm-udev")
+		files = append(files,
+			file{"devid.pem", bundle.Text(a.DevID.Certificate)},
+			file{"devid.pub", bundle.Bytes(a.DevID.Public)},
+			file{"devid.priv", bundle.Bytes(a.DevID.Private)},
+		)
+	} else {
+		fp, err := devid.Fingerprint([]byte(a.X509Pop))
+		if err != nil {
+			return fmt.Errorf("%s's x509pop certificate: %w", h.Name, err)
+		}
+		c.X509PopKey = devid.X509PopKey(fp)
+		c.X509PopCredential = "/run/credentials/" + unit + "/" + x509popCredential
+		files = append(files, file{"x509pop.pem", bundle.Text(a.X509Pop)})
+	}
+	for _, f := range files {
+		b.File(bundle.File{Path: conf + "/" + f.name, Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
+			Parts: []bundle.Part{f.part}})
+	}
+
 	for _, f := range []struct {
 		path, tmpl string
 		reloads    *bundle.Manager

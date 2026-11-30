@@ -122,5 +122,13 @@
     "selectors": [
       "systemd:id:systemd-journal-upload.service"
     ]
+  },
+  {
+    "id": "hl-host-relay-journal-upload",
+    "spiffeID": "spiffe://example.com/host/relay/journal-upload",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/80edbd08a5f707278a6100b9499693e49cd06a51",
+    "selectors": [
+      "systemd:id:systemd-journal-upload.service"
+    ]
   }
 ]

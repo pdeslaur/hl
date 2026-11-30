@@ -32,7 +32,6 @@ hl apply pocketid homepage jellyfin paperless
 
 ## Not built yet
 
-- `x509pop` (04.2).
 - `mtls.calls` derived from the callee (04.3).
 - `sso`, and `https.auth` neutral across proxies (04.4).
 - `keybroker` and `spire-entries` built in this repository (04.5).

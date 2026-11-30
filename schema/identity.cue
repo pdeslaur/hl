@@ -68,15 +68,28 @@ package schema
 
 // #HostIdentity is how a host's SPIRE agent attests to the server.
 #HostIdentity: {
-	// A DevID made in the host's TPM by `hl host devid`: its certificate,
-	// listed in the server's DevID bundle, and the key's blobs, which only
-	// that TPM can load.
-	devid?: {
-		certificate: string
-		public:      bytes
-		private:     bytes
+	// tpm_devid proves the host by a key in its TPM; x509pop, for a host
+	// without one, by a key on its disk, which never leaves it.
+	attest: *"tpm_devid" | "x509pop"
+	if attest == "tpm_devid" {
+		// A DevID made in the host's TPM by `hl host devid`: its certificate,
+		// listed in the server's DevID bundle, and the key's blobs, which only
+		// that TPM can load.
+		devid?: {
+			certificate: string
+			public:      bytes
+			private:     bytes
+		}
+		x509pop?: _|_
 	}
-	// The certificate of a DevID replacing devid, made by `hl host devid`
+	if attest == "x509pop" {
+		// The certificate `hl host devid` had the host sign for itself with a
+		// key it made, listed in the server's x509pop bundle.
+		x509pop?: certificate: string
+		devid?: _|_
+	}
+
+	// The certificate replacing the host's, made by `hl host devid --next`
 	// before the host attests with it: the server accepts both.
 	next?: certificate: string
 }

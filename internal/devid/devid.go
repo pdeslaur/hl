@@ -25,6 +25,9 @@ import (
 // Request names the DevID to make.
 type Request struct {
 	CommonName string `json:"commonName"`
+	// X509Pop makes a key on disk for x509pop instead, on a host without a
+	// TPM.
+	X509Pop bool `json:"x509pop,omitempty"`
 }
 
 // Credential is what SPIRE's agent needs to attest with a DevID.
@@ -33,9 +36,9 @@ type Credential struct {
 	Certificate []byte `json:"certificate"`
 	// Public and Private are the key's public area and its private part,
 	// encrypted to the TPM's storage root key: the agent loads them, and they
-	// are useless with any other TPM.
-	Public  []byte `json:"public"`
-	Private []byte `json:"private"`
+	// are useless with any other TPM. An x509pop certificate has neither.
+	Public  []byte `json:"public,omitempty"`
+	Private []byte `json:"private,omitempty"`
 }
 
 // NotAfter is RFC 5280's "no well-defined expiration date": the server checks

@@ -223,6 +223,13 @@
       "contents": "files/home/spire-server/.config/server.conf"
     },
     {
+      "path": "/home/spire-server/.config/x509pop.pem",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "unit": "spire-server-pod.service",
+      "contents": "files/home/spire-server/.config/x509pop.pem"
+    },
+    {
       "path": "/home/spire-server/.config/containers/systemd/spire-server.pod",
       "owner": "spire-server:spire-server",
       "mode": "0644",

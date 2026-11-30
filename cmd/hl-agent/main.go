@@ -141,6 +141,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		if err := json.NewDecoder(stdin).Decode(&r); err != nil {
 			return fmt.Errorf("decoding the DevID request: %w", err)
 		}
+		if r.X509Pop {
+			c, err := devid.ProvisionX509Pop(devid.X509PopDir, r)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(stdout).Encode(c)
+		}
 		tpm, err := tpm2.OpenTPM(tpmDevice)
 		if err != nil {
 			return fmt.Errorf("opening the TPM: %w", err)

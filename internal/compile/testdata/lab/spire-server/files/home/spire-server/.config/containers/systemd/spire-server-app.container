@@ -19,6 +19,7 @@ Volume=spire-server-admin.volume:/opt/spire/admin:z
 Volume=/home/spire-server/.config/server.conf:/opt/spire/conf/server/server.conf:ro,z
 Volume=/home/spire-server/.config/devid.pem:/opt/spire/conf/server/devid.pem:ro,z
 Volume=/home/spire-server/.config/ek.pem:/opt/spire/conf/server/ek.pem:ro,z
+Volume=/home/spire-server/.config/x509pop.pem:/opt/spire/conf/server/x509pop.pem:ro,z
 
 [Service]
 Restart=always

@@ -123,4 +123,9 @@ hosts: relay: {
 		// Viewers are in these countries alone.
 		allowCountries: ["ca", "us"]
 	}
+	// Its journal goes to the site's events API too, as relay's.
+	modules: "journal": journal.#Upload & {url: "https://www.example.org:9447/api/events"}
+	// Without a TPM, its agent attests with a key on its disk and the
+	// certificate it signed, spire/devid/relay.pem.
+	identity: attest: "x509pop"
 }
