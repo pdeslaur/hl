@@ -65,16 +65,10 @@ hosts: pi01: {
 	shims: ["lan"]
 	// A VLAN interface beyond its services', ready for the SPIRE server.
 	vlans: ["identity"]
-	// Its SPIRE agent attests with a DevID in its TPM.
-	identity: devid: {
-		certificate: _devid.pi01
-		public:      '\x00\x23\x00\x0b\x00\x04\x00\x72\x01'
-		private:     '\x00\x20\xca\xfe'
-	}
-	// Its DevID is being replaced, as after its TPM was cleared: its
-	// services' entries are repeated for both of its agent's IDs until it
-	// attests with the new one.
-	identity: next: certificate: _devid.pi01Next
+	// Its SPIRE agent attests with the DevID in its TPM that hl host devid
+	// made, read from spire/devid/pi01.*. It is being replaced, as after its
+	// TPM was cleared: spire/devid/pi01.next.pem repeats its services'
+	// entries for both of its agent's IDs until it attests with the new one.
 	modules: {
 		// Its journal goes to the site's events API, which takes it as pi01's.
 		"journal": journal.#Upload & {url: "https://www.example.org:9445/api/events"}
@@ -92,6 +86,7 @@ hosts: pi02: {
 	link: "end0"
 	// A VLAN interface beyond its services', ready for the media service.
 	vlans: ["vpn"]
+	// A DevID set in the spec, rather than read from spire/devid.
 	identity: devid: {
 		certificate: _devid.pi02
 		public:      '\x00\x23\x00\x0b\x00\x04\x00\x72'

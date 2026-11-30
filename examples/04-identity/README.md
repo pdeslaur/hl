@@ -32,7 +32,7 @@ hl apply pocketid homepage jellyfin paperless
 
 ## Not built yet
 
-- DevIDs read by convention, and `x509pop` (04.2). Where the x509pop CA's key lives is still to settle.
+- `x509pop` (04.2).
 - `mtls.calls` derived from the callee (04.3).
 - `sso`, and `https.auth` neutral across proxies (04.4).
 - `keybroker` and `spire-entries` built in this repository (04.5).

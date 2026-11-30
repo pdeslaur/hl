@@ -15,6 +15,11 @@ package schema
 	// releases. Agents may lag the server by one minor version: upgrade the
 	// server first.
 	version: =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
+	// Where `hl host devid` writes hosts' DevIDs, under the spec: hl reads
+	// <host>.pem, .pub and .priv as hosts.<host>.identity.devid, and
+	// <host>.next.pem, a DevID replacing it, as identity.next, for hosts
+	// setting neither.
+	devidDir: *"spire/devid" | string
 	// The server, which hl fills in as the service named service: the
 	// server's container, a reconciler applying the registration entries of
 	// the lab's services and hosts' units, and the key broker. The service
