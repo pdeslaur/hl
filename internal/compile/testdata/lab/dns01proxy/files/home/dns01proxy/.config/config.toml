@@ -14,4 +14,4 @@ allow_domains = ["pi01.example.com"]
 [[accounts]]
 user_id = "pi02"
 password = "«op op://Lab/Secrets/DNS01_PROXY_KEY hmac:pi02 bcrypt»"
-allow_domains = ["pi02.example.com", "cockpit.example.com"]
+allow_domains = ["pi02.example.com", "console.example.com"]

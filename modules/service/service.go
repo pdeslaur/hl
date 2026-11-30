@@ -16,8 +16,8 @@ import (
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/https"
-	"github.com/pdeslaur/hl/modules/netns"
-	"github.com/pdeslaur/hl/modules/spire"
+	"github.com/pdeslaur/hl/modules/service/netns"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 

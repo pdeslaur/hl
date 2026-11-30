@@ -5,10 +5,10 @@ import (
 
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/netns"
-	"github.com/pdeslaur/hl/modules/podman"
-	"github.com/pdeslaur/hl/modules/registry"
-	"github.com/pdeslaur/hl/modules/restic"
+	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/service/netns"
+	"github.com/pdeslaur/hl/modules/service/podman"
+	"github.com/pdeslaur/hl/modules/standard"
 )
 
 // instance is a host module to render, by the name it renders as.
@@ -29,7 +29,7 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 	h := s.Hosts[host]
 	var reqs []request
 	for _, name := range h.Services {
-		m, err := registry.Modules.Decode(s.Services[name])
+		m, err := standard.Modules.Decode(s.Services[name])
 		if err != nil {
 			return nil, fmt.Errorf("service %s: %w", name, err)
 		}

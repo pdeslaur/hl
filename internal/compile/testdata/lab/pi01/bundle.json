@@ -230,12 +230,6 @@
       "contents": "files/etc/chrony/chrony.conf"
     },
     {
-      "path": "/var/lib/lego/install-cert",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/var/lib/lego/install-cert"
-    },
-    {
       "path": "/etc/netplan/60-vlans.yaml",
       "owner": "root:root",
       "mode": "0600",

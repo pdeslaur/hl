@@ -7,17 +7,16 @@ import (
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/bastions/oci"
 	"github.com/pdeslaur/hl/schema"
-	"github.com/pdeslaur/hl/modules/chrony"
-	"github.com/pdeslaur/hl/modules/cockpit"
-	"github.com/pdeslaur/hl/modules/forwarder"
-	"github.com/pdeslaur/hl/modules/jetkvm"
-	"github.com/pdeslaur/hl/modules/journal"
-	"github.com/pdeslaur/hl/modules/lego"
-	"github.com/pdeslaur/hl/modules/netplan"
-	"github.com/pdeslaur/hl/modules/networkmanager"
-	"github.com/pdeslaur/hl/modules/nfs"
-	"github.com/pdeslaur/hl/modules/spire"
-	"github.com/pdeslaur/hl/modules/sshd"
+	"github.com/pdeslaur/hl/modules/time/chrony"
+	"github.com/pdeslaur/hl/modules/edge/wireguard"
+	"github.com/pdeslaur/hl/modules/devices/jetkvm"
+	"github.com/pdeslaur/hl/modules/logs/journal"
+	"github.com/pdeslaur/hl/modules/certs/lego"
+	"github.com/pdeslaur/hl/modules/network/netplan"
+	"github.com/pdeslaur/hl/modules/network/networkmanager"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
 
 // The lab's hosts, networks and services, with hl's fleet-wide checks.
@@ -59,9 +58,7 @@ for name in ["pi01", "pi02"] {
 				email:   _acme.email
 				dns01proxy: _acme.dns01proxy & {user: name}
 				release:    _legoARM64
-				deployHook: modules.tls.hook
 			}
-			tls: cockpit.#TLS & {domain: hosts[name].cert.domains[0]}
 			// chrony's config at Ubuntu's path on pi01, openSUSE's on pi02.
 			time: chrony.#Chrony & {servers: ["time.example.com"]}
 			// sshd at Ubuntu's unit name on pi01, openSUSE's on pi02.
@@ -114,7 +111,7 @@ hosts: pi02: {
 	// systemd's name for a Pi's ethernet, from its device tree.
 	link: "end0"
 	// A certificate with more than one domain.
-	cert: domains: ["pi02.example.com", "cockpit.example.com"]
+	cert: domains: ["pi02.example.com", "console.example.com"]
 	modules: {
 		vlans: networkmanager.#NetworkManager & {
 			vlans: [for n in networks if n.macvlan.vlan != _|_ {
@@ -162,7 +159,7 @@ hosts: relay: {
 			region: "us-ashburn-1"
 		}
 	}
-	modules: "forwarder": forwarder.#Forwarder & {
+	modules: "forwarder": wireguard.#Forwarder & {
 		publicKey: "WIAVJVKsQ2xTzD4BA0K1GtBOFMGkdktNDCVfRHh4mx0="
 		endpoint:  "203.0.113.10"
 		ports: tcp: "443": "media"

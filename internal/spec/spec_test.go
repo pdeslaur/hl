@@ -54,7 +54,7 @@ func TestLoadLab(t *testing.T) {
 	if err := json.Unmarshal(console.Modules["lego"], &lego); err != nil {
 		t.Fatal(err)
 	}
-	if lego.Module != "lego" || lego.Home != "/userdata/lego" || lego.DeployHook != "/userdata/lego/install-cert" ||
+	if lego.Module != "certs.lego" || lego.Home != "/userdata/lego" || lego.DeployHook != "/userdata/lego/install-cert" ||
 		lego.DNS01Proxy.User != "console" || strings.Join(lego.Domains, ",") != "console.example.com" {
 		t.Errorf("lego = %+v", lego)
 	}

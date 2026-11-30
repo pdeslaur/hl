@@ -16,7 +16,7 @@ import (
 	"github.com/pdeslaur/hl/internal/compile"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
-	"github.com/pdeslaur/hl/modules/restic"
+	"github.com/pdeslaur/hl/modules/backup/restic"
 )
 
 func moveCmd(cfg *config) *cobra.Command {

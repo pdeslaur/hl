@@ -249,12 +249,6 @@
       "contents": "files/etc/chrony.conf"
     },
     {
-      "path": "/var/lib/lego/install-cert",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/var/lib/lego/install-cert"
-    },
-    {
       "path": "/etc/NetworkManager/system-connections/end0.10.nmconnection",
       "owner": "root:root",
       "mode": "0600",
