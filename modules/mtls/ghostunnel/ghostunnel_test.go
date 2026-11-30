@@ -1,0 +1,57 @@
+package ghostunnel
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/mtls"
+	"github.com/pdeslaur/hl/pod"
+)
+
+// TestExtend checks the sidecars: a server for the callers allowed
+// everything, one for each limited caller, forwarding to its listener on
+// the proxy, and a client for each call.
+func TestExtend(t *testing.T) {
+	m := &mtls.MTLS{
+		Port: 9443, Target: 8080,
+		Callers: map[string]mtls.Caller{
+			"a": {ID: "spiffe://td/svc/a"},
+			"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}},
+		},
+		Calls: map[string]mtls.Call{"b": {LocalPort: 19000, Address: "b.example:9443", SPIFFEID: "spiffe://td/svc/b"}},
+	}
+	p := &pod.Pod{Name: "svc"}
+	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
+	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc"}, m, p, b); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"svc-mtls":   "server --listen 0.0.0.0:9443 --target 127.0.0.1:8080 --allow-uri spiffe://td/svc/a --use-workload-api-addr unix:///run/spire/agent/public/api.sock",
+		"svc-mtls-g": "server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://td/svc/g ",
+		"svc-mtls-b": "client --listen 127.0.0.1:19000 --target b.example:9443 --verify-uri spiffe://td/svc/b ",
+	} {
+		c := p.Container(name)
+		if c == nil {
+			t.Errorf("no container %s", name)
+			continue
+		}
+		if !strings.HasPrefix(c.Exec, want) || c.Image != "x.io/ghostunnel" {
+			t.Errorf("%s: image %s, exec %q, want %q...", name, c.Image, c.Exec, want)
+		}
+	}
+}
+
+// TestExtendRefusesAClash checks that a container of the service can't take
+// a sidecar's name.
+func TestExtendRefusesAClash(t *testing.T) {
+	m := &mtls.MTLS{Calls: map[string]mtls.Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}}
+	p := &pod.Pod{Name: "svc"}
+	p.Add(&pod.Container{Name: "svc-mtls-b", Image: "x.io/a"})
+	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
+	err := (&Ghostunnel{}).Extend(modules.Service{Name: "svc"}, m, p, b)
+	if err == nil || !strings.Contains(err.Error(), "container mtls-b has the name of a ghostunnel sidecar") {
+		t.Errorf("err = %v", err)
+	}
+}

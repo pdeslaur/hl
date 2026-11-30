@@ -45,14 +45,11 @@ type Service struct {
 	// NetworkService the root unit creating its macvlan in it; empty on
 	// another network.
 	NetNS, NetworkService string
-	// Spiffe reports whether the service fetches SVIDs from its host's SPIRE
-	// agent.
+	// Spiffe reports whether the service has a SPIFFE ID, which its
+	// workloadidentity gives it.
 	Spiffe bool
 	// CloudflareSTS is the broker its sidecars act through, if it sets one.
 	CloudflareSTS *CloudflareSTS
-	// Limited are the service's mTLS callers limited to some requests, which
-	// its proxy serves.
-	Limited []Limited
 	// Facets are the service's facets, which a facet finds others among
 	// with Find.
 	Facets []Facet
@@ -62,26 +59,6 @@ type Service struct {
 type CloudflareSTS struct {
 	URL      string `json:"url"`
 	SPIFFEID string `json:"spiffeID"`
-}
-
-// Limited is an mTLS caller limited to some requests: a sidecar terminates
-// its mTLS and forwards to the proxy on 127.0.0.1:Listen, which lets through
-// only its requests to Target.
-type Limited struct {
-	Caller         string
-	Listen, Target int
-	// Get are the paths it may GET; Requests, the requests it may make.
-	Get      []string
-	Requests []Request
-	// Query replaces each request's query string, when set.
-	Query       map[string]string
-	DropHeaders []string
-}
-
-// Request is a method and a path pattern.
-type Request struct {
-	Method string `json:"method"`
-	Path   string `json:"path"`
 }
 
 // Find returns the first of facets implementing T, or whose implementation
@@ -103,13 +80,13 @@ func Find[T any](facets []Facet) (T, bool) {
 }
 
 // Broker returns the cloudflare-sts broker the service's sidecars act
-// through, which needs spiffe.
+// through, which needs workloadidentity.
 func (s Service) Broker() (*CloudflareSTS, error) {
 	if s.CloudflareSTS == nil {
 		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, edge or smtp acts through")
 	}
 	if !s.Spiffe {
-		return nil, fmt.Errorf("sets no spiffe, which its https, edge or smtp acts through cloudflare-sts with")
+		return nil, fmt.Errorf("sets no workloadidentity, which its https, edge or smtp acts through cloudflare-sts with")
 	}
 	return s.CloudflareSTS, nil
 }

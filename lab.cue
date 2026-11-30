@@ -33,6 +33,7 @@ import (
 		if S.network != _|_ {net: _networks[S.network]}
 	})
 	let _sidecars = sidecars
+
 	let _networks = networks
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
@@ -53,7 +54,7 @@ import (
 
 	// A host's shims are on the lab's untagged macvlan networks.
 	_shims: {for h, v in hosts for n in v.shims {"\(h).\(n)": {
-		macvlan:  networks[n].macvlan & {}
+		macvlan: networks[n].macvlan & {}
 		untagged: (networks[n].macvlan.vlan == _|_) & true
 	}}}
 
@@ -65,11 +66,11 @@ import (
 	}
 
 	// Both ends declare each mTLS edge: the callee's mtls.callers and the
-	// caller's calls. A caller that isn't a service is a host.
-	_callers: {for n, s in services if s.mtls != _|_ {
+	// caller's mtls.calls. A caller that isn't a service is a host.
+	_callers: {for n, s in services if s.mtls.callers != _|_ {
 		(n): [for c, _ in s.mtls.callers {c}]
 	}}
-	_mtlsCallers: {for n, cs in _callers for c in cs if services[c] != _|_ {"\(c)->\(n)": services[c].calls[n]}}
+	_mtlsCallers: {for n, cs in _callers for c in cs if services[c] != _|_ {"\(c)->\(n)": services[c].mtls.calls[n]}}
 	_mtlsHostCallers: {for n, cs in _callers for c in cs if services[c] == _|_ {"\(c)->\(n)": hosts[c]}}
-	_mtlsCalls: {for n, s in services if s.calls != _|_ for c, _ in s.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
+	_mtlsCalls: {for n, s in services if s.mtls.calls != _|_ for c, _ in s.mtls.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
 }

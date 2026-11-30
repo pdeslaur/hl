@@ -28,6 +28,9 @@ import (
 	_ "github.com/pdeslaur/hl/modules/https/caddy"
 	_ "github.com/pdeslaur/hl/modules/mesh"
 	_ "github.com/pdeslaur/hl/modules/mesh/tailscale"
+	_ "github.com/pdeslaur/hl/modules/mtls"
+	_ "github.com/pdeslaur/hl/modules/mtls/ghostunnel"
+	_ "github.com/pdeslaur/hl/modules/workloadidentity"
 )
 
 // Modules is every host module hl ships.

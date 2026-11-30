@@ -21,14 +21,18 @@ services: [Name=string]: {
 		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Name)"
 	}
 	https?: auth?: issuer: _pocketid.issuer
+	// SPIRE gives services their identities, and ghostunnel carries their
+	// mTLS, from a mirror.
+	workloadidentity?: spire: {}
+	mtls?: ghostunnel: image: "mirror.example.com/ghostunnel:latest"
 	// The IDs of mTLS callers that are services, and where callees are:
 	// their DHCP names. A caller reaches a callee on the callee's own port,
 	// or on its own if the callee limits it to get or requests. A caller
 	// that's a host's unit sets its own ID.
-	mtls?: callers: [C=string]: {
+	mtls?: callers?: [C=string]: {
 		if hosts[C] == _|_ {id: "spiffe://\(_spire.trustDomain)/svc/\(C)"}
 	}
-	calls: [Callee=string]: {
+	mtls?: calls?: [Callee=string]: {
 		let m = services[Callee].mtls
 
 		// The target the callee forwards to, the caller's own if it sets one.

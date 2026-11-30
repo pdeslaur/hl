@@ -9,8 +9,6 @@ package schema
 #Sidecars: {
 	// Sends a service's email through cloudflare-sts.
 	smtpRelay: *"ghcr.io/pdeslaur/smtp-relay:latest" | #Image
-	// The mTLS tunnels between services.
-	ghostunnel: *"ghcr.io/pdeslaur/ghostunnel:latest" | #Image
 	// Fetches a service's derived secrets.
 	keybroker: *"ghcr.io/pdeslaur/keybroker:latest" | #Image
 	// Relays a service's Matrix messages.

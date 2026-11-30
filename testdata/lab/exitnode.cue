@@ -8,7 +8,7 @@ services: exitnode: {
 	host:    "pi02"
 	uid:     2003
 	network: "dmz"
-	calls: {
+	mtls: calls: {
 		site: {}
 		media: {}
 	}

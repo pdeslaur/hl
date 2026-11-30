@@ -67,7 +67,7 @@ _entries: spire.#Entries & {
 	"services": {for n, s in services {(n): {
 		host: s.host
 		uid:  s.uid
-		if s.spiffe != _|_ {spiffe: s.spiffe}
+		if s.workloadidentity != _|_ {workloadidentity: s.workloadidentity}
 		if s.backup.restic.offsite != _|_ {offsite: {}}
 	}}}
 }

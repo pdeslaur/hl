@@ -1,0 +1,211 @@
+package mtls
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/https"
+	"github.com/pdeslaur/hl/pod"
+)
+
+// impl records what Extend was given.
+type impl struct{ got *MTLS }
+
+func (i *impl) Extend(_ modules.Service, m *MTLS, _ *pod.Pod, _ *modules.Builder) error {
+	i.got = m
+	return nil
+}
+
+func init() {
+	modules.Register("mtls.test", func() any { return new(impl) })
+}
+
+func extend(t *testing.T, m *MTLS, facets ...modules.Facet) (*pod.Pod, error) {
+	t.Helper()
+	if m.Impl == nil {
+		m.Impl = &impl{}
+	}
+	s := modules.Service{Name: "svc", Facets: append(facets, m)}
+	p := &pod.Pod{Name: "svc"}
+	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
+	return p, m.Extend(s, p, b)
+}
+
+// web is an https facet serving on port.
+func web(port int) *https.HTTPS {
+	return &https.HTTPS{Port: port, Domains: []string{"svc.example"}}
+}
+
+func caller(id string) Caller { return Caller{ID: "spiffe://td/svc/" + id} }
+
+func get(id string, port int) Caller {
+	return Caller{ID: "spiffe://td/svc/" + id, Port: port, Get: []string{"/ping"}}
+}
+
+func call(port int) Call {
+	return Call{LocalPort: port, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}
+}
+
+func TestExtendRefuses(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		m     *MTLS
+		https *https.HTTPS
+		want  string
+	}{{
+		name: "neither callers nor calls",
+		m:    &MTLS{},
+		want: "mtls sets neither callers nor calls",
+	}, {
+		name: "a port without callers",
+		m:    &MTLS{Port: 9443, Target: 8080, Calls: map[string]Call{"b": call(19000)}},
+		want: "port or target without callers",
+	}, {
+		name: "callers without a target",
+		m:    &MTLS{Port: 9443, Callers: map[string]Caller{"a": caller("a")}},
+		want: "mtls.target is unset",
+	}, {
+		name: "to itself",
+		m:    &MTLS{Port: 9443, Target: 9443, Callers: map[string]Caller{"a": caller("a")}},
+		want: "forwards port 9443 to itself",
+	}, {
+		name:  "on the app's port",
+		m:     &MTLS{Port: 8080, Target: 9000, Callers: map[string]Caller{"a": caller("a")}},
+		https: web(8080),
+		want:  "mtls.port is port 8080, which https.port uses",
+	}, {
+		name: "a call on the mtls port",
+		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a")}, Calls: map[string]Call{"b": call(9443)}},
+		want: "mtls.calls.b.localPort is port 9443, which mtls.port uses",
+	}, {
+		name: "a call on the app's port",
+		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a")}, Calls: map[string]Call{"b": call(8080)}},
+		want: "mtls.calls.b.localPort is port 8080, which mtls.target uses",
+	}, {
+		name: "get without https",
+		m:    &MTLS{Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}},
+		want: "mtls.callers.g sets get, which needs https",
+	}, {
+		name:  "get without a port",
+		m:     &MTLS{Target: 8080, Callers: map[string]Caller{"g": get("g", 0)}},
+		https: web(8080),
+		want:  "mtls.callers.g sets get without a port",
+	}, {
+		name: "a port without get or requests",
+		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Port: 9444}}},
+		want: "mtls.callers.a sets a port without get or requests",
+	}, {
+		name: "a target without get or requests",
+		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Target: 8081}}},
+		want: "mtls.callers.a sets a target without get or requests",
+	}, {
+		name: "requests without https",
+		m:    &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}}}},
+		want: "mtls.callers.r sets requests, which needs https",
+	}, {
+		name:  "requests without a port",
+		m:     &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Requests: []Request{{Method: "POST", Path: "/up/*"}}}}},
+		https: web(8080),
+		want:  "mtls.callers.r sets requests without a port",
+	}, {
+		name:  "both get and requests",
+		m:     &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/svc/r", Port: 9444, Get: []string{"/ping"}, Requests: []Request{{Method: "POST", Path: "/up/*"}}}}},
+		https: web(8080),
+		want:  "mtls.callers.r sets both get and requests",
+	}, {
+		name:  "query without requests",
+		m:     &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}, Query: map[string]string{"a": "b"}}}},
+		https: web(8080),
+		want:  "mtls.callers.g sets query or dropHeaders without requests",
+	}, {
+		name: "dropHeaders without requests",
+		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", DropHeaders: []string{"X-*"}}}},
+		want: "mtls.callers.a sets query or dropHeaders without requests",
+	}, {
+		name: "callers allowed everything without a port",
+		m:    &MTLS{Target: 8080, Callers: map[string]Caller{"a": caller("a")}},
+		want: "mtls.port is unset",
+	}, {
+		name:  "a port without callers allowed everything",
+		m:     &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}},
+		https: web(8080),
+		want:  "mtls.port is set, but every caller sets get or requests",
+	}, {
+		name:  "get on the mtls port",
+		m:     &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a"), "g": get("g", 9443)}},
+		https: web(8080),
+		want:  "mtls.callers.g.port is port 9443, which mtls.port uses",
+	}, {
+		name:  "the app on the get listener",
+		m:     &MTLS{Target: 2020, Callers: map[string]Caller{"g": get("g", 9444)}},
+		https: web(2020),
+		want:  "is port 2020, which https.port uses",
+	}, {
+		name:  "a call to a limited caller",
+		m:     &MTLS{Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}, Calls: map[string]Call{"g": call(19000)}},
+		https: web(8080),
+		want:  "mtls calls g, which mtls.callers limits to get",
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var facets []modules.Facet
+			if tc.https != nil {
+				facets = append(facets, tc.https)
+			}
+			if _, err := extend(t, tc.m, facets...); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestExtend checks what the implementation is given, the callers it serves
+// and the limited ones the proxy serves, and the pod resolving callees.
+func TestExtend(t *testing.T) {
+	i := &impl{}
+	m := &MTLS{
+		Port: 9443, Target: 8080,
+		Callers: map[string]Caller{
+			"a": caller("a"),
+			"g": get("g", 9444),
+			"r": {ID: "spiffe://td/svc/r", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+		},
+		Calls: map[string]Call{"b": call(19000)},
+		Impl:  i,
+	}
+	p, err := extend(t, m, web(8080))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.got != m {
+		t.Errorf("implementation given %+v", i.got)
+	}
+	if got := m.Allowed(); len(got) != 1 || got[0] != "spiffe://td/svc/a" {
+		t.Errorf("allowed = %v", got)
+	}
+	l := m.Limited()
+	if len(l) != 2 || l[0].Caller != "g" || l[0].Listen != 2020 || l[0].Target != 8080 || l[0].Port != 9444 ||
+		l[1].Caller != "r" || l[1].Listen != 2021 || l[1].Target != 8081 || l[1].ID != "spiffe://td/svc/r" {
+		t.Errorf("limited = %+v", l)
+	}
+	if len(p.Keys) != 1 || p.Keys[0] != (pod.Line{Key: "AddHost", Value: "b:127.0.0.1"}) {
+		t.Errorf("pod keys = %v", p.Keys)
+	}
+}
+
+// TestDecode checks an mtls field: the shared options and its one
+// implementation, unknown fields rejected.
+func TestDecode(t *testing.T) {
+	var m MTLS
+	if err := json.Unmarshal([]byte(`{"target": 8080, "callers": {"a": {"id": "spiffe://td/svc/a"}}, "test": {}}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Impl.(*impl); !ok || m.Target != 8080 || len(m.Callers) != 1 {
+		t.Errorf("decoded %+v", m)
+	}
+	if err := json.Unmarshal([]byte(`{"targt": 8080, "test": {}}`), &m); err == nil || !strings.Contains(err.Error(), "targt") {
+		t.Errorf("err = %v, want the unknown field named", err)
+	}
+}

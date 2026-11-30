@@ -73,6 +73,9 @@ hosts: srv03: {
 
 services: [string]: {
 	timeZone: "America/New_York"
+	// SPIRE gives services their identities; ghostunnel carries their mTLS.
+	workloadidentity?: spire: {}
+	mtls?: ghostunnel: {}
 	backup: restic: {
 		repository: nfs: export: "/export/backups"
 		password: op: "op://Lab/Restic/password"
@@ -137,7 +140,7 @@ services: homepage: {
 	}
 	// A ghostunnel client on 127.0.0.1:9444, the port Jellyfin gives Homepage,
 	// dialing jellyfin.example.com and checking Jellyfin's SPIFFE ID.
-	calls: jellyfin: {}
+	mtls: calls: jellyfin: {}
 	files: {
 		"services.yaml": _ @embed(file=homepage/services.yaml, type=text)
 	}

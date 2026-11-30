@@ -21,7 +21,7 @@ services: dns01proxy: {
 		{text: "\"\nallow_domains = [\(strings.Join([for d in _dns01proxyAccounts[user] {"\"\(d)\""}], ", "))]\n"},
 	]}])
 	// Its cache's encryption key, which the key broker derives: a derived
-	// secret implies spiffe.
+	// secret implies workloadidentity.
 	secrets: {
 		// From hl's environment, not 1Password.
 		API_TOKEN: env: "DNS_API_TOKEN"

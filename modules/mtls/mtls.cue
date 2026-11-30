@@ -1,0 +1,60 @@
+package mtls
+
+// #MTLS is what every mTLS implementation shares: the service calls and is
+// called by others over mutual TLS, each end authenticated by its SPIFFE
+// ID. A service's mtls field adds one key naming the implementation, such
+// as ghostunnel. Implies workloadidentity.
+//
+// callers are the services allowed to call this one, by name, each listing
+// it in its calls: a listener on port authenticates them and forwards to
+// target on 127.0.0.1.
+//
+// A caller setting get is allowed only a GET of those paths: a listener of
+// its own on its port forwards to the service's https proxy, which sends
+// target that request alone, its path exactly one of get, without a query
+// or a body, and refuses anything else. Needs https, and the service can't
+// call that caller too. port is needed only for the callers without get.
+//
+// A caller setting requests instead is limited the same way, through its
+// own listener and port, to the requests matching one of them: its method,
+// and its path, exactly or, ending in *, by prefix. Their queries and
+// bodies pass, unless query is set: it replaces every request's query
+// string, so a caller can't add arguments of its own. dropHeaders removes
+// request headers by name, or by prefix ending in *, before the request
+// reaches target. A caller setting get or requests can set a target of its
+// own, which the proxy sends its requests to instead, like a second
+// listener of the app's for it alone. A caller that isn't a service, such
+// as a host's unit, sets its own id.
+//
+// calls are the services this one calls, by name, each listing it in its
+// callers: a client for each listens on 127.0.0.1:localPort and connects to
+// address, accepting only spiffeID, and the pod resolves the callee's name
+// to 127.0.0.1, so the app calls http://<callee>:<localPort>. The spec
+// derives address and spiffeID, and defaults localPort to the target the
+// callee forwards to: the caller's own, or its target.
+#MTLS: {
+	port?:   int & >=1024 & <65536
+	target?: int & >0 & <65536
+	callers?: [string]: {
+		// The caller's SPIFFE ID, which the spec derives.
+		id:      =~"^spiffe://"
+		port?:   int & >=1024 & <65536
+		target?: int & >0 & <65536
+		get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
+		requests?: [#Request, ...#Request]
+		query?: [=~"^[A-Za-z0-9_.-]+$"]: string
+		dropHeaders?: [=~"^[A-Za-z0-9-]+\\*?$", ...=~"^[A-Za-z0-9-]+\\*?$"]
+	}
+	calls?: [string]: {
+		localPort: int & >=1024 & <65536
+		address:   =~":[0-9]+$"
+		spiffeID:  =~"^spiffe://"
+	}
+}
+
+// #Request is a request an mTLS caller is allowed: its method, and its path,
+// exactly or, ending in *, by prefix.
+#Request: {
+	method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+	path:   =~"^/[A-Za-z0-9/._-]*\\*?$"
+}

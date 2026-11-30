@@ -14,6 +14,10 @@ import (
 	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/https/caddy"
+	"github.com/pdeslaur/hl/modules/mtls"
+	"github.com/pdeslaur/hl/modules/mtls/ghostunnel"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -31,17 +35,32 @@ func renderService(t *testing.T, s *Service) error {
 	return mb.Err()
 }
 
+// identity gives s a workload identity, unless it has one.
+func identity(s *Service) {
+	if !s.spiffe() {
+		s.Facets = append(s.Facets, &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}})
+	}
+}
+
+// noIdentity takes s's workload identity away.
+func noIdentity(s *Service) {
+	s.Facets = slices.DeleteFunc(s.Facets, func(f modules.Facet) bool {
+		_, ok := f.(*workloadidentity.WorkloadIdentity)
+		return ok
+	})
+}
+
 // derive adds a derived secret, and what derived secrets need, to s.
 func derive(s *Service, name string, secret PodmanSecret) {
 	s.Secrets = map[string]PodmanSecret{name: secret}
-	s.Spiffe = &Spiffe{}
+	identity(s)
 	s.Keybroker = &Keybroker{URL: "https://broker:8443", SPIFFEID: "spiffe://td/svc/broker"}
 }
 
 // cloudflareSTS adds what the sidecars acting through cloudflare-sts need to
 // s.
 func cloudflareSTS(s *Service) {
-	s.Spiffe = &Spiffe{}
+	identity(s)
 	s.CloudflareSTS = &CloudflareSTS{URL: "https://cloudflare-sts.example", SPIFFEID: "spiffe://td/svc/svc"}
 }
 
@@ -69,19 +88,19 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: `reloads "app", which sets no reloadSignal`,
 	}, {
-		name: "workload API without spiffe",
+		name: "workload API without workloadidentity",
 		edit: func(s *Service) {
-			s.Spiffe = nil
+			noIdentity(s)
 			s.Containers["app"] = Container{Image: "x.io/a", WorkloadAPI: true}
 		},
-		want: "uses the Workload API, but svc sets no spiffe",
+		want: "uses the Workload API, but svc sets no workloadidentity",
 	}, {
-		name: "JWT-SVID without spiffe",
+		name: "JWT-SVID without workloadidentity",
 		edit: func(s *Service) {
-			s.Spiffe = nil
+			noIdentity(s)
 			s.Containers["app"] = Container{Image: "x.io/a", JWTSVID: &JWTSVID{Audience: "aud", Path: "/run/token"}}
 		},
-		want: "sets jwtSVID, but svc sets no spiffe",
+		want: "sets jwtSVID, but svc sets no workloadidentity",
 	}, {
 		name: "unknown secret",
 		edit: func(s *Service) {
@@ -96,12 +115,12 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "routes would bypass auth",
 	}, {
-		name: "https without spiffe",
+		name: "https without workloadidentity",
 		edit: func(s *Service) {
-			s.Spiffe = nil
+			noIdentity(s)
 			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 80, Domains: []string{"svc.example"}})
 		},
-		want: "sets no spiffe, which its https",
+		want: "sets no workloadidentity, which its https",
 	}, {
 		name: "https without cloudflareSTS",
 		edit: func(s *Service) {
@@ -122,137 +141,10 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "hmac is unset",
 	}, {
-		name: "mtls without callers",
-		edit: func(s *Service) { s.MTLS = &MTLS{Port: 9443, Target: 8080} },
-		want: "allows no callers",
-	}, {
-		name: "mtls to itself",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 9443, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
-		},
-		want: "forwards port 9443 to itself",
-	}, {
-		name: "mtls on the app's port",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Port: 8080, Target: 9000, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
-		},
-		want: "mtls.port is port 8080, which https.port uses",
-	}, {
-		name: "call on mtls port",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
-			s.Calls = map[string]Call{"b": {LocalPort: 9443, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
-		},
-		want: "calls.b.localPort is port 9443, which mtls.port uses",
-	}, {
-		name: "call on the app's port",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
-			s.Calls = map[string]Call{"b": {LocalPort: 8080, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
-		},
-		want: "calls.b.localPort is port 8080, which mtls.target uses",
-	}, {
-		name: "get without https",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
-		},
-		want: "mtls.callers.g sets get, which needs https",
-	}, {
-		name: "get without a port",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Get: []string{"/ping"}}}}
-		},
-		want: "mtls.callers.g sets get without a port",
-	}, {
-		name: "port without get",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Port: 9444}}}
-		},
-		want: "mtls.callers.a sets a port without get or requests",
-	}, {
-		name: "target without get",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Target: 8081}}}
-		},
-		want: "mtls.callers.a sets a target without get or requests",
-	}, {
-		name: "requests without https",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}}}}
-		},
-		want: "mtls.callers.r sets requests, which needs https",
-	}, {
-		name: "requests without a port",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Requests: []Request{{Method: "POST", Path: "/up/*"}}}}}
-		},
-		want: "mtls.callers.r sets requests without a port",
-	}, {
-		name: "get and requests",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/svc/r", Port: 9444, Get: []string{"/ping"}, Requests: []Request{{Method: "POST", Path: "/up/*"}}}}}
-		},
-		want: "mtls.callers.r sets both get and requests",
-	}, {
-		name: "query without requests",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}, Query: map[string]string{"a": "b"}}}}
-		},
-		want: "mtls.callers.g sets query or dropHeaders without requests",
-	}, {
-		name: "dropHeaders on a full caller",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", DropHeaders: []string{"X-*"}}}}
-		},
-		want: "mtls.callers.a sets query or dropHeaders without requests",
-	}, {
-		name: "full callers without a port",
-		edit: func(s *Service) {
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
-		},
-		want: "mtls.port is unset",
-	}, {
-		name: "port without full callers",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
-		},
-		want: "mtls.port is set, but every caller sets get or requests",
-	}, {
-		name: "get on the mtls port",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{
-				"a": {ID: "spiffe://td/svc/a"},
-				"g": {ID: "spiffe://td/svc/g", Port: 9443, Get: []string{"/ping"}},
-			}}
-		},
-		want: "mtls.callers.g.port is port 9443, which mtls.port uses",
-	}, {
-		name: "app on the get listener",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 2020, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Target: 2020, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
-		},
-		want: "is port 2020, which https.port uses",
-	}, {
-		name: "call to a limited caller",
-		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
-			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
-			s.Calls = map[string]Call{"g": {LocalPort: 19000, Address: "g:9443", SPIFFEID: "spiffe://td/svc/g"}}
-		},
-		want: "both sidecars would be mtls-g",
-	}, {
 		name: "container named as a sidecar",
 		edit: func(s *Service) {
 			s.Containers["mtls-b"] = Container{Image: "x.io/a"}
-			s.Calls = map[string]Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}
+			s.Facets = append(s.Facets, &mtls.MTLS{Calls: map[string]mtls.Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}, Impl: &ghostunnel.Ghostunnel{}})
 		},
 		want: "container mtls-b has the name of a ghostunnel sidecar",
 	}, {
@@ -278,13 +170,13 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "sets no cloudflareSTS",
 	}, {
-		name: "tunnel id without spiffe",
+		name: "tunnel id without workloadidentity",
 		edit: func(s *Service) {
 			cloudflareSTS(s)
-			s.Spiffe = nil
+			noIdentity(s)
 			s.Facets = append(s.Facets, &edge.Edge{Domains: []string{"svc.example"}, Impl: &cloudflared.Cloudflared{ID: "00000000-0000-4000-8000-000000000001", Port: 8080}})
 		},
-		want: "sets no spiffe",
+		want: "sets no workloadidentity",
 	}, {
 		name: "derived secret mounted",
 		edit: func(s *Service) {
@@ -369,7 +261,7 @@ func TestNetworkFitsOptions(t *testing.T) {
 		want: "https needs a macvlan network",
 	}, {
 		name: "mtls on the default network",
-		edit: func(s *Service) { s.MTLS = &MTLS{} },
+		edit: func(s *Service) { s.Facets = append(s.Facets, &mtls.MTLS{}) },
 		want: "mtls needs a macvlan network",
 	}, {
 		name: "credentials on the default network",
@@ -475,10 +367,10 @@ func TestHostNetwork(t *testing.T) {
 	}
 }
 
-// TestHTTPSWithoutSpiffe checks that a service answering challenges with a
-// Cloudflare token needs no SPIFFE: Caddy gets the token as a podman secret
-// and no Workload API.
-func TestHTTPSWithoutSpiffe(t *testing.T) {
+// TestHTTPSWithoutWorkloadIdentity checks that a service answering
+// challenges with a Cloudflare token needs no SPIFFE: Caddy gets the token as
+// a podman secret and no Workload API.
+func TestHTTPSWithoutWorkloadIdentity(t *testing.T) {
 	s := &Service{
 		Name: "svc", UID: 2099,
 		Network:    "lan",
@@ -507,7 +399,7 @@ func TestHTTPSWithoutSpiffe(t *testing.T) {
 		}
 	}
 	if strings.Contains(proxy, "spire") || strings.Contains(proxy, "SPIFFE_ENDPOINT_SOCKET") {
-		t.Errorf("proxy reaches the Workload API without spiffe:\n%s", proxy)
+		t.Errorf("proxy reaches the Workload API without workloadidentity:\n%s", proxy)
 	}
 	if !strings.Contains(proxy, "Secret=svc-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN\n") {
 		t.Errorf("proxy lacks the token:\n%s", proxy)

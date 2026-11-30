@@ -24,7 +24,7 @@ hl apply pocketid homepage jellyfin paperless
 
 ## What it shows
 
-- **`identity`**: without it, `spiffe`, `derive`, `mtls`, `calls` and SPIFFE client assertions fail `hl check`.
+- **`identity`**: without it, `workloadidentity`, `derive`, `mtls` and SPIFFE client assertions fail `hl check`.
 - **DevIDs by convention** in `spire/devid/`, overridable per host with `hosts.<host>.identity.devid` and as a directory with `identity.devidDir`.
 - **`sso`**: a generic OIDC issuer; `kind` enables what an issuer supports beyond OIDC, like PocketID's SPIFFE client assertions. The issuer is an ordinary service.
 
@@ -32,6 +32,6 @@ hl apply pocketid homepage jellyfin paperless
 
 - `identity`, the server's service filled in, agents as needs (`DECISIONS.md` 04.1, 04.5).
 - DevIDs read by convention, and `x509pop` (04.2). Where the x509pop CA's key lives is still to settle.
-- `calls` derived from the callee (04.3).
+- `mtls.calls` derived from the callee (04.3).
 - `sso`, and `https.auth` neutral across proxies (04.4).
 - `keybroker` and `spire-entries` built in this repository (04.5).
