@@ -1,0 +1,19 @@
+[Container]
+Image=docker.io/traefik/whoami:v1
+AutoUpdate=registry
+ContainerName=whoami-app
+DropCapability=ALL
+Environment=TZ=America/New_York
+Exec=--port 8080
+Group=10001
+NoNewPrivileges=true
+Pod=whoami.pod
+Pull=newer
+User=10001
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

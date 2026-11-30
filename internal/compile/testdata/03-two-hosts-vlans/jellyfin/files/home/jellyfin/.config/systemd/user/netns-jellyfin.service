@@ -1,0 +1,10 @@
+[Unit]
+Description=jellyfin jellyfin network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2003/netns-jellyfin.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

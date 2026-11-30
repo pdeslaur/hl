@@ -569,7 +569,7 @@ Not restored: `backup.exclude` volumes; `~/.config`, which hl writes on every ap
 
 ### Move
 
-Change the host a service is listed under, then run `hl move <svc>`. It finds the one other host the service is on, as `hl remove` does, and runs, in order:
+Change the host a service is listed under, apply the new host's layer if the service needs something there it lacks, such as its VLAN interface or a NAS mount (`hl host plan` shows it), then run `hl move <svc>`. It finds the one other host the service is on, as `hl remove` does, and runs, in order:
 
 1. **Old host**: `hl-agent run-stopped` with `<svc>-backup.service` and `KeepStopped`: the pod stops, the backup runs, and the pod stays stopped, so databases are consistent and nothing writes after the snapshot.
 2. **Old host**: the empty bundle, as `hl remove` sends, which deletes the macvlan before the same MAC appears elsewhere. The user, home and volumes stay, until `hl remove --purge`.
@@ -629,7 +629,7 @@ All of it runs with `go test ./...`, without hosts or 1Password:
 - **End to end**: `internal/deploy` drives a real agent, built into a temp directory, over a local transport, with a fake 1Password and a local download server: plan, apply, plan again, a second apply sending no blobs, the agent installed once, a firmware wipe restored, diffs redacting sensitive files.
 - **DevID**: against go-tpm-tools' TPM simulator (cgo): the certificate is signed by the TPM key, the key carries its attributes, and the blobs load under a storage root key recreated from the template, as SPIRE's agent loads them.
 
-`testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services together use every module and service option. The examples replace it as they compile; labs 01 and 02 do. A module or option added to `hl` gets a use there, so its output has a golden snapshot.
+`testdata/lab/` is a made-up homelab: a JetKVM and two Pis whose services together use every module and service option. The examples replace it as they compile; labs 01 to 03 do. A module or option added to `hl` gets a use there, so its output has a golden snapshot.
 
 What needs a real host: x/crypto/ssh against the JetKVM's dropbear, 1Password desktop auth, and a real TPM.
 

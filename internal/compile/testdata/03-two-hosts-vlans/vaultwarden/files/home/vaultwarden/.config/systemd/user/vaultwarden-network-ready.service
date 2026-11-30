@@ -1,0 +1,7 @@
+[Unit]
+Description=vaultwarden network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/vaultwarden/ready ]; do sleep 0.5; done'
