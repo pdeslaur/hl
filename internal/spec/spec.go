@@ -42,6 +42,10 @@ type Host struct {
 	Link string `json:"link"`
 	// Shims are the untagged networks the host has a shim on.
 	Shims []string `json:"shims"`
+	// VLANs are the tagged networks the host has a VLAN interface for beyond
+	// those its services ask for.
+	VLANs []string `json:"vlans"`
+
 	// NAS holds the host's own options for the NAS shares its services use.
 	NAS HostNAS `json:"nas"`
 	// Services are those naming the host in their host field, sorted.

@@ -75,6 +75,12 @@ import (
 		untagged: (networks[n].macvlan.vlan == _|_) & true
 	}}}
 
+	// A host's extra VLANs are the lab's tagged macvlan networks.
+	_vlans: {for h, v in hosts for n in v.vlans {"\(h).\(n)": {
+		macvlan: networks[n].macvlan & {}
+		tagged: (networks[n].macvlan.vlan != _|_) & true
+	}}}
+
 	// Host and service names are disjoint, so a command's argument names one
 	// or the other.
 	_names: {

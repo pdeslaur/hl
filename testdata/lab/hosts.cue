@@ -12,8 +12,6 @@ import (
 	"github.com/pdeslaur/hl/modules/devices/jetkvm"
 	"github.com/pdeslaur/hl/modules/logs/journal"
 	"github.com/pdeslaur/hl/modules/certs/lego"
-	"github.com/pdeslaur/hl/modules/network/netplan"
-	"github.com/pdeslaur/hl/modules/network/networkmanager"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
@@ -31,7 +29,7 @@ hosts: console: {
 	ssh: {host: "console.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			email: _acme.email
+			email:   _acme.email
 			dns01proxy: _acme.dns01proxy & {user: "console"}
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
@@ -49,8 +47,8 @@ for name in ["pi01", "pi02"] {
 		ssh: host: "\(name).example.com"
 		modules: {
 			"lego": lego.#Lego & {
-				home:  "/var/lib/lego"
-				email: _acme.email
+				home:    "/var/lib/lego"
+				email:   _acme.email
 				dns01proxy: _acme.dns01proxy & {user: name}
 				release: _legoARM64
 			}
@@ -66,13 +64,9 @@ hosts: pi01: {
 	platform: schema.#Ubuntu & {arch: "arm64"}
 	// Reaches its own services on the LAN through a shim, which its link can't.
 	shims: ["lan"]
+	// A VLAN interface beyond its services', ready for the SPIRE server.
+	vlans: ["identity"]
 	modules: {
-		vlans: netplan.#Netplan & {
-			vlans: [for n in networks if n.macvlan.vlan != _|_ {
-				id: n.macvlan.vlan
-				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
-			}]
-		}
 		"spire": spire.#Agent & {
 			release: {
 				url:     "https://example.com/spire-linux-arm64.tar.gz"
@@ -102,15 +96,11 @@ hosts: pi02: {
 	}
 	// systemd's name for a Pi's ethernet, from its device tree.
 	link: "end0"
-	// A certificate with more than one domain.
+	// A VLAN interface beyond its services', ready for the media service.
+	vlans: ["vpn"]
 	modules: {
+		// A certificate with more than one domain.
 		lego: domains: ["pi02.example.com", "console.example.com"]
-		vlans: networkmanager.#NetworkManager & {
-			vlans: [for n in networks if n.macvlan.vlan != _|_ {
-				id: n.macvlan.vlan
-				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
-			}]
-		}
 		// Attesting with a DevID in the TPM.
 		"spire": spire.#Agent & {
 			release: {

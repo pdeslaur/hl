@@ -18,7 +18,7 @@ The choices behind the examples, numbered by the lab where each first comes up. 
 - **02.3** Defaults through pattern constraints, plain CUE.
 - **02.4** One restic password per lab, derived per service.
 - **02.5** `hl.#Lab.sidecars`: a map of sidecar images with hl's defaults, for the core service's sidecars; a facet's sidecar image is one of its options with a default (`mesh.tailscale.image`), which a lab overrides through a pattern constraint (01.7).
-- **03.1** VLAN interfaces are a capability (01.3), keyed by VLAN id; the platform's `netconfig` names the renderer (`netplan` or `networkmanager`); hosts may declare extra VLANs.
+- **03.1** VLAN interfaces are a capability (01.3), keyed by VLAN id; the platform's `netconfig` names the renderer (`netplan` or `networkmanager`); hosts may declare extra VLANs, by the names of the lab's tagged networks (`hosts.<h>.vlans`, as `shims`).
 - **03.2** The lab's `nas` names its NFS server and its shares (`shares: <name>: {export, options?}`); a volume or `backup.restic.repository` names a share's directory (`nfs: {share, path?}`, a volume's also `ro`), since services mount subdirectories of shares; the mount is a capability of the service's host (01.3), at `/mnt/nas/<share>`; mount options on `nas`, overridable per share and per host (`hosts.<h>.nas: {options, tmpfs}`).
 - **03.3** `#Host.cert` dropped; domains are `lego`'s options.
 - **03.4** Host modules shared through pattern constraints.

@@ -373,6 +373,9 @@ func (s *Service) paths(h modules.Host) paths {
 // facets ask for, such as what its backup runs.
 func (s *Service) Needs() modules.Needs {
 	n := modules.Needs{Podman: true, Macvlan: s.Net.Macvlan != nil}
+	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
+		n.VLANs = []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}
+	}
 	for _, f := range s.Facets {
 		r, ok := f.(modules.Requester)
 		if !ok {
@@ -381,6 +384,7 @@ func (s *Service) Needs() modules.Needs {
 		fn := r.Needs()
 		n.Podman = n.Podman || fn.Podman
 		n.Macvlan = n.Macvlan || fn.Macvlan
+		n.VLANs = append(n.VLANs, fn.VLANs...)
 		n.Modules = append(n.Modules, fn.Modules...)
 	}
 	if refs := s.shares(); len(refs) > 0 && s.NAS != nil {

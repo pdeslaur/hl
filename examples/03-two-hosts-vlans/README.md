@@ -29,7 +29,3 @@ hl move vaultwarden
 
 - **Needs unify**: two services on one host needing the same mount or VLAN get one; a service's need that contradicts the host's own declaration fails `hl check`, naming both.
 - **Proxy options under neutral names**: `https.timeouts.send`, Caddy's `write_idle`.
-
-## Not built yet
-
-- VLAN interfaces as a capability, the renderer from the platform (`DECISIONS.md` 03.1).

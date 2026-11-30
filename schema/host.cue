@@ -63,6 +63,12 @@ package schema
 	// through a drop-in for netplan's file.
 	shims: *[] | [...string]
 
+	// Tagged macvlan networks of the lab the host has a VLAN interface for
+	// beyond those its services are on, such as one a service moves to. Each
+	// service asks for its own network's, and the platform's netconfig adds
+	// them, with netplan or NetworkManager.
+	vlans: *[] | [...string]
+
 	// The host's own options for the NAS shares its services use: mount
 	// options replacing the lab's, for shares without their own, and a
 	// directory of a read-only root, such as MicroOS's /mnt, to mount a

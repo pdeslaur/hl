@@ -9,8 +9,6 @@ import (
 	_ "github.com/pdeslaur/hl/modules/certs/lego"
 	_ "github.com/pdeslaur/hl/modules/devices/jetkvm"
 	_ "github.com/pdeslaur/hl/modules/logs/journal"
-	_ "github.com/pdeslaur/hl/modules/network/netplan"
-	_ "github.com/pdeslaur/hl/modules/network/networkmanager"
 	_ "github.com/pdeslaur/hl/modules/service"
 	_ "github.com/pdeslaur/hl/modules/ssh/sshd"
 	_ "github.com/pdeslaur/hl/modules/time/chrony"

@@ -234,39 +234,6 @@
       "contents": "files/etc/chrony.conf"
     },
     {
-      "path": "/etc/NetworkManager/system-connections/end0.10.nmconnection",
-      "owner": "root:root",
-      "mode": "0600",
-      "trigger": [
-        "sh",
-        "-c",
-        "nmcli connection load /etc/NetworkManager/system-connections/end0.10.nmconnection \u0026\u0026 nmcli connection up end0.10"
-      ],
-      "contents": "files/etc/NetworkManager/system-connections/end0.10.nmconnection"
-    },
-    {
-      "path": "/etc/NetworkManager/system-connections/end0.20.nmconnection",
-      "owner": "root:root",
-      "mode": "0600",
-      "trigger": [
-        "sh",
-        "-c",
-        "nmcli connection load /etc/NetworkManager/system-connections/end0.20.nmconnection \u0026\u0026 nmcli connection up end0.20"
-      ],
-      "contents": "files/etc/NetworkManager/system-connections/end0.20.nmconnection"
-    },
-    {
-      "path": "/etc/NetworkManager/system-connections/end0.30.nmconnection",
-      "owner": "root:root",
-      "mode": "0600",
-      "trigger": [
-        "sh",
-        "-c",
-        "nmcli connection load /etc/NetworkManager/system-connections/end0.30.nmconnection \u0026\u0026 nmcli connection up end0.30"
-      ],
-      "contents": "files/etc/NetworkManager/system-connections/end0.30.nmconnection"
-    },
-    {
       "path": "/etc/systemd/user/podman.socket",
       "owner": "root:root",
       "mode": "0644",
@@ -310,6 +277,39 @@
         "macvlan"
       ],
       "contents": "files/etc/modules-load.d/hl-macvlan.conf"
+    },
+    {
+      "path": "/etc/NetworkManager/system-connections/end0.10.nmconnection",
+      "owner": "root:root",
+      "mode": "0600",
+      "trigger": [
+        "sh",
+        "-c",
+        "nmcli connection load /etc/NetworkManager/system-connections/end0.10.nmconnection \u0026\u0026 nmcli connection up end0.10"
+      ],
+      "contents": "files/etc/NetworkManager/system-connections/end0.10.nmconnection"
+    },
+    {
+      "path": "/etc/NetworkManager/system-connections/end0.20.nmconnection",
+      "owner": "root:root",
+      "mode": "0600",
+      "trigger": [
+        "sh",
+        "-c",
+        "nmcli connection load /etc/NetworkManager/system-connections/end0.20.nmconnection \u0026\u0026 nmcli connection up end0.20"
+      ],
+      "contents": "files/etc/NetworkManager/system-connections/end0.20.nmconnection"
+    },
+    {
+      "path": "/etc/NetworkManager/system-connections/end0.30.nmconnection",
+      "owner": "root:root",
+      "mode": "0600",
+      "trigger": [
+        "sh",
+        "-c",
+        "nmcli connection load /etc/NetworkManager/system-connections/end0.30.nmconnection \u0026\u0026 nmcli connection up end0.30"
+      ],
+      "contents": "files/etc/NetworkManager/system-connections/end0.30.nmconnection"
     },
     {
       "path": "/usr/local/sbin/hl-credentials",
