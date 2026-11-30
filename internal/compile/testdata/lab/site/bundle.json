@@ -460,13 +460,26 @@
     },
     {
       "user": "site",
-      "name": "site-caddy-cloudflare",
+      "name": "site-caddy-dns-cf-dns-token",
       "unit": "site-pod.service",
       "parts": [
         {
           "secret": {
             "provider": "op",
             "ref": "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
+      "name": "site-caddy-dns-cf-zone-token",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_ZONE_TOKEN"
           }
         }
       ]
