@@ -40,6 +40,8 @@ type Spec struct {
 	// SSO is the lab's single sign-on, which hl.#Lab passes to services'
 	// https.auth.
 	SSO json.RawMessage `json:"sso,omitempty"`
+	// WireGuard is the lab's forwarder tunnels, which hl.#Lab wires.
+	WireGuard json.RawMessage `json:"wireguard,omitempty"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }
@@ -173,17 +175,28 @@ func build(dir string, reg modconfig.Registry, devidDir string) (cue.Value, erro
 	if err := inst.Err; err != nil {
 		return cue.Value{}, fmt.Errorf("loading %s: %s", dir, errors.Details(err, nil))
 	}
-	src, err := devidSource(inst.PkgName, filepath.Join(dir, devidDir))
-	if err != nil {
-		return cue.Value{}, fmt.Errorf("reading DevIDs of %s: %w", dir, err)
-	}
-	if src != "" {
-		f, err := parser.ParseFile(filepath.Join(dir, "hl-devids.cue"), src)
+	// Files hl and its commands write, which join the package as defaults.
+	for _, g := range []struct {
+		name, what string
+		source     func(pkg, dir string) (string, error)
+		dir        string
+	}{
+		{"hl-devids.cue", "DevIDs", devidSource, devidDir},
+		{"hl-wireguard.cue", "WireGuard keys", wireguardSource, wireguardDir},
+	} {
+		src, err := g.source(inst.PkgName, filepath.Join(dir, g.dir))
 		if err != nil {
-			return cue.Value{}, fmt.Errorf("reading DevIDs of %s: %w", dir, err)
+			return cue.Value{}, fmt.Errorf("reading the %s of %s: %w", g.what, dir, err)
+		}
+		if src == "" {
+			continue
+		}
+		f, err := parser.ParseFile(filepath.Join(dir, g.name), src)
+		if err != nil {
+			return cue.Value{}, fmt.Errorf("reading the %s of %s: %w", g.what, dir, err)
 		}
 		if err := inst.AddSyntax(f); err != nil {
-			return cue.Value{}, fmt.Errorf("reading DevIDs of %s: %w", dir, err)
+			return cue.Value{}, fmt.Errorf("reading the %s of %s: %w", g.what, dir, err)
 		}
 	}
 
