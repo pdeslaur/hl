@@ -146,7 +146,7 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 	shims: [...string]         // untagged networks the host reaches its own services on
 	vlans: [...string]         // tagged networks with a VLAN interface beyond its services'
 	nas?: {options?: string, tmpfs?: string} // for the NAS shares its services use
-	identity?: devid?: {certificate: string, public: bytes, private: bytes} // its SPIRE agent's, from `hl host devid`
+	identity?: {devid?: {certificate: string, public: bytes, private: bytes}, next?: certificate: string} // its SPIRE agent's, from `hl host devid`
 	modules: [string]: #Module // instances by name; `module` names the Go module
 }
 
@@ -162,8 +162,15 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 #SPIRE: {
 	trustDomain: string
 	domain:      string // services are <service>.<domain>, the server among them
-	version:     string // SPIRE's, for the agents
-	server: {service: *"spire-server" | string, port: *8081 | int}
+	version:     string // SPIRE's, for the server and the agents
+	server: {                // a service hl fills in; the lab places it
+		service: *"spire-server" | string
+		image:   *"ghcr.io/spiffe/spire-server:<version>" | #Image
+		port:    *8081 | int
+		jwtIssuer?:     =~"^https://"
+		endorsementCAs: [...string] // PEMs, for hosts attesting with a DevID
+		bundlePublisher?: s3: {endpoint: string, region: *"auto" | string, bucket: string, key: string, accessKeyID: #Secret, secretAccessKey: #Secret}
+	}
 	agent: {
 		uid:                *1990 | int
 		sha256: ["arm64" | "amd64"]: string // of the release's musl tarball
@@ -303,8 +310,7 @@ func (b *Builder) Unit(bundle.Unit)
 | `logs.journal` | `systemd-journal-remote`, and a drop-in for `systemd-journal-upload.service` sending the journal to `url` with an X.509-SVID of its own: `ExecStartPre=` fetches it with `spire-agent api fetch x509` into its `RuntimeDirectory`, which only its dynamic user reads, the agent attesting it as `systemd:id:systemd-journal-upload.service`; `journal-upload-restart.timer` restarts it every 12 hours, which resumes from its cursor, so its SVID is never older than the agent's renewal plus 12 hours. Needs `spire.agent`, and an entry from `spire.#Entries`' host workloads. On a host whose platform's `lsm` is `selinux`, enforcing openSUSE's policy, which lets journal-upload reach journal-remote's port alone, a policy module, `hl-journal-upload`, labels `url`'s port as `journal_remote_port_t` and the SVID's directory as the uploader's own state, `systemd_journal_upload_var_lib_t`, which it may read; the URL must name a port of 1024 or above |
 | `restic` (provided) | restic, and the `restic-succeeded@` and `restic-failed@` units the backups run, pushing the result to a Gatus external endpoint when the host's services set `backup.restic.report` |
 | `spire` (provided, `modules/workloadidentity/spire`, from the lab's `identity`) | the SPIRE agent from the lab's `identity.version`, its musl release for the host's arch checked against `identity.agent.sha256`, its config, dialing `<identity.server.service>.<identity.domain>`, and the host's DevID certificate and TPM blobs from `hl host devid`, in `identity.devid`, attesting with `tpm_devid`; `tpm-udev`, the unit reaching `/dev/tpmrm0` as its only device beyond the pseudo-devices (`DevicePolicy=closed`, group `tss`); a `spire-agent` system user, and a hardened `spire-agent.service` with the Workload API socket in `/run/spire/agent/public`, started only once `spire-agent healthcheck` passes, which needs it attested; `gcp-svid`, printing a JWT-SVID as Google's executable-sourced credentials expect; `jwt-svid`, writing one to a file |
-| `spire.#Entries` | CUE only: the registration entries of the services that set `spiffe`, for a reconciler in the SPIRE server's pod, each parented on its host's agent, repeated for each ID it may hold (`-1`, `-2`... after the first), and selecting `systemd:id:user@<uid>.service`; and of those copying backups offsite, `spiffe://<trust domain>/backup/<svc>`, selecting `systemd:id:<svc>-offsite.service`; and of each host's `workloads`, units of its own by name, `spiffe://<trust domain>/host/<host>/<name>`, selecting `systemd:id:<unit>`. A service's `spiffe.dnsNames` become its entry's DNS SANs |
-| `spire.#DevIDAgentID` | CUE only: an agent's ID, from the SHA-1 of its DevID certificate |
+| `spire-server` (filled in by `hl.#Lab` from `identity`, `spire.#Server`) | the service `identity.server.service` names, which the lab places (`host`, `uid`, `network`) and backs up: the SPIRE server from `identity.server.image`, its `server.conf` attesting agents with `tpm_devid` against the hosts' DevID certificates (`identity.devid`, and `identity.next` while one is replaced) and `identity.server.endorsementCAs`, issuing JWT-SVIDs as `jwtIssuer`, and publishing its bundle with `bundlePublisher` (`s3`, its credentials as the secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`); a one-shot reconciler (`sidecars.spireEntries`) applying `entries.json`, `spire.#Entries`: the entries of the services with a SPIFFE ID, each parented on its host's agent, repeated for each ID it may hold (`-1`, `-2`... after the first), and selecting `systemd:id:user@<uid>.service`, with `workloadidentity.dnsNames` as DNS SANs; of those copying backups offsite, `spiffe://<trust domain>/backup/<svc>`, selecting `systemd:id:<svc>-offsite.service`; and of `logs.journal`'s unit on each host, `spiffe://<trust domain>/host/<host>/journal-upload`; and the key broker (`sidecars.keybroker`), its master sealed to the host's TPM as the credential `master`. The lab may add containers of its own to the service |
 | `ssh.sshd` | `/etc/ssh/sshd_config.d/00-hl.conf`, read before the distribution's config and later drop-ins: keys alone, no password, keyboard-interactive or root login; restarting `ssh.service` on Ubuntu or `sshd.service` on openSUSE, which leaves open sessions up |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
@@ -397,7 +403,7 @@ Every option that fetches SVIDs implies `workloadidentity` (`facets.cue`). The m
 
 ### Fleet-wide data
 
-Some services need the whole fleet: dns01proxy needs an account per host running `lego`, the SPIRE server an entry per service setting `workloadidentity`. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host (`testdata/lab/dns01proxy.cue`, `testdata/lab/spire.cue`).
+Some services need the whole fleet: dns01proxy needs an account per host running `lego`, the SPIRE server an entry per service with a SPIFFE ID. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host: the lab for dns01proxy (`testdata/lab/dns01proxy.cue`), `hl.#Lab` itself for the SPIRE server.
 
 ## Platforms
 

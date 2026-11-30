@@ -195,11 +195,32 @@
       "contents": "files/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup"
     },
     {
+      "path": "/home/spire-server/.config/devid.pem",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "unit": "spire-server-pod.service",
+      "contents": "files/home/spire-server/.config/devid.pem"
+    },
+    {
+      "path": "/home/spire-server/.config/ek.pem",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "unit": "spire-server-pod.service",
+      "contents": "files/home/spire-server/.config/ek.pem"
+    },
+    {
       "path": "/home/spire-server/.config/entries.json",
       "owner": "spire-server:spire-server",
       "mode": "0644",
       "unit": "spire-server-pod.service",
       "contents": "files/home/spire-server/.config/entries.json"
+    },
+    {
+      "path": "/home/spire-server/.config/server.conf",
+      "owner": "spire-server:spire-server",
+      "mode": "0644",
+      "unit": "spire-server-pod.service",
+      "contents": "files/home/spire-server/.config/server.conf"
     },
     {
       "path": "/home/spire-server/.config/containers/systemd/spire-server.pod",
@@ -298,6 +319,34 @@
         "user": "spire-server"
       },
       "contents": "files/home/spire-server/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "spire-server",
+      "name": "AWS_ACCESS_KEY_ID",
+      "unit": "spire-server-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/SPIRE/ACCESS_KEY_ID"
+          }
+        }
+      ]
+    },
+    {
+      "user": "spire-server",
+      "name": "AWS_SECRET_ACCESS_KEY",
+      "unit": "spire-server-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/SPIRE/SECRET_ACCESS_KEY"
+          }
+        }
+      ]
     }
   ],
   "units": [

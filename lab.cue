@@ -11,6 +11,7 @@ package hl
 import (
 	"list"
 
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/schema"
 )
 
@@ -75,9 +76,48 @@ import (
 		}
 	}
 
-	// The SPIRE server is one of the lab's services.
+	// The DevIDs each host's agent may attest with: its own, then the one
+	// replacing it. On identity, not its fields: a spec's devid may refer
+	// back to what depends on this, and a condition caught in a cycle
+	// silently skips the host.
+	_devids: {for h, v in hosts if v.identity != _|_ {
+		(h): [if v.identity.devid != _|_ {v.identity.devid.certificate}, if v.identity.next != _|_ {v.identity.next.certificate}]
+	}}
+
+	// The SPIRE server is one of the lab's services, which hl fills in with
+	// the registration entries: hosts' units with SPIFFE IDs of their own,
+	// and services'. Entries take only the fields they need: whole services
+	// would include the server's, whose files hold them.
 	if identity != _|_ {
-		_identityServer: services[identity.server.service] & {}
+		let entries = spire.#Entries & {
+			trustDomain: identity.trustDomain
+			"hosts": {for n, h in hosts {(n): workloads: {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
+			agents: {for h, _ in hosts {(h): [if _devids[h] != _|_ for c in _devids[h] {(spire.#DevIDAgentID & {trustDomain: identity.trustDomain, certificate: c}).id}]}}
+			"services": {for n, s in services {(n): {
+				host: s.host
+				uid:  s.uid
+				if s.workloadidentity != _|_ {workloadidentity: s.workloadidentity}
+
+				// The server has one, which its own entries can't ask it for: the
+				// condition above would be caught in a cycle.
+				if n == identity.server.service {workloadidentity: {}}
+				if s.backup.restic.offsite != _|_ {offsite: {}}
+			}}}
+		}
+		services: (identity.server.service): (spire.#Server & {
+			"identity": _identity
+			"sidecars": _sidecars
+			devids:     _devids
+			"entries":  entries
+		}).service
+		// The bundle publisher's credentials, set here: from inside
+		// #Server, CUE leaves the secrets' kinds unresolved.
+		if identity.server.bundlePublisher != _|_ {
+			services: (identity.server.service): secrets: {
+				AWS_ACCESS_KEY_ID:     identity.server.bundlePublisher.s3.accessKeyID
+				AWS_SECRET_ACCESS_KEY: identity.server.bundlePublisher.s3.secretAccessKey
+			}
+		}
 	}
 
 	// A host's shims are on the lab's untagged macvlan networks.

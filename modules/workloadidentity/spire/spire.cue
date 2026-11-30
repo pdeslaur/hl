@@ -36,8 +36,9 @@ import (
 	hosts: [string]: workloads: [string]: string
 	// Where services run, and their uids.
 	services: [string]: {host: string, uid: int, workloadidentity?: {dnsNames?: [...string], spire?: {}}, offsite?: {}}
-	// The IDs each host's agent may hold.
-	agents: [string]: [string, ...string]
+	// The IDs each host's agent may hold, by host: none for a host without
+	// an agent, whose services hl check refuses SPIFFE IDs.
+	agents: [string]: [...string]
 
 	// The prefix of the entry IDs the reconciler owns.
 	prefix: "hl-"

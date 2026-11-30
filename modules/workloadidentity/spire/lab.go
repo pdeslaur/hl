@@ -1,6 +1,9 @@
 package spire
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // KeybrokerPort is the port of the key broker in the server's pod.
 const KeybrokerPort = 8443
@@ -11,9 +14,15 @@ type Lab struct {
 	TrustDomain string `json:"trustDomain"`
 	Domain      string `json:"domain"`
 	Version     string `json:"version"`
-	Server      struct {
-		Service string `json:"service"`
-		Port    int    `json:"port"`
+	// Server is the server's service. hl.#Lab fills it in from the rest,
+	// which Go only decodes.
+	Server struct {
+		Service         string          `json:"service"`
+		Image           string          `json:"image"`
+		Port            int             `json:"port"`
+		JWTIssuer       string          `json:"jwtIssuer,omitempty"`
+		EndorsementCAs  []string        `json:"endorsementCAs"`
+		BundlePublisher json.RawMessage `json:"bundlePublisher,omitempty"`
 	} `json:"server"`
 	Agent struct {
 		UID                int               `json:"uid"`
