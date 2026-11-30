@@ -114,11 +114,8 @@ hosts: relay: {
 		}
 	}
 	modules: "forwarder": wireguard.#Forwarder & {
-		publicKey: "WIAVJVKsQ2xTzD4BA0K1GtBOFMGkdktNDCVfRHh4mx0="
-		endpoint:  "203.0.113.10"
+		endpoint: "203.0.113.10"
 		ports: tcp: "443": "media"
-		address: _wireguard.forwarder
-		peers: {for _, svc in ports.tcp {(svc): _wireguard.peer[svc]}}
 		sshFrom: ["10.20.0.0/24"]
 		// Viewers are in these countries alone.
 		allowCountries: ["ca", "us"]

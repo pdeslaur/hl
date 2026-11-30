@@ -11,6 +11,9 @@ import (
 // through a Cloudflare tunnel. hl gives each forwarded service its tunnel
 // addresses, from its uid, and wires both ends; public keys come from
 // wireguard/<name>.pub, which hl writes when a host first generates its key.
+// The tunnels' addresses: services' under the lab's own unique local prefix.
+wireguard: ipv6: "fd12:3456:789a"
+
 hosts: edge: {
 	platform: schema.#Ubuntu & {arch: "arm64"}
 	ssh: {

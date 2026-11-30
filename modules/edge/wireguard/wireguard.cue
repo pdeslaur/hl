@@ -8,12 +8,13 @@ import "github.com/pdeslaur/hl/schema"
 // service's own macvlan, and routes back through it only what came through
 // it. nftables there accepts only edge.ports on wg0: the peer allows any
 // source, as viewers' addresses arrive unchanged. The host generates the
-// service's key, /etc/wireguard/<name>.key, and keeps it. The spec derives
-// all but publicKey. Needs a macvlan network, and carries no edge.domains.
+// service's key, /etc/wireguard/<name>.key, and keeps it. hl.#Lab derives
+// all of it from the forwarder and the lab's wireguard. Needs a macvlan
+// network, and carries no edge.domains.
 // A service's edge.wireguard.
 #WireGuard: {
 	// The service's public key, for the forwarder's peer, once its host
-	// generated it: sudo wg pubkey </etc/wireguard/<name>.key.
+	// generated it: the lab's wireguard.keys, from wireguard/<name>.pub.
 	publicKey?: schema.#WireGuardKey
 	// The service's tunnel addresses.
 	address: {

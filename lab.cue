@@ -10,6 +10,7 @@ package hl
 
 import (
 	"list"
+	"strconv"
 
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/schema"
@@ -27,6 +28,8 @@ import (
 	identity?: schema.#SPIRE
 	// Single sign-on, for every service's https.auth.
 	sso?: schema.#SSO
+	// The tunnels of forwarders and the services they forward ports to.
+	wireguard?: schema.#WireGuard
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
 	// Services, named by their keys. Each runs on the host its host field names:
@@ -79,6 +82,9 @@ import (
 	let _identity = identity
 
 	let _sso = sso
+
+	// The lab's tunnels, past services' edge.wireguard.
+	let _wg = wireguard
 
 	let _hosts = hosts
 
@@ -212,5 +218,43 @@ import (
 	// Each host's units with SPIFFE IDs of their own, by workload name: those
 	// of host modules registering one.
 	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
+
+	// The tunnels of forwarders, hosts' edge.wireguard.forwarder modules, and
+	// the services whose ports they forward: each service's addresses from
+	// its uid, a forwarder's the prefixes' first, and both ends' keys from
+	// wireguard.keys. A service forwarded by two forwarders conflicts here.
+	_forwarderOf: {for h, host in hosts for mn, m in host.modules if m.module == "edge.wireguard.forwarder" for _, svc in m.ports.tcp {
+		(svc): {host: h, module: mn}
+	}}
+	if wireguard != _|_ {
+		_wgForwarder: {
+			ipv4: "\(_wg.ipv4).0.1"
+			ipv6: "\(_wg.ipv6)::1"
+		}
+		_wgPeer: {for n, s in services {(n): {
+			ipv4: "\(_wg.ipv4).\(div(s.uid, 256)).\(mod(s.uid, 256))"
+			ipv6: "\(_wg.ipv6)::\(strconv.FormatInt(s.uid, 16))"
+		}}}
+		for svc, f in _forwarderOf {
+			let fw = hosts[f.host].modules[f.module]
+			services: (svc): edge: {
+				ports: [for port, s in fw.ports.tcp if s == svc {strconv.Atoi(port)}]
+				wireguard: {
+					address: _wgPeer[svc]
+					peer: endpoint: "\(fw.endpoint):\(fw.listenPort)"
+					if _wg.keys[f.host] != _|_ {peer: publicKey: _wg.keys[f.host]}
+					if _wg.keys[svc] != _|_ {publicKey: *_wg.keys[svc] | _}
+				}
+			}
+			hosts: (f.host): modules: (f.module): {
+				address: _wgForwarder
+				if _wg.keys[f.host] != _|_ {publicKey: *_wg.keys[f.host] | _}
+				peers: (svc): {
+					_wgPeer[svc]
+					if _wg.keys[svc] != _|_ {publicKey: _wg.keys[svc]}
+				}
+			}
+		}
+	}
 	_mtlsCalls: {for n, s in services if s.mtls.calls != _|_ for c, _ in s.mtls.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
 }

@@ -6,8 +6,9 @@ package lab
 services: media: {
 	host: "pi01"
 	uid:  2002
-	// Forwarded HTTPS from relay, its key generated on pi01.
-	edge: wireguard: publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
+	// Forwarded HTTPS from relay, its key generated on pi01, in
+	// wireguard/media.pub.
+	edge: wireguard: {}
 	network:  "vpn"
 	timeZone: "UTC"
 	// It checks the site's API. The exit node may only GET its ping path. No

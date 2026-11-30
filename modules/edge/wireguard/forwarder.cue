@@ -16,11 +16,12 @@ import "github.com/pdeslaur/hl/schema"
 	// The public interface: ports are forwarded from it, and what it sends is
 	// capped.
 	interface: *"enp0s6" | =~"^[a-z0-9]+$"
-	// The host's public key, for its peers, once it has generated it:
-	// sudo wg show wg0 public-key.
+	// The host's public key, for its peers, once it has generated it: the
+	// lab's wireguard.keys, from wireguard/<host>.pub. hl.#Lab sets it, its
+	// address and its peers.
 	publicKey?: schema.#WireGuardKey
-	// The public IPv4 its peers dial, for the spec to give them.
-	endpoint?: =~"^[0-9.]+$"
+	// The public IPv4 its peers dial, which hl.#Lab gives them.
+	endpoint?:  =~"^[0-9.]+$"
 	listenPort: *51820 | int & >0 & <65536
 	// The forwarder's own tunnel addresses.
 	address: {
@@ -40,6 +41,7 @@ import "github.com/pdeslaur/hl/schema"
 	ports: tcp: [=~"^[0-9]+$"]: string
 	// A port's peer must be declared: one that isn't is incomplete.
 	for _, p in ports.tcp {peers: (p): _}
+
 	// Forwards ports only from the addresses the regional internet registries
 	// delegate to these countries, by ISO 3166 code, e.g. "ca": a timer
 	// downloads ipverse/country-ip-blocks' lists daily, and every apply too.
