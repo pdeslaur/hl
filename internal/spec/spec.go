@@ -37,7 +37,6 @@ type Host struct {
 	SSH      SSH             `json:"ssh"`
 	// Link carries its services' networks, untagged or as <link>.<vlan>.
 	Link string `json:"link"`
-	Cert Cert   `json:"cert"`
 	// Shims are the untagged networks the host has a shim on.
 	Shims []string `json:"shims"`
 	// Services are those naming the host in their host field, sorted.
@@ -54,11 +53,6 @@ type SSH struct {
 	// Bastion holds the bastion's options, decoded by its provider; empty
 	// for a host reached directly.
 	Bastion json.RawMessage `json:"bastion,omitempty"`
-}
-
-// Cert lists the domains of the certificate a host obtains for its own UI.
-type Cert struct {
-	Domains []string `json:"domains"`
 }
 
 // Network is a network services run on, by its kind: one of them is set.

@@ -37,9 +37,6 @@ func TestLoadLab(t *testing.T) {
 	if got := string(relay.SSH.Bastion); got != want {
 		t.Errorf("relay's bastion = %s, want %s", got, want)
 	}
-	if got := strings.Join(console.Cert.Domains, ","); got != "console.example.com" {
-		t.Errorf("cert domains = %s", got)
-	}
 
 	// Defaults and wiring between instances come from CUE.
 	var lego struct {
@@ -92,7 +89,7 @@ func TestLoadRejects(t *testing.T) {
 		want string
 	}{
 		{"initd-services", "_systemd.gatus"},
-		{"bad-domain", "hosts.console.cert.domains.0"},
+		{"bad-domain", "hosts.console.modules.lego.domains.0"},
 		{"unknown-field", "hosts.console.sudo"},
 		{"bad-platform", "hosts.console.platform.init"},
 		{"debian-netconfig", "hosts.pi01.platform.netconfig"},

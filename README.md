@@ -143,7 +143,6 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 		bastion?: #Bastion // `provider` names the Go provider in bastions/
 	}
 	link: *"eth0" | string     // carries its services' networks: untagged, or <link>.<vlan>
-	cert: domains: [...string] // the host's own certificate, through dns01proxy
 	shims: [...string]         // untagged networks the host reaches its own services on
 	modules: [string]: #Module // instances by name; `module` names the Go module
 }
@@ -178,7 +177,8 @@ A host composes instances, which wire into each other by reference, so the conne
 
 ```cue
 hosts: [Name=string]: schema.#Host & {
-	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
+	// A host's certificate names it, in the lab's domain.
+	modules: lego?: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
 
 hosts: console: {
@@ -186,7 +186,6 @@ hosts: console: {
 	ssh: {host: "console.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			domains: hosts.console.cert.domains
 			email:   _acme.email
 			dns01proxy: _acme.dns01proxy & {user: "console"}
 			release:    _legoARMv7
@@ -201,7 +200,7 @@ hosts: console: {
 CUE details that matter here:
 
 - A field label shadows an import of the same name: `lego: lego.#Lego` refers to itself. Quote the label (`"lego":`) or alias the import.
-- A field that only exists through a pattern constraint (`hosts: [Name=string]: …`) can't be referenced by its bare name from a literal; use the full path (`hosts[name].cert.domains`).
+- A field that only exists through a pattern constraint (`hosts: [Name=string]: …`) can't be referenced by its bare name from a literal; use the full path (`hosts[name].modules.lego.domains`).
 
 ### The lab and its checks
 
@@ -380,7 +379,7 @@ Every option that fetches SVIDs implies `workloadidentity` (`facets.cue`). The m
 
 ### Fleet-wide data
 
-Some services need the whole fleet: dns01proxy needs an account per host `cert`, the SPIRE server an entry per service setting `workloadidentity`. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host (`testdata/lab/dns01proxy.cue`, `testdata/lab/spire.cue`).
+Some services need the whole fleet: dns01proxy needs an account per host running `lego`, the SPIRE server an entry per service setting `workloadidentity`. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host (`testdata/lab/dns01proxy.cue`, `testdata/lab/spire.cue`).
 
 ## Platforms
 
