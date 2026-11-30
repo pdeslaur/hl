@@ -1,0 +1,19 @@
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls-relay-journal
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9447 --target 127.0.0.1:2023 --allow-uri spiffe://example.com/host/relay/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

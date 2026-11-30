@@ -423,6 +423,17 @@
       "contents": "files/home/site/.config/containers/systemd/site-mtls-pi02.container"
     },
     {
+      "path": "/home/site/.config/containers/systemd/site-mtls-relay-journal.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-mtls-relay-journal.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-mtls-relay-journal.container"
+    },
+    {
       "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
       "owner": "site:site",
       "mode": "0644",
@@ -709,6 +720,15 @@
         "user": "site"
       },
       "name": "site-mtls-pi02.service",
+      "onChange": "restart",
+      "partOf": "site-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "name": "site-mtls-relay-journal.service",
       "onChange": "restart",
       "partOf": "site-pod.service"
     },

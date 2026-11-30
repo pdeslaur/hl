@@ -138,3 +138,17 @@ http://:2022 {
         respond 403
     }
 }
+
+# relay-journal, through its own ghostunnel sidecar: the requests it's allowed
+# alone, their query string replaced by its own.
+http://:2023 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        rewrite * {path}?source=relay
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}

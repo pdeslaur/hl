@@ -41,5 +41,4 @@ hl apply dns01proxy victorialogs dashboard paperless
 - `lego`'s `acme.dns`, and `hl.#LegoInstances` (05.2).
 - `images`, the approver, its OpenTofu modules (05.4). See `IMAGE-UPDATES.md` in home-infra.
 - `hlet`, the dashboard and `hl-agent snapshot` (05.5). See `HLET.md` in home-infra.
-- Callers named by host and unit (05.6).
 - The platform's `lsm`, which journal's upload follows on MicroOS (01.6).
