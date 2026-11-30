@@ -31,6 +31,11 @@ import (
 	_ "github.com/pdeslaur/hl/modules/mtls"
 	_ "github.com/pdeslaur/hl/modules/mtls/ghostunnel"
 	_ "github.com/pdeslaur/hl/modules/workloadidentity"
+
+	// Extensions, which add fields of their own to services.
+	_ "github.com/pdeslaur/hl/modules/matrix"
+	_ "github.com/pdeslaur/hl/modules/oidc"
+	_ "github.com/pdeslaur/hl/modules/smtp"
 )
 
 // Modules is every host module hl ships.

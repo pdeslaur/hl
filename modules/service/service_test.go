@@ -155,21 +155,6 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "svc-cloudflared.container is added twice",
 	}, {
-		name: "container named as the SMTP relay",
-		edit: func(s *Service) {
-			s.Containers["smtp"] = Container{Image: "x.io/a"}
-			cloudflareSTS(s)
-			s.SMTP = &struct{}{}
-		},
-		want: "container smtp has the name of the SMTP relay",
-	}, {
-		name: "smtp without cloudflareSTS",
-		edit: func(s *Service) {
-			s.CloudflareSTS = nil
-			s.SMTP = &struct{}{}
-		},
-		want: "sets no cloudflareSTS",
-	}, {
 		name: "tunnel id without workloadidentity",
 		edit: func(s *Service) {
 			cloudflareSTS(s)

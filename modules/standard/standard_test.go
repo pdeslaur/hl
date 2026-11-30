@@ -329,8 +329,13 @@ func disjuncts(v cue.Value) []cue.Value {
 		}
 		return ds
 	case cue.AndOp:
+		// An extension declares a field it reads, such as mtls, as _: it
+		// holds no options of its own.
 		var ds []cue.Value
 		for _, a := range args {
+			if a.IncompleteKind() == cue.TopKind {
+				continue
+			}
 			ds = append(ds, disjuncts(a)...)
 		}
 		return ds

@@ -80,6 +80,7 @@ func TestImplied(t *testing.T) {
 		{name: "nothing", spec: core},
 		{name: "mtls", spec: core + "\n" + `mtls: {target: 8080, callers: a: id: "spiffe://td/svc/a"}`, identity: true},
 		{name: "smtp", spec: core + "\nsmtp: {}", identity: true},
+		{name: "oidc", spec: core + "\n" + `oidc: issuer: "https://id.example"`, identity: true},
 		{name: "matrix", spec: core + "\n" + matrix + "\n" + derived, identity: true, calls: []string{"sts"}},
 		{name: "matrix beside other calls", spec: core + "\n" + matrix + "\n" + derived + "\n" + `mtls: calls: b: localPort: 9001`, identity: true, calls: []string{"b", "sts"}},
 	} {

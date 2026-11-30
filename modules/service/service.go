@@ -43,9 +43,6 @@ type Service struct {
 	TimeZone      string                  `json:"timeZone,omitempty"`
 	Keybroker     *Keybroker              `json:"keybroker,omitempty"`
 	CloudflareSTS *CloudflareSTS          `json:"cloudflareSTS,omitempty"`
-	Matrix        *Matrix                 `json:"matrix,omitempty"`
-	OIDCRelay     *OIDCRelay              `json:"oidcRelay,omitempty"`
-	SMTP          *struct{}               `json:"smtp,omitempty"`
 	Containers    map[string]Container    `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
 	// mesh, by field name.
@@ -67,10 +64,7 @@ type Keybroker struct {
 
 // Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
 type Sidecars struct {
-	SMTPRelay   string `json:"smtpRelay"`
-	Keybroker   string `json:"keybroker"`
-	MatrixRelay string `json:"matrixRelay"`
-	OIDCRelay   string `json:"oidcRelay"`
+	Keybroker string `json:"keybroker"`
 }
 
 // Network mirrors schema.#Network: one of its kinds is set.
@@ -707,18 +701,6 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		pd.Add(spec)
 	}
 
-	if s.SMTP != nil {
-		if _, ok := s.Containers["smtp"]; ok {
-			return fmt.Errorf("%s: container smtp has the name of the SMTP relay", s.Name)
-		}
-		sts, err := s.cloudflareSTS()
-		if err != nil {
-			return err
-		}
-		spec := s.workloadSidecar("smtp", s.Sidecars.SMTPRelay, sts.SPIFFEID+":email")
-		pd.Add(spec)
-	}
-
 	svc := modules.Service{
 		Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod,
 		Spiffe: s.spiffe(), CloudflareSTS: s.CloudflareSTS, Facets: s.Facets,
@@ -761,24 +743,6 @@ func (s *Service) writePod(r *renderer, pd *pod.Pod, userMgr *bundle.Manager) er
 		r.file(p.QuadletDir+"/"+q.File, r.owner, q.Text, unit, userMgr)
 	}
 	return nil
-}
-
-// cloudflareSTS returns the broker the service's sidecars act through, which
-// needs workloadidentity.
-func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
-	if s.CloudflareSTS == nil {
-		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its https, edge or smtp acts through", s.Name)
-	}
-	if !s.spiffe() {
-		return nil, fmt.Errorf("%s: sets no workloadidentity, which its https, edge or smtp acts through cloudflare-sts with", s.Name)
-	}
-	return s.CloudflareSTS, nil
-}
-
-// workloadSidecar returns a sidecar acting through the service's
-// cloudflare-sts as profile: spire.BrokerSidecar.
-func (s *Service) workloadSidecar(name, image, profile string) *pod.Container {
-	return spire.BrokerSidecar(s.Name, name, image, s.CloudflareSTS.URL, profile)
 }
 
 // secretsDir holds the env files of the service's derived secrets, on tmpfs.
@@ -1030,24 +994,6 @@ func (s *Service) namedVolumes() []string {
 		}
 	}
 	return volumes
-}
-
-// Matrix mirrors #Service.matrix. It renders nothing here: the schema adds
-// its relay to the service's containers, and the STS to its calls.
-type Matrix struct {
-	Homeserver string `json:"homeserver"`
-	STS        struct {
-		Service  string `json:"service"`
-		Audience string `json:"audience"`
-	} `json:"sts"`
-	AllowedUsers []string `json:"allowedUsers"`
-	InboundURL   string   `json:"inboundURL,omitempty"`
-}
-
-// OIDCRelay mirrors #Service.oidcRelay. It renders nothing here: the schema
-// adds its sidecar to the service's containers.
-type OIDCRelay struct {
-	Issuer string `json:"issuer"`
 }
 
 // credentialLines lists the service's credentials with the ids of the

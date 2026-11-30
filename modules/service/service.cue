@@ -1,10 +1,6 @@
 package service
 
-import (
-	"strings"
-
-	"github.com/pdeslaur/hl/schema"
-)
+import "github.com/pdeslaur/hl/schema"
 
 // #Service runs containers in a pod as the service's own user. The pod lives
 // in a network namespace with its own macvlan interface on the service's
@@ -73,64 +69,6 @@ import (
 		url: =~"^https://"
 		// The service's own SPIFFE ID.
 		spiffeID: =~"^spiffe://"
-	}
-	// Sends the app's email through cloudflare-sts: an smtp-relay sidecar
-	// listens on 127.0.0.1:2525, without authentication, and sends as the
-	// broker's <spiffeID>:email profile. Implies workloadidentity.
-	smtp?: {}
-
-	// Gives the app an end-to-end encrypted Matrix session: a matrix-relay
-	// sidecar, the container relay, listens on 127.0.0.1:8090 and logs in as
-	// the service's Matrix user through tuwunel-svid-sts, which the service
-	// calls over mTLS (hl.#Service). Its crypto store is the named volume
-	// relay.
-	matrix?: {
-		homeserver: =~"^https://"
-		// The service whose pod runs tuwunel-svid-sts, and its audience.
-		sts: {
-			service:  string
-			audience: string
-		}
-		// The users whose invites it accepts and whose messages it forwards.
-		allowedUsers: [string, ...string]
-		// Where it forwards those messages; unset, it forwards none.
-		inboundURL?: =~"^https?://"
-	}
-	if matrix != _|_ {
-		containers: relay: {
-			image: sidecars.matrixRelay
-			env: {
-				HOMESERVER_URL: matrix.homeserver
-				STS_AUDIENCE:   matrix.sts.audience
-				ALLOWED_USERS:  strings.Join(matrix.allowedUsers, ",")
-				if matrix.inboundURL != _|_ {
-					INBOUND_URL: matrix.inboundURL
-				}
-			}
-			volumes: "/var/lib/matrix-relay": "relay"
-			workloadAPI: true
-			notify:      "true"
-		}
-	}
-
-	// Authenticates the app's own OIDC client with the service's JWT-SVID,
-	// for an app that can only send a client secret: an oidc-relay sidecar,
-	// the container oidc, serves the issuer's discovery document at
-	// http://127.0.0.1:8095/.well-known/openid-configuration with its token
-	// endpoint replaced by the sidecar's, which sends the app's token requests
-	// on with an SVID in place of the secret. The app takes that discovery
-	// URL apart from the issuer, keeps a placeholder secret if it insists on
-	// one, and lists oidc in after when it discovers only as it starts. The
-	// client trusts the SVID through a federated identity. Implies
-	// workloadidentity.
-	oidcRelay?: issuer: =~"^https://"
-	if oidcRelay != _|_ {
-		containers: oidc: {
-			image: sidecars.oidcRelay
-			env: ISSUER: oidcRelay.issuer
-			workloadAPI: true
-			notify:      "true"
-		}
 	}
 
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".

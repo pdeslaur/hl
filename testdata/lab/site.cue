@@ -19,7 +19,7 @@ services: site: {
 		bucket:   "example-backups"
 		audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire"
 	}
-	oidcRelay: issuer: "https://id.example.com"
+	oidc: issuer: "https://id.example.com"
 	mtls: {
 		port:   9443
 		target: 9000
