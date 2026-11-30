@@ -12,7 +12,6 @@ import (
 	"github.com/pdeslaur/hl/modules/devices/jetkvm"
 	"github.com/pdeslaur/hl/modules/logs/journal"
 	"github.com/pdeslaur/hl/modules/certs/lego"
-	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
@@ -68,14 +67,6 @@ hosts: pi01: {
 	// A VLAN interface beyond its services', ready for the SPIRE server.
 	vlans: ["identity"]
 	modules: {
-		nas: nfs.#NFS & {
-			server: "nas.example.com"
-			mounts: {
-				"/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
-				// Its writer waits out the NAS instead of failing.
-				"/mnt/nas/media": {description: "NAS media share", export: "/export/media", options: "hard,_netdev"}
-			}
-		}
 		"spire": spire.#Agent & {
 			release: {
 				url:     "https://example.com/spire-linux-arm64.tar.gz"
@@ -98,6 +89,11 @@ hosts: pi01: {
 
 hosts: pi02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
+	// Its NAS shares under MicroOS's read-only /mnt, without locking.
+	nas: {
+		tmpfs:   "/mnt"
+		options: "soft,timeo=30,_netdev,nolock"
+	}
 	// systemd's name for a Pi's ethernet, from its device tree.
 	link: "end0"
 	// A VLAN interface beyond its services', ready for the media service.
@@ -105,12 +101,6 @@ hosts: pi02: {
 	modules: {
 		// A certificate with more than one domain.
 		lego: domains: ["pi02.example.com", "console.example.com"]
-		// Under MicroOS's read-only /mnt.
-		nas: nfs.#NFS & {
-			server: "nas.example.com"
-			tmpfs:  "/mnt"
-			mounts: "/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
-		}
 		// Attesting with a DevID in the TPM.
 		"spire": spire.#Agent & {
 			release: {

@@ -6,6 +6,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
@@ -15,7 +16,7 @@ func init() {
 
 // Backup mirrors #Restic, a service's backup.restic.
 type Backup struct {
-	Repository string         `json:"repository"`
+	Repository nfs.Path       `json:"repository"`
 	Password   modules.Secret `json:"password"`
 	Offsite    *Offsite       `json:"offsite,omitempty"`
 	Report     *Report        `json:"report,omitempty"`
@@ -30,6 +31,14 @@ type Offsite struct {
 // Needs asks for restic on the host, reporting where the backup says.
 func (b *Backup) Needs() modules.Needs {
 	return modules.Needs{Modules: []modules.HostModule{{Name: "restic", Module: &Restic{Report: b.Report}}}}
+}
+
+// Shares returns the share holding the repository, if one does.
+func (b *Backup) Shares() []nfs.Ref {
+	if b.Repository.NFS == nil {
+		return nil
+	}
+	return []nfs.Ref{*b.Repository.NFS}
 }
 
 // data is what the backup's templates read.
@@ -51,7 +60,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		Name: s.Name, Host: s.Host.Name, Home: s.Home, Config: s.Config, UID: s.UID,
 		ResticEnv:  "/etc/restic-" + s.Name + ".env",
 		OffsiteEnv: "/etc/restic-" + s.Name + "-offsite.env",
-		Repository: b.Repository + "/" + s.Name,
+		Repository: b.Repository.Dir + "/" + s.Name,
 		VolumeDir:  volumeDir,
 	}
 	system := bundle.Manager{Init: bundle.Systemd}

@@ -4,4 +4,4 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/libexec/nfs/nfs-stale-check /mnt/nas/backups
+ExecStart=/usr/local/libexec/nfs/nfs-stale-check /mnt/nas/backups /mnt/nas/media

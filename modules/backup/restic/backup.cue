@@ -8,8 +8,9 @@ import "github.com/pdeslaur/hl/schema"
 // repository, so a compromised service reads no other's backups. A
 // service's backup.restic.
 #Restic: {
-	// Directory the service's user creates its repository in.
-	repository: =~"^/"
+	// Directory the service's user creates its repository in: a path, or a
+	// directory of one of the lab's NAS shares, which the host mounts.
+	repository: =~"^/" | {nfs: schema.#NFSPath}
 	password:   schema.#Secret
 	// Copies the repository daily to the managed folder <name>/ of bucket,
 	// with the same password, authenticating to Cloud Storage as

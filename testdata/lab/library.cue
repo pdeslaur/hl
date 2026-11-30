@@ -28,7 +28,11 @@ services: library: {
 	}
 	containers: app: {
 		image: "ghcr.io/example/library:latest"
-		volumes: "/config": "config"
+		volumes: {
+			"/config": "config"
+			// The books, from the media share, which the app only reads.
+			"/books": nfs: {share: "media", path: "books", ro: true}
+		}
 	}
 	containers: accounts: {
 		image: "ghcr.io/example/library-accounts:latest"

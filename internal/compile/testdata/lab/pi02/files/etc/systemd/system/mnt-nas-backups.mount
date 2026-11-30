@@ -7,7 +7,7 @@ Wants=network-online.target
 What=nas.example.com:/export/backups
 Where=/mnt/nas/backups
 Type=nfs
-Options=soft,timeo=30,_netdev
+Options=soft,timeo=30,_netdev,nolock
 
 [Install]
 WantedBy=multi-user.target

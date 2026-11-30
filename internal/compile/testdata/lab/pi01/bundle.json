@@ -12,12 +12,12 @@
   },
   "packages": [
     "systemd-journal-remote",
-    "nfs-common",
     "tpm-udev",
     "jq",
     "chrony",
     "podman",
     "isc-dhcp-client",
+    "nfs-common",
     "restic",
     "curl"
   ],
@@ -42,17 +42,17 @@
       "mode": "0700"
     },
     {
-      "path": "/usr/local/libexec/nfs",
-      "owner": "root:root",
-      "mode": "0755"
-    },
-    {
       "path": "/etc/spire-agent",
       "owner": "root:root",
       "mode": "0755"
     },
     {
       "path": "/usr/local/libexec/spire",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
+      "path": "/usr/local/libexec/nfs",
       "owner": "root:root",
       "mode": "0755"
     }
@@ -138,51 +138,6 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/lego-renew.timer"
-    },
-    {
-      "path": "/etc/systemd/system/mnt-nas-backups.mount",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "mnt-nas-backups.mount",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/mnt-nas-backups.mount"
-    },
-    {
-      "path": "/etc/systemd/system/mnt-nas-media.mount",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "mnt-nas-media.mount",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/mnt-nas-media.mount"
-    },
-    {
-      "path": "/usr/local/libexec/nfs/nfs-stale-check",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/libexec/nfs/nfs-stale-check"
-    },
-    {
-      "path": "/etc/systemd/system/nfs-stale-check.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/nfs-stale-check.service"
-    },
-    {
-      "path": "/etc/systemd/system/nfs-stale-check.timer",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "nfs-stale-check.timer",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/nfs-stale-check.timer"
     },
     {
       "path": "/usr/local/bin/spire-agent",
@@ -341,6 +296,51 @@
       "contents": "files/etc/netplan/60-vlans.yaml"
     },
     {
+      "path": "/etc/systemd/system/mnt-nas-backups.mount",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "mnt-nas-backups.mount",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/mnt-nas-backups.mount"
+    },
+    {
+      "path": "/etc/systemd/system/mnt-nas-media.mount",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "mnt-nas-media.mount",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/mnt-nas-media.mount"
+    },
+    {
+      "path": "/usr/local/libexec/nfs/nfs-stale-check",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/libexec/nfs/nfs-stale-check"
+    },
+    {
+      "path": "/etc/systemd/system/nfs-stale-check.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nfs-stale-check.service"
+    },
+    {
+      "path": "/etc/systemd/system/nfs-stale-check.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "nfs-stale-check.timer",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/nfs-stale-check.timer"
+    },
+    {
       "path": "/etc/restic-report-env",
       "owner": "root:root",
       "mode": "0600",
@@ -394,6 +394,29 @@
       "manager": {
         "init": "systemd"
       },
+      "name": "spire-agent.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "ssh.service",
+      "onChange": "restart"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "chrony.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
       "name": "mnt-nas-backups.mount",
       "onChange": "start",
       "enable": true
@@ -412,29 +435,6 @@
       },
       "name": "nfs-stale-check.timer",
       "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "spire-agent.service",
-      "onChange": "restart",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "ssh.service",
-      "onChange": "restart"
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "chrony.service",
-      "onChange": "restart",
       "enable": true
     }
   ],

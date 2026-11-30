@@ -1,5 +1,6 @@
-// Package nfs mounts NFS shares with systemd mount units. Its options are
-// #NFS in nfs.cue.
+// Package nfs mounts the lab's NAS shares a host's services use, as volumes
+// or backup repositories, with systemd mount units: the host module the
+// services ask for, never named in a spec.
 package nfs
 
 import (
@@ -14,16 +15,14 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
-func init() {
-	modules.Register("storage.nfs", func() any { return new(NFS) })
-}
-
 //go:embed *.tmpl
 var files embed.FS
 
 var tmpl = modules.Templates(files)
 
-// NFS mirrors #NFS.
+// NFS mounts shares of an NFS server at boot. systemd creates missing mount
+// points. A timer remounts, every 2 minutes, any share whose handle went
+// stale, as when the server recreated its export.
 type NFS struct {
 	Server  string           `json:"server"`
 	Options string           `json:"options"`

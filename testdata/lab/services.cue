@@ -8,7 +8,7 @@ services: [Name=string]: {
 	// Every service backs up unless it declines with backup: false.
 	backup: *{
 		restic: {
-			repository: "/mnt/nas/backups/services"
+			repository: nfs: {share: "backups", path: "services"}
 			password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
 		}
 	} | false

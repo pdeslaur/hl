@@ -8,6 +8,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -52,7 +53,7 @@ func file(t *testing.T, b *bundle.Bundle, path string) string {
 // restic to skip, and the offsite copy.
 func TestFinish(t *testing.T) {
 	b := &Backup{
-		Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"},
+		Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"},
 		Offsite: &Offsite{Bucket: "backups", Audience: "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q"},
 	}
 	out, err := finish(t, b, []string{"cache"}, "data", "cache", "caddy")
@@ -90,7 +91,7 @@ func TestDecode(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"exclude": ["cache"], "restic": {"repository": "/srv", "password": {"op": "op://v/i/f"}}}`), &b); err != nil {
 		t.Fatal(err)
 	}
-	if r, ok := b.Impl.(*Backup); !ok || r.Repository != "/srv" || len(b.Exclude) != 1 {
+	if r, ok := b.Impl.(*Backup); !ok || r.Repository.Dir != "/srv" || len(b.Exclude) != 1 {
 		t.Errorf("decoded %+v, %+v", b, b.Impl)
 	}
 	if m := b.Needs().Modules; len(m) != 1 || m[0].Name != "restic" {

@@ -20,21 +20,26 @@ import (
 #Lab: {
 	hosts: [string]:    schema.#Host
 	networks: [string]: schema.#Network
+	// The NFS server whose shares services' volumes and backups may be on.
+	nas?: schema.#NAS
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
 	// Services, named by their keys. Each runs on the host its host field names:
 	// hl derives each host's services from it, never CUE, as a comprehension
 	// over services whose condition is caught in a reference cycle, such as a
 	// service looking up hosts, silently skips the service. A service takes the
-	// lab's sidecar images, and its network's declaration as net.
+	// lab's sidecar images, its network's declaration as net, and the lab's nas.
 	services: [Name=string]: S=(#Service & {
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}
+		if _nas != _|_ {nas: _nas}
 	})
 	let _sidecars = sidecars
 
 	let _networks = networks
+
+	let _nas = nas
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl
@@ -51,6 +56,18 @@ import (
 
 	// uids are unique.
 	_uids: {for n, s in services {"\(s.uid)": n}}
+
+	// A service's volumes and repository on NAS shares name the lab's.
+	_shares: {
+		for n, s in services {
+			for c, ct in s.containers for t, v in ct.volumes if v.nfs != _|_ {
+				"\(n).\(c).\(t)": nas.shares[v.nfs.share] & {}
+			}
+			if s.backup.restic.repository.nfs != _|_ {
+				"\(n).backup": nas.shares[s.backup.restic.repository.nfs.share] & {}
+			}
+		}
+	}
 
 	// A host's shims are on the lab's untagged macvlan networks.
 	_shims: {for h, v in hosts for n in v.shims {"\(h).\(n)": {

@@ -27,6 +27,9 @@ type Spec struct {
 	// Sidecars are the images services take for the containers hl adds,
 	// by sidecar. Services read them from their own options.
 	Sidecars map[string]string `json:"sidecars"`
+	// NAS is the lab's NFS server and its shares. Services read it from
+	// their own options.
+	NAS json.RawMessage `json:"nas,omitempty"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }
@@ -42,10 +45,22 @@ type Host struct {
 	// VLANs are the tagged networks the host has a VLAN interface for beyond
 	// those its services ask for.
 	VLANs []string `json:"vlans"`
+
+	// NAS holds the host's own options for the NAS shares its services use.
+	NAS HostNAS `json:"nas"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.
 	Modules map[string]json.RawMessage `json:"modules"`
+}
+
+// HostNAS mirrors #Host.nas.
+type HostNAS struct {
+	// Options replaces the lab's mount options, for shares without their
+	// own.
+	Options string `json:"options,omitempty"`
+	// Tmpfs is a directory of a read-only root to mount a tmpfs on first.
+	Tmpfs string `json:"tmpfs,omitempty"`
 }
 
 // SSH says how to reach a host.
