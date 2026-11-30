@@ -164,31 +164,11 @@ type Macvlan struct {
 	MTU  int `json:"mtu,omitempty"`
 }
 
-// proxy returns the facet serving the service over HTTPS, if any.
-func (s *Service) proxy() modules.Proxy {
-	for _, f := range s.Facets {
-		if p, ok := f.(modules.Proxy); ok {
-			return p
-		}
-	}
-	return nil
-}
-
-// backer returns the facet deciding what the service's backups hold, if any.
-func (s *Service) backer() modules.Backer {
-	for _, f := range s.Facets {
-		if b, ok := f.(modules.Backer); ok {
-			return b
-		}
-	}
-	return nil
-}
-
 // Unbacked returns the named volumes no backup holds, which moving the
 // service to another host would leave behind: all of them without a facet
 // backing it up.
 func (s *Service) Unbacked() []string {
-	if b := s.backer(); b != nil {
+	if b, ok := modules.Find[modules.Backer](s.Facets); ok {
 		return b.Unbacked(s.namedVolumes())
 	}
 	return s.namedVolumes()
@@ -197,7 +177,7 @@ func (s *Service) Unbacked() []string {
 // Warnings warns of named volumes when the service decides nothing about
 // backups: neither sets backup nor declines them with backup: false.
 func (s *Service) Warnings() []string {
-	if s.backer() != nil {
+	if _, ok := modules.Find[modules.Backer](s.Facets); ok {
 		return nil
 	}
 	if v := s.namedVolumes(); len(v) > 0 {
@@ -827,7 +807,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 
 	svc := modules.Service{
 		Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod,
-		Spiffe: s.Spiffe != nil, CloudflareSTS: s.CloudflareSTS, Limited: s.limited(),
+		Spiffe: s.Spiffe != nil, CloudflareSTS: s.CloudflareSTS, Limited: s.limited(), Facets: s.Facets,
 	}
 	if s.Net.Macvlan != nil {
 		svc.NetNS, svc.NetworkService = p.NetNS, p.NetworkService
@@ -1055,7 +1035,7 @@ func (s *Service) checkLimited(name string, i int, claim func(int, string) error
 	if len(c.Get) > 0 && len(c.Requests) > 0 {
 		return fmt.Errorf("%s: mtls.callers.%s sets both get and requests", s.Name, name)
 	}
-	if s.proxy() == nil {
+	if _, ok := modules.Find[modules.Proxy](s.Facets); !ok {
 		return fmt.Errorf("%s: mtls.callers.%s sets %s, which needs https, for its proxy", s.Name, name, limit)
 	}
 	if c.Port == 0 {
@@ -1080,7 +1060,7 @@ func (s *Service) checkTunnels() error {
 		return nil
 	}
 	taken := map[int]string{}
-	if p := s.proxy(); p != nil {
+	if p, ok := modules.Find[modules.Proxy](s.Facets); ok {
 		maps.Copy(taken, p.Ports())
 	}
 	claim := func(port int, what string) error {

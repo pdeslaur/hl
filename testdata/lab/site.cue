@@ -47,6 +47,7 @@ services: site: {
 	}
 	// journal-upload checks the name it dials against the certificate.
 	spiffe: dnsNames: ["www.example.org"]
+	tunnel: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
 	https: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]
@@ -56,7 +57,6 @@ services: site: {
 			email: "admin@example.org"
 			dns: cloudflare: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
 		}
-		tunnel: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
 	}
 	files: {
 		"Caddyfile": _ @embed(file=site/Caddyfile, type=text)

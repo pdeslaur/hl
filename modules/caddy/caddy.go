@@ -4,7 +4,6 @@ package caddy
 
 import (
 	"embed"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/url"
@@ -33,7 +32,6 @@ type HTTPS struct {
 	Domains  []string `json:"domains"`
 	Routes   []Route  `json:"routes"`
 	Auth     *Auth    `json:"auth,omitempty"`
-	Tunnel   *Tunnel  `json:"tunnel,omitempty"`
 	HTTP3    bool     `json:"http3"`
 	Timeouts Timeouts `json:"timeouts"`
 	ACME     ACME     `json:"acme"`
@@ -66,13 +64,6 @@ type Cloudflare struct {
 	Token modules.Secret `json:"token"`
 }
 
-// Tunnel mirrors #HTTPS.tunnel: a token or an id.
-type Tunnel struct {
-	Token *modules.Secret `json:"token,omitempty"`
-	ID    string          `json:"id,omitempty"`
-	Image string          `json:"image"`
-}
-
 // Route mirrors #HTTPS.routes.
 type Route struct {
 	Port  int      `json:"port"`
@@ -97,6 +88,9 @@ type Auth struct {
 	TouchIcon       string                    `json:"touchIcon,omitempty"`
 }
 
+// Hostnames returns the domains the sidecar serves.
+func (h *HTTPS) Hostnames() []string { return h.Domains }
+
 // Ports returns the ports the sidecars listen on in the pod, and what each
 // is, which the pod's other listeners can't take.
 func (h *HTTPS) Ports() map[int]string {
@@ -107,22 +101,9 @@ func (h *HTTPS) Ports() map[int]string {
 	return ports
 }
 
-// broker returns the cloudflare-sts broker Caddy or cloudflared acts
-// through, which needs spiffe.
-func broker(s modules.Service) (*modules.CloudflareSTS, error) {
-	if s.CloudflareSTS == nil {
-		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, tunnel or smtp acts through")
-	}
-	if !s.Spiffe {
-		return nil, fmt.Errorf("sets no spiffe, which its https, tunnel or smtp acts through cloudflare-sts with")
-	}
-	return s.CloudflareSTS, nil
-}
-
 // Extend adds a Caddy sidecar obtaining certificates for the domains, as
 // acme says, and proxying them to the port on localhost, the volume holding
-// its certificates, and a cloudflared sidecar connecting the pod to a
-// Cloudflare tunnel.
+// its certificates.
 func (h *HTTPS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
 	if s.NetNS == "" {
 		return fmt.Errorf("https needs a macvlan network")
@@ -135,7 +116,7 @@ func (h *HTTPS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error 
 	var sts *modules.CloudflareSTS
 	if d := h.ACME.DNS; d != nil && d.CloudflareSTS != nil {
 		var err error
-		if sts, err = broker(s); err != nil {
+		if sts, err = s.Broker(); err != nil {
 			return err
 		}
 	}
@@ -188,72 +169,7 @@ func (h *HTTPS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error 
 		User:           "10001",
 		Volume:         vols,
 	})
-
-	t := h.Tunnel
-	if t == nil {
-		return nil
-	}
-	if t.Token != nil {
-		token := s.Name + "-tunnel-token"
-		secret(token, *t.Token)
-		p.Add(&pod.Container{
-			Image:           t.Image,
-			AutoUpdate:      "registry",
-			Name:            s.Name + "-cloudflared",
-			DropCapability:  []string{"ALL"},
-			Exec:            "tunnel --no-autoupdate run",
-			Group:           "10001",
-			NoNewPrivileges: true,
-			Secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
-			User:            "10001",
-		})
-		return nil
-	}
-	sts, err := broker(s)
-	if err != nil {
-		return err
-	}
-	text, err := cloudflaredConfig(h.Domains)
-	if err != nil {
-		return err
-	}
-	config := s.Config + "/cloudflared.yml"
-	b.File(bundle.File{Path: config, Owner: s.Owner, Mode: 0o644, Unit: s.Name + "-cloudflared.service", Parts: []bundle.Part{bundle.Text(text)}})
-	// The credentials live on a tmpfs of the container's own, owned by its
-	// user.
-	spec := spire.BrokerSidecar(s.Name, "cloudflared", t.Image, sts.URL, sts.SPIFFEID+":tunnel")
-	spec.Environment = append(spec.Environment,
-		"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
-		"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")
-	spec.Mount = []string{"type=tmpfs,destination=/run/cloudflared,tmpfs-mode=0700,U=true"}
-	spec.Volume = append(spec.Volume, config+":/etc/cloudflared/config.yml:ro,z")
-	p.Add(spec)
 	return nil
-}
-
-// cloudflaredConfig returns the config of a locally-managed tunnel's
-// cloudflared: each of domains to the Caddy sidecar, which serves it with its
-// certificate, and a 404 for anything else.
-func cloudflaredConfig(domains []string) (string, error) {
-	type originRequest struct {
-		OriginServerName string `json:"originServerName"`
-	}
-	type rule struct {
-		Hostname      string         `json:"hostname,omitempty"`
-		Service       string         `json:"service"`
-		OriginRequest *originRequest `json:"originRequest,omitempty"`
-	}
-	var ingress []rule
-	for _, d := range domains {
-		ingress = append(ingress, rule{Hostname: d, Service: "https://localhost:443", OriginRequest: &originRequest{d}})
-	}
-	ingress = append(ingress, rule{Service: "http_status:404"})
-	b, err := json.MarshalIndent(map[string]any{"ingress": ingress}, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	// YAML is a superset of JSON.
-	return string(b) + "\n", nil
 }
 
 // secretParts renders text with secrets: mark stands for a secret while
@@ -389,21 +305,30 @@ func (h *HTTPS) caddyfile(s modules.Service, b *modules.Builder, sts *modules.Cl
 		limits = append(limits, limited{c.Caller, c.Listen, c.Target, c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
-		"Auth":        auth,
-		"HTTP3":       h.HTTP3,
-		"SendTimeout": h.Timeouts.Send,
-		"Tunnel":      h.Tunnel != nil,
-		"Limited":     limits,
-		"Domains":     strings.Join(h.Domains, ", "),
-		"Port":        h.Port,
-		"Routes":      routes,
-		"Name":        s.Name,
-		"ACME":        h.ACME,
-		"STS":         sts,
+		"Auth":           auth,
+		"HTTP3":          h.HTTP3,
+		"SendTimeout":    h.Timeouts.Send,
+		"ClientIPHeader": clientIPHeader(s),
+		"Limited":        limits,
+		"Domains":        strings.Join(h.Domains, ", "),
+		"Port":           h.Port,
+		"Routes":         routes,
+		"Name":           s.Name,
+		"ACME":           h.ACME,
+		"STS":            sts,
 	})
 	if err != nil {
 		return err
 	}
 	b.File(bundle.File{Path: s.Config + "/Caddyfile.proxy", Owner: s.Owner, Mode: 0o644, Unit: s.Name + "-proxy.service", Parts: sp.parts(text)})
 	return nil
+}
+
+// clientIPHeader returns the header carrying the client's address from
+// what is in front of the proxy, if anything is.
+func clientIPHeader(s modules.Service) string {
+	if f, ok := modules.Find[modules.Front](s.Facets); ok {
+		return f.ClientIPHeader()
+	}
+	return ""
 }

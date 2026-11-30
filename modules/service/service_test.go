@@ -9,6 +9,7 @@ import (
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/caddy"
+	"github.com/pdeslaur/hl/modules/cloudflared"
 	"github.com/pdeslaur/hl/modules/restic"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -255,7 +256,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		name: "container named as the tunnel's sidecar",
 		edit: func(s *Service) {
 			s.Containers["cloudflared"] = Container{Image: "x.io/a"}
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME, Tunnel: &caddy.Tunnel{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}})
+			s.Facets = append(s.Facets, &cloudflared.Tunnel{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}})
 		},
 		want: "svc-cloudflared.container is added twice",
 	}, {
@@ -278,7 +279,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		edit: func(s *Service) {
 			cloudflareSTS(s)
 			s.Spiffe = nil
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME, Tunnel: &caddy.Tunnel{ID: "00000000-0000-4000-8000-000000000001"}})
+			s.Facets = append(s.Facets, &cloudflared.Tunnel{ID: "00000000-0000-4000-8000-000000000001", Domains: []string{"svc.example"}, Port: 8080})
 		},
 		want: "sets no spiffe",
 	}, {
