@@ -16,7 +16,6 @@ import (
 	"cuelang.org/go/cue/inject/embed"
 	"cuelang.org/go/cue/load"
 	"cuelang.org/go/cue/parser"
-	"cuelang.org/go/mod/modconfig"
 	"github.com/chainguard-dev/clog"
 
 	"github.com/pdeslaur/hl"
@@ -123,9 +122,9 @@ func (s *Spec) HostNames() []string {
 // fields that hold fleet-wide checks, and decodes it. Fields the Go structs
 // don't know are an error, so the schema and the structs can't drift apart.
 //
-// A spec in a CUE module of its own lists github.com/pdeslaur/hl@v0 in its
-// deps, and imports hl's packages from the module embedded in hl, extracted
-// into cache.
+// A spec imports hl's packages from the module embedded in hl, extracted into
+// cache. A spec in a CUE module of its own lists github.com/pdeslaur/hl@v0 in
+// its deps; hl supplies the module file of a spec with none.
 func Load(ctx context.Context, dir, cache string) (*Spec, error) {
 	reg, err := newRegistry(hl.CUE, cache)
 	if err != nil {
@@ -166,8 +165,12 @@ func Load(ctx context.Context, dir, cache string) (*Spec, error) {
 
 // build evaluates the CUE package in dir, with the DevIDs in devidDir, under
 // dir.
-func build(dir string, reg modconfig.Registry, devidDir string) (cue.Value, error) {
-	insts := load.Instances([]string{"."}, &load.Config{Dir: dir, Registry: reg})
+func build(dir string, reg *registry, devidDir string) (cue.Value, error) {
+	cfg, err := reg.config(dir)
+	if err != nil {
+		return cue.Value{}, err
+	}
+	insts := load.Instances([]string{"."}, cfg)
 	if len(insts) != 1 {
 		return cue.Value{}, fmt.Errorf("loading %s: expected one CUE instance, got %d", dir, len(insts))
 	}

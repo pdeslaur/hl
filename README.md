@@ -104,7 +104,7 @@ bastions/<provider>/        package <provider>: the bastion's CUE definition, ne
   <service>/                data files a service embeds
 ```
 
-A spec usually lives in a CUE module of its own, in another repository, and lists hl's among its dependencies:
+A spec usually lives in another repository, and needs no CUE module file: when neither its directory nor one above it has a `cue.mod/module.cue`, hl supplies one that depends on hl's module alone. A spec that depends on other CUE modules has a module file of its own, listing hl's among them:
 
 ```cue
 // cue.mod/module.cue
