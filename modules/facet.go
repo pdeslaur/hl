@@ -25,6 +25,10 @@ type Service struct {
 	Config string
 	// Pod is the pod's unit, which a file restarting the pod names.
 	Pod string
+	// On a macvlan network, NetNS is the pod's network namespace and
+	// NetworkService the root unit creating its macvlan in it; empty on
+	// another network.
+	NetNS, NetworkService string
 }
 
 // registered maps a module's id to its constructor.

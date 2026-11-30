@@ -145,30 +145,6 @@
       "contents": "files/etc/systemd/system/media-netns-bind.service"
     },
     {
-      "path": "/etc/wireguard/media.conf",
-      "owner": "root:root",
-      "mode": "0600",
-      "unit": "media-wireguard.service",
-      "contents": "files/etc/wireguard/media.conf"
-    },
-    {
-      "path": "/etc/wireguard/media.nft",
-      "owner": "root:root",
-      "mode": "0600",
-      "unit": "media-wireguard.service",
-      "contents": "files/etc/wireguard/media.nft"
-    },
-    {
-      "path": "/etc/systemd/system/media-wireguard.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "media-wireguard.service",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/media-wireguard.service"
-    },
-    {
       "path": "/home/media/.local/share/containers/storage/volumes/media-inter/.nobackup",
       "owner": "media:media",
       "mode": "0644",
@@ -193,6 +169,30 @@
       "mode": "0644",
       "unit": "media-cloudflared.service",
       "contents": "files/home/media/.config/cloudflared.yml"
+    },
+    {
+      "path": "/etc/wireguard/media.conf",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "media-wireguard.service",
+      "contents": "files/etc/wireguard/media.conf"
+    },
+    {
+      "path": "/etc/wireguard/media.nft",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "media-wireguard.service",
+      "contents": "files/etc/wireguard/media.nft"
+    },
+    {
+      "path": "/etc/systemd/system/media-wireguard.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "media-wireguard.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/media-wireguard.service"
     },
     {
       "path": "/etc/restic-media.env",

@@ -2,7 +2,7 @@ package lab
 
 _pocketid: issuer: "https://id.example.com"
 
-// What every service shares. hl.#Lab types each as service.#Service, names it
+// What every service shares. hl.#Lab types each as hl.#Service, names it
 // by its key and gives it its network's declaration.
 services: [Name=string]: {
 	// Every service backs up unless it declines with backup: false.
@@ -28,6 +28,7 @@ services: [Name=string]: {
 	}
 	calls: [Callee=string]: {
 		let m = services[Callee].mtls
+
 		// The target the callee forwards to, the caller's own if it sets one.
 		if m.callers[Name].target != _|_ {
 			localPort: *m.callers[Name].target | int
@@ -35,7 +36,7 @@ services: [Name=string]: {
 		if m.callers[Name].target == _|_ {
 			localPort: *m.target | int
 		}
-		_port:     int
+		_port: int
 		if m.callers[Name].port != _|_ {
 			_port: m.callers[Name].port
 		}

@@ -54,7 +54,6 @@ type Service struct {
 	Matrix        *Matrix              `json:"matrix,omitempty"`
 	OIDCRelay     *OIDCRelay           `json:"oidcRelay,omitempty"`
 	SMTP          *struct{}            `json:"smtp,omitempty"`
-	WireGuard     *WireGuard           `json:"wireguard,omitempty"`
 	Containers    map[string]Container `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
 	// tailnet, by field name.
@@ -648,9 +647,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		}
 		r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
 	}
-	if s.WireGuard != nil {
-		s.renderWireGuard(&r, &systemMgr)
-	}
 	// The pod, which backups read the volumes of.
 	pd := &pod.Pod{Name: s.Name, TimeZone: s.TimeZone}
 	if err := s.buildPod(&r, pd); err != nil {
@@ -750,12 +746,10 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if s.backsUp() && s.Backup.Offsite != nil {
 		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-offsite.timer", OnChange: bundle.Start, Enable: true})
 	}
-	if s.WireGuard != nil {
-		units = append(units, bundle.Unit{Manager: systemMgr, Name: wireGuardUnit(s.Name), OnChange: bundle.Restart, Enable: true})
-	}
 	for _, u := range units {
 		b.Unit(u)
 	}
+	b.Release()
 	return nil
 }
 
@@ -1045,12 +1039,18 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 	}
 
 	svc := modules.Service{Name: s.Name, Host: r.h, Owner: r.owner, Config: p.Config, Pod: p.Pod}
-	for _, f := range s.Facets {
-		if err := f.Extend(svc, pd, r.b); err != nil {
-			return fmt.Errorf("%s: %w", s.Name, err)
-		}
+	if s.Net.Macvlan != nil {
+		svc.NetNS, svc.NetworkService = p.NetNS, p.NetworkService
 	}
-	return nil
+	// Facets' units run after the service's own; Render releases them.
+	return r.b.Hold(func() error {
+		for _, f := range s.Facets {
+			if err := f.Extend(svc, pd, r.b); err != nil {
+				return fmt.Errorf("%s: %w", s.Name, err)
+			}
+		}
+		return nil
+	})
 }
 
 // writePod writes the pod's quadlets. A container's file restarts its own
@@ -1648,7 +1648,6 @@ func (s *Service) checkNetwork() error {
 	}{
 		{"https", s.HTTPS != nil},
 		{"mtls", s.MTLS != nil},
-		{"wireguard", s.WireGuard != nil},
 		{"credentials", len(s.Credentials) > 0},
 	} {
 		if o.set {
