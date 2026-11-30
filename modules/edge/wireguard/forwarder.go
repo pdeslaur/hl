@@ -66,8 +66,10 @@ type forward struct {
 
 // Render adds WireGuard, the firewall and the timers keeping its egress
 // quota, then the sysctls turning forwarding on.
-func (f *Forwarder) Render(_ modules.Host, b *modules.Builder) error {
+func (f *Forwarder) Render(h modules.Host, b *modules.Builder) error {
 	b.Package("wireguard-tools", "nftables")
+	// Its public key, for its peers, which hl writes to the spec.
+	b.PublicKey(bundle.PublicKey{Name: "wireguard/" + h.Name + ".pub", Kind: bundle.WireGuard, Path: key})
 	if len(f.AllowCountries) > 0 {
 		b.Package("curl")
 	}

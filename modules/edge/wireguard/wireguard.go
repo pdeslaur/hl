@@ -80,6 +80,8 @@ func (w *WireGuard) Extend(s modules.Service, e *edge.Edge, p *pod.Pod, b *modul
 		Ports: strings.Join(ports, ", "),
 		Table: 100, RulePriority: 100,
 	}
+	// Its public key, for the forwarder, which hl writes to the spec.
+	b.PublicKey(bundle.PublicKey{Name: "wireguard/" + s.Name + ".pub", Kind: bundle.WireGuard, Path: data.Key})
 	systemMgr := bundle.Manager{Init: bundle.Systemd}
 	for _, f := range []struct{ path, tmpl string }{
 		{data.Conf, "wg0.conf.tmpl"},

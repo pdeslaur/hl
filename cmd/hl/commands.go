@@ -146,7 +146,7 @@ host's networking.`,
 				}
 				reps, err := sess.Apply(ctx, ms, obs)
 				printReports(out, ms, reps)
-				return err
+				return errors.Join(err, savePublicKeys(cfg.Spec, out, reps))
 			})
 		},
 	}
@@ -252,7 +252,7 @@ func applyHost(ctx context.Context, cfg *config, s *spec.Spec, name string, add 
 	}
 	for {
 		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
-			return applyHostLayer(ctx, sess, ms, name, add)
+			return applyHostLayer(ctx, cfg, sess, ms, name, add)
 		})
 		if !errors.Is(err, deploy.ErrReboot) {
 			return err
@@ -272,7 +272,7 @@ func applyHost(ctx context.Context, cfg *config, s *spec.Spec, name string, add 
 
 // applyHostLayer applies the host's layer, once add or apply agrees with
 // whether it was applied before.
-func applyHostLayer(ctx context.Context, sess *deploy.Session, ms []*deploy.Materialized, name string, add bool) error {
+func applyHostLayer(ctx context.Context, cfg *config, sess *deploy.Session, ms []*deploy.Materialized, name string, add bool) error {
 	obs, err := sess.Observe(ctx, ms)
 	if err != nil {
 		return err
@@ -289,7 +289,7 @@ func applyHostLayer(ctx context.Context, sess *deploy.Session, ms []*deploy.Mate
 	}
 	reps, err := sess.Apply(ctx, ms, obs)
 	printReports(os.Stdout, ms, reps)
-	return err
+	return errors.Join(err, savePublicKeys(cfg.Spec, os.Stdout, reps))
 }
 
 // resolve compiles the services named by args, grouped by host.

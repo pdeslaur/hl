@@ -148,7 +148,7 @@ func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, f
 			if err != nil {
 				return err
 			}
-			return planOrApply(ctx, sess, ms, out, dryRun)
+			return planOrApply(ctx, cfg, sess, ms, out, dryRun)
 		})
 	})
 }
@@ -164,7 +164,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 		}
 		ms[0].Resolved.HoldMain = withData
 		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-			if err := planOrApply(ctx, sess, ms, out, dryRun); err != nil || !withData {
+			if err := planOrApply(ctx, cfg, sess, ms, out, dryRun); err != nil || !withData {
 				return err
 			}
 			if dryRun {
@@ -182,7 +182,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 }
 
 // planOrApply plans the bundles when dryRun, and applies them otherwise.
-func planOrApply(ctx context.Context, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer, dryRun bool) error {
+func planOrApply(ctx context.Context, cfg *config, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer, dryRun bool) error {
 	if dryRun {
 		reps, err := sess.Plan(ctx, ms)
 		printReports(out, ms, reps)
@@ -194,7 +194,7 @@ func planOrApply(ctx context.Context, sess *deploy.Session, ms []*deploy.Materia
 	}
 	reps, err := sess.Apply(ctx, ms, obs)
 	printReports(out, ms, reps)
-	return err
+	return errors.Join(err, savePublicKeys(cfg.Spec, out, reps))
 }
 
 // checkNotElsewhere fails if a service never applied on host is applied on

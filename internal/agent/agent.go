@@ -825,6 +825,10 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			}
 		}
 	}
+	// Units generate their keys when they first start.
+	if err := a.reportPublicKeys(bundles, reports); err != nil {
+		errs = append(errs, err)
+	}
 	return reports, errors.Join(append(errs, unitErrs...)...)
 }
 

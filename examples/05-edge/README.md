@@ -37,7 +37,6 @@ hl apply dns01proxy victorialogs dashboard paperless
 
 ## Not built yet
 
-- hl writing `wireguard/<name>.pub` from the keys hosts generate (`DECISIONS.md` 05.1): until then, each is written by hand from `wg pubkey`.
 - `lego`'s `acme.dns`, and `hl.#LegoInstances` (05.2).
 - `images`, the approver, its OpenTofu modules (05.4). See `IMAGE-UPDATES.md` in home-infra.
 - `hlet`, the dashboard and `hl-agent snapshot` (05.5). See `HLET.md` in home-infra.

@@ -36,6 +36,9 @@ type Resolved struct {
 	Units    []bundle.Unit    `json:"units"`
 	// Requires are the programs the bundle needs, at a version.
 	Requires []bundle.Requirement `json:"requires,omitempty"`
+	// PublicKeys are keys whose public halves the agent reports once
+	// applied.
+	PublicKeys []bundle.PublicKey `json:"publicKeys,omitempty"`
 	// RemoveUsers are users the agent deletes, with their groups and homes,
 	// once the scope's units are stopped and its files removed. Only an empty
 	// bundle removes users.
@@ -180,6 +183,9 @@ type Report struct {
 	DryRun  bool     `json:"dryRun"`
 	Changes []Change `json:"changes"`
 	Actions []Action `json:"actions"`
+	// PublicKeys are the public halves of the bundle's PublicKeys, by
+	// Name, of those the host has generated.
+	PublicKeys map[string]string `json:"publicKeys,omitempty"`
 }
 
 // Blob is the contents of one or more files, keyed by its sha256.

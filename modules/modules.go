@@ -265,3 +265,10 @@ type Requester interface {
 type Warner interface {
 	Warnings() []string
 }
+
+// PublicKey declares a private key the host generates and keeps, whose
+// public half the agent reports once applied, for hl to write to the spec
+// as k.Name.
+func (b *Builder) PublicKey(k bundle.PublicKey) {
+	b.b.PublicKeys = append(b.b.PublicKeys, k)
+}
