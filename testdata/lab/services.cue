@@ -18,33 +18,6 @@ services: [Name=string]: {
 	// mTLS, from a mirror.
 	workloadidentity?: spire: {}
 	mtls?: ghostunnel: image: "mirror.example.com/ghostunnel:latest"
-	// The IDs of mTLS callers that are services, and where callees are:
-	// their DHCP names. A caller reaches a callee on the callee's own port,
-	// or on its own if the callee limits it to get or requests. A caller
-	// that's a host's unit sets its own ID.
-	mtls?: callers?: [C=string]: {
-		if hosts[C] == _|_ {id: "spiffe://\(identity.trustDomain)/svc/\(C)"}
-	}
-	mtls?: calls?: [Callee=string]: {
-		let m = services[Callee].mtls
-
-		// The target the callee forwards to, the caller's own if it sets one.
-		if m.callers[Name].target != _|_ {
-			localPort: *m.callers[Name].target | int
-		}
-		if m.callers[Name].target == _|_ {
-			localPort: *m.target | int
-		}
-		_port: int
-		if m.callers[Name].port != _|_ {
-			_port: m.callers[Name].port
-		}
-		if m.callers[Name].port == _|_ {
-			_port: m.port
-		}
-		address:  "\(Callee).example.com:\(_port)"
-		spiffeID: "spiffe://\(identity.trustDomain)/svc/\(Callee)"
-	}
 }
 
 // Gatus receiving pi01's backup results. whoami sets none, leaving it to the

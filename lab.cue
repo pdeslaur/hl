@@ -33,12 +33,31 @@ import (
 	// service looking up hosts, silently skips the service. A service takes the
 	// lab's sidecar images, its network's declaration as net, and the lab's nas
 	// and identity.
+	//
+	// Its mTLS callers that are services get their SPIFFE IDs, a host's
+	// unit setting its own. Its calls are wired from the callee's side: the
+	// client listens on the target the callee forwards it to, the caller's
+	// own or the callee's, and dials the callee's listener for it, its own
+	// port or the callee's, at the callee's dnsName, <callee>.<domain> by
+	// default, on a macvlan network, or at its host's address otherwise,
+	// accepting the callee's SPIFFE ID. Each can be set instead.
 	services: [Name=string]: S=(#Service & {
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}
 		if _nas != _|_ {nas: _nas}
 		if _identity != _|_ {identity: _identity}
+
+		mtls?: callers?: [C=string]: {
+			if _hosts[C] == _|_ {id: *"spiffe://\(_identity.trustDomain)/svc/\(C)" | _}
+		}
+		mtls?: calls?: [Callee=string]: {
+			let e = _mtlsEnds[Callee]
+			let c = e.callers[Name]
+			localPort: *[if c.target != _|_ {c.target}, e.target][0] | _
+			address:  *"\(e.at):\([if c.port != _|_ {c.port}, e.port][0])" | _
+			spiffeID: *"spiffe://\(_identity.trustDomain)/svc/\(Callee)" | _
+		}
 	})
 	let _sidecars = sidecars
 
@@ -47,6 +66,26 @@ import (
 	let _nas = nas
 
 	let _identity = identity
+
+	let _hosts = hosts
+
+	// Each service's mTLS listeners, as the calls to it read them: only what
+	// they need, so a call never evaluates its callee's own calls, which may
+	// call back.
+	_mtlsEnds: {for n, s in services {(n): {
+		if s.mtls.port != _|_ {port: s.mtls.port}
+		if s.mtls.target != _|_ {target: s.mtls.target}
+		if identity != _|_ {
+			at: [
+				if s.net.macvlan != _|_ {[if s.mtls.dnsName != _|_ {s.mtls.dnsName}, "\(n).\(identity.domain)"][0]},
+				hosts[s.host].ssh.host,
+			][0]
+		}
+		callers: {if s.mtls.callers != _|_ for c, v in s.mtls.callers {(c): {
+			if v.port != _|_ {port: v.port}
+			if v.target != _|_ {target: v.target}
+		}}}
+	}}}
 
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl

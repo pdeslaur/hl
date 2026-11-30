@@ -20,8 +20,10 @@ func init() {
 
 // MTLS mirrors #MTLS, a service's mtls field, and its implementation.
 type MTLS struct {
-	Port   int `json:"port,omitempty"`
-	Target int `json:"target,omitempty"`
+	// DNSName is what callers dial, which hl.#Lab reads.
+	DNSName string `json:"dnsName,omitempty"`
+	Port    int    `json:"port,omitempty"`
+	Target  int    `json:"target,omitempty"`
 	// Callers are keyed by the services' names.
 	Callers map[string]Caller `json:"callers,omitempty"`
 	// Calls are keyed by the callees' names.
