@@ -1,8 +1,10 @@
 package hl
 
 import (
+	"github.com/pdeslaur/hl/modules/apparmor"
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/credentials"
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/edge/wireguard"
@@ -24,6 +26,8 @@ import (
 // hl's modules register, its options; and the fields extensions add.
 #Service: {
 	service.#Service
+	apparmor.#Extension
+	credentials.#Extension
 	matrix.#Extension
 	oidc.#Extension
 	smtp.#Extension

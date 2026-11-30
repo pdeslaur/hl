@@ -130,7 +130,13 @@ func TestFacetOptionsMatch(t *testing.T) {
 			for _, key := range modules.Implementations(name) {
 				impls[key] = true
 			}
-			for _, problem := range compareStruct("", def, reflect.TypeOf(f).Elem(), impls) {
+			// An extension's field may be a map, as credentials is.
+			typ := reflect.TypeOf(f).Elem()
+			problems := compare("", def, typ, impls)
+			if typ.Kind() == reflect.Struct {
+				problems = compareStruct("", def, typ, impls)
+			}
+			for _, problem := range problems {
 				t.Error(problem)
 			}
 			for key := range impls {

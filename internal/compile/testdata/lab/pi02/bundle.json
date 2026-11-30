@@ -306,12 +306,6 @@
       "contents": "files/usr/local/sbin/netns-pin"
     },
     {
-      "path": "/usr/local/sbin/hl-credentials",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/sbin/hl-credentials"
-    },
-    {
       "path": "/usr/local/share/selinux/hl-netns.cil",
       "owner": "root:root",
       "mode": "0644",
@@ -331,6 +325,12 @@
         "macvlan"
       ],
       "contents": "files/etc/modules-load.d/hl-macvlan.conf"
+    },
+    {
+      "path": "/usr/local/sbin/hl-credentials",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/hl-credentials"
     },
     {
       "path": "/etc/systemd/system/restic-succeeded@.service",

@@ -42,9 +42,12 @@ type Service struct {
 	// Pod is the pod's unit, which a file restarting the pod names.
 	Pod string
 	// On a macvlan network, NetNS is the pod's network namespace and
-	// NetworkService the root unit creating its macvlan in it; empty on
-	// another network.
+	// NetworkService the root unit creating its macvlan in it; empty, like
+	// NetNSBind, on another network.
 	NetNS, NetworkService string
+	// NetNSBind is the system unit marking the namespace ready, which the pod
+	// waits for: a unit the pod must not start without orders it after itself.
+	NetNSBind string
 	// Spiffe reports whether the service has a SPIFFE ID, which its
 	// workloadidentity gives it.
 	Spiffe bool

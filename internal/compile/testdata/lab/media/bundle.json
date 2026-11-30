@@ -145,6 +145,18 @@
       "contents": "files/etc/systemd/system/media-netns-bind.service"
     },
     {
+      "path": "/etc/apparmor.d/local/media",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "media-pod.service",
+      "trigger": [
+        "apparmor_parser",
+        "-r",
+        "/etc/apparmor.d/media"
+      ],
+      "contents": "files/etc/apparmor.d/local/media"
+    },
+    {
       "path": "/etc/wireguard/media.conf",
       "owner": "root:root",
       "mode": "0600",
@@ -233,18 +245,6 @@
       "mode": "0644",
       "unit": "media-pod.service",
       "contents": "files/home/media/.config/settings.json"
-    },
-    {
-      "path": "/etc/apparmor.d/local/media",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "media-pod.service",
-      "trigger": [
-        "apparmor_parser",
-        "-r",
-        "/etc/apparmor.d/media"
-      ],
-      "contents": "files/etc/apparmor.d/local/media"
     },
     {
       "path": "/home/media/.config/containers/systemd/media.pod",

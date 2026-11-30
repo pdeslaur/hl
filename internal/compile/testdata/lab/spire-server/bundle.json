@@ -67,6 +67,11 @@
       "mode": "0755"
     },
     {
+      "path": "/etc/systemd/system/spire-server-netns-bind.service.d",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
       "path": "/home/spire-server/.local/share/containers/storage/volumes/spire-server-keys",
       "owner": "spire-server:spire-server",
       "mode": "0700"
@@ -124,6 +129,15 @@
       "contents": "files/etc/systemd/system/dhcp-spire-server-identity.service"
     },
     {
+      "path": "/etc/systemd/system/spire-server-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spire-server-netns-bind.service"
+    },
+    {
       "path": "/etc/systemd/system/spire-server-credentials.service",
       "owner": "root:root",
       "mode": "0644",
@@ -133,13 +147,13 @@
       "contents": "files/etc/systemd/system/spire-server-credentials.service"
     },
     {
-      "path": "/etc/systemd/system/spire-server-netns-bind.service",
+      "path": "/etc/systemd/system/spire-server-netns-bind.service.d/credentials.conf",
       "owner": "root:root",
       "mode": "0644",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/spire-server-netns-bind.service"
+      "contents": "files/etc/systemd/system/spire-server-netns-bind.service.d/credentials.conf"
     },
     {
       "path": "/etc/restic-spire-server.env",
@@ -325,14 +339,6 @@
       "manager": {
         "init": "systemd"
       },
-      "name": "spire-server-credentials.service",
-      "onChange": "restart",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
       "name": "spire-server-netns-bind.service",
       "onChange": "start",
       "enable": true,
@@ -382,6 +388,14 @@
       "name": "spire-server-keybroker.service",
       "onChange": "restart",
       "partOf": "spire-server-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "spire-server-credentials.service",
+      "onChange": "restart",
+      "enable": true
     },
     {
       "manager": {

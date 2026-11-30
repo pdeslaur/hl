@@ -38,22 +38,6 @@ import "github.com/pdeslaur/hl/schema"
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
-	// Secrets sealed to the host's TPM, by name: made by hand, once, with
-	// `systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=<name> -
-	// /etc/credstore.encrypted/<service>-<name>.cred`. At boot, before the
-	// pod starts, each is decrypted into memory and mounted read-only at path
-	// in container, readable by its user alone; the pod doesn't start without
-	// it. Nothing about it is backed up: keep a recovery copy elsewhere.
-	credentials: [=~"^[a-z0-9-]+$"]: {
-		container: string
-		path:      =~"^/"
-	}
-	// Rules added to a host AppArmor profile through /etc/apparmor.d/local/,
-	// reloaded with apparmor_parser when they change.
-	apparmor?: {
-		profile: =~"^[a-z0-9_.-]+$"
-		local:   string
-	}
 	// The key broker derived secrets come from: a oneshot unit outside the
 	// pod fetches them, as the service's SVID, from the host's own address.
 	// Derived secrets imply workloadidentity (hl.#Service).
