@@ -1,0 +1,7 @@
+[Unit]
+Description=Remount NFS shares with stale handles
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{.Script}}{{range .Mounts}} {{.}}{{end}}
