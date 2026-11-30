@@ -21,7 +21,7 @@ hosts: srv01: {
 services: [string]: {
 	host:     *"srv01" | string
 	timeZone: "America/New_York"
-	backup: {
+	backup: restic: {
 		repository: "/srv/backups"
 		// Each service's repository password is derived from it and the
 		// service's name.
@@ -33,9 +33,9 @@ services: [string]: {
 // certificate from Tailscale: no domain, no DNS provider.
 services: whoami: {
 	uid: 2001
-	tailnet: {
+	mesh: {
 		port: 8080
-		authKey: env: "LAB_TAILSCALE_AUTHKEY"
+		tailscale: authKey: env: "LAB_TAILSCALE_AUTHKEY"
 	}
 	containers: app: {
 		image: "docker.io/traefik/whoami:v1"
@@ -49,7 +49,7 @@ services: vaultwarden: {
 	https: {
 		port: 8080
 		domains: ["vault.example.com"]
-		acme: {
+		caddy: acme: {
 			email: "admin@example.com"
 			dns: cloudflare: token: env: "LAB_CLOUDFLARE_DNS_TOKEN"
 		}

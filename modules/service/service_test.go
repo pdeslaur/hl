@@ -8,8 +8,11 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/caddy"
 	"github.com/pdeslaur/hl/modules/cloudflared"
+	"github.com/pdeslaur/hl/modules/edge"
+	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/restic"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -88,28 +91,28 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "routes with auth",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME, Auth: &caddy.Auth{ClientID: "id", ClientSecret: &modules.Secret{Op: "SECRET"}},
-				Routes: []caddy.Route{{Port: 81, Paths: []string{"/api*"}}}})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 80, Domains: []string{"svc.example"}, Auth: &https.Auth{ClientID: "id", ClientSecret: &modules.Secret{Op: "SECRET"}},
+				Routes: []https.Route{{Port: 81, Paths: []string{"/api*"}}}})
 		},
 		want: "routes would bypass auth",
 	}, {
 		name: "https without spiffe",
 		edit: func(s *Service) {
 			s.Spiffe = nil
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 80, Domains: []string{"svc.example"}})
 		},
 		want: "sets no spiffe, which its https",
 	}, {
 		name: "https without cloudflareSTS",
 		edit: func(s *Service) {
 			s.CloudflareSTS = nil
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 80, Domains: []string{"svc.example"}})
 		},
 		want: "sets no cloudflareSTS, which its https",
 	}, {
 		name: "auth without client authentication",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 80, Domains: []string{"svc.example"}, ACME: stsACME, Auth: &caddy.Auth{ClientID: "id"}})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 80, Domains: []string{"svc.example"}, Auth: &https.Auth{ClientID: "id"}})
 		},
 		want: "sets neither clientSecret nor clientAssertion",
 	}, {
@@ -131,7 +134,7 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "mtls on the app's port",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Port: 8080, Target: 9000, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a"}}}
 		},
 		want: "mtls.port is port 8080, which https.port uses",
@@ -158,7 +161,7 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "get without a port",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Get: []string{"/ping"}}}}
 		},
 		want: "mtls.callers.g sets get without a port",
@@ -183,21 +186,21 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "requests without a port",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/host/r/up", Requests: []Request{{Method: "POST", Path: "/up/*"}}}}}
 		},
 		want: "mtls.callers.r sets requests without a port",
 	}, {
 		name: "get and requests",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"r": {ID: "spiffe://td/svc/r", Port: 9444, Get: []string{"/ping"}, Requests: []Request{{Method: "POST", Path: "/up/*"}}}}}
 		},
 		want: "mtls.callers.r sets both get and requests",
 	}, {
 		name: "query without requests",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}, Query: map[string]string{"a": "b"}}}}
 		},
 		want: "mtls.callers.g sets query or dropHeaders without requests",
@@ -216,14 +219,14 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "port without full callers",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
 		want: "mtls.port is set, but every caller sets get or requests",
 	}, {
 		name: "get on the mtls port",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{
 				"a": {ID: "spiffe://td/svc/a"},
 				"g": {ID: "spiffe://td/svc/g", Port: 9443, Get: []string{"/ping"}},
@@ -233,14 +236,14 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "app on the get listener",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 2020, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 2020, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Target: 2020, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 		},
 		want: "is port 2020, which https.port uses",
 	}, {
 		name: "call to a limited caller",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: stsACME})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 8080, Domains: []string{"svc.example"}})
 			s.MTLS = &MTLS{Target: 8080, Callers: map[string]Caller{"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}}}}
 			s.Calls = map[string]Call{"g": {LocalPort: 19000, Address: "g:9443", SPIFFEID: "spiffe://td/svc/g"}}
 		},
@@ -256,7 +259,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		name: "container named as the tunnel's sidecar",
 		edit: func(s *Service) {
 			s.Containers["cloudflared"] = Container{Image: "x.io/a"}
-			s.Facets = append(s.Facets, &cloudflared.Tunnel{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}})
+			s.Facets = append(s.Facets, &edge.Edge{Impl: &cloudflared.Cloudflared{Token: &modules.Secret{Op: "Svc/TUNNEL_TOKEN"}}})
 		},
 		want: "svc-cloudflared.container is added twice",
 	}, {
@@ -279,7 +282,7 @@ func TestReferencesAreChecked(t *testing.T) {
 		edit: func(s *Service) {
 			cloudflareSTS(s)
 			s.Spiffe = nil
-			s.Facets = append(s.Facets, &cloudflared.Tunnel{ID: "00000000-0000-4000-8000-000000000001", Domains: []string{"svc.example"}, Port: 8080})
+			s.Facets = append(s.Facets, &edge.Edge{Domains: []string{"svc.example"}, Impl: &cloudflared.Cloudflared{ID: "00000000-0000-4000-8000-000000000001", Port: 8080}})
 		},
 		want: "sets no spiffe",
 	}, {
@@ -361,7 +364,7 @@ func TestNetworkFitsOptions(t *testing.T) {
 	}, {
 		name: "https on the default network",
 		edit: func(s *Service) {
-			s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080, Domains: []string{"svc.example.com"}})
+			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{}, Port: 8080, Domains: []string{"svc.example.com"}})
 		},
 		want: "https needs a macvlan network",
 	}, {
@@ -459,7 +462,7 @@ func TestHostNetwork(t *testing.T) {
 		want string
 	}{
 		{"ports", func(s *Service) { s.Ports = []int{8080} }, "on network hostnet, the host's, every port is the host's"},
-		{"https", func(s *Service) { s.Facets = append(s.Facets, &caddy.HTTPS{Port: 8080}) }, "https needs a macvlan network"},
+		{"https", func(s *Service) { s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{}, Port: 8080}) }, "https needs a macvlan network"},
 		{"no kind", func(s *Service) { s.Net = Network{} }, "network hostnet has no kind"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -480,7 +483,7 @@ func TestHTTPSWithoutSpiffe(t *testing.T) {
 		Name: "svc", UID: 2099,
 		Network:    "lan",
 		Net:        Network{Macvlan: &Macvlan{}},
-		Facets:     []modules.Facet{&caddy.HTTPS{Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, Image: "x.io/caddy", ACME: caddy.ACME{Email: "admin@example.com", DNS: &caddy.ACMEDNS{Cloudflare: &caddy.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}}},
+		Facets:     []modules.Facet{&https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, Impl: &caddy.Caddy{Image: "x.io/caddy", ACME: caddy.ACME{Email: "admin@example.com", DNS: &caddy.ACMEDNS{Cloudflare: &caddy.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}}}},
 		Containers: map[string]Container{"app": {Image: "x.io/a"}},
 	}
 	b := &bundle.Bundle{}
@@ -534,7 +537,7 @@ func init() {
 // a container name clash refused.
 func TestFacet(t *testing.T) {
 	var s Service
-	if err := json.Unmarshal([]byte(`{"name": "svc", "uid": 2099, "sidecar": {"image": "x.io/s"}, "backup": {"repository": "/srv/backups", "password": {"op": "op://v/i/p"}}, "containers": {"app": {"image": "x.io/a"}}}`), &s); err != nil {
+	if err := json.Unmarshal([]byte(`{"name": "svc", "uid": 2099, "sidecar": {"image": "x.io/s"}, "backup": {"restic": {"repository": "/srv/backups", "password": {"op": "op://v/i/p"}}}, "containers": {"app": {"image": "x.io/a"}}}`), &s); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.Facets) != 2 || s.Facets[1].(*sidecar).Image != "x.io/s" {
@@ -549,7 +552,7 @@ func TestFacet(t *testing.T) {
 
 	s = Service{
 		Name: "svc", UID: 2099,
-		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}, &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}}},
+		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}, &backup.Backup{Impl: &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}}}},
 		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Ordered{{Key: "/data", Value: "data"}}}},
 	}
 	b := &bundle.Bundle{}
@@ -610,7 +613,7 @@ func TestBackupDecision(t *testing.T) {
 		t.Errorf("warnings = %v, want one naming data and cache", w)
 	}
 
-	s = svc(&restic.Backup{Declined: true})
+	s = svc(&backup.Backup{Declined: true})
 	if w := s.Warnings(); len(w) != 0 {
 		t.Errorf("backup: false: warnings = %v, want none", w)
 	}
@@ -621,7 +624,7 @@ func TestBackupDecision(t *testing.T) {
 		t.Error("backup: false asks for restic")
 	}
 
-	s = svc(&restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/f"}})
+	s = svc(&backup.Backup{Impl: &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/f"}}})
 	if s.Needs().Restic == nil || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
 		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), s.Unbacked(), s.Warnings())
 	}

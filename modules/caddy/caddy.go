@@ -1,5 +1,5 @@
-// Package caddy serves services over HTTPS through a Caddy sidecar: the
-// https facet.
+// Package caddy serves services over HTTPS through a Caddy sidecar: an
+// implementation of the https concept, https.caddy.
 package caddy
 
 import (
@@ -13,6 +13,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -23,24 +24,13 @@ var files embed.FS
 var tmpl = modules.Templates(files)
 
 func init() {
-	modules.Register("service.https", func() any { return new(HTTPS) })
+	modules.Register("https.caddy", func() any { return new(Caddy) })
 }
 
-// HTTPS mirrors #HTTPS, a service's https field.
-type HTTPS struct {
-	Port     int      `json:"port"`
-	Domains  []string `json:"domains"`
-	Routes   []Route  `json:"routes"`
-	Auth     *Auth    `json:"auth,omitempty"`
-	HTTP3    bool     `json:"http3"`
-	Timeouts Timeouts `json:"timeouts"`
-	ACME     ACME     `json:"acme"`
-	Image    string   `json:"image"`
-}
-
-// Timeouts mirrors #HTTPS.timeouts.
-type Timeouts struct {
-	Send string `json:"send,omitempty"`
+// Caddy mirrors #Caddy, a service's https.caddy.
+type Caddy struct {
+	ACME  ACME   `json:"acme"`
+	Image string `json:"image"`
 }
 
 // ACME mirrors #ACME: dns or internal.
@@ -64,63 +54,31 @@ type Cloudflare struct {
 	Token modules.Secret `json:"token"`
 }
 
-// Route mirrors #HTTPS.routes.
-type Route struct {
-	Port  int      `json:"port"`
-	Paths []string `json:"paths"`
-}
-
-// Auth mirrors #Auth.
-type Auth struct {
-	Issuer          string                    `json:"issuer"`
-	ClientID        string                    `json:"clientID"`
-	ClientSecret    *modules.Secret           `json:"clientSecret,omitempty"`
-	ClientAssertion string                    `json:"clientAssertion,omitempty"`
-	BypassPaths     []string                  `json:"bypassPaths"`
-	BypassQuery     modules.Ordered           `json:"bypassQuery"`
-	BypassHeaders   map[string]modules.Secret `json:"bypassHeaders"`
-	SetHeaders      map[string]modules.Secret `json:"setHeaders"`
-	Paths           []string                  `json:"paths"`
-	ForwardClaims   map[string]string         `json:"forwardClaims"`
-	LogoutPath      string                    `json:"logoutPath,omitempty"`
-	CookieDomain    string                    `json:"cookieDomain,omitempty"`
-	Refresh         bool                      `json:"refresh"`
-	TouchIcon       string                    `json:"touchIcon,omitempty"`
-}
-
-// Hostnames returns the domains the sidecar serves.
-func (h *HTTPS) Hostnames() []string { return h.Domains }
-
-// Ports returns the ports the sidecars listen on in the pod, and what each
-// is, which the pod's other listeners can't take.
-func (h *HTTPS) Ports() map[int]string {
-	ports := map[int]string{80: "the Caddy sidecar", 443: "the Caddy sidecar", 2019: "the Caddy sidecar", h.Port: "https.port"}
-	for _, r := range h.Routes {
-		ports[r.Port] = "a route"
-	}
-	return ports
+// Ports returns the ports the sidecar listens on in the pod.
+func (c *Caddy) Ports() map[int]string {
+	return map[int]string{80: "the Caddy sidecar", 443: "the Caddy sidecar", 2019: "the Caddy sidecar"}
 }
 
 // Extend adds a Caddy sidecar obtaining certificates for the domains, as
 // acme says, and proxying them to the port on localhost, the volume holding
 // its certificates.
-func (h *HTTPS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
+func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules.Builder) error {
 	if s.NetNS == "" {
 		return fmt.Errorf("https needs a macvlan network")
 	}
 	// Caddy answers its certificates' challenges through cloudflare-sts,
 	// or Cloudflare's API with a token.
-	if a := h.ACME; a.DNS == nil && a.Internal == nil {
-		return fmt.Errorf("https.acme sets neither dns nor internal")
+	if a := c.ACME; a.DNS == nil && a.Internal == nil {
+		return fmt.Errorf("https.caddy.acme sets neither dns nor internal")
 	}
 	var sts *modules.CloudflareSTS
-	if d := h.ACME.DNS; d != nil && d.CloudflareSTS != nil {
+	if d := c.ACME.DNS; d != nil && d.CloudflareSTS != nil {
 		var err error
 		if sts, err = s.Broker(); err != nil {
 			return err
 		}
 	}
-	if err := h.caddyfile(s, b, sts); err != nil {
+	if err := c.caddyfile(s, h, b, sts); err != nil {
 		return err
 	}
 	var secrets []string
@@ -138,7 +96,7 @@ func (h *HTTPS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error 
 	secret := func(name string, sec modules.Secret) {
 		b.Secret(bundle.PodmanSecret{User: s.Name, Name: name, Unit: s.Pod, Parts: []bundle.Part{{Secret: sec.Bundle()}}})
 	}
-	if d := h.ACME.DNS; d != nil && d.Cloudflare != nil {
+	if d := c.ACME.DNS; d != nil && d.Cloudflare != nil {
 		token := s.Name + "-caddy-cloudflare"
 		secret(token, d.Cloudflare.Token)
 		secrets = append(secrets, token+",type=env,target=CLOUDFLARE_API_TOKEN")
@@ -157,7 +115,7 @@ func (h *HTTPS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error 
 	}
 	p.Volume("caddy")
 	p.Add(&pod.Container{
-		Image:          h.Image,
+		Image:          c.Image,
 		AddCapability:  []string{"NET_BIND_SERVICE"},
 		AutoUpdate:     "registry",
 		Name:           s.Name + "-proxy",
@@ -223,7 +181,7 @@ const callbackPath = "/auth/callback"
 type caddyHeader struct{ Name, Value string }
 
 // caddyfile adds the Caddy sidecar's Caddyfile.
-func (h *HTTPS) caddyfile(s modules.Service, b *modules.Builder, sts *modules.CloudflareSTS) error {
+func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder, sts *modules.CloudflareSTS) error {
 	var sp secretParts
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
@@ -314,7 +272,7 @@ func (h *HTTPS) caddyfile(s modules.Service, b *modules.Builder, sts *modules.Cl
 		"Port":           h.Port,
 		"Routes":         routes,
 		"Name":           s.Name,
-		"ACME":           h.ACME,
+		"ACME":           c.ACME,
 		"STS":            sts,
 	})
 	if err != nil {
@@ -327,7 +285,7 @@ func (h *HTTPS) caddyfile(s modules.Service, b *modules.Builder, sts *modules.Cl
 // clientIPHeader returns the header carrying the client's address from
 // what is in front of the proxy, if anything is.
 func clientIPHeader(s modules.Service) string {
-	if f, ok := modules.Find[modules.Front](s.Facets); ok {
+	if f, ok := modules.Find[https.Front](s.Facets); ok {
 		return f.ClientIPHeader()
 	}
 	return ""

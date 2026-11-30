@@ -7,8 +7,10 @@ _pocketid: issuer: "https://id.example.com"
 services: [Name=string]: {
 	// Every service backs up unless it declines with backup: false.
 	backup: *{
-		repository: "/mnt/nas/backups/services"
-		password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
+		restic: {
+			repository: "/mnt/nas/backups/services"
+			password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
+		}
 	} | false
 	keybroker: {
 		url:      "https://spire-server.example.com:8443"
@@ -54,4 +56,4 @@ _report: {
 	url: "https://status.example.com"
 	token: op: "op://Lab/Secrets/Status/BACKUP_TOKEN"
 }
-for s in ["dns01proxy", "media", "site"] {services: (s): backup: report: _report}
+for s in ["dns01proxy", "media", "site"] {services: (s): backup: restic: report: _report}

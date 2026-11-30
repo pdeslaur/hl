@@ -390,6 +390,17 @@
       "contents": "files/home/site/.config/containers/systemd/site-mtls-pi02.container"
     },
     {
+      "path": "/home/site/.config/containers/systemd/site-cloudflared.container",
+      "owner": "site:site",
+      "mode": "0644",
+      "unit": "site-cloudflared.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "site"
+      },
+      "contents": "files/home/site/.config/containers/systemd/site-cloudflared.container"
+    },
+    {
       "path": "/home/site/.config/containers/systemd/site-caddy.volume",
       "owner": "site:site",
       "mode": "0644",
@@ -410,17 +421,6 @@
         "user": "site"
       },
       "contents": "files/home/site/.config/containers/systemd/site-proxy.container"
-    },
-    {
-      "path": "/home/site/.config/containers/systemd/site-cloudflared.container",
-      "owner": "site:site",
-      "mode": "0644",
-      "unit": "site-cloudflared.service",
-      "reloads": {
-        "init": "systemd",
-        "user": "site"
-      },
-      "contents": "files/home/site/.config/containers/systemd/site-cloudflared.container"
     },
     {
       "path": "/home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
@@ -447,19 +447,6 @@
   "secrets": [
     {
       "user": "site",
-      "name": "site-caddy-cloudflare",
-      "unit": "site-pod.service",
-      "parts": [
-        {
-          "secret": {
-            "provider": "op",
-            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
-          }
-        }
-      ]
-    },
-    {
-      "user": "site",
       "name": "site-tunnel-token",
       "unit": "site-pod.service",
       "parts": [
@@ -467,6 +454,19 @@
           "secret": {
             "provider": "op",
             "ref": "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
+          }
+        }
+      ]
+    },
+    {
+      "user": "site",
+      "name": "site-caddy-cloudflare",
+      "unit": "site-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
           }
         }
       ]
@@ -686,7 +686,7 @@
         "init": "systemd",
         "user": "site"
       },
-      "name": "site-proxy.service",
+      "name": "site-cloudflared.service",
       "onChange": "restart",
       "partOf": "site-pod.service"
     },
@@ -695,7 +695,7 @@
         "init": "systemd",
         "user": "site"
       },
-      "name": "site-cloudflared.service",
+      "name": "site-proxy.service",
       "onChange": "restart",
       "partOf": "site-pod.service"
     },

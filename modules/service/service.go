@@ -15,6 +15,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/netns"
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/pod"
@@ -51,7 +52,7 @@ type Service struct {
 	SMTP          *struct{}            `json:"smtp,omitempty"`
 	Containers    map[string]Container `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
-	// tailnet, by field name.
+	// mesh, by field name.
 	Facets []modules.Facet `json:"-"`
 }
 
@@ -913,10 +914,10 @@ func (s *Service) tunnel(name string, args []string) *pod.Container {
 // needs spiffe.
 func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
 	if s.CloudflareSTS == nil {
-		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its https, tunnel or smtp acts through", s.Name)
+		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its https, edge or smtp acts through", s.Name)
 	}
 	if s.Spiffe == nil {
-		return nil, fmt.Errorf("%s: sets no spiffe, which its https, tunnel or smtp acts through cloudflare-sts with", s.Name)
+		return nil, fmt.Errorf("%s: sets no spiffe, which its https, edge or smtp acts through cloudflare-sts with", s.Name)
 	}
 	return s.CloudflareSTS, nil
 }
@@ -1035,7 +1036,7 @@ func (s *Service) checkLimited(name string, i int, claim func(int, string) error
 	if len(c.Get) > 0 && len(c.Requests) > 0 {
 		return fmt.Errorf("%s: mtls.callers.%s sets both get and requests", s.Name, name)
 	}
-	if _, ok := modules.Find[modules.Proxy](s.Facets); !ok {
+	if _, ok := modules.Find[https.Proxy](s.Facets); !ok {
 		return fmt.Errorf("%s: mtls.callers.%s sets %s, which needs https, for its proxy", s.Name, name, limit)
 	}
 	if c.Port == 0 {
@@ -1060,7 +1061,7 @@ func (s *Service) checkTunnels() error {
 		return nil
 	}
 	taken := map[int]string{}
-	if p, ok := modules.Find[modules.Proxy](s.Facets); ok {
+	if p, ok := modules.Find[https.Proxy](s.Facets); ok {
 		maps.Copy(taken, p.Ports())
 	}
 	claim := func(port int, what string) error {

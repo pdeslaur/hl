@@ -3,18 +3,21 @@ package lab
 // A media library behind a sidecar signing its users in: SSO covers the
 // sidecar's account pages alone, since the library's apps can't sign in
 // through a browser and carry the sidecar's tokens instead. The sidecar
-// reads who signed in from a header, which only Caddy sets.
+// reads who signed in from a header, which only Caddy sets. Cloudflare
+// reaches it through a locally-managed tunnel, its credentials from
+// cloudflare-sts.
 services: library: {
 	host:    "pi02"
 	uid:     2005
 	network: "dmz"
+	edge: cloudflared: id: "00000000-0000-4000-8000-000000000002"
 	https: {
 		port: 8097
 		domains: ["library.example.com"]
 		// Its apps read ahead, then stop reading for a while.
 		timeouts: send: "5m"
 		// Caddy's own CA, which its apps trust.
-		acme: internal: {}
+		caddy: acme: internal: {}
 		auth: {
 			clientID:        "00000000-0000-0000-0000-000000000005"
 			clientAssertion: "spiffe"

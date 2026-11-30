@@ -2,13 +2,12 @@ package lab
 
 // A media downloader behind SSO, its client authenticated with its JWT-SVID,
 // its traffic held in a VPN container's tunnel: the app is bound to the VPN,
-// which waits for its health check. Cloudflare reaches it through a
-// locally-managed tunnel, and it sends email, both through cloudflare-sts.
+// which waits for its health check. It sends email through cloudflare-sts.
 services: media: {
 	host: "pi01"
 	uid:  2002
 	// Forwarded HTTPS from relay, its key generated on pi01.
-	wireguard: publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
+	edge: wireguard: publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
 	network:  "vpn"
 	timeZone: "UTC"
 	// It checks the site's API.
@@ -22,7 +21,6 @@ services: media: {
 	// A caller checking the name it dials against the certificate finds it
 	// in the SVID.
 	spiffe: dnsNames: ["media.example.com"]
-	tunnel: id: "00000000-0000-4000-8000-000000000002"
 	https: {
 		port: 8000
 		domains: ["media.example.com"]
@@ -30,7 +28,7 @@ services: media: {
 		http3:     false
 		timeouts: send: "10m"
 		// Through cloudflare-sts. The VPN's DNS lags behind the zone's.
-		acme: dns: {
+		caddy: acme: dns: {
 			cloudflareSTS: {}
 			resolvers: ["1.1.1.1"]
 			propagationDelay:   "2m"

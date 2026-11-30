@@ -28,12 +28,12 @@ hl backup vaultwarden
 
 - **Network kinds**: `networks` declares the macvlan networks; a service naming none keeps podman's default.
 - **Neutral `https`**: port, domains, ACME. Caddy renders it; `proxy` picks another renderer, lab-wide or per service.
-- **Typed DNS providers**: `cloudflare`, `cloudflareSTS` ([05](../05-edge/)), or `generic: {provider, env}` for any other the sidecar's image has a plugin for. `acme: internal: {}` uses Caddy's own CA instead, with no DNS provider and a root to trust in each browser.
+- **Typed DNS providers**: `cloudflare`, `cloudflareSTS` ([05](../05-edge/)), or `generic: {provider, env}` for any other the sidecar's image has a plugin for. `caddy: acme: internal: {}` uses Caddy's own CA instead, with no DNS provider and a root to trust in each browser.
 - **Secret providers**: `env` here, `op` (1Password) from [03](../03-two-hosts-vlans/).
 - **Defaults** through a pattern constraint over `services`, plain CUE.
 - **Sidecar images** are defaults: `sidecars: caddy: "<image>"` points every service at a fork or a mirror.
 
 ## Not built yet
 
-- `acme.dns.generic` (02.2); the sidecar image with `caddy-dns/cloudflare`.
+- `https.caddy.acme.dns.generic` (02.2); the sidecar image with `caddy-dns/cloudflare`.
 - Neutral `https` and `proxy` (02.2b).

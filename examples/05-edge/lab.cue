@@ -73,7 +73,7 @@ hosts: srv03: {
 
 services: [string]: {
 	timeZone: "America/New_York"
-	backup: {
+	backup: restic: {
 		repository: nfs: export: "/export/backups"
 		password: op: "op://Lab/Restic/password"
 		// Copied daily to the service's folder of a bucket, as
@@ -86,7 +86,7 @@ services: [string]: {
 	// The broker the Caddy, cloudflared and SMTP sidecars act through, as the
 	// service's SPIFFE ID: no Cloudflare token on any host.
 	cloudflareSTS: url: "https://sts.example.com"
-	https?: acme: {
+	https?: caddy: acme: {
 		email: "admin@example.com"
 		dns: cloudflareSTS: {}
 	}

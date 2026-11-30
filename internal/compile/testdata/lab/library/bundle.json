@@ -128,6 +128,13 @@
       "contents": "files/etc/systemd/system/library-netns-bind.service"
     },
     {
+      "path": "/home/library/.config/cloudflared.yml",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-cloudflared.service",
+      "contents": "files/home/library/.config/cloudflared.yml"
+    },
+    {
       "path": "/home/library/.config/Caddyfile.proxy",
       "owner": "library:library",
       "mode": "0644",
@@ -210,6 +217,17 @@
         "user": "library"
       },
       "contents": "files/home/library/.config/containers/systemd/library-app.container"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-cloudflared.container",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-cloudflared.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-cloudflared.container"
     },
     {
       "path": "/home/library/.config/containers/systemd/library-caddy.volume",
@@ -332,6 +350,15 @@
         "user": "library"
       },
       "name": "library-app.service",
+      "onChange": "restart",
+      "partOf": "library-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-cloudflared.service",
       "onChange": "restart",
       "partOf": "library-pod.service"
     },

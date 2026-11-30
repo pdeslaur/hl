@@ -68,7 +68,7 @@ _entries: spire.#Entries & {
 		host: s.host
 		uid:  s.uid
 		if s.spiffe != _|_ {spiffe: s.spiffe}
-		if s.backup.offsite != _|_ {offsite: {}}
+		if s.backup.restic.offsite != _|_ {offsite: {}}
 	}}}
 }
 

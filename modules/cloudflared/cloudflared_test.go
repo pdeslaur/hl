@@ -7,6 +7,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -25,12 +26,12 @@ func service(facets ...modules.Facet) modules.Service {
 	}
 }
 
-func extend(t *testing.T, tn *Tunnel, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
+func extend(t *testing.T, e *edge.Edge, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
 	t.Helper()
 	b := &bundle.Bundle{}
 	p := &pod.Pod{Name: "svc"}
 	mb := modules.NewBuilder(b, "svc", map[string]string{})
-	if err := tn.Extend(s, p, mb); err != nil {
+	if err := e.Extend(s, p, mb); err != nil {
 		return nil, nil, err
 	}
 	return b, p, mb.Err()
@@ -39,7 +40,7 @@ func extend(t *testing.T, tn *Tunnel, s modules.Service) (*bundle.Bundle, *pod.P
 // TestToken checks a token tunnel: its token as a podman secret and the
 // sidecar running it.
 func TestToken(t *testing.T) {
-	b, p, err := extend(t, &Tunnel{Token: &modules.Secret{Env: "TUNNEL"}, Image: "x.io/cloudflared"}, service())
+	b, p, err := extend(t, &edge.Edge{Impl: &Cloudflared{Token: &modules.Secret{Env: "TUNNEL"}, Image: "x.io/cloudflared"}}, service())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestToken(t *testing.T) {
 }
 
 // TestIngress checks a locally-managed tunnel's ingress: through the proxy,
-// its domains by default, or without one, to the port.
+// its domains by default, or without one, the edge's domains to the port.
 func TestIngress(t *testing.T) {
 	config := func(b *bundle.Bundle) string {
 		for _, f := range b.Files {
@@ -63,7 +64,7 @@ func TestIngress(t *testing.T) {
 		t.Fatal("no cloudflared.yml")
 		return ""
 	}
-	b, p, err := extend(t, &Tunnel{ID: "x", Image: "x.io/svid"}, service(proxy{}))
+	b, p, err := extend(t, &edge.Edge{Impl: &Cloudflared{ID: "x", Image: "x.io/svid"}}, service(proxy{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestIngress(t *testing.T) {
 		t.Errorf("sidecar = %+v", c)
 	}
 
-	b, _, err = extend(t, &Tunnel{ID: "x", Domains: []string{"app.example"}, Port: 8080}, service())
+	b, _, err = extend(t, &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x", Port: 8080}}, service())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,15 +85,17 @@ func TestIngress(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		tn   *Tunnel
+		e    *edge.Edge
 		s    modules.Service
 		want string
 	}{
-		{"no port without a proxy", &Tunnel{ID: "x", Domains: []string{"app.example"}}, service(), "needs domains and a port"},
-		{"port with a proxy", &Tunnel{ID: "x", Port: 8080}, service(proxy{}), "goes through https"},
-		{"no spiffe", &Tunnel{ID: "x", Domains: []string{"app.example"}, Port: 8080}, modules.Service{Name: "svc", CloudflareSTS: &modules.CloudflareSTS{}}, "sets no spiffe"},
+		{"no port without a proxy", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x"}}, service(), "needs edge.domains and a port"},
+		{"port with a proxy", &edge.Edge{Impl: &Cloudflared{ID: "x", Port: 8080}}, service(proxy{}), "goes through https"},
+		{"ports", &edge.Edge{Ports: []int{443}, Impl: &Cloudflared{ID: "x"}}, service(proxy{}), "carries HTTP alone"},
+		{"domains with a token", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{Token: &modules.Secret{Env: "TUNNEL"}}}, service(), "configured in Cloudflare"},
+		{"no spiffe", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x", Port: 8080}}, modules.Service{Name: "svc", CloudflareSTS: &modules.CloudflareSTS{}}, "sets no spiffe"},
 	} {
-		if _, _, err := extend(t, tc.tn, tc.s); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, _, err := extend(t, tc.e, tc.s); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
 		}
 	}

@@ -96,7 +96,8 @@ func TestOptionsMatch(t *testing.T) {
 }
 
 // TestFacetOptionsMatch checks each facet's Go struct against its field of
-// hl.#Service, as TestOptionsMatch does modules'.
+// hl.#Service, as TestOptionsMatch does modules', and each of a concept's
+// implementations against its key there.
 func TestFacetOptionsMatch(t *testing.T) {
 	insts := load.Instances([]string{"."}, &load.Config{Dir: "../.."})
 	if err := insts[0].Err; err != nil {
@@ -121,8 +122,23 @@ func TestFacetOptionsMatch(t *testing.T) {
 				t.Fatalf("hl.#Service has no field %s", name)
 			}
 			f, _ := modules.NewFacet(name)
-			for _, problem := range compareStruct("", def, reflect.TypeOf(f).Elem(), nil) {
+			impls := map[string]bool{}
+			for _, key := range modules.Implementations(name) {
+				impls[key] = true
+			}
+			for _, problem := range compareStruct("", def, reflect.TypeOf(f).Elem(), impls) {
 				t.Error(problem)
+			}
+			for key := range impls {
+				v, ok := implementation(def, key)
+				if !ok {
+					t.Errorf("hl.#Service.%s has no key %s for its implementation", name, key)
+					continue
+				}
+				impl, _ := modules.NewImplementation(name, key)
+				for _, problem := range compareStruct("."+key, v, reflect.TypeOf(impl).Elem(), nil) {
+					t.Error(problem)
+				}
 			}
 		})
 	}
@@ -316,4 +332,18 @@ func disjuncts(v cue.Value) []cue.Value {
 		return ds
 	}
 	return []cue.Value{v}
+}
+
+// implementation returns the value of a concept's key naming an
+// implementation, in whichever disjunct has it.
+func implementation(def cue.Value, key string) (cue.Value, bool) {
+	for _, d := range disjuncts(def) {
+		if d.IncompleteKind()&cue.StructKind == 0 {
+			continue
+		}
+		if v := d.LookupPath(cue.MakePath(cue.Str(key).Optional())); v.Exists() {
+			return v, true
+		}
+	}
+	return cue.Value{}, false
 }

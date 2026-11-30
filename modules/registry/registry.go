@@ -18,9 +18,14 @@ import (
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/modules/sshd"
 
-	// Facets, which register themselves.
+	// Facets, the concepts, and their implementations, which register
+	// themselves.
+	_ "github.com/pdeslaur/hl/modules/backup"
 	_ "github.com/pdeslaur/hl/modules/caddy"
 	_ "github.com/pdeslaur/hl/modules/cloudflared"
+	_ "github.com/pdeslaur/hl/modules/edge"
+	_ "github.com/pdeslaur/hl/modules/https"
+	_ "github.com/pdeslaur/hl/modules/mesh"
 	_ "github.com/pdeslaur/hl/modules/restic"
 	_ "github.com/pdeslaur/hl/modules/tailscale"
 	_ "github.com/pdeslaur/hl/modules/wireguard"

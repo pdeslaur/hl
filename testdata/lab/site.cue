@@ -15,7 +15,7 @@ services: site: {
 	uid:     2001
 	network: "lan"
 	backup: exclude: ["keys"]
-	backup: offsite: {
+	backup: restic: offsite: {
 		bucket:   "example-backups"
 		audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire"
 	}
@@ -47,13 +47,13 @@ services: site: {
 	}
 	// journal-upload checks the name it dials against the certificate.
 	spiffe: dnsNames: ["www.example.org"]
-	tunnel: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
+	edge: cloudflared: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
 	https: {
 		port: 8080
 		domains: ["www.example.org", "example.org"]
 		routes: [{port: 9000, paths: ["/api/*", "/healthz"]}]
 		// Cloudflare's API with a token limited to the zone's DNS.
-		acme: {
+		caddy: acme: {
 			email: "admin@example.org"
 			dns: cloudflare: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN"
 		}

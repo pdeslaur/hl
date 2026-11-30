@@ -2,19 +2,15 @@ package restic
 
 import "github.com/pdeslaur/hl/schema"
 
-// #Backup backs the service up with restic every 6 hours: its named volumes,
-// sidecars' included, and ~/.config, into its own repository,
-// <repository>/<name>, with its own password, hex(HMAC-SHA256(password,
-// name)). Only the service can decrypt its repository: a compromised service
-// reads no other's backups. Without it, hl check and hl plan warn of the
-// service's named volumes, and hl move refuses to leave them behind without
-// --discard-data; false acknowledges that the service keeps no backups.
-#Backup: false | {
+// #Restic backs the service up with restic every 6 hours into its own
+// repository, <repository>/<name>, with its own password,
+// hex(HMAC-SHA256(password, name)): only the service can decrypt its
+// repository, so a compromised service reads no other's backups. A
+// service's backup.restic.
+#Restic: {
 	// Directory the service's user creates its repository in.
 	repository: =~"^/"
 	password:   schema.#Secret
-	// Named volumes restic skips, such as downloads in progress.
-	exclude: *[] | [...=~"^[a-z0-9-]+$"]
 	// Copies the repository daily to the managed folder <name>/ of bucket,
 	// with the same password, authenticating to Cloud Storage as
 	// spiffe://<trust domain>/backup/<name> through workload identity
