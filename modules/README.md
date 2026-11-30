@@ -105,8 +105,8 @@ Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
 ```
 
 - `s` is what the facet knows about its service: its name, UID, host, owner,
-  home and `~/.config`, its pod unit, its network namespace, whether it uses
-  SPIFFE, its cloudflare-sts broker, and its other facets.
+  home and `~/.config`, its pod unit, its network namespace, whether it has a
+  SPIFFE ID (a workloadidentity), its cloudflare-sts broker, and its other facets.
 - `p` is the service's pod. `p.Add` adds a container (`*pod.Container`, the
   quadlet keys hl sets), `p.Volume` adds a named volume, and `p.Container`
   finds a container by name. hl renders the pod into quadlet units after
@@ -228,7 +228,9 @@ A facet that works with another should also work, or fail with a clear
 error, when the other is missing.
 
 Rules between fields go in CUE, in `facets.cue`, such as "a tunnel with an
-`id` implies `spiffe`". Values one facet computes for another go through a
+`id` implies `workloadidentity`". A rule reading a field must not read one
+that another rule adds to: CUE refuses a condition whose inputs change
+after it is read. Values one facet computes for another go through a
 Go interface, such as `https.Proxy`.
 
 ## Host needs
