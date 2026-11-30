@@ -70,14 +70,15 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 
 	m := &Materialized{
 		Resolved: &wire.Resolved{
-			Host:     b.Host,
-			Scope:    b.Scope,
-			Platform: b.Platform,
-			Packages: b.Packages,
-			Users:    b.Users,
-			Dirs:     b.Dirs,
-			Units:    b.Units,
-			Requires: b.Requires,
+			Host:       b.Host,
+			Scope:      b.Scope,
+			Platform:   b.Platform,
+			Packages:   b.Packages,
+			Users:      b.Users,
+			Dirs:       b.Dirs,
+			Units:      b.Units,
+			Requires:   b.Requires,
+			PublicKeys: b.PublicKeys,
 		},
 		blobs: map[string]wire.Blob{},
 		text:  map[string][]byte{},

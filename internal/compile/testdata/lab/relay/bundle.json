@@ -316,5 +316,12 @@
       "onChange": "restart",
       "enable": true
     }
+  ],
+  "publicKeys": [
+    {
+      "name": "wireguard/relay.pub",
+      "kind": "wireguard",
+      "path": "/etc/wireguard/wg0.key"
+    }
   ]
 }

@@ -82,7 +82,25 @@ type Bundle struct {
 	// Requires are the programs the bundle needs, at a version, which the
 	// agent checks before applying it.
 	Requires []Requirement `json:"requires,omitempty"`
+	// PublicKeys are private keys the host generates and keeps, whose public
+	// halves the agent reports once applied, for hl to write to the spec.
+	PublicKeys []PublicKey `json:"publicKeys,omitempty"`
 }
+
+// PublicKey is a private key a unit generates on the host, at Path, and the
+// file under the spec, Name, such as wireguard/<name>.pub, that hl writes
+// its public half to.
+type PublicKey struct {
+	Name string  `json:"name"`
+	Kind KeyKind `json:"kind"`
+	Path string  `json:"path"`
+}
+
+// KeyKind is how a public key derives from a private one.
+type KeyKind string
+
+// WireGuard is a key of wg genkey's: base64 of a Curve25519 private key.
+const WireGuard KeyKind = "wireguard"
 
 // Requirement is a program a bundle needs at MinVersion or later, as the
 // first x.y.z its `--version` prints, such as podman 5.7.0. One a package

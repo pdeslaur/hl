@@ -51,17 +51,18 @@ func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 		Artifact *bundle.Artifact `json:"artifact,omitempty"`
 	}
 	summary := struct {
-		Host     string                `json:"host"`
-		Scope    string                `json:"scope"`
-		Platform bundle.Platform       `json:"platform"`
-		Packages []string              `json:"packages,omitempty"`
-		Users    []bundle.User         `json:"users,omitempty"`
-		Dirs     []bundle.Dir          `json:"dirs"`
-		Files    []file                `json:"files"`
-		Secrets  []bundle.PodmanSecret `json:"secrets,omitempty"`
-		Units    []bundle.Unit         `json:"units"`
-		Requires []bundle.Requirement  `json:"requires,omitempty"`
-	}{Host: b.Host, Scope: b.Scope, Platform: b.Platform, Packages: b.Packages, Users: b.Users, Dirs: b.Dirs, Secrets: b.Secrets, Units: b.Units, Requires: b.Requires}
+		Host       string                `json:"host"`
+		Scope      string                `json:"scope"`
+		Platform   bundle.Platform       `json:"platform"`
+		Packages   []string              `json:"packages,omitempty"`
+		Users      []bundle.User         `json:"users,omitempty"`
+		Dirs       []bundle.Dir          `json:"dirs"`
+		Files      []file                `json:"files"`
+		Secrets    []bundle.PodmanSecret `json:"secrets,omitempty"`
+		Units      []bundle.Unit         `json:"units"`
+		Requires   []bundle.Requirement  `json:"requires,omitempty"`
+		PublicKeys []bundle.PublicKey    `json:"publicKeys,omitempty"`
+	}{Host: b.Host, Scope: b.Scope, Platform: b.Platform, Packages: b.Packages, Users: b.Users, Dirs: b.Dirs, Secrets: b.Secrets, Units: b.Units, Requires: b.Requires, PublicKeys: b.PublicKeys}
 
 	out := map[string][]byte{}
 	for _, f := range b.Files {

@@ -14,7 +14,8 @@ import "github.com/pdeslaur/hl/schema"
 // A service's edge.wireguard.
 #WireGuard: {
 	// The service's public key, for the forwarder's peer, once its host
-	// generated it: the lab's wireguard.keys, from wireguard/<name>.pub.
+	// generated it: the lab's wireguard.keys, from wireguard/<name>.pub,
+	// which hl writes once the host reports it.
 	publicKey?: schema.#WireGuardKey
 	// The service's tunnel addresses.
 	address: {

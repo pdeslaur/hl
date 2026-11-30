@@ -17,7 +17,8 @@ import "github.com/pdeslaur/hl/schema"
 	// capped.
 	interface: *"enp0s6" | =~"^[a-z0-9]+$"
 	// The host's public key, for its peers, once it has generated it: the
-	// lab's wireguard.keys, from wireguard/<host>.pub. hl.#Lab sets it, its
+	// lab's wireguard.keys, from wireguard/<host>.pub, which hl writes once
+	// the host reports it. hl.#Lab sets it, its
 	// address and its peers.
 	publicKey?: schema.#WireGuardKey
 	// The public IPv4 its peers dial, which hl.#Lab gives them.

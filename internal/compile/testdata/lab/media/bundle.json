@@ -573,5 +573,12 @@
       "program": "podman",
       "minVersion": "5.7.0"
     }
+  ],
+  "publicKeys": [
+    {
+      "name": "wireguard/media.pub",
+      "kind": "wireguard",
+      "path": "/etc/wireguard/media.key"
+    }
   ]
 }
