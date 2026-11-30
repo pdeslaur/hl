@@ -1,5 +1,6 @@
-// Package netplan adds VLAN interfaces with netplan. Its options are
-// #Netplan in netplan.cue.
+// Package netplan adds VLAN interfaces with netplan, on hosts whose
+// platform's netconfig is netplan, for the tagged networks their services
+// and hosts.<h>.vlans ask for.
 package netplan
 
 import (
@@ -9,30 +10,27 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
-func init() {
-	modules.Register("network.netplan", func() any { return new(Netplan) })
-}
-
 //go:embed *.tmpl
 var files embed.FS
 
 var tmpl = modules.Templates(files)
 
-// Netplan mirrors #Netplan.
-type Netplan struct {
-	Path  string `json:"path"`
-	VLANs []VLAN `json:"vlans"`
-}
+// Path is netplan's file holding the VLANs.
+const Path = "/etc/netplan/60-vlans.yaml"
 
-// VLAN is a tagged interface on the host's link, named <link>.<id>.
-type VLAN struct {
-	ID  int `json:"id"`
-	MTU int `json:"mtu,omitempty"`
+// Netplan adds a VLAN interface on the host's link for each of VLANs,
+// applied with netplan apply when the file changes. Adding VLANs leaves the
+// link's address, and the SSH connection, alone. The VLANs carry the
+// services' macvlans and take no address themselves, not even link-local or
+// SLAAC: the host would otherwise sit on every VLAN, its SSH reachable from
+// each one's services without crossing the firewall.
+type Netplan struct {
+	VLANs []modules.VLAN
 }
 
 // Render adds the netplan file, applied when it changes. netplan rejects
 // files others can read.
 func (n *Netplan) Render(h modules.Host, b *modules.Builder) error {
-	f := bundle.File{Path: n.Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
+	f := bundle.File{Path: Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
 	return b.Template(f, tmpl, "vlans.yaml.tmpl", map[string]any{"Link": h.Link, "VLANs": n.VLANs})
 }

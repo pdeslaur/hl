@@ -39,6 +39,9 @@ type Host struct {
 	Link string `json:"link"`
 	// Shims are the untagged networks the host has a shim on.
 	Shims []string `json:"shims"`
+	// VLANs are the tagged networks the host has a VLAN interface for beyond
+	// those its services ask for.
+	VLANs []string `json:"vlans"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.

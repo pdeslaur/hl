@@ -7,6 +7,8 @@ import (
 
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/network/netplan"
+	"github.com/pdeslaur/hl/modules/network/networkmanager"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 )
@@ -27,11 +29,12 @@ func TestProvide(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name    string
-		reqs    []request
-		shims   []string
-		want    []instance
-		wantErr string
+		name      string
+		reqs      []request
+		shims     []string
+		netconfig string
+		want      []instance
+		wantErr   string
 	}{{
 		name: "nothing asked",
 	}, {
@@ -78,9 +81,35 @@ func TestProvide(t *testing.T) {
 		name: "requested modules render in the order of their names",
 		reqs: []request{{"a", modules.Needs{Modules: append(backup(nil), asking("x")...)}}},
 		want: []instance{{"plain", &plain{"x"}}, {"restic", &restic.Restic{}}},
+	}, {
+		name: "VLANs merge, by id, through netplan",
+		reqs: []request{
+			{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 60}}}},
+			{"b", modules.Needs{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}}}},
+			{"hosts.h.vlans", modules.Needs{VLANs: []modules.VLAN{{ID: 60}}}},
+		},
+		netconfig: "netplan",
+		want:      []instance{{"vlans", &netplan.Netplan{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}, {ID: 60}}}}},
+	}, {
+		name:      "VLANs through NetworkManager",
+		reqs:      []request{{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}}},
+		netconfig: "networkmanager",
+		want:      []instance{{"vlans", &networkmanager.NetworkManager{VLANs: []modules.VLAN{{ID: 10}}}}},
+	}, {
+		name: "VLANs disagree",
+		reqs: []request{
+			{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}},
+			{"b", modules.Needs{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}}}},
+		},
+		netconfig: "netplan",
+		wantErr:   "a and b ask for different VLAN 10 interfaces: MTU 0 and 9000",
+	}, {
+		name:    "a VLAN on a platform leaving the network alone",
+		reqs:    []request{{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}}},
+		wantErr: "a asks for VLAN 10, but the platform sets no netconfig to add it with",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := provide(tc.reqs, tc.shims)
+			got, err := provide(tc.reqs, tc.shims, tc.netconfig)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tc.wantErr)

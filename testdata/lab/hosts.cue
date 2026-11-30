@@ -12,8 +12,6 @@ import (
 	"github.com/pdeslaur/hl/modules/devices/jetkvm"
 	"github.com/pdeslaur/hl/modules/logs/journal"
 	"github.com/pdeslaur/hl/modules/certs/lego"
-	"github.com/pdeslaur/hl/modules/network/netplan"
-	"github.com/pdeslaur/hl/modules/network/networkmanager"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
@@ -67,13 +65,9 @@ hosts: pi01: {
 	platform: schema.#Ubuntu & {arch: "arm64"}
 	// Reaches its own services on the LAN through a shim, which its link can't.
 	shims: ["lan"]
+	// A VLAN interface beyond its services', ready for the SPIRE server.
+	vlans: ["identity"]
 	modules: {
-		vlans: netplan.#Netplan & {
-			vlans: [for n in networks if n.macvlan.vlan != _|_ {
-				id: n.macvlan.vlan
-				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
-			}]
-		}
 		nas: nfs.#NFS & {
 			server: "nas.example.com"
 			mounts: {
@@ -106,15 +100,11 @@ hosts: pi02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
 	// systemd's name for a Pi's ethernet, from its device tree.
 	link: "end0"
-	// A certificate with more than one domain.
+	// A VLAN interface beyond its services', ready for the media service.
+	vlans: ["vpn"]
 	modules: {
+		// A certificate with more than one domain.
 		lego: domains: ["pi02.example.com", "console.example.com"]
-		vlans: networkmanager.#NetworkManager & {
-			vlans: [for n in networks if n.macvlan.vlan != _|_ {
-				id: n.macvlan.vlan
-				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
-			}]
-		}
 		// Under MicroOS's read-only /mnt.
 		nas: nfs.#NFS & {
 			server: "nas.example.com"

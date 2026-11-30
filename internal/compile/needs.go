@@ -8,6 +8,8 @@ import (
 
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/network/netplan"
+	"github.com/pdeslaur/hl/modules/network/networkmanager"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 )
@@ -18,14 +20,15 @@ type instance struct {
 	module modules.Module
 }
 
-// request is what one requester, a service, asks of its host.
+// request is what one requester, a service or the host itself, asks of the
+// host.
 type request struct {
 	from  string
 	needs modules.Needs
 }
 
-// providers returns the host modules providing what the host's services ask
-// of it.
+// providers returns the host modules providing what the host's services,
+// and the host itself, ask of it.
 func providers(s *spec.Spec, host string) ([]instance, error) {
 	h := s.Hosts[host]
 	var reqs []request
@@ -38,24 +41,46 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 			reqs = append(reqs, request{name, r.Needs()})
 		}
 	}
+	// The VLANs of the networks the host declares beyond its services'.
+	for _, n := range h.VLANs {
+		m := s.Networks[n].Macvlan
+		if m == nil || m.VLAN == 0 {
+			return nil, fmt.Errorf("vlans: %s is not a tagged macvlan network", n)
+		}
+		reqs = append(reqs, request{"hosts." + host + ".vlans", modules.Needs{VLANs: []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}}})
+	}
 	// A shim is on the link, which carries every untagged network.
 	var shims []string
 	if len(h.Shims) > 0 {
 		shims = []string{h.Link}
 	}
-	return provide(reqs, shims)
+	return provide(reqs, shims, h.Platform.NetConfig)
 }
 
-// provide merges requests and returns the host modules providing them. Two
-// requests contradicting each other fail, naming both requesters.
-func provide(reqs []request, shims []string) ([]instance, error) {
+// provide merges requests and returns the host modules providing them, VLANs
+// through netconfig's implementation. Two requests contradicting each other
+// fail, naming both requesters.
+func provide(reqs []request, shims []string, netconfig string) ([]instance, error) {
 	var pods, macvlan bool
 	// The modules requested by name, and who first asked for each.
 	asked := map[string]modules.Module{}
 	from := map[string]string{}
+	// The VLANs by id, and who first asked for each.
+	vlans := map[int]modules.VLAN{}
+	vlanFrom := map[int]string{}
 	for _, r := range reqs {
 		pods = pods || r.needs.Podman
 		macvlan = macvlan || r.needs.Macvlan
+		for _, v := range r.needs.VLANs {
+			prev, ok := vlans[v.ID]
+			if !ok {
+				vlans[v.ID], vlanFrom[v.ID] = v, r.from
+				continue
+			}
+			if prev != v {
+				return nil, fmt.Errorf("%s and %s ask for different VLAN %d interfaces: MTU %d and %d", vlanFrom[v.ID], r.from, v.ID, prev.MTU, v.MTU)
+			}
+		}
 		for _, req := range r.needs.Modules {
 			prev, ok := asked[req.Name]
 			if !ok {
@@ -76,6 +101,21 @@ func provide(reqs []request, shims []string) ([]instance, error) {
 	}
 	if macvlan || len(shims) > 0 {
 		out = append(out, instance{"netns", &netns.Netns{Shims: shims}})
+	}
+	if len(vlans) > 0 {
+		var vs []modules.VLAN
+		for _, id := range slices.Sorted(maps.Keys(vlans)) {
+			vs = append(vs, vlans[id])
+		}
+		switch netconfig {
+		case "netplan":
+			out = append(out, instance{"vlans", &netplan.Netplan{VLANs: vs}})
+		case "networkmanager":
+			out = append(out, instance{"vlans", &networkmanager.NetworkManager{VLANs: vs}})
+		default:
+			id := slices.Min(slices.Collect(maps.Keys(vlans)))
+			return nil, fmt.Errorf("%s asks for VLAN %d, but the platform sets no netconfig to add it with", vlanFrom[id], id)
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(asked)) {
 		out = append(out, instance{name, asked[name]})

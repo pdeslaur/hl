@@ -1,5 +1,6 @@
-// Package networkmanager adds VLAN interfaces with NetworkManager. Its options
-// are #NetworkManager in networkmanager.cue.
+// Package networkmanager adds VLAN interfaces with NetworkManager, on hosts
+// whose platform's netconfig is networkmanager, for the tagged networks
+// their services and hosts.<h>.vlans ask for.
 package networkmanager
 
 import (
@@ -10,10 +11,6 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
-func init() {
-	modules.Register("network.networkmanager", func() any { return new(NetworkManager) })
-}
-
 //go:embed *.tmpl
 var files embed.FS
 
@@ -22,15 +19,10 @@ var tmpl = modules.Templates(files)
 // Dir holds NetworkManager's connection files.
 const Dir = "/etc/NetworkManager/system-connections"
 
-// NetworkManager mirrors #NetworkManager.
+// NetworkManager adds a VLAN interface on the host's link for each of
+// VLANs, without an address of its own.
 type NetworkManager struct {
-	VLANs []VLAN `json:"vlans"`
-}
-
-// VLAN is a tagged interface on the host's link, named <link>.<id>.
-type VLAN struct {
-	ID  int `json:"id"`
-	MTU int `json:"mtu,omitempty"`
+	VLANs []modules.VLAN
 }
 
 // Render adds a connection file per VLAN, loaded and brought up when it
