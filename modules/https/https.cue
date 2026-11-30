@@ -26,14 +26,16 @@ import "github.com/pdeslaur/hl/schema"
 	auth?: #Auth
 }
 
-// #Auth puts the service behind SSO through PocketID. Each service registers its own
-// OIDC client, which the proxy authenticates as with either:
+// #Auth puts the service behind SSO through the lab's OIDC issuer. Each
+// service registers its own OIDC client, which the proxy authenticates as
+// with either:
 // - clientSecret: the client's secret, read from a podman secret;
 // - clientAssertion: "spiffe": the service's JWT-SVID, its audience the
 //   issuer, which the proxy fetches from the Workload API for each code
-//   exchange and PocketID accepts through the client's federated identity.
-//   Implies workloadidentity.
+//   exchange, for an issuer accepting it, the lab's sso.kind: "pocketid",
+//   through the client's federated identity. Implies workloadidentity.
 #Auth: {
+	// The lab's sso.issuer, unless set.
 	issuer:   string
 	clientID: string
 	// Each excludes the other's field: CUE leaves an embedded disjunct open.
@@ -59,25 +61,27 @@ import "github.com/pdeslaur/hl/schema"
 		bypassHeaders: close({})
 		touchIcon?: _|_
 	}
+
 	// Claims of the user's ID token set as headers on authenticated
 	// requests, by claim, e.g. preferred_username: "X-User". A client's own
 	// copy of the header is removed from every request, authenticated or
 	// not, so the service can trust it wherever it reads it.
 	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
-	// A path signing the user out, here and of PocketID, e.g. "/logout":
-	// PocketID then returns the browser to the site's root, which has to be
-	// among the client's logout callback URLs, or it asks the user instead.
+	// A path signing the user out, here and of the issuer, e.g. "/logout":
+	// the issuer then returns the browser to the site's root, which has to
+	// be among the client's logout callback URLs, or it asks the user
+	// instead.
 	logoutPath?: =~"^/"
 	// Shares the session cookie with sibling domains: example.com covers
 	// a.example.com and b.example.com. Only services sharing a client can
 	// share it, as the cookie is an ID token for that client.
 	cookieDomain?: string
-	// Renews an expired session with PocketID's refresh token instead of
+	// Renews an expired session with the issuer's refresh token instead of
 	// redirecting to log in, which breaks the app's fetches, form posts and
 	// WebSockets.
 	refresh: *true | bool
 	// The app's icon, e.g. "/img/icon.png", served without SSO at
 	// /apple-touch-icon.png, for apps whose pages don't name one: Safari asks
-	// there for its favorites' icons, and would get PocketID's.
+	// there for its favorites' icons, and would get the issuer's.
 	touchIcon?: =~"^/"
 }
