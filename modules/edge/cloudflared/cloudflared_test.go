@@ -93,7 +93,7 @@ func TestIngress(t *testing.T) {
 		{"port with a proxy", &edge.Edge{Impl: &Cloudflared{ID: "x", Port: 8080}}, service(proxy{}), "goes through https"},
 		{"ports", &edge.Edge{Ports: []int{443}, Impl: &Cloudflared{ID: "x"}}, service(proxy{}), "carries HTTP alone"},
 		{"domains with a token", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{Token: &modules.Secret{Env: "TUNNEL"}}}, service(), "configured in Cloudflare"},
-		{"no spiffe", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x", Port: 8080}}, modules.Service{Name: "svc", CloudflareSTS: &modules.CloudflareSTS{}}, "sets no spiffe"},
+		{"no workloadidentity", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x", Port: 8080}}, modules.Service{Name: "svc", CloudflareSTS: &modules.CloudflareSTS{}}, "sets no workloadidentity"},
 	} {
 		if _, _, err := extend(t, tc.e, tc.s); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)

@@ -14,6 +14,7 @@ import (
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/https"
+	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -251,7 +252,11 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		DropHeaders []string
 	}
 	var limits []limited
-	for _, c := range s.Limited {
+	var callers []mtls.Limited
+	if m, ok := modules.Find[*mtls.MTLS](s.Facets); ok {
+		callers = m.Limited()
+	}
+	for _, c := range callers {
 		var allowed []string
 		for _, r := range c.Requests {
 			allowed = append(allowed, fmt.Sprintf("(method('%s') && path('%s'))", r.Method, r.Path))

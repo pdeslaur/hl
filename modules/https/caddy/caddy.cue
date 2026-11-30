@@ -32,8 +32,8 @@ import "github.com/pdeslaur/hl/schema"
 // #ACMEDNS answers DNS-01 challenges through one provider:
 // - cloudflare: Cloudflare's API with a token limited to the zone's DNS;
 // - cloudflareSTS: cloudflare-sts, as the broker's <spiffeID>:acme profile
-//   allows, with no token stored anywhere. Implies spiffe and needs
-//   cloudflareSTS.
+//   allows, with no token stored anywhere. Implies workloadidentity and
+//   needs cloudflareSTS.
 // The rest are Caddy's tls block's directives of the same names. Without
 // them, Caddy asks the zone's nameservers for a challenge's TXT record every
 // 2 seconds, for up to 2 minutes, before Let's Encrypt looks: a network whose

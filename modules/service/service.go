@@ -4,7 +4,6 @@
 package service
 
 import (
-	"cmp"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -15,8 +14,9 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/https"
+	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/service/netns"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -30,27 +30,23 @@ var tmpl = modules.Templates(files)
 type Service struct {
 	Name string `json:"name"`
 	// Host renders nothing here: hl.#Lab places the service by it.
-	Host        string                  `json:"host"`
-	Sidecars    Sidecars                `json:"sidecars"`
-	UID         int                     `json:"uid"`
-	Network     string                  `json:"network"`
-	Net         Network                 `json:"net"`
-	Ports       []int                   `json:"ports"`
-	Files       map[string]File         `json:"files"`
-	Secrets     map[string]PodmanSecret `json:"secrets"`
-	Credentials map[string]Credential   `json:"credentials"`
-	AppArmor    *AppArmor               `json:"apparmor,omitempty"`
-	TimeZone    string                  `json:"timeZone,omitempty"`
-	// Spiffe renders nothing here: spire.#Entries reads it.
-	Spiffe        *Spiffe              `json:"spiffe,omitempty"`
-	MTLS          *MTLS                `json:"mtls,omitempty"`
-	Calls         map[string]Call      `json:"calls"`
-	Keybroker     *Keybroker           `json:"keybroker,omitempty"`
-	CloudflareSTS *CloudflareSTS       `json:"cloudflareSTS,omitempty"`
-	Matrix        *Matrix              `json:"matrix,omitempty"`
-	OIDCRelay     *OIDCRelay           `json:"oidcRelay,omitempty"`
-	SMTP          *struct{}            `json:"smtp,omitempty"`
-	Containers    map[string]Container `json:"containers"`
+	Host          string                  `json:"host"`
+	Sidecars      Sidecars                `json:"sidecars"`
+	UID           int                     `json:"uid"`
+	Network       string                  `json:"network"`
+	Net           Network                 `json:"net"`
+	Ports         []int                   `json:"ports"`
+	Files         map[string]File         `json:"files"`
+	Secrets       map[string]PodmanSecret `json:"secrets"`
+	Credentials   map[string]Credential   `json:"credentials"`
+	AppArmor      *AppArmor               `json:"apparmor,omitempty"`
+	TimeZone      string                  `json:"timeZone,omitempty"`
+	Keybroker     *Keybroker              `json:"keybroker,omitempty"`
+	CloudflareSTS *CloudflareSTS          `json:"cloudflareSTS,omitempty"`
+	Matrix        *Matrix                 `json:"matrix,omitempty"`
+	OIDCRelay     *OIDCRelay              `json:"oidcRelay,omitempty"`
+	SMTP          *struct{}               `json:"smtp,omitempty"`
+	Containers    map[string]Container    `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
 	// mesh, by field name.
 	Facets []modules.Facet `json:"-"`
@@ -72,85 +68,9 @@ type Keybroker struct {
 // Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
 type Sidecars struct {
 	SMTPRelay   string `json:"smtpRelay"`
-	Ghostunnel  string `json:"ghostunnel"`
 	Keybroker   string `json:"keybroker"`
 	MatrixRelay string `json:"matrixRelay"`
 	OIDCRelay   string `json:"oidcRelay"`
-}
-
-// Spiffe mirrors #Service.spiffe. It renders nothing here: spire.#Entries
-// reads it.
-type Spiffe struct {
-	DNSNames []string `json:"dnsNames,omitempty"`
-}
-
-// MTLS mirrors #Service.mtls.
-type MTLS struct {
-	Port   int `json:"port,omitempty"`
-	Target int `json:"target"`
-	// Callers are keyed by the services' names; ghostunnel allows their IDs.
-	Callers map[string]Caller `json:"callers"`
-}
-
-// Caller mirrors an entry of #Service.mtls.callers.
-type Caller struct {
-	ID          string            `json:"id"`
-	Port        int               `json:"port,omitempty"`
-	Target      int               `json:"target,omitempty"`
-	Get         []string          `json:"get,omitempty"`
-	Requests    []Request         `json:"requests,omitempty"`
-	Query       map[string]string `json:"query,omitempty"`
-	DropHeaders []string          `json:"dropHeaders,omitempty"`
-}
-
-// Request mirrors #Request.
-type Request = modules.Request
-
-// limit names what limits the caller, get or requests, or is empty for a
-// caller allowed everything.
-func (c Caller) limit() string {
-	switch {
-	case len(c.Get) > 0:
-		return "get"
-	case len(c.Requests) > 0:
-		return "requests"
-	}
-	return ""
-}
-
-// getPort is the first port the Caddy sidecar serves the limited callers on,
-// those setting get or requests, on 127.0.0.1: the i-th of limited on
-// getPort+i.
-const getPort = 2020
-
-// allow returns the SPIFFE IDs of the callers allowed everything, which the
-// mtls sidecar accepts.
-func (m *MTLS) allow() []string {
-	var ids []string
-	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-		if m.Callers[c].limit() == "" {
-			ids = append(ids, m.Callers[c].ID)
-		}
-	}
-	return ids
-}
-
-// limited returns the names of the callers setting get or requests, sorted.
-func (m *MTLS) limited() []string {
-	var names []string
-	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-		if m.Callers[c].limit() != "" {
-			names = append(names, c)
-		}
-	}
-	return names
-}
-
-// Call mirrors an entry of #Service.calls.
-type Call struct {
-	LocalPort int    `json:"localPort"`
-	Address   string `json:"address"`
-	SPIFFEID  string `json:"spiffeID"`
 }
 
 // Network mirrors schema.#Network: one of its kinds is set.
@@ -163,6 +83,13 @@ type Network struct {
 type Macvlan struct {
 	VLAN int `json:"vlan,omitempty"`
 	MTU  int `json:"mtu,omitempty"`
+}
+
+// spiffe reports whether the service has a SPIFFE ID, which its
+// workloadidentity gives it.
+func (s *Service) spiffe() bool {
+	_, ok := modules.Find[*workloadidentity.WorkloadIdentity](s.Facets)
+	return ok
 }
 
 // Unbacked returns the named volumes no backup holds, which moving the
@@ -652,10 +579,6 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 	for _, port := range s.Ports {
 		pd.Keys = append(pd.Keys, pod.Line{Key: "PublishPort", Value: fmt.Sprintf("%d:%d", port, port)})
 	}
-	// Callees resolve to the loopback their tunnels listen on.
-	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
-		pd.Keys = append(pd.Keys, pod.Line{Key: "AddHost", Value: callee + ":127.0.0.1"})
-	}
 
 	// Each container's podman secrets and env files of derived secrets, and
 	// the files the fetch unit writes for them all.
@@ -798,17 +721,9 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		pd.Add(spec)
 	}
 
-	tunnels, err := s.tunnels()
-	if err != nil {
-		return err
-	}
-	for _, t := range tunnels {
-		pd.Add(t)
-	}
-
 	svc := modules.Service{
 		Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod,
-		Spiffe: s.Spiffe != nil, CloudflareSTS: s.CloudflareSTS, Limited: s.limited(), Facets: s.Facets,
+		Spiffe: s.spiffe(), CloudflareSTS: s.CloudflareSTS, Facets: s.Facets,
 	}
 	if s.Net.Macvlan != nil {
 		svc.NetNS, svc.NetworkService = p.NetNS, p.NetworkService
@@ -850,74 +765,14 @@ func (s *Service) writePod(r *renderer, pd *pod.Pod, userMgr *bundle.Manager) er
 	return nil
 }
 
-// tunnels returns the ghostunnel sidecars: a server if the service accepts
-// mTLS, forwarding to its app on 127.0.0.1, one more for each caller limited
-// to get, forwarding to the Caddy sidecar, and a client listening on
-// 127.0.0.1 for each service it calls.
-func (s *Service) tunnels() ([]*pod.Container, error) {
-	if err := s.checkTunnels(); err != nil {
-		return nil, err
-	}
-	var specs []*pod.Container
-	if m := s.MTLS; m != nil {
-		if allow := m.allow(); len(allow) > 0 {
-			specs = append(specs, s.tunnel("mtls", serverArgs(m.Port, m.Target, allow)))
-		}
-		for i, c := range m.limited() {
-			specs = append(specs, s.tunnel("mtls-"+c, serverArgs(m.Callers[c].Port, getPort+i, []string{m.Callers[c].ID})))
-		}
-	}
-	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
-		c := s.Calls[callee]
-		specs = append(specs, s.tunnel("mtls-"+callee, []string{"client",
-			"--listen", fmt.Sprintf("127.0.0.1:%d", c.LocalPort),
-			"--target", c.Address,
-			"--verify-uri", c.SPIFFEID}))
-	}
-	return specs, nil
-}
-
-// serverArgs returns the arguments of a ghostunnel server listening on port
-// and forwarding to target on 127.0.0.1, for the SPIFFE IDs in allow.
-func serverArgs(port, target int, allow []string) []string {
-	args := []string{"server",
-		"--listen", fmt.Sprintf("0.0.0.0:%d", port),
-		"--target", fmt.Sprintf("127.0.0.1:%d", target)}
-	for _, id := range allow {
-		args = append(args, "--allow-uri", id)
-	}
-	return args
-}
-
-// tunnel returns a ghostunnel sidecar running args. It obtains the service's
-// SVID from the host's SPIRE agent, through the socket's directory mounted
-// read-only and not relabeled: the agent's, not the service's.
-func (s *Service) tunnel(name string, args []string) *pod.Container {
-	args = append(args, "--use-workload-api-addr", "unix://"+spire.SocketDir+"/api.sock")
-	return &pod.Container{
-		Image:           s.Sidecars.Ghostunnel,
-		AutoUpdate:      "registry",
-		Name:            s.Name + "-" + name,
-		DropCapability:  []string{"ALL"},
-		Exec:            strings.Join(args, " "),
-		Group:           "10001",
-		NoNewPrivileges: true,
-		// ghostunnel exits when it can't resolve its target, so it retries
-		// slower than systemd's start limit, 5 starts in 10s, until it can.
-		RestartSec: "5s",
-		User:       "10001",
-		Volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
-	}
-}
-
 // cloudflareSTS returns the broker the service's sidecars act through, which
-// needs spiffe.
+// needs workloadidentity.
 func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
 	if s.CloudflareSTS == nil {
 		return nil, fmt.Errorf("%s: sets no cloudflareSTS, which its https, edge or smtp acts through", s.Name)
 	}
-	if s.Spiffe == nil {
-		return nil, fmt.Errorf("%s: sets no spiffe, which its https, edge or smtp acts through cloudflare-sts with", s.Name)
+	if !s.spiffe() {
+		return nil, fmt.Errorf("%s: sets no workloadidentity, which its https, edge or smtp acts through cloudflare-sts with", s.Name)
 	}
 	return s.CloudflareSTS, nil
 }
@@ -978,8 +833,8 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 	if s.Keybroker == nil {
 		return fmt.Errorf("%s: derived secrets need keybroker", s.Name)
 	}
-	if s.Spiffe == nil {
-		return fmt.Errorf("%s: derived secrets need spiffe", s.Name)
+	if !s.spiffe() {
+		return fmt.Errorf("%s: derived secrets need workloadidentity", s.Name)
 	}
 	list := slices.SortedFunc(maps.Values(files), func(a, b fetchFile) int {
 		return strings.Compare(a.Name, b.Name)
@@ -1025,115 +880,6 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 		// is unreachable, until the timeout fails the pod's start.
 		Service: []pod.Line{{Key: "ExecStartPre", Value: "/usr/bin/mkdir -p -m 0700 " + s.secretsDir()}, {Key: "TimeoutStartSec", Value: "5min"}},
 	})
-	return nil
-}
-
-// checkLimited checks the i-th caller limited to get or requests: the Caddy
-// sidecar serves it, through a sidecar and on a port of its own.
-func (s *Service) checkLimited(name string, i int, claim func(int, string) error, sidecar func(string) error) error {
-	c := s.MTLS.Callers[name]
-	limit := c.limit()
-	if len(c.Get) > 0 && len(c.Requests) > 0 {
-		return fmt.Errorf("%s: mtls.callers.%s sets both get and requests", s.Name, name)
-	}
-	if _, ok := modules.Find[https.Proxy](s.Facets); !ok {
-		return fmt.Errorf("%s: mtls.callers.%s sets %s, which needs https, for its proxy", s.Name, name, limit)
-	}
-	if c.Port == 0 {
-		return fmt.Errorf("%s: mtls.callers.%s sets %s without a port", s.Name, name, limit)
-	}
-	if _, ok := s.Calls[name]; ok {
-		return fmt.Errorf("%s: calls %s, which mtls.callers limits to %s: both sidecars would be mtls-%s", s.Name, name, limit, name)
-	}
-	if err := sidecar("mtls-" + name); err != nil {
-		return err
-	}
-	if err := claim(c.Port, "mtls.callers."+name+".port"); err != nil {
-		return err
-	}
-	return claim(getPort+i, "the Caddy sidecar's listener for "+name)
-}
-
-// checkTunnels checks that the ghostunnel sidecars have names and ports of
-// their own: the pod's containers share its network namespace.
-func (s *Service) checkTunnels() error {
-	if s.MTLS == nil && len(s.Calls) == 0 {
-		return nil
-	}
-	taken := map[int]string{}
-	if p, ok := modules.Find[https.Proxy](s.Facets); ok {
-		maps.Copy(taken, p.Ports())
-	}
-	claim := func(port int, what string) error {
-		if other, ok := taken[port]; ok {
-			return fmt.Errorf("%s: %s is port %d, which %s uses", s.Name, what, port, other)
-		}
-		taken[port] = what
-		return nil
-	}
-	sidecar := func(name string) error {
-		if _, ok := s.Containers[name]; ok {
-			return fmt.Errorf("%s: container %s has the name of a ghostunnel sidecar", s.Name, name)
-		}
-		return nil
-	}
-	if m := s.MTLS; m != nil {
-		if len(m.Callers) == 0 {
-			return fmt.Errorf("%s: mtls allows no callers", s.Name)
-		}
-		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-			caller := m.Callers[c]
-			if caller.Port != 0 && caller.limit() == "" {
-				return fmt.Errorf("%s: mtls.callers.%s sets a port without get or requests", s.Name, c)
-			}
-			if caller.Target != 0 && caller.limit() == "" {
-				return fmt.Errorf("%s: mtls.callers.%s sets a target without get or requests", s.Name, c)
-			}
-			if (len(caller.Query) > 0 || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
-				return fmt.Errorf("%s: mtls.callers.%s sets query or dropHeaders without requests", s.Name, c)
-			}
-		}
-		if len(m.allow()) > 0 {
-			if m.Port == 0 {
-				return fmt.Errorf("%s: mtls.port is unset, which callers without get or requests need", s.Name)
-			}
-			if m.Target == m.Port {
-				return fmt.Errorf("%s: mtls forwards port %d to itself", s.Name, m.Port)
-			}
-			if err := sidecar("mtls"); err != nil {
-				return err
-			}
-			if err := claim(m.Port, "mtls.port"); err != nil {
-				return err
-			}
-		} else if m.Port != 0 {
-			return fmt.Errorf("%s: mtls.port is set, but every caller sets get or requests", s.Name)
-		}
-		// The app listens on target, often https.port too.
-		if _, ok := taken[m.Target]; !ok {
-			taken[m.Target] = "mtls.target"
-		}
-		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-			if t := m.Callers[c].Target; t != 0 {
-				if _, ok := taken[t]; !ok {
-					taken[t] = "mtls.callers." + c + ".target"
-				}
-			}
-		}
-		for i, c := range m.limited() {
-			if err := s.checkLimited(c, i, claim, sidecar); err != nil {
-				return err
-			}
-		}
-	}
-	for _, callee := range slices.Sorted(maps.Keys(s.Calls)) {
-		if err := sidecar("mtls-" + callee); err != nil {
-			return err
-		}
-		if err := claim(s.Calls[callee].LocalPort, "calls."+callee+".localPort"); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -1217,11 +963,12 @@ func (s *Service) checkNetwork() error {
 	default:
 		return fmt.Errorf("%s: network %s has no kind", s.Name, s.Network)
 	}
+	_, hasMTLS := modules.Find[*mtls.MTLS](s.Facets)
 	for _, o := range []struct {
 		name string
 		set  bool
 	}{
-		{"mtls", s.MTLS != nil},
+		{"mtls", hasMTLS},
 		{"credentials", len(s.Credentials) > 0},
 	} {
 		if o.set {
@@ -1251,11 +998,11 @@ func (s *Service) checkContainer(name string, c Container) error {
 	if strings.Contains(c.Image, "@sha256:") && c.AutoUpdate != "off" {
 		return fmt.Errorf("container %s pins its image by digest: set autoUpdate: \"off\"", name)
 	}
-	if c.WorkloadAPI && s.Spiffe == nil {
-		return fmt.Errorf("container %s uses the Workload API, but %s sets no spiffe", name, s.Name)
+	if c.WorkloadAPI && !s.spiffe() {
+		return fmt.Errorf("container %s uses the Workload API, but %s sets no workloadidentity", name, s.Name)
 	}
-	if c.JWTSVID != nil && s.Spiffe == nil {
-		return fmt.Errorf("container %s sets jwtSVID, but %s sets no spiffe", name, s.Name)
+	if c.JWTSVID != nil && !s.spiffe() {
+		return fmt.Errorf("container %s sets jwtSVID, but %s sets no workloadidentity", name, s.Name)
 	}
 	for _, line := range c.Secrets {
 		secret, _, _ := strings.Cut(line, ",")
@@ -1355,22 +1102,4 @@ func (s *Service) UnmarshalJSON(data []byte) error {
 	}
 	s.Facets = facets
 	return nil
-}
-
-// limited returns the mTLS callers limited to get or requests, which the
-// proxy serves: the i-th on getPort+i, forwarding to its target.
-func (s *Service) limited() []modules.Limited {
-	m := s.MTLS
-	if m == nil {
-		return nil
-	}
-	var out []modules.Limited
-	for i, name := range m.limited() {
-		c := m.Callers[name]
-		out = append(out, modules.Limited{
-			Caller: name, Listen: getPort + i, Target: cmp.Or(c.Target, m.Target),
-			Get: c.Get, Requests: c.Requests, Query: c.Query, DropHeaders: c.DropHeaders,
-		})
-	}
-	return out
 }

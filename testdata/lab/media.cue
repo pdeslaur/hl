@@ -10,22 +10,21 @@ services: media: {
 	edge: wireguard: publicKey: "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
 	network:  "vpn"
 	timeZone: "UTC"
-	// It checks the site's API.
-	calls: site: {}
-	// The exit node may only GET its ping path. No caller has full access,
-	// so it sets no port.
+	// It checks the site's API. The exit node may only GET its ping path. No
+	// caller has full access, so it sets no port.
 	mtls: {
+		calls: site: {}
 		target: 8000
 		callers: exitnode: {port: 9444, get: ["/ping"]}
 	}
 	// A caller checking the name it dials against the certificate finds it
 	// in the SVID.
-	spiffe: dnsNames: ["media.example.com"]
+	workloadidentity: dnsNames: ["media.example.com"]
 	https: {
 		port: 8000
 		domains: ["media.example.com"]
 		// Its forwarder carries TCP alone.
-		http3:     false
+		http3: false
 		timeouts: send: "10m"
 		// Through cloudflare-sts. The VPN's DNS lags behind the zone's.
 		caddy: acme: dns: {

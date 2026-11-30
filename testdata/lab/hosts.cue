@@ -22,9 +22,6 @@ import (
 // The lab's hosts, networks and services, with hl's fleet-wide checks.
 hl.#Lab
 
-// The mTLS tunnels from a mirror; the other sidecars from hl's defaults.
-sidecars: ghostunnel: "mirror.example.com/ghostunnel:latest"
-
 hosts: [Name=string]: schema.#Host & {
 	cert: domains: *["\(Name).example.com"] | [...=~"\\.example\\.com$"]
 }
@@ -57,7 +54,7 @@ for name in ["pi01", "pi02"] {
 				domains: hosts[name].cert.domains
 				email:   _acme.email
 				dns01proxy: _acme.dns01proxy & {user: name}
-				release:    _legoARM64
+				release: _legoARM64
 			}
 			// chrony's config at Ubuntu's path on pi01, openSUSE's on pi02.
 			time: chrony.#Chrony & {servers: ["time.example.com"]}

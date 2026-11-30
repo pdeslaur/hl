@@ -1,0 +1,243 @@
+// Package mtls is the concept of services calling one another over mutual
+// TLS, each end authenticated by its SPIFFE ID: the mtls facet. Its
+// implementations, such as ghostunnel, register as mtls.<key>.
+package mtls
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/https"
+	"github.com/pdeslaur/hl/pod"
+)
+
+func init() {
+	modules.Register("service.mtls", func() any { return new(MTLS) })
+}
+
+// MTLS mirrors #MTLS, a service's mtls field, and its implementation.
+type MTLS struct {
+	Port   int `json:"port,omitempty"`
+	Target int `json:"target,omitempty"`
+	// Callers are keyed by the services' names.
+	Callers map[string]Caller `json:"callers,omitempty"`
+	// Calls are keyed by the callees' names.
+	Calls map[string]Call `json:"calls,omitempty"`
+	// Impl carries the calls, named by its key.
+	Impl Implementation `json:"-"`
+}
+
+// Caller mirrors an entry of #MTLS.callers.
+type Caller struct {
+	ID          string            `json:"id"`
+	Port        int               `json:"port,omitempty"`
+	Target      int               `json:"target,omitempty"`
+	Get         []string          `json:"get,omitempty"`
+	Requests    []Request         `json:"requests,omitempty"`
+	Query       map[string]string `json:"query,omitempty"`
+	DropHeaders []string          `json:"dropHeaders,omitempty"`
+}
+
+// Request mirrors #Request: a method and a path pattern.
+type Request struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
+
+// Call mirrors an entry of #MTLS.calls.
+type Call struct {
+	LocalPort int    `json:"localPort"`
+	Address   string `json:"address"`
+	SPIFFEID  string `json:"spiffeID"`
+}
+
+// Limited is a caller limited to get or requests: its own listener on Port
+// accepts only its ID and forwards to the https proxy on 127.0.0.1:Listen,
+// which sends Target the requests it allows.
+type Limited struct {
+	Caller         string
+	ID             string
+	Port           int
+	Listen, Target int
+	// Get are the paths it may GET; Requests, the requests it may make.
+	Get      []string
+	Requests []Request
+	// Query replaces each request's query string, when set.
+	Query       map[string]string
+	DropHeaders []string
+}
+
+// Implementation carries a service's mTLS calls.
+type Implementation interface {
+	// Extend adds the listeners and clients: one on m.Port, forwarding to
+	// m.Target, for the callers in m.Allowed(); one for each of
+	// m.Limited(), on its Port, forwarding to its Listen; and a client on
+	// 127.0.0.1 for each of m.Calls.
+	Extend(s modules.Service, m *MTLS, p *pod.Pod, b *modules.Builder) error
+}
+
+// UnmarshalJSON decodes the shared options and the implementation's.
+func (m *MTLS) UnmarshalJSON(data []byte) error {
+	type plain MTLS
+	impl, err := modules.DecodeConcept("mtls", data, (*plain)(m))
+	if err != nil {
+		return err
+	}
+	return modules.As(impl, &m.Impl, "mtls")
+}
+
+// Implementation returns what carries the calls.
+func (m *MTLS) Implementation() any { return m.Impl }
+
+// listenPort is the first port the https proxy serves the limited callers
+// on, on 127.0.0.1: the i-th of them on listenPort+i.
+const listenPort = 2020
+
+// limit names what limits the caller, get or requests, or is empty for a
+// caller allowed everything.
+func (c Caller) limit() string {
+	switch {
+	case len(c.Get) > 0:
+		return "get"
+	case len(c.Requests) > 0:
+		return "requests"
+	}
+	return ""
+}
+
+// Allowed returns the SPIFFE IDs of the callers allowed everything, sorted
+// by name.
+func (m *MTLS) Allowed() []string {
+	var ids []string
+	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+		if m.Callers[c].limit() == "" {
+			ids = append(ids, m.Callers[c].ID)
+		}
+	}
+	return ids
+}
+
+// Limited returns the callers limited to get or requests, sorted by name,
+// which the https proxy serves: the i-th on listenPort+i.
+func (m *MTLS) Limited() []Limited {
+	var out []Limited
+	for _, name := range slices.Sorted(maps.Keys(m.Callers)) {
+		c := m.Callers[name]
+		if c.limit() == "" {
+			continue
+		}
+		out = append(out, Limited{
+			Caller: name, ID: c.ID, Port: c.Port, Listen: listenPort + len(out), Target: cmp.Or(c.Target, m.Target),
+			Get: c.Get, Requests: c.Requests, Query: c.Query, DropHeaders: c.DropHeaders,
+		})
+	}
+	return out
+}
+
+// Extend checks the options and ports, has the pod resolve each callee to
+// 127.0.0.1, and adds the implementation's listeners and clients.
+func (m *MTLS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
+	if err := m.check(s); err != nil {
+		return err
+	}
+	for _, callee := range slices.Sorted(maps.Keys(m.Calls)) {
+		p.Keys = append(p.Keys, pod.Line{Key: "AddHost", Value: callee + ":127.0.0.1"})
+	}
+	return m.Impl.Extend(s, m, p, b)
+}
+
+// check checks the callers' options, and that the listeners have ports of
+// their own: the pod's containers share its network namespace.
+func (m *MTLS) check(s modules.Service) error {
+	if len(m.Callers) == 0 && len(m.Calls) == 0 {
+		return fmt.Errorf("mtls sets neither callers nor calls")
+	}
+	taken := map[int]string{}
+	proxy, hasProxy := modules.Find[https.Proxy](s.Facets)
+	if hasProxy {
+		maps.Copy(taken, proxy.Ports())
+	}
+	claim := func(port int, what string) error {
+		if other, ok := taken[port]; ok {
+			return fmt.Errorf("%s is port %d, which %s uses", what, port, other)
+		}
+		taken[port] = what
+		return nil
+	}
+
+	if len(m.Callers) > 0 {
+		if m.Target == 0 {
+			return fmt.Errorf("mtls.target is unset, which callers need")
+		}
+		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+			caller := m.Callers[c]
+			if caller.Port != 0 && caller.limit() == "" {
+				return fmt.Errorf("mtls.callers.%s sets a port without get or requests", c)
+			}
+			if caller.Target != 0 && caller.limit() == "" {
+				return fmt.Errorf("mtls.callers.%s sets a target without get or requests", c)
+			}
+			if (len(caller.Query) > 0 || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
+				return fmt.Errorf("mtls.callers.%s sets query or dropHeaders without requests", c)
+			}
+		}
+		if len(m.Allowed()) > 0 {
+			if m.Port == 0 {
+				return fmt.Errorf("mtls.port is unset, which callers without get or requests need")
+			}
+			if m.Target == m.Port {
+				return fmt.Errorf("mtls forwards port %d to itself", m.Port)
+			}
+			if err := claim(m.Port, "mtls.port"); err != nil {
+				return err
+			}
+		} else if m.Port != 0 {
+			return fmt.Errorf("mtls.port is set, but every caller sets get or requests")
+		}
+		// The app listens on target, often https.port too.
+		if _, ok := taken[m.Target]; !ok {
+			taken[m.Target] = "mtls.target"
+		}
+		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
+			if t := m.Callers[c].Target; t != 0 {
+				if _, ok := taken[t]; !ok {
+					taken[t] = "mtls.callers." + c + ".target"
+				}
+			}
+		}
+	} else if m.Port != 0 || m.Target != 0 {
+		return fmt.Errorf("mtls sets a port or target without callers")
+	}
+
+	for _, l := range m.Limited() {
+		c := m.Callers[l.Caller]
+		limit := c.limit()
+		if len(c.Get) > 0 && len(c.Requests) > 0 {
+			return fmt.Errorf("mtls.callers.%s sets both get and requests", l.Caller)
+		}
+		if !hasProxy {
+			return fmt.Errorf("mtls.callers.%s sets %s, which needs https, for its proxy", l.Caller, limit)
+		}
+		if c.Port == 0 {
+			return fmt.Errorf("mtls.callers.%s sets %s without a port", l.Caller, limit)
+		}
+		if _, ok := m.Calls[l.Caller]; ok {
+			return fmt.Errorf("mtls calls %s, which mtls.callers limits to %s", l.Caller, limit)
+		}
+		if err := claim(c.Port, "mtls.callers."+l.Caller+".port"); err != nil {
+			return err
+		}
+		if err := claim(l.Listen, "the https proxy's listener for "+l.Caller); err != nil {
+			return err
+		}
+	}
+	for _, callee := range slices.Sorted(maps.Keys(m.Calls)) {
+		if err := claim(m.Calls[callee].LocalPort, "mtls.calls."+callee+".localPort"); err != nil {
+			return err
+		}
+	}
+	return nil
+}

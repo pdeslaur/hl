@@ -1,5 +1,7 @@
-// Package spire runs the SPIRE agent on a host. Its options are #Agent in
-// spire.cue.
+// Package spire gives workloads their SPIFFE IDs with SPIRE: an
+// implementation of the workloadidentity concept, workloadidentity.spire,
+// and the host module running the SPIRE agent, workloadidentity.spire.agent,
+// whose options are #Agent in spire.cue.
 package spire
 
 import (

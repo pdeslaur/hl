@@ -32,7 +32,7 @@ import "github.com/pdeslaur/hl/schema"
 // - clientAssertion: "spiffe": the service's JWT-SVID, its audience the
 //   issuer, which the proxy fetches from the Workload API for each code
 //   exchange and PocketID accepts through the client's federated identity.
-//   Implies spiffe.
+//   Implies workloadidentity.
 #Auth: {
 	issuer:   string
 	clientID: string

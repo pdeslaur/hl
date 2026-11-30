@@ -46,7 +46,7 @@ services: site: {
 		}
 	}
 	// journal-upload checks the name it dials against the certificate.
-	spiffe: dnsNames: ["www.example.org"]
+	workloadidentity: dnsNames: ["www.example.org"]
 	edge: cloudflared: token: op: "op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN"
 	https: {
 		port: 8080

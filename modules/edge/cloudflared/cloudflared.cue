@@ -10,7 +10,7 @@ import "github.com/pdeslaur/hl/schema"
 //   cloudflare-sts for the broker's <spiffeID>:tunnel profile at each
 //   start, and whose ingress sends each of edge.domains to the service's
 //   https proxy, which serves it with its certificate and its SSO, or
-//   without https, to port. Implies spiffe.
+//   without https, to port. Implies workloadidentity.
 // It needs nothing inbound, nor a macvlan network of its own. A service's
 // edge.cloudflared.
 #Cloudflared: {

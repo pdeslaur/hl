@@ -7,6 +7,7 @@ import (
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/https"
+	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -41,8 +42,9 @@ func TestExtend(t *testing.T) {
 		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 	}
 	s := service()
-	s.Facets = []modules.Facet{front{}}
-	s.Limited = []modules.Limited{{Caller: "web", Listen: 2020, Target: 8080, Requests: []modules.Request{{Method: "POST", Path: "/hook"}}}}
+	s.Facets = []modules.Facet{front{}, &mtls.MTLS{Target: 8080, Callers: map[string]mtls.Caller{
+		"web": {ID: "spiffe://td/svc/web", Port: 9444, Requests: []mtls.Request{{Method: "POST", Path: "/hook"}}},
+	}}}
 	b, p, err := extend(t, h, s)
 	if err != nil {
 		t.Fatal(err)
@@ -74,8 +76,8 @@ func TestExtend(t *testing.T) {
 	}
 }
 
-// TestExtendRefuses checks what https needs: a macvlan network, and spiffe
-// and cloudflareSTS to act through cloudflare-sts.
+// TestExtendRefuses checks what https needs: a macvlan network, and
+// workloadidentity and cloudflareSTS to act through cloudflare-sts.
 func TestExtendRefuses(t *testing.T) {
 	sts := ACME{DNS: &ACMEDNS{CloudflareSTS: &struct{}{}}}
 	for _, tc := range []struct {
@@ -85,11 +87,11 @@ func TestExtendRefuses(t *testing.T) {
 	}{
 		{"no macvlan", func() modules.Service { s := service(); s.NetNS = ""; return s }, "needs a macvlan network"},
 		{"no broker", service, "sets no cloudflareSTS"},
-		{"no spiffe", func() modules.Service {
+		{"no workloadidentity", func() modules.Service {
 			s := service()
 			s.CloudflareSTS = &modules.CloudflareSTS{URL: "https://sts", SPIFFEID: "spiffe://td/svc/sts"}
 			return s
-		}, "sets no spiffe"},
+		}, "sets no workloadidentity"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := extend(t, &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: sts}}, tc.s())

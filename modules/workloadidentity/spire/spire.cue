@@ -10,16 +10,22 @@ import (
 	"github.com/pdeslaur/hl/schema"
 )
 
-// #Entries renders the registration entries of the services that set spiffe,
-// as the reconciler (ghcr.io/pdeslaur/spire-entries) in the server's pod
-// reads them. Each entry is parented on the agent of the host the service runs
-// on, so only that host's agent can obtain it, and selects the processes of
-// the service's user: rootless podman puts them all under its
-// user@<uid>.service, with the service's spiffe.dnsNames, if any, as its
-// X.509-SVIDs' DNS SANs. A service copying its backups offsite also gets
-// spiffe://<trust domain>/backup/<name>, selecting its offsite unit: a system
-// unit, so the service's own processes can't obtain it. Sorted by service, so
-// a move changes only its entries.
+// #Identity gives a service its SPIFFE ID through its host's SPIRE agent,
+// which issues its SVIDs from the registration entry #Entries renders. A
+// service's workloadidentity.spire.
+#Identity: {}
+
+// #Entries renders the registration entries of the services that set
+// workloadidentity, as the reconciler (ghcr.io/pdeslaur/spire-entries) in
+// the server's pod reads them. Each entry is parented on the agent of the
+// host the service runs on, so only that host's agent can obtain it, and
+// selects the processes of the service's user: rootless podman puts them all
+// under its user@<uid>.service, with the service's
+// workloadidentity.dnsNames, if any, as its X.509-SVIDs' DNS SANs. A service
+// copying its backups offsite also gets spiffe://<trust
+// domain>/backup/<name>, selecting its offsite unit: a system unit, so the
+// service's own processes can't obtain it. Sorted by service, so a move
+// changes only its entries.
 //
 // A host's agent may hold one of several IDs, as while it moves to another
 // node attestor: each entry is then repeated for each ID. The first keeps the
@@ -31,7 +37,7 @@ import (
 	// name: spiffe://<trust domain>/host/<host>/<name>, selecting the unit.
 	hosts: [string]: workloads: [string]: string
 	// Where services run, and their uids.
-	services: [string]: {host: string, uid: int, spiffe?: {dnsNames?: [...string]}, offsite?: {}}
+	services: [string]: {host: string, uid: int, workloadidentity?: {dnsNames?: [...string], spire?: {}}, offsite?: {}}
 	// The IDs each host's agent may hold.
 	agents: [string]: [string, ...string]
 
@@ -43,13 +49,13 @@ import (
 	_placement: {for s, v in services {(s): v.host}}
 	entries: list.Concat([_services, _hosts])
 	_services: list.FlattenN([for s in list.SortStrings([for s, _ in _placement {s}]) {[
-		for i, parent in agents[_placement[s]] if services[s].spiffe != _|_ {
+		for i, parent in agents[_placement[s]] if services[s].workloadidentity != _|_ {
 			if i == 0 {id: "\(prefix)svc-\(s)"}
 			if i > 0 {id: "\(prefix)svc-\(s)-\(i)"}
 			spiffeID: "spiffe://\(trustDomain)/svc/\(s)"
 			parentID: parent
 			selectors: ["systemd:id:user@\(services[s].uid).service"]
-			if services[s].spiffe.dnsNames != _|_ {dnsNames: services[s].spiffe.dnsNames}
+			if services[s].workloadidentity.dnsNames != _|_ {dnsNames: services[s].workloadidentity.dnsNames}
 		},
 		for i, parent in agents[_placement[s]] if services[s].offsite != _|_ {
 			if i == 0 {id: "\(prefix)backup-\(s)"}

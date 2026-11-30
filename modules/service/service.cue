@@ -58,80 +58,12 @@ import (
 		profile: =~"^[a-z0-9_.-]+$"
 		local:   string
 	}
-	// Gives the service's processes a SPIFFE ID, spiffe://<trust
-	// domain>/svc/<name>: spire.#Entries renders its registration entry.
-	spiffe?: {
-		// DNS SANs of its X.509-SVIDs, for a caller that checks the name it
-		// dialed against the certificate rather than the SPIFFE ID. The first
-		// is also the certificate's common name.
-		dnsNames?: [=~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", ...=~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"]
-	}
-	// Accepts mTLS from callers, the services allowed to call this one, by
-	// name, each listing it in its calls: a ghostunnel sidecar listens on
-	// port, authenticates them by their SPIFFE IDs, and forwards to target on
-	// 127.0.0.1. Implies spiffe.
-	//
-	// A caller setting get is allowed only a GET of those paths: its own
-	// sidecar, mtls-<caller>, listens on its port instead and forwards to
-	// the Caddy sidecar, which sends target that request alone, its path
-	// exactly one of get, without a query or a body, and refuses anything
-	// else. Needs https, for the Caddy sidecar, and the service can't call
-	// that caller too: the sidecars would share the name. port is needed
-	// only for the callers without get.
-	//
-	// A caller setting requests instead is limited the same way, through
-	// its own sidecar and port, to the requests matching one of them: its
-	// method, and its path, exactly or, ending in *, by prefix. Their queries
-	// and bodies pass, unless query is set: it replaces every request's query
-	// string, so a caller can't add arguments of its own. dropHeaders removes
-	// request headers by name, or by prefix ending in *, before the request
-	// reaches target. A caller setting get or requests can set a target of
-	// its own, which the Caddy sidecar sends its requests to instead, like a
-	// second listener of the app's for it alone. A caller that isn't a
-	// service, such as a host's unit, sets its own id.
-	mtls?: {
-		port?:  int & >=1024 & <65536
-		target: int & >0 & <65536
-		callers: [string]: {
-			// The caller's SPIFFE ID, which the spec derives.
-			id:    =~"^spiffe://"
-			port?:   int & >=1024 & <65536
-			target?: int & >0 & <65536
-			get?: [=~"^/[A-Za-z0-9/._-]*$", ...=~"^/[A-Za-z0-9/._-]*$"]
-			requests?: [#Request, ...#Request]
-			query?: [=~"^[A-Za-z0-9_.-]+$"]: string
-			dropHeaders?: [=~"^[A-Za-z0-9-]+\\*?$", ...=~"^[A-Za-z0-9-]+\\*?$"]
-		}
-	}
-	// Services this one calls over mTLS, by name, each listing it in its
-	// mtls.callers: a ghostunnel sidecar for each listens on
-	// 127.0.0.1:localPort and connects to address, accepting only spiffeID,
-	// and the pod resolves the callee's name to 127.0.0.1, so the app calls
-	// http://<callee>:<localPort>. The spec derives address and spiffeID, and
-	// defaults localPort to the target the callee forwards to: the caller's
-	// own, or its mtls.target. Implies spiffe.
-	calls: [string]: {
-		localPort: int & >=1024 & <65536
-		address:   =~":[0-9]+$"
-		spiffeID:  =~"^spiffe://"
-	}
-	if mtls != _|_ || len(calls) > 0 {
-		spiffe: {}
-	}
-
 	// The key broker derived secrets come from: a oneshot unit outside the
 	// pod fetches them, as the service's SVID, from the host's own address.
-	// Derived secrets imply spiffe.
+	// Derived secrets imply workloadidentity (hl.#Service).
 	keybroker?: {
 		url:      =~"^https://"
 		spiffeID: =~"^spiffe://"
-	}
-	_derived: [
-		for _, s in secrets if s.derive != _|_ {s},
-		for _, s in secrets if s.parts != _|_ for p in s.parts if p.derive != _|_ {p},
-	]
-	if len(_derived) > 0 {
-		spiffe: {}
 	}
 
 	// cloudflare-sts, which https, a tunnel with an id and smtp act through
@@ -144,16 +76,14 @@ import (
 	}
 	// Sends the app's email through cloudflare-sts: an smtp-relay sidecar
 	// listens on 127.0.0.1:2525, without authentication, and sends as the
-	// broker's <spiffeID>:email profile. Implies spiffe.
+	// broker's <spiffeID>:email profile. Implies workloadidentity.
 	smtp?: {}
-	if smtp != _|_ || oidcRelay != _|_ {
-		spiffe: {}
-	}
 
 	// Gives the app an end-to-end encrypted Matrix session: a matrix-relay
 	// sidecar, the container relay, listens on 127.0.0.1:8090 and logs in as
 	// the service's Matrix user through tuwunel-svid-sts, which the service
-	// calls over mTLS. Its crypto store is the named volume relay.
+	// calls over mTLS (hl.#Service). Its crypto store is the named volume
+	// relay.
 	matrix?: {
 		homeserver: =~"^https://"
 		// The service whose pod runs tuwunel-svid-sts, and its audience.
@@ -167,12 +97,10 @@ import (
 		inboundURL?: =~"^https?://"
 	}
 	if matrix != _|_ {
-		calls: (matrix.sts.service): {}
 		containers: relay: {
 			image: sidecars.matrixRelay
 			env: {
 				HOMESERVER_URL: matrix.homeserver
-				STS_URL:        "http://\(matrix.sts.service):\(calls[matrix.sts.service].localPort)/"
 				STS_AUDIENCE:   matrix.sts.audience
 				ALLOWED_USERS:  strings.Join(matrix.allowedUsers, ",")
 				if matrix.inboundURL != _|_ {
@@ -193,7 +121,8 @@ import (
 	// on with an SVID in place of the secret. The app takes that discovery
 	// URL apart from the issuer, keeps a placeholder secret if it insists on
 	// one, and lists oidc in after when it discovers only as it starts. The
-	// client trusts the SVID through a federated identity. Implies spiffe.
+	// client trusts the SVID through a federated identity. Implies
+	// workloadidentity.
 	oidcRelay?: issuer: =~"^https://"
 	if oidcRelay != _|_ {
 		containers: oidc: {
@@ -260,13 +189,6 @@ import (
 	encoding: *"hex" | "base64"
 }
 
-// #Request is a request an mTLS caller is allowed: its method, and its path,
-// exactly or, ending in *, by prefix.
-#Request: {
-	method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
-	path:   =~"^/[A-Za-z0-9/._-]*\\*?$"
-}
-
 #Container: {
 	// Fully qualified, so auto-updates know the registry.
 	image:       schema.#Image
@@ -328,12 +250,12 @@ import (
 	// Gives the container the host SPIRE agent's Workload API, for an app
 	// fetching the service's SVIDs itself: the socket's directory, mounted
 	// read-only and not relabeled, and SPIFFE_ENDPOINT_SOCKET pointing at
-	// it. Needs spiffe.
+	// it. Needs workloadidentity.
 	workloadAPI: *false | bool
 	// Writes a JWT-SVID of the service for audience each time the container
 	// starts, fetched from the host SPIRE agent before the container is
 	// created, and mounts it read-only at path: for an app reading a token
-	// from a file at start, which can't fetch it itself. Needs spiffe.
+	// from a file at start, which can't fetch it itself. Needs workloadidentity.
 	jwtSVID?: {
 		audience: =~"^[A-Za-z0-9._:/-]+$"
 		path:     =~"^/"
