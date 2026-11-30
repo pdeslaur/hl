@@ -607,6 +607,17 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	if err := a.planPackages(ctx, bundles, plans); err != nil {
 		return nil, fmt.Errorf("packages: %w", err)
 	}
+	// Required programs are checked before anything changes, but those a
+	// planned package installs, checked once installed.
+	pending := map[string]bool{}
+	for _, p := range plans {
+		for _, pkg := range p.packages {
+			pending[pkg] = true
+		}
+	}
+	if err := a.checkRequires(ctx, bundles, pending); err != nil {
+		return nil, err
+	}
 	if dryRun {
 		return reports, nil
 	}
@@ -621,6 +632,9 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	if len(packages) > 0 {
 		if err := a.installPackages(ctx, bundles[0].Platform.Packages, packages); err != nil {
 			return nil, fmt.Errorf("packages: %w", err)
+		}
+		if err := a.checkRequires(ctx, bundles, nil); err != nil {
+			return nil, err
 		}
 	}
 
@@ -746,6 +760,17 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	}
 	reloading.Wait()
 	errs = append(errs, reloadErrs...)
+
+	// The host's own quadlet generator checks the bundles' users' units
+	// before any of them starts, every apply: units it failed on stay
+	// written.
+	var users []bundle.User
+	for _, res := range bundles {
+		users = append(users, res.Users...)
+	}
+	if err := a.checkQuadlets(ctx, users); err != nil {
+		return reports, errors.Join(append(errs, err)...)
+	}
 
 	// Users go once their units are stopped and their managers reloaded.
 	var removedUsers bool

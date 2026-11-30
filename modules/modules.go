@@ -104,6 +104,13 @@ var zypperNames = map[string]string{
 	"tpm-udev": "",
 }
 
+// Require adds a program the bundle needs at a version, once.
+func (b *Builder) Require(r bundle.Requirement) {
+	if !slices.Contains(b.b.Requires, r) {
+		b.b.Requires = append(b.b.Requires, r)
+	}
+}
+
 // Package adds packages the instance needs, by their Debian names, renamed
 // for a host installing openSUSE's. Instances and bundles may share them.
 func (b *Builder) Package(names ...string) {

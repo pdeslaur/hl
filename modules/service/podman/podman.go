@@ -7,6 +7,14 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+// MinVersion is the oldest podman hl renders quadlets for: what the hosts'
+// distributions ship, raised deliberately when they ship newer.
+const MinVersion = "5.7.0"
+
+// Requirement is podman at MinVersion, which every bundle installing or
+// running podman requires.
+var Requirement = bundle.Requirement{Program: "podman", MinVersion: MinVersion}
+
 // Podman installs podman, so a host has it before its first service
 // arrives, and masks podman's API in every user's systemd manager.
 type Podman struct{}
@@ -18,6 +26,7 @@ type Podman struct{}
 // that user's manager. An empty unit file is masked.
 func (*Podman) Render(_ modules.Host, b *modules.Builder) error {
 	b.Package("podman")
+	b.Require(Requirement)
 	for _, u := range []string{"podman.socket", "podman.service"} {
 		b.File(bundle.File{Path: "/etc/systemd/user/" + u, Owner: modules.RootOwner, Mode: 0o644})
 	}

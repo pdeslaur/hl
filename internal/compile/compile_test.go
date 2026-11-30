@@ -58,7 +58,8 @@ func snapshot(t *testing.T, b *bundle.Bundle) map[string][]byte {
 		Files    []file                `json:"files"`
 		Secrets  []bundle.PodmanSecret `json:"secrets,omitempty"`
 		Units    []bundle.Unit         `json:"units"`
-	}{Host: b.Host, Scope: b.Scope, Platform: b.Platform, Packages: b.Packages, Users: b.Users, Dirs: b.Dirs, Secrets: b.Secrets, Units: b.Units}
+		Requires []bundle.Requirement  `json:"requires,omitempty"`
+	}{Host: b.Host, Scope: b.Scope, Platform: b.Platform, Packages: b.Packages, Users: b.Users, Dirs: b.Dirs, Secrets: b.Secrets, Units: b.Units, Requires: b.Requires}
 
 	out := map[string][]byte{}
 	for _, f := range b.Files {

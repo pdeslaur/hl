@@ -15,6 +15,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/service/netns"
+	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
@@ -405,6 +406,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 
 	// dhclient configures the service's macvlan.
 	b.Package("podman")
+	b.Require(podman.Requirement)
 	if macvlan {
 		b.Package("isc-dhcp-client")
 	}

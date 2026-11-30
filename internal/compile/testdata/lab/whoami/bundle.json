@@ -191,5 +191,11 @@
       "onChange": "restart",
       "partOf": "whoami-pod.service"
     }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
   ]
 }

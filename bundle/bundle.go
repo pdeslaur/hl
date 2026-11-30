@@ -79,6 +79,17 @@ type Bundle struct {
 	Files    []File         `json:"files"`
 	Secrets  []PodmanSecret `json:"secrets,omitempty"`
 	Units    []Unit         `json:"units"`
+	// Requires are the programs the bundle needs, at a version, which the
+	// agent checks before applying it.
+	Requires []Requirement `json:"requires,omitempty"`
+}
+
+// Requirement is a program a bundle needs at MinVersion or later, as the
+// first x.y.z its `--version` prints, such as podman 5.7.0. One a package
+// of the bundle installs is checked once installed.
+type Requirement struct {
+	Program    string `json:"program"`
+	MinVersion string `json:"minVersion"`
 }
 
 // PodmanSecret is a secret in a user's podman store, which containers mount or

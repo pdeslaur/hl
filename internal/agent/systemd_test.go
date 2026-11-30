@@ -30,6 +30,9 @@ type fakeSystem struct {
 	values map[string]string
 	// packages holds the installed packages.
 	packages map[string]bool
+	// versions holds what an installed package's program prints for
+	// --version.
+	versions map[string]string
 	// running, when set, is called with each command before it's recorded,
 	// outside the lock, as a command would run.
 	running func(cmd string)
@@ -84,6 +87,18 @@ func (f *fakeSystem) Command(_ context.Context, stdin io.Reader, name string, ar
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cmds = append(f.cmds, cmd)
+	if len(args) == 1 && args[0] == "--version" {
+		if !f.packages[name] || f.versions[name] == "" {
+			return nil, errors.New("executable file not found")
+		}
+		return []byte(name + " version " + f.versions[name] + "\n"), nil
+	}
+	if slices.Contains(args, userGenerator) {
+		if f.fail[cmd] {
+			return nil, errors.New("converting \"svc-app.container\": unsupported key 'ShmSize'")
+		}
+		return nil, nil
+	}
 	if name == "dpkg-query" {
 		var out strings.Builder
 		for p := range f.packages {
