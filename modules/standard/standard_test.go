@@ -65,13 +65,13 @@ func definitions(t *testing.T) map[string]cue.Value {
 
 func TestEveryModuleHasADefinition(t *testing.T) {
 	defs := definitions(t)
-	for _, id := range Modules.IDs() {
+	for _, id := range modules.Modules() {
 		if _, ok := defs[id]; !ok {
 			t.Errorf("module %q has no CUE definition with module: %q", id, id)
 		}
 	}
 	for id := range defs {
-		if _, ok := Modules[id]; !ok {
+		if _, ok := modules.NewModule(id); !ok {
 			t.Errorf("CUE defines module %q, which is not in the registry", id)
 		}
 	}
@@ -83,13 +83,14 @@ func TestEveryModuleHasADefinition(t *testing.T) {
 // would silently stay empty.
 func TestOptionsMatch(t *testing.T) {
 	defs := definitions(t)
-	for _, id := range Modules.IDs() {
+	for _, id := range modules.Modules() {
 		def, ok := defs[id]
 		if !ok {
 			continue
 		}
 		t.Run(id, func(t *testing.T) {
-			typ := reflect.TypeOf(Modules[id]()).Elem()
+			m, _ := modules.NewModule(id)
+			typ := reflect.TypeOf(m).Elem()
 			// The root is always a struct: compared field by field even when it
 			// decodes itself, as a service does to find its facets.
 			for _, problem := range compareStruct("", def, typ, map[string]bool{"module": true}) {

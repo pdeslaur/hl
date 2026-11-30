@@ -94,24 +94,6 @@ func (s Service) Broker() (*CloudflareSTS, error) {
 	return s.CloudflareSTS, nil
 }
 
-// registered maps a module's id to its constructor.
-var registered = map[string]func() any{}
-
-// Register registers a module under id, from a package's init. A facet's id
-// is service.<field>, the service field setting it; an implementation of a
-// concept's is <field>.<key>, the key naming it in that field.
-func Register(id string, new func() any) {
-	if _, dup := registered[id]; dup {
-		panic(fmt.Sprintf("module %s is registered twice", id))
-	}
-	if field, ok := strings.CutPrefix(id, "service."); ok {
-		if _, ok := new().(Facet); !ok || field == "" {
-			panic(fmt.Sprintf("module %s is not a facet", id))
-		}
-	}
-	registered[id] = new
-}
-
 // Facets returns the service fields of the registered facets, sorted.
 func Facets() []string {
 	var fields []string

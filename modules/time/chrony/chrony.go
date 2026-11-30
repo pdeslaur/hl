@@ -10,6 +10,10 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("time.chrony", func() any { return new(Chrony) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

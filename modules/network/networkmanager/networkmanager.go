@@ -10,6 +10,10 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("network.networkmanager", func() any { return new(NetworkManager) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

@@ -5,14 +5,13 @@ import (
 
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/standard"
 )
 
 // Warnings returns the warnings of the services' modules, by service.
 func Warnings(s *spec.Spec, services []string) ([]string, error) {
 	var out []string
 	for _, name := range services {
-		m, err := standard.Modules.Decode(s.Services[name])
+		m, err := modules.Decode(s.Services[name])
 		if err != nil {
 			return nil, fmt.Errorf("service %s: %w", name, err)
 		}
@@ -30,7 +29,7 @@ func Unbacked(s *spec.Spec, name string) ([]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("no service %q in the spec", name)
 	}
-	m, err := standard.Modules.Decode(raw)
+	m, err := modules.Decode(raw)
 	if err != nil {
 		return nil, fmt.Errorf("service %s: %w", name, err)
 	}

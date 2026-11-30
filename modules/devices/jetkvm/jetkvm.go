@@ -9,6 +9,11 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("devices.jetkvm.tls", func() any { return new(TLS) })
+	modules.Register("devices.jetkvm.blockHTTP", func() any { return new(BlockHTTP) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

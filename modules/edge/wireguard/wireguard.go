@@ -22,6 +22,7 @@ var files embed.FS
 var tmpl = modules.Templates(files)
 
 func init() {
+	modules.Register("edge.wireguard.forwarder", func() any { return new(Forwarder) })
 	modules.Register("edge.wireguard", func() any { return new(WireGuard) })
 }
 

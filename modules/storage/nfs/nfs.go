@@ -13,6 +13,10 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.Register("storage.nfs", func() any { return new(NFS) })
+}
+
 //go:embed *.tmpl
 var files embed.FS
 

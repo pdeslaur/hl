@@ -10,7 +10,6 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
-	"github.com/pdeslaur/hl/modules/standard"
 )
 
 // instance is a host module to render, by the name it renders as.
@@ -31,7 +30,7 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 	h := s.Hosts[host]
 	var reqs []request
 	for _, name := range h.Services {
-		m, err := standard.Modules.Decode(s.Services[name])
+		m, err := modules.Decode(s.Services[name])
 		if err != nil {
 			return nil, fmt.Errorf("service %s: %w", name, err)
 		}
