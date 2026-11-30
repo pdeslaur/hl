@@ -1,8 +1,8 @@
 agent {
     data_dir = "/var/lib/spire-agent"
     log_level = "INFO"
-    server_address = "{{.Server.Address}}"
-    server_port = "{{.Server.Port}}"
+    server_address = "{{.ServerAddress}}"
+    server_port = "{{.ServerPort}}"
     socket_path = "/run/spire/agent/public/api.sock"
     trust_domain = "{{.TrustDomain}}"
     # Read only without a saved bundle; then the server keeps it current.

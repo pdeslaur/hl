@@ -12,7 +12,6 @@ import (
 	"github.com/pdeslaur/hl/modules/devices/jetkvm"
 	"github.com/pdeslaur/hl/modules/logs/journal"
 	"github.com/pdeslaur/hl/modules/certs/lego"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
 
@@ -66,22 +65,13 @@ hosts: pi01: {
 	shims: ["lan"]
 	// A VLAN interface beyond its services', ready for the SPIRE server.
 	vlans: ["identity"]
+	// Its SPIRE agent attests with a DevID in its TPM.
+	identity: devid: {
+		certificate: _devid.pi01
+		public:      '\x00\x23\x00\x0b\x00\x04\x00\x72\x01'
+		private:     '\x00\x20\xca\xfe'
+	}
 	modules: {
-		"spire": spire.#Agent & {
-			release: {
-				url:     "https://example.com/spire-linux-arm64.tar.gz"
-				sha256:  "3333333333333333333333333333333333333333333333333333333333333333"
-				extract: "spire/bin/spire-agent"
-			}
-			trustDomain: "example.com"
-			server: address: "spire-server.example.com"
-			trustBundleURL: "https://oidc.example.com/keys"
-			tpmDevID: {
-				certificate: _devid.pi01
-				public:      '\x00\x23\x00\x0b\x00\x04\x00\x72\x01'
-				private:     '\x00\x20\xca\xfe'
-			}
-		}
 		// Its journal goes to the site's events API, which takes it as pi01's.
 		"journal": journal.#Upload & {url: "https://www.example.org:9445/api/events"}
 	}
@@ -98,25 +88,14 @@ hosts: pi02: {
 	link: "end0"
 	// A VLAN interface beyond its services', ready for the media service.
 	vlans: ["vpn"]
+	identity: devid: {
+		certificate: _devid.pi02
+		public:      '\x00\x23\x00\x0b\x00\x04\x00\x72'
+		private:     '\x00\x20\xde\xad\xbe\xef'
+	}
 	modules: {
 		// A certificate with more than one domain.
 		lego: domains: ["pi02.example.com", "console.example.com"]
-		// Attesting with a DevID in the TPM.
-		"spire": spire.#Agent & {
-			release: {
-				url:     "https://example.com/spire-linux-arm64.tar.gz"
-				sha256:  "3333333333333333333333333333333333333333333333333333333333333333"
-				extract: "spire/bin/spire-agent"
-			}
-			trustDomain: "example.com"
-			server: address: "spire-server.example.com"
-			trustBundleURL: "https://oidc.example.com/keys"
-			tpmDevID: {
-				certificate: _devid.pi02
-				public:      '\x00\x23\x00\x0b\x00\x04\x00\x72'
-				private:     '\x00\x20\xde\xad\xbe\xef'
-			}
-		}
 		// SELinux confines journal-upload to journal-remote's port, so the
 		// site's is labeled as one.
 		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events"}

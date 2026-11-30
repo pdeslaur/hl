@@ -37,6 +37,9 @@ func (w *WorkloadIdentity) UnmarshalJSON(data []byte) error {
 	return modules.As(impl, &w.Impl, "workloadidentity")
 }
 
+// Needs asks for the host's SPIRE agent, which issues the service's SVIDs.
+func (w *WorkloadIdentity) Needs() modules.Needs { return modules.Needs{SPIFFE: true} }
+
 // Implementation returns what issues the service's SVIDs.
 func (w *WorkloadIdentity) Implementation() any { return w.Impl }
 

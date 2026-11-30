@@ -30,7 +30,7 @@ hl apply pocketid homepage jellyfin paperless
 
 ## Not built yet
 
-- `identity`, the server's service filled in, agents as needs (`DECISIONS.md` 04.1, 04.5).
+- The server's service filled in by hl: its containers, its config, and the registration entries (`DECISIONS.md` 04.1, 04.5). What serves the bundle at `identity.agent.trustBundleURL` comes with its config.
 - DevIDs read by convention, and `x509pop` (04.2). Where the x509pop CA's key lives is still to settle.
 - `mtls.calls` derived from the callee (04.3).
 - `sso`, and `https.auth` neutral across proxies (04.4).

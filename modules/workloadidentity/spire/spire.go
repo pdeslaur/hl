@@ -1,7 +1,7 @@
 // Package spire gives workloads their SPIFFE IDs with SPIRE: an
 // implementation of the workloadidentity concept, workloadidentity.spire,
-// and the host module running the SPIRE agent, workloadidentity.spire.agent,
-// whose options are #Agent in spire.cue.
+// and the SPIRE agent, which hl adds to hosts whose services or host modules
+// use a SPIFFE ID, from the lab's identity (schema.#SPIRE).
 package spire
 
 import (
@@ -35,22 +35,27 @@ const (
 	JWTSVID = "/usr/local/libexec/spire/jwt-svid"
 )
 
-// Agent mirrors #Agent.
+// Agent runs the SPIRE agent of a host, from the lab's identity. It attests
+// the host with the DevID `hl host devid` made in its TPM, and serves the
+// Workload API to every service at Socket, attesting workloads by their
+// systemd unit and unix user.
 type Agent struct {
-	UID         int             `json:"uid"`
-	Release     bundle.Artifact `json:"release"`
-	TrustDomain string          `json:"trustDomain"`
-	Server      struct {
-		Address string `json:"address"`
-		Port    int    `json:"port"`
-	} `json:"server"`
-	TrustBundleURL string `json:"trustBundleURL"`
-	TPMDevID       struct {
-		Certificate string `json:"certificate"`
-		Public      []byte `json:"public"`
-		Private     []byte `json:"private"`
-	} `json:"tpmDevID"`
-	AvailabilityTarget string `json:"availabilityTarget"`
+	Lab   Lab
+	DevID *DevID
+}
+
+// DevID mirrors schema.#HostIdentity.devid: a DevID certificate and the
+// blobs of its key, which only the host's TPM can load.
+type DevID struct {
+	Certificate string `json:"certificate"`
+	Public      []byte `json:"public"`
+	Private     []byte `json:"private"`
+}
+
+// agentConf is what agent.conf reads.
+type agentConf struct {
+	TrustDomain, ServerAddress, TrustBundleURL, AvailabilityTarget string
+	ServerPort                                                     int
 }
 
 // Render adds the agent's user, binary, config, the host's DevID and its
@@ -62,13 +67,25 @@ type Agent struct {
 // SVIDs, and jwt-svid, for containers reading their JWT-SVIDs from files.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
-		return fmt.Errorf("spire.agent doesn't support %s's init, %s", h.Name, h.Platform.Init)
+		return fmt.Errorf("the SPIRE agent doesn't support %s's init, %s", h.Name, h.Platform.Init)
+	}
+	if a.DevID == nil {
+		return fmt.Errorf("%s sets no identity.devid for its SPIRE agent to attest with", h.Name)
+	}
+	sha, ok := a.Lab.Agent.SHA256[h.Platform.Arch]
+	if !ok {
+		return fmt.Errorf("identity.agent.sha256 has no %s release, %s's arch", h.Platform.Arch, h.Name)
+	}
+	v := a.Lab.Version
+	release := bundle.Artifact{
+		URL:     fmt.Sprintf("https://github.com/spiffe/spire/releases/download/v%s/spire-%s-linux-%s-musl.tar.gz", v, v, h.Platform.Arch),
+		SHA256:  sha,
+		Extract: "spire-" + v + "/bin/spire-agent",
 	}
 	system := bundle.Manager{Init: bundle.Systemd}
 
-	b.User(bundle.User{Name: user, UID: a.UID, GID: a.UID, Home: data, Shell: "/usr/sbin/nologin"})
+	b.User(bundle.User{Name: user, UID: a.Lab.Agent.UID, GID: a.Lab.Agent.UID, Home: data, Shell: "/usr/sbin/nologin"})
 
-	release := a.Release
 	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
 	b.Dir(bundle.Dir{Path: conf, Owner: modules.RootOwner, Mode: 0o755})
@@ -77,14 +94,21 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 		name string
 		part bundle.Part
 	}{
-		{"devid.pem", bundle.Text(a.TPMDevID.Certificate)},
-		{"devid.pub", bundle.Bytes(a.TPMDevID.Public)},
-		{"devid.priv", bundle.Bytes(a.TPMDevID.Private)},
+		{"devid.pem", bundle.Text(a.DevID.Certificate)},
+		{"devid.pub", bundle.Bytes(a.DevID.Public)},
+		{"devid.priv", bundle.Bytes(a.DevID.Private)},
 	} {
 		b.File(bundle.File{Path: conf + "/" + f.name, Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
 			Parts: []bundle.Part{f.part}})
 	}
 
+	c := agentConf{
+		TrustDomain:        a.Lab.TrustDomain,
+		ServerAddress:      a.Lab.Address(a.Lab.Server.Service),
+		ServerPort:         a.Lab.Server.Port,
+		TrustBundleURL:     a.Lab.Agent.TrustBundleURL,
+		AvailabilityTarget: a.Lab.Agent.AvailabilityTarget,
+	}
 	for _, f := range []struct {
 		path, tmpl string
 		reloads    *bundle.Manager
@@ -93,7 +117,7 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 		{"/etc/systemd/system/" + unit, "spire-agent.service.tmpl", &system},
 	} {
 		file := bundle.File{Path: f.path, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: f.reloads}
-		if err := b.Template(file, tmpl, f.tmpl, a); err != nil {
+		if err := b.Template(file, tmpl, f.tmpl, c); err != nil {
 			return err
 		}
 	}

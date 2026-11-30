@@ -52,17 +52,27 @@ services: "spire-server": {
 	}
 }
 
-_spire: trustDomain: "example.com"
+// SPIRE gives services and hosts' units their identities: hl adds an agent
+// to each host using one.
+identity: {
+	trustDomain: "example.com"
+	domain:      "example.com"
+	version:     "1.16.0"
+	agent: {
+		sha256: arm64: "3333333333333333333333333333333333333333333333333333333333333333"
+		trustBundleURL: "https://oidc.example.com/keys"
+	}
+}
 
 _entries: spire.#Entries & {
-	trustDomain: _spire.trustDomain
+	trustDomain: identity.trustDomain
 	"hosts": {for n, h in hosts {(n): workloads: {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
 	agents: {
 		pi01: [
-			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01}).id,
-			(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi01Next}).id,
+			(spire.#DevIDAgentID & {trustDomain: identity.trustDomain, certificate: _devid.pi01}).id,
+			(spire.#DevIDAgentID & {trustDomain: identity.trustDomain, certificate: _devid.pi01Next}).id,
 		]
-		pi02: [(spire.#DevIDAgentID & {trustDomain: _spire.trustDomain, certificate: _devid.pi02}).id]
+		pi02: [(spire.#DevIDAgentID & {trustDomain: identity.trustDomain, certificate: _devid.pi02}).id]
 	}
 	"services": {for n, s in services {(n): {
 		host: s.host

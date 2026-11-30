@@ -12,12 +12,12 @@
   },
   "packages": [
     "systemd-journal-remote",
-    "jq",
     "chrony",
     "podman",
     "dhcp-client",
     "nfs-client",
-    "restic"
+    "restic",
+    "jq"
   ],
   "users": [
     {
@@ -45,22 +45,22 @@
       "mode": "0700"
     },
     {
-      "path": "/etc/spire-agent",
-      "owner": "root:root",
-      "mode": "0755"
-    },
-    {
-      "path": "/usr/local/libexec/spire",
-      "owner": "root:root",
-      "mode": "0755"
-    },
-    {
       "path": "/usr/local/share/selinux",
       "owner": "root:root",
       "mode": "0755"
     },
     {
       "path": "/usr/local/libexec/nfs",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
+      "path": "/etc/spire-agent",
+      "owner": "root:root",
+      "mode": "0755"
+    },
+    {
+      "path": "/usr/local/libexec/spire",
       "owner": "root:root",
       "mode": "0755"
     }
@@ -157,67 +157,6 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/lego-renew.timer"
-    },
-    {
-      "path": "/usr/local/bin/spire-agent",
-      "owner": "root:root",
-      "mode": "0755",
-      "unit": "spire-agent.service",
-      "artifact": {
-        "url": "https://example.com/spire-linux-arm64.tar.gz",
-        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
-        "extract": "spire/bin/spire-agent"
-      }
-    },
-    {
-      "path": "/etc/spire-agent/devid.pem",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "spire-agent.service",
-      "contents": "files/etc/spire-agent/devid.pem"
-    },
-    {
-      "path": "/etc/spire-agent/devid.pub",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "spire-agent.service",
-      "contents": "files/etc/spire-agent/devid.pub"
-    },
-    {
-      "path": "/etc/spire-agent/devid.priv",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "spire-agent.service",
-      "contents": "files/etc/spire-agent/devid.priv"
-    },
-    {
-      "path": "/etc/spire-agent/agent.conf",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "spire-agent.service",
-      "contents": "files/etc/spire-agent/agent.conf"
-    },
-    {
-      "path": "/etc/systemd/system/spire-agent.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "spire-agent.service",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/spire-agent.service"
-    },
-    {
-      "path": "/usr/local/libexec/spire/gcp-svid",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/libexec/spire/gcp-svid"
-    },
-    {
-      "path": "/usr/local/libexec/spire/jwt-svid",
-      "owner": "root:root",
-      "mode": "0755",
-      "contents": "files/usr/local/libexec/spire/jwt-svid"
     },
     {
       "path": "/etc/ssh/sshd_config.d/00-hl.conf",
@@ -389,6 +328,67 @@
         "init": "systemd"
       },
       "contents": "files/etc/systemd/system/restic-failed@.service"
+    },
+    {
+      "path": "/usr/local/bin/spire-agent",
+      "owner": "root:root",
+      "mode": "0755",
+      "unit": "spire-agent.service",
+      "artifact": {
+        "url": "https://github.com/spiffe/spire/releases/download/v1.16.0/spire-1.16.0-linux-arm64-musl.tar.gz",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "extract": "spire-1.16.0/bin/spire-agent"
+      }
+    },
+    {
+      "path": "/etc/spire-agent/devid.pem",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/devid.pem"
+    },
+    {
+      "path": "/etc/spire-agent/devid.pub",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/devid.pub"
+    },
+    {
+      "path": "/etc/spire-agent/devid.priv",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/devid.priv"
+    },
+    {
+      "path": "/etc/spire-agent/agent.conf",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "contents": "files/etc/spire-agent/agent.conf"
+    },
+    {
+      "path": "/etc/systemd/system/spire-agent.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "spire-agent.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/spire-agent.service"
+    },
+    {
+      "path": "/usr/local/libexec/spire/gcp-svid",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/libexec/spire/gcp-svid"
+    },
+    {
+      "path": "/usr/local/libexec/spire/jwt-svid",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/libexec/spire/jwt-svid"
     }
   ],
   "units": [
@@ -413,14 +413,6 @@
         "init": "systemd"
       },
       "name": "lego-renew.timer",
-      "onChange": "restart",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "spire-agent.service",
       "onChange": "restart",
       "enable": true
     },
@@ -469,6 +461,14 @@
       },
       "name": "nfs-stale-check.timer",
       "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "spire-agent.service",
+      "onChange": "restart",
       "enable": true
     }
   ],

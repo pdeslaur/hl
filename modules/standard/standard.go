@@ -14,8 +14,7 @@ import (
 	_ "github.com/pdeslaur/hl/modules/time/chrony"
 
 	// Facets, the concepts, and their implementations, some of which also
-	// register host modules, as edge.wireguard does its forwarder and
-	// workloadidentity.spire the host's agent.
+	// register host modules, as edge.wireguard does its forwarder.
 	_ "github.com/pdeslaur/hl/modules/backup"
 	_ "github.com/pdeslaur/hl/modules/backup/restic"
 	_ "github.com/pdeslaur/hl/modules/edge"

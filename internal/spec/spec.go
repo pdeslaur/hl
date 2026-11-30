@@ -18,6 +18,7 @@ import (
 
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
 // Spec is the fully-defaulted, validated spec.
@@ -30,6 +31,9 @@ type Spec struct {
 	// NAS is the lab's NFS server and its shares. Services read it from
 	// their own options.
 	NAS json.RawMessage `json:"nas,omitempty"`
+	// Identity is the lab's SPIRE, nil without one. Services read it from
+	// their own options too.
+	Identity *spire.Lab `json:"identity,omitempty"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }
@@ -48,6 +52,8 @@ type Host struct {
 
 	// NAS holds the host's own options for the NAS shares its services use.
 	NAS HostNAS `json:"nas"`
+	// Identity is how the host's SPIRE agent attests.
+	Identity HostIdentity `json:"identity"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.
@@ -61,6 +67,11 @@ type HostNAS struct {
 	Options string `json:"options,omitempty"`
 	// Tmpfs is a directory of a read-only root to mount a tmpfs on first.
 	Tmpfs string `json:"tmpfs,omitempty"`
+}
+
+// HostIdentity mirrors #Host.identity.
+type HostIdentity struct {
+	DevID *spire.DevID `json:"devid,omitempty"`
 }
 
 // SSH says how to reach a host.

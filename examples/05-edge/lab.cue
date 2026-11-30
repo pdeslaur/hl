@@ -25,16 +25,20 @@ nas: server: "nas.example.com"
 // every host whose services or host modules use an identity. Each agent
 // attests with the DevID `hl host devid` made in its host's TPM, read from
 // spire/devid/<host>.*.
-identity: hl.#SPIRE & {
+identity: {
 	trustDomain: "lab.example.com"
-	// Services' DNS names, which mTLS callers dial: <service>.<domain>.
-	domain: "example.com"
-	server: {
-		service: "spire-server"
-		release: {
-			url:    "https://github.com/spiffe/spire/releases/download/v1.14.0/spire-1.14.0-linux-arm64-musl.tar.gz"
-			sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+	// Services' DNS names, which agents, the key broker's callers and mTLS
+	// callers dial: <service>.<domain>.
+	domain:  "example.com"
+	version: "1.14.0"
+	agent: {
+		// The agents' releases, for the hosts' arches.
+		sha256: {
+			amd64: "1111111111111111111111111111111111111111111111111111111111111111"
+			arm64: "0000000000000000000000000000000000000000000000000000000000000000"
 		}
+		// Where an agent without a saved bundle fetches the server's.
+		trustBundleURL: "https://spire-server.example.com/bundle"
 	}
 }
 

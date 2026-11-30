@@ -12,14 +12,7 @@ services: [Name=string]: {
 			password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
 		}
 	} | false
-	keybroker: {
-		url:      "https://spire-server.example.com:8443"
-		spiffeID: "spiffe://\(_spire.trustDomain)/svc/spire-server"
-	}
-	cloudflareSTS: {
-		url:      "https://cloudflare-sts.example.com"
-		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Name)"
-	}
+	cloudflareSTS: url: "https://cloudflare-sts.example.com"
 	https?: auth?: issuer: _pocketid.issuer
 	// SPIRE gives services their identities, and ghostunnel carries their
 	// mTLS, from a mirror.
@@ -30,7 +23,7 @@ services: [Name=string]: {
 	// or on its own if the callee limits it to get or requests. A caller
 	// that's a host's unit sets its own ID.
 	mtls?: callers?: [C=string]: {
-		if hosts[C] == _|_ {id: "spiffe://\(_spire.trustDomain)/svc/\(C)"}
+		if hosts[C] == _|_ {id: "spiffe://\(identity.trustDomain)/svc/\(C)"}
 	}
 	mtls?: calls?: [Callee=string]: {
 		let m = services[Callee].mtls
@@ -50,7 +43,7 @@ services: [Name=string]: {
 			_port: m.port
 		}
 		address:  "\(Callee).example.com:\(_port)"
-		spiffeID: "spiffe://\(_spire.trustDomain)/svc/\(Callee)"
+		spiffeID: "spiffe://\(identity.trustDomain)/svc/\(Callee)"
 	}
 }
 

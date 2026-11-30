@@ -13,6 +13,7 @@ import (
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
 // instance is a host module to render, by the name it renders as.
@@ -42,6 +43,16 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 			reqs = append(reqs, request{name, r.Needs()})
 		}
 	}
+	// Host modules asking for capabilities, such as a unit with a SPIFFE ID.
+	for _, inst := range slices.Sorted(maps.Keys(h.Modules)) {
+		m, err := modules.Decode(h.Modules[inst])
+		if err != nil {
+			return nil, fmt.Errorf("module %s: %w", inst, err)
+		}
+		if r, ok := m.(modules.Requester); ok {
+			reqs = append(reqs, request{"hosts." + host + ".modules." + inst, r.Needs()})
+		}
+	}
 	// The VLANs of the networks the host declares beyond its services'.
 	for _, n := range h.VLANs {
 		m := s.Networks[n].Macvlan
@@ -55,7 +66,12 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 	if len(h.Shims) > 0 {
 		shims = []string{h.Link}
 	}
-	out, err := provide(reqs, shims, h.Platform.NetConfig)
+	// The host's SPIRE agent, from the lab's identity.
+	var agent *spire.Agent
+	if s.Identity != nil {
+		agent = &spire.Agent{Lab: *s.Identity, DevID: h.Identity.DevID}
+	}
+	out, err := provide(reqs, shims, h.Platform.NetConfig, agent)
 	if err != nil {
 		return nil, err
 	}
@@ -74,9 +90,10 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 }
 
 // provide merges requests and returns the host modules providing them, VLANs
-// through netconfig's implementation. Two requests contradicting each other
-// fail, naming both requesters.
-func provide(reqs []request, shims []string, netconfig string) ([]instance, error) {
+// through netconfig's implementation, and SPIFFE IDs through agent, nil
+// for a lab without identity. Two requests contradicting each other fail,
+// naming both requesters.
+func provide(reqs []request, shims []string, netconfig string, agent *spire.Agent) ([]instance, error) {
 	var pods, macvlan bool
 	// The modules requested by name, and who first asked for each.
 	asked := map[string]modules.Module{}
@@ -96,6 +113,12 @@ func provide(reqs []request, shims []string, netconfig string) ([]instance, erro
 			if prev != v {
 				return nil, fmt.Errorf("%s and %s ask for different VLAN %d interfaces: MTU %d and %d", vlanFrom[v.ID], r.from, v.ID, prev.MTU, v.MTU)
 			}
+		}
+		if r.needs.SPIFFE {
+			if agent == nil {
+				return nil, fmt.Errorf("%s uses a SPIFFE ID, but the lab sets no identity", r.from)
+			}
+			asked["spire"], from["spire"] = agent, r.from
 		}
 		for _, req := range r.needs.Modules {
 			prev, ok := asked[req.Name]

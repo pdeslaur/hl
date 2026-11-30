@@ -78,6 +78,10 @@ package schema
 		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
 	}
 
+	// How the host's SPIRE agent attests, for a host whose services or host
+	// modules use a SPIFFE ID (#SPIRE).
+	identity?: #HostIdentity
+
 	// Module instances, by name. The instance's `module` field names the Go
 	// module that renders it.
 	modules: [string]: #Module

@@ -41,22 +41,16 @@ type Service struct {
 	Network       string                  `json:"network"`
 	Net           Network                 `json:"net"`
 	NAS           *nfs.NAS                `json:"nas,omitempty"`
+	Identity      *spire.Lab              `json:"identity,omitempty"`
 	Ports         []int                   `json:"ports"`
 	Files         map[string]File         `json:"files"`
 	Secrets       map[string]PodmanSecret `json:"secrets"`
 	TimeZone      string                  `json:"timeZone,omitempty"`
-	Keybroker     *Keybroker              `json:"keybroker,omitempty"`
 	CloudflareSTS *CloudflareSTS          `json:"cloudflareSTS,omitempty"`
 	Containers    map[string]Container    `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
 	// mesh, by field name.
 	Facets []modules.Facet `json:"-"`
-}
-
-// Keybroker mirrors #Service.keybroker.
-type Keybroker struct {
-	URL      string `json:"url"`
-	SPIFFEID string `json:"spiffeID"`
 }
 
 // Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
@@ -106,7 +100,18 @@ func (s *Service) Warnings() []string {
 }
 
 // CloudflareSTS mirrors #Service.cloudflareSTS.
-type CloudflareSTS = modules.CloudflareSTS
+type CloudflareSTS struct {
+	URL string `json:"url"`
+}
+
+// broker returns the cloudflare-sts broker the service's sidecars act
+// through as its SPIFFE ID, nil if it sets none or the lab has no identity.
+func (s *Service) broker() *modules.CloudflareSTS {
+	if s.CloudflareSTS == nil || s.Identity == nil {
+		return nil
+	}
+	return &modules.CloudflareSTS{URL: s.CloudflareSTS.URL, SPIFFEID: s.Identity.ServiceID(s.Name)}
+}
 
 // PodmanSecret mirrors #PodmanSecret: a secret, parts joining secrets and
 // text, or a secret the key broker derives.
@@ -385,6 +390,7 @@ func (s *Service) Needs() modules.Needs {
 		n.Podman = n.Podman || fn.Podman
 		n.Macvlan = n.Macvlan || fn.Macvlan
 		n.VLANs = append(n.VLANs, fn.VLANs...)
+		n.SPIFFE = n.SPIFFE || fn.SPIFFE
 		n.Modules = append(n.Modules, fn.Modules...)
 	}
 	if refs := s.shares(); len(refs) > 0 && s.NAS != nil {
@@ -409,6 +415,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	}
 	if err := s.NAS.Check(s.shares()); err != nil {
 		return err
+	}
+	if s.spiffe() && s.Identity == nil {
+		return fmt.Errorf("%s uses a SPIFFE ID, but the lab sets no identity", s.Name)
 	}
 	macvlan := s.Net.Macvlan != nil
 	p := s.paths(h)
@@ -680,7 +689,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 
 	svc := modules.Service{
 		Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod,
-		Spiffe: s.spiffe(), CloudflareSTS: s.CloudflareSTS, Facets: s.Facets,
+		Spiffe: s.spiffe(), CloudflareSTS: s.broker(), Facets: s.Facets,
 	}
 	if s.Net.Macvlan != nil {
 		svc.NetNS, svc.NetworkService, svc.NetNSBind = p.NetNS, p.NetworkService, s.Name+"-netns-bind.service"
@@ -769,9 +778,6 @@ func derivedEnvFile(line string) (fetchFile, error) {
 // service's uid, it writes files the service's containers read. It's part of
 // the pod: restarting the pod fetches them again.
 func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFile) error {
-	if s.Keybroker == nil {
-		return fmt.Errorf("%s: derived secrets need keybroker", s.Name)
-	}
 	if !s.spiffe() {
 		return fmt.Errorf("%s: derived secrets need workloadidentity", s.Name)
 	}
@@ -787,8 +793,8 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 	settings := r.p.Config + "/keybroker.env"
 	r.file(settings, r.owner, strings.Join([]string{
 		"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
-		"BROKER_URL=" + s.Keybroker.URL,
-		"BROKER_ID=" + s.Keybroker.SPIFFEID,
+		"BROKER_URL=" + s.Identity.KeybrokerURL(),
+		"BROKER_ID=" + s.Identity.ServiceID(s.Identity.Server.Service),
 		"DIR=/secrets",
 		"FILES=" + string(js),
 	}, "\n")+"\n", r.p.Pod, nil)
