@@ -28,6 +28,7 @@ Volume=/home/media/.config/init:/custom-cont-init.d:ro,z
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

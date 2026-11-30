@@ -86,10 +86,7 @@ func (g *Ghostunnel) sidecar(service, name string, args []string) *pod.Container
 		Exec:            strings.Join(args, " "),
 		Group:           "10001",
 		NoNewPrivileges: true,
-		// ghostunnel exits when it can't resolve its target, so it retries
-		// slower than systemd's start limit, 5 starts in 10s, until it can.
-		RestartSec: "5s",
-		User:       "10001",
-		Volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+		User:            "10001",
+		Volume:          []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
 	}
 }

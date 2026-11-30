@@ -15,6 +15,7 @@ Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

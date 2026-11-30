@@ -13,6 +13,7 @@ Volume=tailnet-state.volume:/var/lib/tailscale:z
 
 [Service]
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=default.target
