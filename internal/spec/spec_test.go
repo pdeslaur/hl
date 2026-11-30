@@ -3,6 +3,7 @@ package spec
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -103,6 +104,7 @@ func TestLoadRejects(t *testing.T) {
 		{"shim-vlan", `_shims."pi01.dmz"`},
 		{"unknown-share", `_shares."gatus.app./data"`},
 		{"unplaced-identity-server", `services."spire-server".host`},
+		{"devid-without-key", "a.pem without its key"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())
@@ -113,5 +115,38 @@ func TestLoadRejects(t *testing.T) {
 				t.Errorf("error does not mention %q:\n%v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestLoadDevIDs(t *testing.T) {
+	dir := filepath.Join("testdata", "devids")
+	s, err := Load(context.Background(), dir, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(dir, "certs", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	a := s.Hosts["a"].Identity
+	if a.DevID == nil || a.DevID.Certificate != read("a.pem") || string(a.DevID.Public) != read("a.pub") || string(a.DevID.Private) != read("a.priv") {
+		t.Errorf("a's DevID = %+v, want the one in certs/a.*", a.DevID)
+	}
+	if a.Next == nil || a.Next.Certificate != read("a.next.pem") {
+		t.Errorf("a's next DevID = %+v, want certs/a.next.pem", a.Next)
+	}
+	b := s.Hosts["b"].Identity
+	if b.DevID == nil || b.DevID.Certificate == read("b.pem") || string(b.DevID.Public) != "p" {
+		t.Errorf("b's DevID = %+v, want the spec's over certs/b.*", b.DevID)
+	}
+	if b.Next != nil {
+		t.Errorf("b's next DevID = %+v, want none", b.Next)
+	}
+	if _, ok := s.Hosts["ghost"]; ok {
+		t.Error("certs/ghost.* added a host")
 	}
 }

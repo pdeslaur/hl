@@ -14,6 +14,7 @@ type Lab struct {
 	TrustDomain string `json:"trustDomain"`
 	Domain      string `json:"domain"`
 	Version     string `json:"version"`
+	DevIDDir    string `json:"devidDir"`
 	// Server is the server's service. hl.#Lab fills it in from the rest,
 	// which Go only decodes.
 	Server struct {

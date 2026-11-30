@@ -14,22 +14,28 @@ import (
 
 func hostDevIDCmd(cfg *config) *cobra.Command {
 	var dir string
-	var replace bool
+	var replace, next bool
 	cmd := &cobra.Command{
 		Use:   "devid <host>",
 		Short: "Make a DevID in the host's TPM, for SPIRE's tpm_devid attestor",
 		Long: `Make a DevID in the host's TPM, for SPIRE's tpm_devid attestor: a key
 made in the TPM and a certificate it signs for itself, with the host's name as
-its common name. Writes, under the spec:
+its common name. Writes, under the spec's identity.devidDir (spire/devid by
+default), which hl reads as the host's identity.devid:
 
-  <dir>/<host>.pem   the certificate, which the server lists as trusted
-  <dir>/<host>.pub   the key's public area
-  <dir>/<host>.priv  the key's private part, encrypted to the TPM
+  <host>.pem   the certificate, which the server lists as trusted
+  <host>.pub   the key's public area
+  <host>.priv  the key's private part, encrypted to the TPM
 
 The key never leaves the TPM, so the files are useless with any other TPM.
 The agent's SPIFFE ID ends with the certificate's SHA-1 fingerprint, which
 this prints: a new DevID is a new agent ID, so an existing one is replaced
-only with --replace.`,
+only with --replace.
+
+To replace a DevID without the agent losing its entries, make the new one
+with --next, as <host>.next.*: the server accepts both agent IDs once
+applied. Then rename <host>.next.* to <host>.* and apply the host, whose
+agent attests with the new one.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -41,8 +47,18 @@ only with --replace.`,
 			if _, ok := s.Hosts[host]; !ok {
 				return fmt.Errorf("no host %q (hosts: %v)", host, s.HostNames())
 			}
+			if dir == "" {
+				dir = "spire/devid"
+				if s.Identity != nil {
+					dir = s.Identity.DevIDDir
+				}
+			}
 
-			base := filepath.Join(cfg.Spec, dir, host)
+			name := host
+			if next {
+				name += ".next"
+			}
+			base := filepath.Join(cfg.Spec, dir, name)
 			paths := []string{base + ".pem", base + ".pub", base + ".priv"}
 			if !replace {
 				for _, p := range paths {
@@ -77,7 +93,8 @@ only with --replace.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&dir, "dir", "spire/devid", "directory under the spec to write the DevID to")
+	cmd.Flags().StringVar(&dir, "dir", "", "directory under the spec to write the DevID to (default: the spec's identity.devidDir)")
+	cmd.Flags().BoolVar(&next, "next", false, "make the DevID replacing the host's, as <host>.next.*")
 	cmd.Flags().BoolVar(&replace, "replace", false, "replace the host's DevID, and so its agent ID")
 	return cmd
 }

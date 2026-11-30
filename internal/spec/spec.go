@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 
 	"cuelang.org/go/cue"
@@ -14,6 +15,8 @@ import (
 	"cuelang.org/go/cue/errors"
 	"cuelang.org/go/cue/inject/embed"
 	"cuelang.org/go/cue/load"
+	"cuelang.org/go/cue/parser"
+	"cuelang.org/go/mod/modconfig"
 	"github.com/chainguard-dev/clog"
 
 	"github.com/pdeslaur/hl"
@@ -118,18 +121,17 @@ func Load(ctx context.Context, dir, cache string) (*Spec, error) {
 	if err != nil {
 		return nil, err
 	}
-	insts := load.Instances([]string{"."}, &load.Config{Dir: dir, Registry: reg})
-	if len(insts) != 1 {
-		return nil, fmt.Errorf("loading %s: expected one CUE instance, got %d", dir, len(insts))
+	// DevIDs from the files hl host devid writes, for hosts setting none: from
+	// the default directory, then again from the spec's identity.devidDir if
+	// it names another.
+	v, err := build(dir, reg, defaultDevIDDir)
+	if err != nil {
+		return nil, err
 	}
-	if err := insts[0].Err; err != nil {
-		return nil, fmt.Errorf("loading %s: %s", dir, errors.Details(err, nil))
-	}
-
-	// Files marked @extern(embed) may embed others, such as a service's config.
-	v := cuecontext.New(cuecontext.WithInjection(embed.New())).BuildInstance(insts[0])
-	if err := v.Err(); err != nil {
-		return nil, fmt.Errorf("evaluating %s: %s", dir, errors.Details(err, nil))
+	if d, err := v.LookupPath(cue.ParsePath("identity.devidDir")).String(); err == nil && d != defaultDevIDDir {
+		if v, err = build(dir, reg, d); err != nil {
+			return nil, err
+		}
 	}
 	if err := validate(v); err != nil {
 		return nil, fmt.Errorf("validating %s: %s", dir, errors.Details(err, nil))
@@ -150,6 +152,39 @@ func Load(ctx context.Context, dir, cache string) (*Spec, error) {
 	}
 	clog.FromContext(ctx).Debug("loaded spec", "dir", dir, "hosts", len(s.Hosts))
 	return &s, nil
+}
+
+// build evaluates the CUE package in dir, with the DevIDs in devidDir, under
+// dir.
+func build(dir string, reg modconfig.Registry, devidDir string) (cue.Value, error) {
+	insts := load.Instances([]string{"."}, &load.Config{Dir: dir, Registry: reg})
+	if len(insts) != 1 {
+		return cue.Value{}, fmt.Errorf("loading %s: expected one CUE instance, got %d", dir, len(insts))
+	}
+	inst := insts[0]
+	if err := inst.Err; err != nil {
+		return cue.Value{}, fmt.Errorf("loading %s: %s", dir, errors.Details(err, nil))
+	}
+	src, err := devidSource(inst.PkgName, filepath.Join(dir, devidDir))
+	if err != nil {
+		return cue.Value{}, fmt.Errorf("reading DevIDs of %s: %w", dir, err)
+	}
+	if src != "" {
+		f, err := parser.ParseFile(filepath.Join(dir, "hl-devids.cue"), src)
+		if err != nil {
+			return cue.Value{}, fmt.Errorf("reading DevIDs of %s: %w", dir, err)
+		}
+		if err := inst.AddSyntax(f); err != nil {
+			return cue.Value{}, fmt.Errorf("reading DevIDs of %s: %w", dir, err)
+		}
+	}
+
+	// Files marked @extern(embed) may embed others, such as a service's config.
+	v := cuecontext.New(cuecontext.WithInjection(embed.New())).BuildInstance(inst)
+	if err := v.Err(); err != nil {
+		return cue.Value{}, fmt.Errorf("evaluating %s: %s", dir, errors.Details(err, nil))
+	}
+	return v, nil
 }
 
 // place fills in each host's services from the services' host fields.
