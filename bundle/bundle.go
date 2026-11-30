@@ -1,7 +1,7 @@
-// Package bundle holds the types shared by hl and hl-agent: the compiled
-// Bundle, its resolved form sent to the agent, the manifest the agent keeps,
-// and the agent's report. It depends only on the standard library so the
-// agent stays small.
+// Package bundle holds what a module builds for a host: the Bundle, its
+// files, units, users and secrets, and the host's platform. It is hl's
+// public API for modules, with modules and pod. It depends only on the
+// standard library so the agent, which applies bundles, stays small.
 package bundle
 
 import (

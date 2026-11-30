@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
-func stoppedRun(name string) bundle.StoppedRun {
-	return bundle.StoppedRun{Scope: bundle.ScopeHost, Unit: bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: name}}
+func stoppedRun(name string) wire.StoppedRun {
+	return wire.StoppedRun{Scope: wire.ScopeHost, Unit: bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: name}}
 }
 
 func TestRunStoppedStopsMainUnitsAroundTheUnit(t *testing.T) {
@@ -85,6 +86,6 @@ func TestHoldMainLeavesMainUnitsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertEqual(t, "actions", rep.Actions, []bundle.Action{{Unit: "S15firewall", Verb: "start"}})
+	assertEqual(t, "actions", rep.Actions, []wire.Action{{Unit: "S15firewall", Verb: "start"}})
 	assertEqual(t, "units", fx.units(), []string{"S15firewall start"})
 }

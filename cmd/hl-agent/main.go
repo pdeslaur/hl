@@ -1,11 +1,11 @@
 // Command hl-agent runs on a host as root and applies what hl sends it.
 //
-//	hl-agent manifest --state DIR   stdin: JSON list of paths; stdout: bundle.Observed
-//	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of bundle.Report
-//	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of bundle.Status
+//	hl-agent manifest --state DIR   stdin: JSON list of paths; stdout: wire.Observed
+//	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of wire.Report
+//	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of wire.Status
 //	hl-agent restart --state DIR    stdin: JSON list of scopes
 //	hl-agent stop --state DIR       stdin: JSON list of scopes
-//	hl-agent run-stopped --state DIR  stdin: bundle.StoppedRun
+//	hl-agent run-stopped --state DIR  stdin: wire.StoppedRun
 //	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
 //
 // Logs go to stderr as JSON lines, which hl relays.
@@ -29,11 +29,12 @@ import (
 	"github.com/chainguard-dev/clog"
 	"github.com/google/go-tpm/legacy/tpm2"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agent"
 	"github.com/pdeslaur/hl/internal/agent/initd"
 	"github.com/pdeslaur/hl/internal/agent/systemd"
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/devid"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func main() {
@@ -129,7 +130,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return a.Stop(ctx, scopes)
 
 	case "run-stopped":
-		var r bundle.StoppedRun
+		var r wire.StoppedRun
 		if err := json.NewDecoder(stdin).Decode(&r); err != nil {
 			return fmt.Errorf("decoding the unit to run: %w", err)
 		}
@@ -152,7 +153,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return json.NewEncoder(stdout).Encode(c)
 
 	case "apply":
-		bundles, blobs, err := bundle.ReadApply(stdin)
+		bundles, blobs, err := wire.ReadApply(stdin)
 		if err != nil {
 			return err
 		}

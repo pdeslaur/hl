@@ -5,14 +5,15 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // RunStopped stops the main units the scope last applied, runs the unit to
 // completion, and starts the main units again unless KeepStopped. When the
 // unit fails, the main units stay stopped: the scope's data may be half
 // restored.
-func (a *Agent) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
+func (a *Agent) RunStopped(ctx context.Context, r wire.StoppedRun) error {
 	unlock, err := a.lock()
 	if err != nil {
 		return err
@@ -23,7 +24,7 @@ func (a *Agent) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
 		return err
 	}
 	if m == nil {
-		m = &bundle.Manifest{}
+		m = &wire.Manifest{}
 	}
 
 	var mains []bundle.Unit

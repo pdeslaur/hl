@@ -13,7 +13,8 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // Driver runs <bundle.InitDDir>/<unit> <verb>. Scripts must implement
@@ -53,8 +54,8 @@ func (d Driver) Run(ctx context.Context, u bundle.Unit, verb string) error {
 func (Driver) Reload(context.Context, bundle.Manager) error { return nil }
 
 // Status runs each unit's script with status.
-func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([]bundle.UnitStatus, error) {
-	statuses := make([]bundle.UnitStatus, len(units))
+func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
+	statuses := make([]wire.UnitStatus, len(units))
 	for i, u := range units {
 		cmd := exec.CommandContext(ctx, filepath.Join(d.Root, bundle.InitDDir, u), "status")
 		cmd.WaitDelay = 5 * time.Second
@@ -65,7 +66,7 @@ func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([
 			}
 			active = "inactive"
 		}
-		statuses[i] = bundle.UnitStatus{Name: u, Manager: m, Active: active}
+		statuses[i] = wire.UnitStatus{Name: u, Manager: m, Active: active}
 	}
 	return statuses, nil
 }

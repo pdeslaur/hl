@@ -6,16 +6,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
-var symbols = map[bundle.ChangeKind]string{
-	bundle.Create:  "+",
-	bundle.Update:  "~",
-	bundle.Restore: "+",
-	bundle.Adopt:   "=",
-	bundle.Record:  "=",
-	bundle.Remove:  "-",
+var symbols = map[wire.ChangeKind]string{
+	wire.Create:  "+",
+	wire.Update:  "~",
+	wire.Restore: "+",
+	wire.Adopt:   "=",
+	wire.Record:  "=",
+	wire.Remove:  "-",
 }
 
 // ANSI colors for a terminal: additions green, updates yellow, removals red.
@@ -26,11 +26,11 @@ const (
 	reset  = "\x1b[0m"
 )
 
-var colors = map[bundle.ChangeKind]string{
-	bundle.Create:  green,
-	bundle.Update:  yellow,
-	bundle.Restore: green,
-	bundle.Remove:  red,
+var colors = map[wire.ChangeKind]string{
+	wire.Create:  green,
+	wire.Update:  yellow,
+	wire.Restore: green,
+	wire.Remove:  red,
 }
 
 // paint wraps s in color, unless color is "".
@@ -61,14 +61,14 @@ func paintDiff(diff string) string {
 // Print writes a human-readable report, colored with ANSI escapes when color
 // is set. Starting a unit that is already running is not shown: only
 // restarts and stops are.
-func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report, color bool) {
+func Print(w io.Writer, host string, m *Materialized, rep *wire.Report, color bool) {
 	var writes, adopts, records, actions int
 	var body strings.Builder
 	for _, c := range rep.Changes {
 		switch {
 		case c.Writes():
 			writes++
-		case c.Kind == bundle.Adopt:
+		case c.Kind == wire.Adopt:
 			adopts++
 		default:
 			records++
@@ -82,7 +82,7 @@ func Print(w io.Writer, host string, m *Materialized, rep *bundle.Report, color 
 		}
 		body.WriteString(line)
 		body.WriteString("\n")
-		if c.Kind == bundle.Update && c.Old != nil && m != nil {
+		if c.Kind == wire.Update && c.Old != nil && m != nil {
 			if text, ok := m.text[c.Path]; ok {
 				diff := Diff(string(c.Old), string(text))
 				if color {
@@ -212,7 +212,7 @@ func lines(s string) []string {
 // PrintStatus writes one line for a scope's status, then a line for each unit
 // that isn't active, or for every unit with all. With color, marks are green
 // for an active unit and red for the rest and for errors.
-func PrintStatus(w io.Writer, host string, st *bundle.Status, all, color bool) {
+func PrintStatus(w io.Writer, host string, st *wire.Status, all, color bool) {
 	mark := func(s, c string) string {
 		if !color {
 			return s
@@ -220,7 +220,7 @@ func PrintStatus(w io.Writer, host string, st *bundle.Status, all, color bool) {
 		return paint(s, c)
 	}
 	name := host
-	if st.Scope != bundle.ScopeHost {
+	if st.Scope != wire.ScopeHost {
 		name = st.Scope + " on " + host
 	}
 	var down int

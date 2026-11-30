@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 const dpkgQuery = "dpkg-query -W -f ${Package}\t${db:Status-Status}\n"
@@ -31,11 +32,11 @@ func TestPackages(t *testing.T) {
 	fx, sys := newSystemdFixture(t)
 	sys.packages["podman"] = true
 	apt := bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}
-	host := &bundle.Resolved{Host: "test", Scope: bundle.ScopeHost, Platform: apt, Packages: []string{"nfs-common", "restic"}}
+	host := &wire.Resolved{Host: "test", Scope: wire.ScopeHost, Platform: apt, Packages: []string{"nfs-common", "restic"}}
 	svc, b := svcSpec()
 	svc.Platform = apt
 	svc.Packages = []string{"podman", "restic"}
-	bundles := []*bundle.Resolved{host, svc}
+	bundles := []*wire.Resolved{host, svc}
 
 	reports, err := fx.agent.Reconcile(context.Background(), bundles, &blobs{}, true)
 	if err != nil {

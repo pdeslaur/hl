@@ -5,7 +5,7 @@ package apparmor
 import (
 	"fmt"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/pod"
 )

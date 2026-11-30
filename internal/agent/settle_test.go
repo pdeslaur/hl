@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // settlingDriver fails to run units, then reports each poll's next state.
@@ -23,13 +24,13 @@ func (d *settlingDriver) Run(context.Context, bundle.Unit, string) error {
 
 func (d *settlingDriver) Reload(context.Context, bundle.Manager) error { return nil }
 
-func (d *settlingDriver) Status(_ context.Context, m bundle.Manager, units []string) ([]bundle.UnitStatus, error) {
+func (d *settlingDriver) Status(_ context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	state := d.states[min(d.polls, len(d.states)-1)]
 	d.polls++
 	// A user manager reports its other failed units too.
-	return []bundle.UnitStatus{
+	return []wire.UnitStatus{
 		{Name: "other.service", Manager: m, Active: "failed", Undeclared: true},
 		{Name: units[0], Manager: m, Active: state},
 	}, nil

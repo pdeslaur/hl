@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // Two services in one exchange reload each manager once, then run each
@@ -21,7 +22,7 @@ func TestTwoServicesInOneExchange(t *testing.T) {
 	b, bb := namedSvcSpec("b")
 	all := &blobs{entries: append(ab.entries, bb.entries...)}
 
-	reps, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{a, b}, all, false)
+	reps, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{a, b}, all, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestPathInTwoBundlesIsRejected(t *testing.T) {
 	host := fx.baseSpec().resolved()
 	svc := spec{scope: "svc", files: map[string]file{"/data/tool.conf": {data: "x", mode: 0o644}}}.resolved()
 
-	_, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{host, svc}, &blobs{}, true)
+	_, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{host, svc}, &blobs{}, true)
 	if err == nil || !strings.Contains(err.Error(), "/data/tool.conf is in both host and svc") {
 		t.Fatalf("err = %v, want a conflict", err)
 	}
@@ -81,7 +82,7 @@ func TestScopeSentTwiceIsRejected(t *testing.T) {
 	a := spec{scope: "svc", files: map[string]file{"/a": {data: "a", mode: 0o644}}}.resolved()
 	b := spec{scope: "svc", files: map[string]file{"/b": {data: "b", mode: 0o644}}}.resolved()
 
-	_, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{a, b}, &blobs{}, true)
+	_, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{a, b}, &blobs{}, true)
 	if err == nil || !strings.Contains(err.Error(), "scope svc is sent twice") {
 		t.Fatalf("err = %v, want a duplicate scope", err)
 	}
@@ -100,7 +101,7 @@ func TestFileMovesScope(t *testing.T) {
 	moved.unit = ""
 	svc := spec{scope: "svc", files: map[string]file{"/data/tool.conf": moved}}
 
-	reps, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{host.resolved(), svc.resolved()}, &blobs{}, false)
+	reps, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{host.resolved(), svc.resolved()}, &blobs{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +124,7 @@ func TestPlanErrorChangesNothing(t *testing.T) {
 	svc, b := svcSpec()
 	sys.users["svc"] = [2]int{os.Getuid() + 1, os.Getgid()}
 
-	_, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{host.resolved(), svc}, b, false)
+	_, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{host.resolved(), svc}, b, false)
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("svc: user svc exists with uid %d", os.Getuid()+1)) {
 		t.Fatalf("err = %v, want the uid mismatch", err)
 	}
@@ -175,7 +176,7 @@ func TestUserManagersReloadConcurrently(t *testing.T) {
 		}
 	}
 
-	if _, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{a, b}, all, false); err != nil {
+	if _, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{a, b}, all, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -185,7 +186,7 @@ func TestUserManagersReloadConcurrently(t *testing.T) {
 // layer's units still run before any service's.
 func TestServiceUnitsRunConcurrently(t *testing.T) {
 	fx, sys := newSystemdFixture(t)
-	host := spec{scope: bundle.ScopeHost, units: []bundle.Unit{
+	host := spec{scope: wire.ScopeHost, units: []bundle.Unit{
 		{Manager: bundle.Manager{Init: bundle.Systemd}, Name: "host-net.service", OnChange: bundle.Start},
 	}}.resolved()
 	a, ab := namedSvcSpec("a")
@@ -215,7 +216,7 @@ func TestServiceUnitsRunConcurrently(t *testing.T) {
 		}
 	}
 
-	if _, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{host, a, b}, all, false); err != nil {
+	if _, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{host, a, b}, all, false); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -17,13 +17,14 @@ import (
 	"github.com/spf13/cobra"
 
 	bastionRegistry "github.com/pdeslaur/hl/bastions/registry"
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/compile"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func checkCmd(cfg *config) *cobra.Command {
@@ -278,7 +279,7 @@ func applyHostLayer(ctx context.Context, sess *deploy.Session, ms []*deploy.Mate
 	}
 	var applied bool
 	if obs.Manifest != nil {
-		_, applied = obs.Manifest.Scopes[bundle.ScopeHost]
+		_, applied = obs.Manifest.Scopes[wire.ScopeHost]
 	}
 	switch {
 	case add && applied:
@@ -435,7 +436,7 @@ one, for ssh to speak over. In ~/.ssh/config:
 
 // printReports prints each bundle's report; reps is empty when the agent
 // failed before reporting.
-func printReports(out io.Writer, ms []*deploy.Materialized, reps []*bundle.Report) {
+func printReports(out io.Writer, ms []*deploy.Materialized, reps []*wire.Report) {
 	for i, rep := range reps {
 		deploy.Print(out, label(ms[i].Resolved), ms[i], rep, color())
 	}
@@ -451,8 +452,8 @@ var color = sync.OnceValue(func() bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 })
 
-func label(r *bundle.Resolved) string {
-	if r.Scope == bundle.ScopeHost {
+func label(r *wire.Resolved) string {
+	if r.Scope == wire.ScopeHost {
 		return r.Host
 	}
 	return r.Scope + " on " + r.Host

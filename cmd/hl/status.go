@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func statusCmd(cfg *config) *cobra.Command {
@@ -118,7 +118,7 @@ func hostScopes(s *spec.Spec, args []string) (map[string][]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("%q is not a host in the spec", a)
 		}
-		targets[a] = append([]string{bundle.ScopeHost}, h.Services...)
+		targets[a] = append([]string{wire.ScopeHost}, h.Services...)
 	}
 	return targets, nil
 }
