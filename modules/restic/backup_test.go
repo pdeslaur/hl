@@ -7,6 +7,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -14,9 +15,9 @@ func service() modules.Service {
 	return modules.Service{Name: "svc", UID: 2099, Host: modules.Host{Name: "pi"}, Owner: "svc:svc", Home: "/home/svc", Config: "/home/svc/.config"}
 }
 
-// finish runs the backup's Finish for a pod with volumes, returning the
-// bundle.
-func finish(t *testing.T, b *Backup, volumes ...string) (*bundle.Bundle, error) {
+// finish runs the backup's Finish for a pod with volumes, excluding
+// exclude, returning the bundle.
+func finish(t *testing.T, b *Backup, exclude []string, volumes ...string) (*bundle.Bundle, error) {
 	t.Helper()
 	p := &pod.Pod{Name: "svc"}
 	for _, v := range volumes {
@@ -24,10 +25,8 @@ func finish(t *testing.T, b *Backup, volumes ...string) (*bundle.Bundle, error) 
 	}
 	out := &bundle.Bundle{}
 	mb := modules.NewBuilder(out, "svc", map[string]string{})
-	if err := b.Extend(service(), p, mb); err != nil {
-		return nil, err
-	}
-	if err := b.Finish(service(), p, mb); err != nil {
+	bk := &backup.Backup{Exclude: exclude, Impl: b}
+	if err := bk.Finish(service(), p, mb); err != nil {
 		return nil, err
 	}
 	return out, mb.Err()
@@ -54,10 +53,9 @@ func file(t *testing.T, b *bundle.Bundle, path string) string {
 func TestFinish(t *testing.T) {
 	b := &Backup{
 		Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"},
-		Exclude: []string{"cache"},
 		Offsite: &Offsite{Bucket: "backups", Audience: "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q"},
 	}
-	out, err := finish(t, b, "data", "cache", "caddy")
+	out, err := finish(t, b, []string{"cache"}, "data", "cache", "caddy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,43 +83,21 @@ func TestFinish(t *testing.T) {
 	}
 }
 
-// TestFinishRefusesUnknownExclude checks that an excluded volume must be one
-// of the pod's.
-func TestFinishRefusesUnknownExclude(t *testing.T) {
-	b := &Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}, Exclude: []string{"cache"}}
-	if _, err := finish(t, b, "data"); err == nil || !strings.Contains(err.Error(), `backup.exclude names "cache"`) {
-		t.Errorf("err = %v, want the unknown volume named", err)
-	}
-}
-
-// TestDeclined checks backup: false: decoded as declined, rendering nothing,
-// asking for nothing, and leaving every volume unbacked.
-func TestDeclined(t *testing.T) {
-	var b Backup
-	if err := json.Unmarshal([]byte("false"), &b); err != nil {
+// TestDecode checks a backup field naming restic: decoded into the concept
+// and restic, rejecting restic's unknown fields.
+func TestDecode(t *testing.T) {
+	var b backup.Backup
+	if err := json.Unmarshal([]byte(`{"exclude": ["cache"], "restic": {"repository": "/srv", "password": {"op": "op://v/i/f"}}}`), &b); err != nil {
 		t.Fatal(err)
 	}
-	if !b.Declined {
-		t.Fatalf("backup: false decoded as %+v", b)
+	if r, ok := b.Impl.(*Backup); !ok || r.Repository != "/srv" || len(b.Exclude) != 1 {
+		t.Errorf("decoded %+v, %+v", b, b.Impl)
 	}
-	out, err := finish(t, &b, "data")
-	if err != nil {
-		t.Fatal(err)
+	if b.Needs().Restic == nil {
+		t.Error("backup doesn't ask for restic")
 	}
-	if len(out.Files) != 0 || len(out.Units) != 0 || len(out.Packages) != 0 {
-		t.Errorf("declined backup renders %+v", out)
-	}
-	if b.Needs().Restic != nil {
-		t.Error("declined backup asks for restic")
-	}
-	if got := b.Unbacked([]string{"data"}); len(got) != 1 {
-		t.Errorf("unbacked = %v, want data", got)
-	}
-}
-
-func TestRejectsUnknownFields(t *testing.T) {
-	var b Backup
-	if err := json.Unmarshal([]byte(`{"repository": "/srv", "pasword": {"op": "op://v/i/f"}}`), &b); err == nil || !strings.Contains(err.Error(), "pasword") {
+	err := json.Unmarshal([]byte(`{"restic": {"repository": "/srv", "pasword": {"op": "op://v/i/f"}}}`), &b)
+	if err == nil || !strings.Contains(err.Error(), "pasword") {
 		t.Errorf("err = %v, want the unknown field named", err)
 	}
 }

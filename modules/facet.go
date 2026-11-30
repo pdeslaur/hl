@@ -84,28 +84,18 @@ type Request struct {
 	Path   string `json:"path"`
 }
 
-// Proxy is a facet serving the service over HTTPS, which also serves its
-// limited mTLS callers.
-type Proxy interface {
-	// Ports returns the ports it listens on in the pod, and what each is.
-	Ports() map[int]string
-	// Hostnames returns the domains it serves.
-	Hostnames() []string
-}
-
-// Front is a facet in front of the service's proxy, such as a tunnel: it
-// dials the proxy on localhost:443 and passes on the client's address in a
-// header, which the proxy trusts from it alone.
-type Front interface {
-	ClientIPHeader() string
-}
-
-// Find returns the first of facets implementing T: how facets and the
-// service find one another, by what they do rather than by name.
+// Find returns the first of facets implementing T, or whose implementation
+// does: how facets and the service find one another, by what they do
+// rather than by name.
 func Find[T any](facets []Facet) (T, bool) {
 	for _, f := range facets {
 		if t, ok := f.(T); ok {
 			return t, true
+		}
+		if c, ok := f.(Concept); ok {
+			if t, ok := c.Implementation().(T); ok {
+				return t, true
+			}
 		}
 	}
 	var zero T
@@ -116,10 +106,10 @@ func Find[T any](facets []Facet) (T, bool) {
 // through, which needs spiffe.
 func (s Service) Broker() (*CloudflareSTS, error) {
 	if s.CloudflareSTS == nil {
-		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, tunnel or smtp acts through")
+		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, edge or smtp acts through")
 	}
 	if !s.Spiffe {
-		return nil, fmt.Errorf("sets no spiffe, which its https, tunnel or smtp acts through cloudflare-sts with")
+		return nil, fmt.Errorf("sets no spiffe, which its https, edge or smtp acts through cloudflare-sts with")
 	}
 	return s.CloudflareSTS, nil
 }
@@ -128,7 +118,8 @@ func (s Service) Broker() (*CloudflareSTS, error) {
 var registered = map[string]func() any{}
 
 // Register registers a module under id, from a package's init. A facet's id
-// is service.<field>, the service field setting it.
+// is service.<field>, the service field setting it; an implementation of a
+// concept's is <field>.<key>, the key naming it in that field.
 func Register(id string, new func() any) {
 	if _, dup := registered[id]; dup {
 		panic(fmt.Sprintf("module %s is registered twice", id))

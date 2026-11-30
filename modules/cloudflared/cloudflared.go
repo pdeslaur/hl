@@ -1,5 +1,5 @@
-// Package cloudflared connects services to Cloudflare tunnels: the tunnel
-// facet.
+// Package cloudflared connects services to Cloudflare tunnels: an
+// implementation of the edge concept, edge.cloudflared.
 package cloudflared
 
 import (
@@ -9,36 +9,44 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/edge"
+	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 
 func init() {
-	modules.Register("service.tunnel", func() any { return new(Tunnel) })
+	modules.Register("edge.cloudflared", func() any { return new(Cloudflared) })
 }
 
-// Tunnel mirrors #Tunnel, a service's tunnel field: a token or an id.
-type Tunnel struct {
-	Token   *modules.Secret `json:"token,omitempty"`
-	ID      string          `json:"id,omitempty"`
-	Domains []string        `json:"domains"`
-	Port    int             `json:"port,omitempty"`
-	Image   string          `json:"image"`
+// Cloudflared mirrors #Cloudflared, a service's edge.cloudflared: a token
+// or an id.
+type Cloudflared struct {
+	Token *modules.Secret `json:"token,omitempty"`
+	ID    string          `json:"id,omitempty"`
+	Port  int             `json:"port,omitempty"`
+	Image string          `json:"image"`
 }
 
 // ClientIPHeader is where Cloudflare's edge passes on the client's address,
 // for a proxy behind the tunnel.
-func (t *Tunnel) ClientIPHeader() string { return "Cf-Connecting-Ip" }
+func (t *Cloudflared) ClientIPHeader() string { return "Cf-Connecting-Ip" }
 
-// Extend adds the cloudflared sidecar connecting the pod to the tunnel. A
-// token tunnel's hostnames, and where they point in the pod, are configured
-// in Cloudflare. A locally-managed tunnel's credentials come from
-// cloudflare-sts at each start, and its ingress sends each domain to the
-// service's proxy, which serves it with its certificate, or without one, to
-// port.
-func (t *Tunnel) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
+// Extend adds the cloudflared sidecar connecting the pod to the tunnel,
+// which carries HTTP alone. A token tunnel's hostnames, and where they point
+// in the pod, are configured in Cloudflare. A locally-managed tunnel's
+// credentials come from cloudflare-sts at each start, and its ingress sends
+// each of the edge's domains to the service's proxy, which serves it with
+// its certificate, or without one, to port.
+func (t *Cloudflared) Extend(s modules.Service, e *edge.Edge, p *pod.Pod, b *modules.Builder) error {
+	if len(e.Ports) > 0 {
+		return fmt.Errorf("edge.cloudflared carries HTTP alone, not edge.ports")
+	}
 	name := s.Name + "-cloudflared"
 	if t.Token != nil {
+		if len(e.Domains) > 0 {
+			return fmt.Errorf("edge.domains are configured in Cloudflare for a tunnel with a token")
+		}
 		token := s.Name + "-tunnel-token"
 		b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: s.Pod, Parts: []bundle.Part{{Secret: t.Token.Bundle()}}})
 		p.Add(&pod.Container{
@@ -58,7 +66,7 @@ func (t *Tunnel) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
 	if err != nil {
 		return err
 	}
-	text, err := t.config(s)
+	text, err := t.config(s, e)
 	if err != nil {
 		return err
 	}
@@ -79,7 +87,7 @@ func (t *Tunnel) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
 // config returns a locally-managed tunnel's cloudflared config: each domain
 // to the proxy, which serves it with its certificate, or to port without
 // one, and a 404 for anything else.
-func (t *Tunnel) config(s modules.Service) (string, error) {
+func (t *Cloudflared) config(s modules.Service, e *edge.Edge) (string, error) {
 	type originRequest struct {
 		OriginServerName string `json:"originServerName"`
 	}
@@ -89,11 +97,11 @@ func (t *Tunnel) config(s modules.Service) (string, error) {
 		OriginRequest *originRequest `json:"originRequest,omitempty"`
 	}
 	var ingress []rule
-	if proxy, ok := modules.Find[modules.Proxy](s.Facets); ok {
+	if proxy, ok := modules.Find[https.Proxy](s.Facets); ok {
 		if t.Port != 0 {
-			return "", fmt.Errorf("tunnel.port is set, but the tunnel goes through https")
+			return "", fmt.Errorf("edge.cloudflared.port is set, but the tunnel goes through https")
 		}
-		domains := t.Domains
+		domains := e.Domains
 		if len(domains) == 0 {
 			domains = proxy.Hostnames()
 		}
@@ -101,10 +109,10 @@ func (t *Tunnel) config(s modules.Service) (string, error) {
 			ingress = append(ingress, rule{Hostname: d, Service: "https://localhost:443", OriginRequest: &originRequest{d}})
 		}
 	} else {
-		if len(t.Domains) == 0 || t.Port == 0 {
-			return "", fmt.Errorf("tunnel sets an id without https, so it needs domains and a port")
+		if len(e.Domains) == 0 || t.Port == 0 {
+			return "", fmt.Errorf("edge.cloudflared sets an id without https, so it needs edge.domains and a port")
 		}
-		for _, d := range t.Domains {
+		for _, d := range e.Domains {
 			ingress = append(ingress, rule{Hostname: d, Service: "http://localhost:" + strconv.Itoa(t.Port)})
 		}
 	}

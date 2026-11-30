@@ -1,10 +1,10 @@
 {
   "ingress": [
     {
-      "hostname": "media.example.com",
+      "hostname": "library.example.com",
       "service": "https://localhost:443",
       "originRequest": {
-        "originServerName": "media.example.com"
+        "originServerName": "library.example.com"
       }
     },
     {

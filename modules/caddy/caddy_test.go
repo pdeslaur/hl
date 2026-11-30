@@ -6,6 +6,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -19,7 +20,7 @@ func service() modules.Service {
 	return modules.Service{Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service", NetNS: "/run/user/2099/netns/svc"}
 }
 
-func extend(t *testing.T, h *HTTPS, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
+func extend(t *testing.T, h *https.HTTPS, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
 	t.Helper()
 	b := &bundle.Bundle{}
 	p := &pod.Pod{Name: s.Name}
@@ -34,10 +35,10 @@ func extend(t *testing.T, h *HTTPS, s modules.Service) (*bundle.Bundle, *pod.Pod
 // and a limited caller, trusting what is in front of it, its volume and its
 // token as a podman secret.
 func TestExtend(t *testing.T) {
-	h := &HTTPS{
-		Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, Image: "x.io/caddy",
-		Timeouts: Timeouts{Send: "5m"},
-		ACME:     ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}},
+	h := &https.HTTPS{
+		Port: 8080, Domains: []string{"svc.example"}, HTTP3: true,
+		Timeouts: https.Timeouts{Send: "5m"},
+		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 	}
 	s := service()
 	s.Facets = []modules.Facet{front{}}
@@ -91,7 +92,7 @@ func TestExtendRefuses(t *testing.T) {
 		}, "sets no spiffe"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := extend(t, &HTTPS{Port: 8080, Domains: []string{"svc.example"}, ACME: sts}, tc.s())
+			_, _, err := extend(t, &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: sts}}, tc.s())
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want %q", err, tc.want)
 			}

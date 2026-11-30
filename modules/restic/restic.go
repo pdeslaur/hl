@@ -1,5 +1,5 @@
-// Package restic backs services up with restic: the backup facet, a
-// service's backup field, and the host module providing restic and the
+// Package restic backs services up with restic: an implementation of the
+// backup concept, backup.restic, and the host module providing restic and the
 // units reporting each backup's result, which hl adds to hosts whose
 // services back up (modules.Needs).
 package restic

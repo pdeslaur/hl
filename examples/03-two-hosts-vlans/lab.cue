@@ -39,11 +39,11 @@ hosts: srv02: {
 
 services: [string]: {
 	timeZone: "America/New_York"
-	backup: {
+	backup: restic: {
 		repository: nfs: export: "/export/backups"
 		password: op: "op://Lab/Restic/password"
 	}
-	https?: acme: {
+	https?: caddy: acme: {
 		email: "admin@example.com"
 		dns: cloudflare: token: op: "op://Lab/Cloudflare/dns-token"
 	}

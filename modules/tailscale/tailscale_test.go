@@ -6,19 +6,20 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/mesh"
 	"github.com/pdeslaur/hl/pod"
 )
 
 // TestExtend checks the tailscale sidecar: its auth key as a podman secret,
 // its node in a volume of the pod, and the serve config proxying to the
-// service's port.
+// mesh's port.
 func TestExtend(t *testing.T) {
-	tn := &Tailnet{Port: 8080, AuthKey: modules.Secret{Env: "TS_KEY"}, Image: "docker.io/tailscale/tailscale:stable"}
+	m := &mesh.Mesh{Port: 8080, Impl: &Tailscale{AuthKey: modules.Secret{Env: "TS_KEY"}, Image: "docker.io/tailscale/tailscale:stable"}}
 	s := modules.Service{Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service"}
 	p := &pod.Pod{Name: "svc"}
 	b := &bundle.Bundle{}
 	mb := modules.NewBuilder(b, "svc", map[string]string{})
-	if err := tn.Extend(s, p, mb); err != nil {
+	if err := m.Extend(s, p, mb); err != nil {
 		t.Fatal(err)
 	}
 	if err := mb.Err(); err != nil {

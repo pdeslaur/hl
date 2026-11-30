@@ -32,7 +32,7 @@ hl apply dns01proxy victorialogs dashboard paperless
 
 - **Keys and IDs hl writes under the spec**, read back as defaults a spec may override: `wireguard/`, as `spire/devid/` in [04](../04-identity/).
 - **cloudflare-sts per service**, set once through a pattern constraint: a lab without it never sees it.
-- **lego shares `https`'s `acme.dns`**: `cloudflareSTS` for a host with an agent, `generic` for anything else, here lego's `httpreq` provider reaching the proxy. The proxy is the lab's own service; `hl.#LegoInstances` gives it the hosts and their domains.
+- **lego shares `https.caddy`'s `acme.dns`**: `cloudflareSTS` for a host with an agent, `generic` for anything else, here lego's `httpreq` provider reaching the proxy. The proxy is the lab's own service; `hl.#LegoInstances` gives it the hosts and their domains.
 - **A host's unit as an mTLS caller**, named by host and unit.
 
 ## Not built yet

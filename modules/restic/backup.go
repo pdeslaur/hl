@@ -1,48 +1,29 @@
 package restic
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"slices"
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/spire"
-	"github.com/pdeslaur/hl/pod"
 )
 
 func init() {
-	modules.Register("service.backup", func() any { return new(Backup) })
+	modules.Register("backup.restic", func() any { return new(Backup) })
 }
 
-// Backup mirrors #Backup, a service's backup field.
+// Backup mirrors #Restic, a service's backup.restic.
 type Backup struct {
-	// Declined is backup: false, the service acknowledging it keeps no
-	// backups.
-	Declined   bool            `json:"-"`
 	Repository string          `json:"repository"`
 	Password   modules.Secret  `json:"password"`
 	Offsite    *Offsite        `json:"offsite,omitempty"`
 	Report     *modules.Report `json:"report,omitempty"`
-	Exclude    []string        `json:"exclude"`
 }
 
-// Offsite mirrors #Backup.offsite.
+// Offsite mirrors #Restic.offsite.
 type Offsite struct {
 	Bucket   string `json:"bucket"`
 	Audience string `json:"audience"`
-}
-
-// UnmarshalJSON decodes backup: false as a declined backup, and a backup
-// block rejecting unknown fields.
-func (b *Backup) UnmarshalJSON(data []byte) error {
-	if string(bytes.TrimSpace(data)) == "false" {
-		*b = Backup{Declined: true}
-		return nil
-	}
-	type plain Backup
-	return modules.Strict(data, (*plain)(b))
 }
 
 // BackupUnit returns the unit backing up a service's volumes and ~/.config.
@@ -61,26 +42,10 @@ func RestoreUnitFile(service string) string {
 	return "/etc/systemd/system/" + service + "-restore@.service"
 }
 
-// Unbacked returns the volumes no backup holds: none for a service that
-// backs up, as excluded ones are meant to be left out, and all for one that
-// declines backups.
-func (b *Backup) Unbacked(volumes []string) []string {
-	if b.Declined {
-		return volumes
-	}
-	return nil
-}
-
 // Needs asks for restic, reporting where the backup says.
 func (b *Backup) Needs() modules.Needs {
-	if b.Declined {
-		return modules.Needs{}
-	}
 	return modules.Needs{Restic: &modules.Restic{Report: b.Report}}
 }
-
-// Extend adds nothing: backups read the finished pod.
-func (b *Backup) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }
 
 // data is what the backup's templates read.
 type data struct {
@@ -91,15 +56,11 @@ type data struct {
 	Volumes                  []string
 }
 
-// Finish backs the service up every 6 hours, its named volumes but the
-// excluded ones and ~/.config, into its own repository, <repository>/<name>,
+// Back backs the service up every 6 hours, its volumes and ~/.config, into its own repository, <repository>/<name>,
 // with its own password, and adds the unit restoring them, and the offsite
 // copy. Only the service decrypts its repository: a compromised service reads
 // no other's backups.
-func (b *Backup) Finish(s modules.Service, p *pod.Pod, mb *modules.Builder) error {
-	if b.Declined {
-		return nil
-	}
+func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules.Builder) error {
 	volumeDir := s.Home + "/.local/share/containers/storage/volumes"
 	d := data{
 		Name: s.Name, Host: s.Host.Name, Home: s.Home, Config: s.Config, UID: s.UID,
@@ -129,14 +90,10 @@ func (b *Backup) Finish(s modules.Service, p *pod.Pod, mb *modules.Builder) erro
 		return err
 	}
 
-	// Every volume of the pod but the excluded ones, sidecars' included, such
-	// as Caddy's certificates, so they aren't issued again. Neither
-	// ~/.config, which hl writes on every apply, nor secrets, which come from
-	// their providers, are restored.
-	for _, v := range p.Volumes() {
-		if !slices.Contains(b.Exclude, v) {
-			d.Volumes = append(d.Volumes, s.Name+"-"+v)
-		}
+	// Neither ~/.config, which hl writes on every apply, nor secrets, which
+	// come from their providers, are restored.
+	for _, v := range volumes {
+		d.Volumes = append(d.Volumes, s.Name+"-"+v)
 	}
 	if len(d.Volumes) > 0 {
 		f := bundle.File{Path: RestoreUnitFile(s.Name), Owner: modules.RootOwner, Mode: 0o644, Reloads: &system}
@@ -152,10 +109,7 @@ func (b *Backup) Finish(s modules.Service, p *pod.Pod, mb *modules.Builder) erro
 	}
 
 	// Excluded volumes are marked for restic to skip.
-	for _, v := range b.Exclude {
-		if !slices.Contains(p.Volumes(), v) {
-			return fmt.Errorf("backup.exclude names %q, which no container mounts", v)
-		}
+	for _, v := range excluded {
 		dir := volumeDir + "/" + s.Name + "-" + v
 		mb.Dir(bundle.Dir{Path: dir, Owner: s.Owner, Mode: 0o700})
 		mb.File(bundle.File{Path: dir + "/.nobackup", Owner: s.Owner, Mode: 0o644, Parts: []bundle.Part{bundle.Text("")}})
