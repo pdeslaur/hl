@@ -13,6 +13,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/certs"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
@@ -41,28 +42,14 @@ type ACME struct {
 	Internal *struct{} `json:"internal,omitempty"`
 }
 
-// ACMEDNS mirrors #ACMEDNS: one provider, and Caddy's DNS-01 settings.
-type ACMEDNS struct {
-	Cloudflare         *Cloudflare `json:"cloudflare,omitempty"`
-	CloudflareSTS      *struct{}   `json:"cloudflareSTS,omitempty"`
-	Generic            *Generic    `json:"generic,omitempty"`
-	Resolvers          []string    `json:"resolvers"`
-	PropagationDelay   string      `json:"propagationDelay"`
-	PropagationTimeout string      `json:"propagationTimeout"`
-}
+// ACMEDNS mirrors schema.#ACMEDNS: one provider, and Caddy's DNS-01 settings.
+type ACMEDNS = certs.ACMEDNS
 
-// Cloudflare mirrors #ACMEDNS.cloudflare.
-type Cloudflare struct {
-	Token modules.Secret `json:"token"`
-}
+// Cloudflare mirrors schema.#ACMEDNS.cloudflare.
+type Cloudflare = certs.Cloudflare
 
-// Generic mirrors #Generic: a DNS provider by its Caddy module's name, the
-// secrets in its sidecar's environment, and its block's lines.
-type Generic struct {
-	Provider string                    `json:"provider"`
-	Env      map[string]modules.Secret `json:"env"`
-	Options  map[string]string         `json:"options"`
-}
+// Generic mirrors schema.#DNSGeneric.
+type Generic = certs.Generic
 
 // Ports returns the ports the sidecar listens on in the pod.
 func (c *Caddy) Ports() map[int]string {
@@ -134,8 +121,13 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 			if set(name) {
 				return fmt.Errorf("https.caddy.acme.dns.generic.env.%s is set by the Caddy sidecar", name)
 			}
+			v := d.Generic.Env[name]
+			if !v.IsSecret() {
+				env = append(env, pod.QuoteEnv(name+"="+v.Text))
+				continue
+			}
 			sec := s.Name + "-caddy-dns-" + strings.ReplaceAll(strings.ToLower(name), "_", "-")
-			secret(sec, d.Generic.Env[name])
+			b.Secret(bundle.PodmanSecret{User: s.Name, Name: sec, Unit: s.Pod, Parts: []bundle.Part{v.Part()}})
 			secrets = append(secrets, sec+",type=env,target="+name)
 		}
 	}

@@ -3,6 +3,8 @@ package lab
 import (
 	"list"
 	"strings"
+
+	"github.com/pdeslaur/hl"
 )
 
 // The ACME DNS-01 proxy: one account per host running lego,
@@ -17,7 +19,7 @@ services: dns01proxy: {
 
 		"""}], for user in list.SortStrings([for u, _ in _dns01proxyAccounts {u}]) {[
 		{text: "\n[[accounts]]\nuser_id = \"\(user)\"\npassword = \""},
-		_acme.dns01proxy.key & {hmac: user, bcrypt: true},
+		_acme.key & {hmac: user, bcrypt: true},
 		{text: "\"\nallow_domains = [\(strings.Join([for d in _dns01proxyAccounts[user] {"\"\(d)\""}], ", "))]\n"},
 	]}])
 	// Its cache's encryption key, which the key broker derives: a derived
@@ -39,6 +41,10 @@ services: dns01proxy: {
 	}
 }
 
+// An account per lego reaching it, by its user, limited to its domains.
 _dns01proxyAccounts: {
-	for name, h in hosts if h.modules.lego != _|_ {(name): h.modules.lego.domains}
+	for i in (hl.#LegoInstances & {"hosts": hosts}).out
+	if i.dns.generic.env.HTTPREQ_USERNAME != _|_ {
+		(i.dns.generic.env.HTTPREQ_USERNAME.text): i.domains
+	}
 }

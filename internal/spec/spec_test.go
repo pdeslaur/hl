@@ -45,15 +45,21 @@ func TestLoadLab(t *testing.T) {
 		Home       string   `json:"home"`
 		Domains    []string `json:"domains"`
 		DeployHook string   `json:"deployHook"`
-		DNS01Proxy struct {
-			User string `json:"user"`
-		} `json:"dns01proxy"`
+		DNS        struct {
+			Generic struct {
+				Env struct {
+					User struct {
+						Text string `json:"text"`
+					} `json:"HTTPREQ_USERNAME"`
+				} `json:"env"`
+			} `json:"generic"`
+		} `json:"dns"`
 	}
 	if err := json.Unmarshal(console.Modules["lego"], &lego); err != nil {
 		t.Fatal(err)
 	}
 	if lego.Module != "certs.lego" || lego.Home != "/userdata/lego" || lego.DeployHook != "/userdata/lego/install-cert" ||
-		lego.DNS01Proxy.User != "console" || strings.Join(lego.Domains, ",") != "console.example.com" {
+		lego.DNS.Generic.Env.User.Text != "console" || strings.Join(lego.Domains, ",") != "console.example.com" {
 		t.Errorf("lego = %+v", lego)
 	}
 

@@ -205,7 +205,7 @@ A module's options are a CUE definition next to its Go code, its `module` field 
 	initScript: *"S99lego-renew" | =~"^S[0-9][0-9][a-z0-9-]+$"
 	domains: [string, ...string]
 	email: string
-	dns01proxy: {url: string, user: string, key: schema.#Secret}
+	dns: schema.#ACMEDNS // cloudflare, or generic: a lego provider by its env
 	release: schema.#Artifact
 	deployHook?: =~"^/"
 }
@@ -225,7 +225,7 @@ hosts: console: {
 	modules: {
 		"lego": lego.#Lego & {
 			email:   _acme.email
-			dns01proxy: _acme.dns01proxy & {user: "console"}
+			dns: (#dns01proxy & {user: "console"}).dns
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
 		}
@@ -311,7 +311,7 @@ func (b *Builder) Unit(bundle.Unit)
 | Module | Renders |
 |--------|---------|
 | `time.chrony` | chrony, and its whole config: time from `servers` alone, each authenticated with NTS, stepping the clock after a boot and skipping the certificates' date check until the first update, for a Pi without a clock battery; at Ubuntu's `/etc/chrony/chrony.conf` or openSUSE's `/etc/chrony.conf`. On Ubuntu, installing chrony removes systemd-timesyncd |
-| `certs.lego` | a lego release, the ISRG roots, dns01proxy credentials and a renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily |
+| `certs.lego` | a lego release; the ISRG roots, on a host without a package manager and so without a CA bundle; `dns.env`, its DNS provider's environment, from `dns`, which takes `https.caddy.acme.dns`'s shape (`schema.#ACMEDNS`): `cloudflare`, or `generic`, lego's provider by its name and its `env`, text or secrets, such as `httpreq` reaching a DNS-01 proxy with a password derived per host by `hmac`, with `resolvers` and `propagationDelay`; and a renew script; on init.d a renew loop and the init script starting it, on systemd a `.service` and a `.timer` running it a minute after it starts and daily |
 | `devices.jetkvm.tls` | a lego deploy hook installing the certificate as the JetKVM's custom TLS certificate, then rebooting |
 | `devices.jetkvm.blockHTTP` | an init script rejecting port 80 from the network |
 | `vlans` (provided, `modules/network/netplan`, on a platform whose `netconfig` is `netplan`) | `/etc/netplan/60-vlans.yaml`, a VLAN per tagged network the host's services are on or its `vlans` names, without addresses of its own, `netplan apply` as its trigger |
@@ -418,7 +418,7 @@ Every option that fetches SVIDs implies `workloadidentity` (`facets.cue`). The m
 
 ### Fleet-wide data
 
-Some services need the whole fleet: dns01proxy needs an account per host running `lego`, the SPIRE server an entry per service with a SPIFFE ID. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host: the lab for dns01proxy (`testdata/lab/dns01proxy.cue`), `hl.#Lab` itself for the SPIRE server.
+Some services need the whole fleet: dns01proxy needs an account per host running `lego`, the SPIRE server an entry per service with a SPIFFE ID. CUE computes these with comprehensions over `hosts` and `services` and passes them as options of the instance that renders them, so modules keep seeing only their own options and host: the lab for dns01proxy, from `(hl.#LegoInstances & {"hosts": hosts}).out`, each host's lego instances with their domains and `dns` (`testdata/lab/dns01proxy.cue`), `hl.#Lab` itself for the SPIRE server.
 
 ## Platforms
 

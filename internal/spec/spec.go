@@ -240,6 +240,10 @@ func validate(v cue.Value) error {
 	}
 	var errs errors.Error
 	for it.Next() {
+		// A definition is a template, concrete only where it's used.
+		if it.Selector().IsDefinition() {
+			continue
+		}
 		if err := it.Value().Validate(cue.Concrete(true)); err != nil {
 			errs = errors.Append(errs, errors.Promote(err, ""))
 		}

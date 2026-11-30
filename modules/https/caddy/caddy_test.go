@@ -1,11 +1,13 @@
 package caddy
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/certs"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/pod"
@@ -108,8 +110,12 @@ func TestExtendRefuses(t *testing.T) {
 func TestGenericDNS(t *testing.T) {
 	generic := &Generic{
 		Provider: "porkbun",
-		Env:      map[string]modules.Secret{"PB_SECRET": {Env: "LAB_PB_SECRET"}, "PB_KEY": {Env: "LAB_PB_KEY"}},
-		Options:  map[string]string{"api_secret_key": "{env.PB_SECRET}", "api_key": "{env.PB_KEY}"},
+		Env: map[string]certs.EnvValue{
+			"PB_SECRET": {Env: "LAB_PB_SECRET"},
+			"PB_KEY":    {Env: "LAB_PB_KEY", HMAC: "svc"},
+			"PB_REGION": {Text: "eu west"},
+		},
+		Options: map[string]string{"api_secret_key": "{env.PB_SECRET}", "api_key": "{env.PB_KEY}"},
 	}
 	h := &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: ACME{DNS: &ACMEDNS{Generic: generic}}}}
 	b, p, err := extend(t, h, service())
@@ -129,8 +135,12 @@ func TestGenericDNS(t *testing.T) {
 	if c := p.Container("svc-proxy"); c == nil || strings.Join(c.Secret, " ") != "svc-caddy-dns-pb-key,type=env,target=PB_KEY svc-caddy-dns-pb-secret,type=env,target=PB_SECRET" {
 		t.Errorf("proxy = %+v", c)
 	}
-	if len(b.Secrets) != 2 || b.Secrets[0].Name != "svc-caddy-dns-pb-key" || b.Secrets[0].Parts[0].Secret.Ref != "LAB_PB_KEY" {
+	if len(b.Secrets) != 2 || b.Secrets[0].Name != "svc-caddy-dns-pb-key" || b.Secrets[0].Parts[0].Secret.Ref != "LAB_PB_KEY" || b.Secrets[0].Parts[0].Secret.HMAC != "svc" {
 		t.Errorf("secrets = %+v", b.Secrets)
+	}
+	// Text is the sidecar's environment, not a secret.
+	if c := p.Container("svc-proxy"); c == nil || !slices.Contains(c.Environment, `"PB_REGION=eu west"`) {
+		t.Errorf("proxy environment lacks PB_REGION: %+v", c)
 	}
 
 	// Without options, the provider reads its own environment.
@@ -144,7 +154,7 @@ func TestGenericDNS(t *testing.T) {
 
 	// A name the sidecar sets itself is refused.
 	for _, name := range []string{"XDG_DATA_HOME", "CADDY_OIDC_CLIENT_SECRET"} {
-		generic.Env = map[string]modules.Secret{name: {Env: "X"}}
+		generic.Env = map[string]certs.EnvValue{name: {Env: "X"}}
 		h.Auth = &https.Auth{ClientSecret: &modules.Secret{Env: "OIDC"}}
 		if _, _, err := extend(t, h, service()); err == nil || !strings.Contains(err.Error(), "generic.env."+name+" is set by the Caddy sidecar") {
 			t.Errorf("env %s: err = %v", name, err)
