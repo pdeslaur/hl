@@ -73,8 +73,12 @@ import "github.com/pdeslaur/hl/schema"
 	executable: *false | bool
 }
 
-#PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart]} | {
+#PodmanSecret: schema.#Secret | {parts: [#SecretPart, ...#SecretPart], op?: _|_, env?: _|_} | {
 	derive: #Derive
+	// Excluded here as well as by closedness, which a secret from a field
+	// of hl.#Lab, such as a bundle publisher's, doesn't carry.
+	op?:  _|_
+	env?: _|_
 	// The secret's key in secrets, which a derived secret's name defaults to.
 	_key: string
 	derive: name: *_key | _

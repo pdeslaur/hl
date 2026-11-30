@@ -102,7 +102,7 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown-top-level", "domain"},
 		{"shim-vlan", `_shims."pi01.dmz"`},
 		{"unknown-share", `_shares."gatus.app./data"`},
-		{"unknown-identity-server", "_identityServer"},
+		{"unplaced-identity-server", `services."spire-server".host`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())

@@ -92,6 +92,14 @@
     ]
   },
   {
+    "id": "hl-svc-spire-server",
+    "spiffeID": "spiffe://example.com/svc/spire-server",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "selectors": [
+      "systemd:id:user@2004.service"
+    ]
+  },
+  {
     "id": "hl-host-pi01-journal-upload",
     "spiffeID": "spiffe://example.com/host/pi01/journal-upload",
     "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",

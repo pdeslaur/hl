@@ -72,6 +72,10 @@ type HostNAS struct {
 // HostIdentity mirrors #Host.identity.
 type HostIdentity struct {
 	DevID *spire.DevID `json:"devid,omitempty"`
+	// Next is a DevID replacing DevID, which only the server reads.
+	Next *struct {
+		Certificate string `json:"certificate"`
+	} `json:"next,omitempty"`
 }
 
 // SSH says how to reach a host.

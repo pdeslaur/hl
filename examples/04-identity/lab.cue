@@ -31,16 +31,32 @@ identity: {
 	// callers dial: <service>.<domain>.
 	domain:  "example.com"
 	version: "1.14.0"
+	server: {
+		// The CA of the TPMs' endorsement keys, with which srv02 and srv03
+		// prove their DevIDs are in a TPM.
+		endorsementCAs: [_ekCA]
+		// Publishes the bundle where agents bootstrap from.
+		bundlePublisher: s3: {
+			endpoint: "https://s3.us-east-1.amazonaws.com"
+			region:   "us-east-1"
+			bucket:   "lab-spire"
+			key:      "bundle"
+			accessKeyID: op:     "op://Lab/SPIRE/access-key-id"
+			secretAccessKey: op: "op://Lab/SPIRE/secret-access-key"
+		}
+	}
 	agent: {
 		// The agents' releases, for the hosts' arches.
 		sha256: {
 			amd64: "1111111111111111111111111111111111111111111111111111111111111111"
 			arm64: "0000000000000000000000000000000000000000000000000000000000000000"
 		}
-		// Where an agent without a saved bundle fetches the server's.
-		trustBundleURL: "https://spire-server.example.com/bundle"
+		// The publisher's object, readable by anyone.
+		trustBundleURL: "https://lab-spire.s3.us-east-1.amazonaws.com/bundle"
 	}
 }
+
+_ekCA: _ @embed(file=spire/ek.pem, type=text)
 
 // Single sign-on through one OIDC issuer, for every service's https.auth.
 sso: {

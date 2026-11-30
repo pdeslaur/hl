@@ -11,14 +11,39 @@ package schema
 	// Services' DNS names are <service>.<domain>: the server's, which agents
 	// and the key broker's callers dial, among them.
 	domain: =~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
-	// The SPIRE release of the agents, from SPIRE's GitHub releases. Agents
-	// may lag the server by one minor version: upgrade the server first.
+	// The SPIRE release of the server and the agents, from SPIRE's GitHub
+	// releases. Agents may lag the server by one minor version: upgrade the
+	// server first.
 	version: =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
+	// The server, which hl fills in as the service named service: the
+	// server's container, a reconciler applying the registration entries of
+	// the lab's services and hosts' units, and the key broker. The service
+	// sets the rest: its host, uid and network, and its backup.
 	server: {
-		// The service running the server.
 		service: *"spire-server" | string
+		image:   *"ghcr.io/spiffe/spire-server:\(version)" | #Image
 		// The port agents attest and fetch SVIDs on.
 		port: *8081 | int & >0 & <65536
+		// The issuer of its JWT-SVIDs, for clouds trusting them through OIDC
+		// discovery.
+		jwtIssuer?: =~"^https://"
+		// The CAs of the TPMs' endorsement key certificates, in PEM, with
+		// which hosts attesting with a DevID prove their TPM.
+		endorsementCAs: *[] | [...string]
+		// Publishes the server's bundle, in the spiffe format, for the agents'
+		// trustBundleURL to fetch: an object of an S3-compatible bucket.
+		bundlePublisher?: s3: {
+			endpoint: =~"^https://"
+			region:   *"auto" | string
+			bucket:   string
+			key:      string
+			// The bucket's credentials, the service's podman secrets
+			// AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, which its other
+			// containers may list too. Write access to the bucket forges any
+			// identity.
+			accessKeyID:     #Secret
+			secretAccessKey: #Secret
+		}
 	}
 	agent: {
 		// The agents' user and group: static, since the system bus refuses
@@ -46,4 +71,7 @@ package schema
 		public:      bytes
 		private:     bytes
 	}
+	// The certificate of a DevID replacing devid, made by `hl host devid`
+	// before the host attests with it: the server accepts both.
+	next?: certificate: string
 }

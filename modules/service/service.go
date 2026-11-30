@@ -56,6 +56,8 @@ type Service struct {
 // Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
 type Sidecars struct {
 	Keybroker string `json:"keybroker"`
+	// SpireEntries is the SPIRE server's, which hl.#Lab fills in.
+	SpireEntries string `json:"spireEntries"`
 }
 
 // Network mirrors schema.#Network: one of its kinds is set.
