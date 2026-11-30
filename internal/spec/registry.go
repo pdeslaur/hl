@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"cuelang.org/go/cue/load"
 	"cuelang.org/go/mod/modconfig"
 	"cuelang.org/go/mod/modfile"
 	"cuelang.org/go/mod/module"
@@ -126,4 +127,33 @@ func (r *registry) extractFiles() (string, error) {
 		return "", fmt.Errorf("extracting hl's CUE module: %w", err)
 	}
 	return dir, nil
+}
+
+// implicitModulePath is the module of a spec with no module file of its own.
+const implicitModulePath = "spec.hl.internal@v0"
+
+// config returns the configuration that loads the CUE package in dir. A spec
+// with no module file of its own, in dir or above it, gets one that imports
+// only hl's module, at the CUE language version hl's module uses.
+func (r *registry) config(dir string) (*load.Config, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	cfg := &load.Config{Dir: abs, Registry: r}
+	for d := abs; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, "cue.mod", "module.cue")); err == nil {
+			return cfg, nil
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	src := fmt.Sprintf("module: %q\nlanguage: version: %q\ndeps: %q: v: \"v0.0.0\"\n",
+		implicitModulePath, r.mod.Language.Version, modulePath)
+	cfg.ModuleRoot = abs
+	cfg.Overlay = map[string]load.Source{
+		filepath.Join(abs, "cue.mod", "module.cue"): load.FromString(src),
+	}
+	return cfg, nil
 }

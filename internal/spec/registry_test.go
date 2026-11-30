@@ -18,6 +18,33 @@ func TestLoadOwnModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkChrony(t, s)
+}
+
+// TestLoadWithoutModule checks that a spec with no module file, in its
+// directory or above it, still imports hl's packages.
+func TestLoadWithoutModule(t *testing.T) {
+	dir := t.TempDir()
+	lab, err := os.ReadFile(filepath.Join("testdata", "own-module", "lab.cue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lab.cue"), lab, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(context.Background(), dir, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkChrony(t, s)
+	if _, err := os.Stat(filepath.Join(dir, "cue.mod")); !os.IsNotExist(err) {
+		t.Errorf("Load wrote a module file into the spec: %v", err)
+	}
+}
+
+// checkChrony checks pi's time module in testdata/own-module's spec.
+func checkChrony(t *testing.T, s *Spec) {
+	t.Helper()
 	var chrony struct {
 		Module  string   `json:"module"`
 		Servers []string `json:"servers"`
