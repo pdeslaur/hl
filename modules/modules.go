@@ -14,7 +14,7 @@ import (
 	"slices"
 	"text/template"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 )
 
 // Module renders one instance. Its fields are the instance's options, decoded

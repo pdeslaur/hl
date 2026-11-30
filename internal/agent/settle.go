@@ -6,7 +6,7 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 )
 
 // runSettled runs verb, and when starting or restarting the unit fails, waits up

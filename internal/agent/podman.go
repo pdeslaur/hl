@@ -11,12 +11,13 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // secretOp is a podman secret to create or replace.
 type secretOp struct {
-	secret bundle.ResolvedSecret
+	secret wire.ResolvedSecret
 	user   bundle.User
 }
 
@@ -38,7 +39,7 @@ func podman(u bundle.User, args ...string) (string, []string) {
 // planSecret compares a secret's label with its value's hash. It returns the
 // kind of write needed, or "" if the secret is current. A user the apply
 // creates has no secrets yet.
-func (a *Agent) planSecret(ctx context.Context, res *bundle.Resolved, s bundle.ResolvedSecret, userCreated bool) (secretOp, bundle.ChangeKind, error) {
+func (a *Agent) planSecret(ctx context.Context, res *wire.Resolved, s wire.ResolvedSecret, userCreated bool) (secretOp, wire.ChangeKind, error) {
 	op := secretOp{secret: s}
 	var found bool
 	for _, u := range res.Users {
@@ -50,18 +51,18 @@ func (a *Agent) planSecret(ctx context.Context, res *bundle.Resolved, s bundle.R
 		return op, "", fmt.Errorf("podman secret %s: user %s is not in the bundle", s.Name, s.User)
 	}
 	if userCreated {
-		return op, bundle.Create, nil
+		return op, wire.Create, nil
 	}
 	name, args := podman(op.user, "secret", "inspect", s.Name, "--format", "{{.Spec.Labels."+hashLabel+"}}")
 	out, err := a.System.Command(ctx, nil, name, args...)
 	switch label := strings.TrimSpace(string(out)); {
 	case err != nil:
 		// podman fails when the secret doesn't exist.
-		return op, bundle.Create, nil
+		return op, wire.Create, nil
 	case label == s.SHA256:
 		return op, "", nil
 	default:
-		return op, bundle.Update, nil
+		return op, wire.Update, nil
 	}
 }
 

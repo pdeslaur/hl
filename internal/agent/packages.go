@@ -13,7 +13,8 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // rebootNeeded is where transactional-update marks a snapshot waiting for a
@@ -71,7 +72,7 @@ func (a *Agent) rpmPackages(ctx context.Context) (map[string]bool, error) {
 // planPackages adds to each plan the packages its bundle needs that aren't
 // installed, asking the package manager once. A package several bundles need
 // is installed and reported with the first.
-func (a *Agent) planPackages(ctx context.Context, bundles []*bundle.Resolved, plans []*plan) error {
+func (a *Agent) planPackages(ctx context.Context, bundles []*wire.Resolved, plans []*plan) error {
 	var needed bool
 	for _, res := range bundles {
 		needed = needed || len(res.Packages) > 0
@@ -84,14 +85,14 @@ func (a *Agent) planPackages(ctx context.Context, bundles []*bundle.Resolved, pl
 		return err
 	}
 	for i, res := range bundles {
-		var changes []bundle.Change
+		var changes []wire.Change
 		for _, pkg := range res.Packages {
 			if installed[pkg] {
 				continue
 			}
 			installed[pkg] = true
 			plans[i].packages = append(plans[i].packages, pkg)
-			changes = append(changes, bundle.Change{Kind: bundle.Create, Path: "package " + pkg})
+			changes = append(changes, wire.Change{Kind: wire.Create, Path: "package " + pkg})
 		}
 		plans[i].report.Changes = append(changes, plans[i].report.Changes...)
 	}

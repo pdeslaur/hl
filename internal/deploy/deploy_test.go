@@ -20,10 +20,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // agentBinary is hl-agent built for this machine, outside the repo.
@@ -184,7 +185,7 @@ func (h *harness) session() (*Session, *Materialized) {
 	return s, m
 }
 
-func (h *harness) plan() *bundle.Report {
+func (h *harness) plan() *wire.Report {
 	h.t.Helper()
 	s, m := h.session()
 	reps, err := s.Plan(context.Background(), []*Materialized{m})
@@ -194,7 +195,7 @@ func (h *harness) plan() *bundle.Report {
 	return reps[0]
 }
 
-func (h *harness) apply() *bundle.Report {
+func (h *harness) apply() *wire.Report {
 	h.t.Helper()
 	s, m := h.session()
 	ms := []*Materialized{m}
@@ -224,7 +225,7 @@ func (h *harness) units() string {
 	return strings.TrimSpace(string(b))
 }
 
-func writes(r *bundle.Report) int {
+func writes(r *wire.Report) int {
 	n := 0
 	for _, c := range r.Changes {
 		if c.Writes() {
@@ -327,7 +328,7 @@ func TestFirmwareWipeIsRestored(t *testing.T) {
 	}
 
 	rep := h.plan()
-	if len(rep.Changes) != 1 || rep.Changes[0].Kind != bundle.Restore || rep.Changes[0].Path != "/etc/init.d/S99tool" {
+	if len(rep.Changes) != 1 || rep.Changes[0].Kind != wire.Restore || rep.Changes[0].Path != "/etc/init.d/S99tool" {
 		t.Fatalf("plan = %+v, want a restore of S99tool", rep.Changes)
 	}
 	h.apply()
@@ -465,7 +466,7 @@ func TestOneExchangePerHost(t *testing.T) {
 		},
 		Units: []bundle.Unit{{Manager: bundle.Manager{Init: bundle.InitD}, Name: "S50svc", OnChange: bundle.Restart}},
 	}
-	h.b.Scope = bundle.ScopeHost
+	h.b.Scope = wire.ScopeHost
 
 	ctx := context.Background()
 	ms, err := h.d.Materialize(ctx, []*bundle.Bundle{h.b, svc})
@@ -489,7 +490,7 @@ func TestOneExchangePerHost(t *testing.T) {
 	if len(h.conn.cmds) != 2 {
 		t.Fatalf("ran %d commands, want manifest and apply: %q", len(h.conn.cmds), h.conn.cmds)
 	}
-	if len(reps) != 2 || reps[0].Scope != bundle.ScopeHost || reps[1].Scope != "svc" {
+	if len(reps) != 2 || reps[0].Scope != wire.ScopeHost || reps[1].Scope != "svc" {
 		t.Fatalf("reports = %+v, want host then svc", reps)
 	}
 	if writes(reps[0]) != 6 || writes(reps[1]) != 2 {
@@ -552,7 +553,7 @@ func TestRenderBytes(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	h := newHarness(t)
-	h.b.Scope = bundle.ScopeHost
+	h.b.Scope = wire.ScopeHost
 	h.apply()
 	// The firewall's rules are gone: its status fails.
 	if err := os.WriteFile(filepath.Join(h.root, "/etc/init.d/S15firewall"), []byte("#!/bin/sh\n[ \"$1\" != status ]\n"), 0o755); err != nil {
@@ -560,7 +561,7 @@ func TestStatus(t *testing.T) {
 	}
 
 	s, _ := h.session()
-	statuses, err := s.Status(context.Background(), []string{bundle.ScopeHost, "svc"})
+	statuses, err := s.Status(context.Background(), []string{wire.ScopeHost, "svc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,7 +579,7 @@ func TestStatus(t *testing.T) {
 
 func TestPrintStatusAll(t *testing.T) {
 	user := bundle.Manager{Init: bundle.Systemd, User: "svc"}
-	st := &bundle.Status{Scope: "svc", Applied: time.Unix(1, 0), Units: []bundle.UnitStatus{
+	st := &wire.Status{Scope: "svc", Applied: time.Unix(1, 0), Units: []wire.UnitStatus{
 		{Name: "svc-pod.service", Manager: user, Active: "active", Sub: "running"},
 		{Name: "app.service", Manager: user, Active: "failed", Sub: "failed", Undeclared: true},
 	}, Errors: []string{"systemd manager of svc: boom"}}
@@ -597,7 +598,7 @@ func TestPrintStatusAll(t *testing.T) {
 // scope it has no time for.
 func TestPrintStatusWithoutApplyTime(t *testing.T) {
 	initd := bundle.Manager{Init: bundle.InitD}
-	st := &bundle.Status{Scope: bundle.ScopeHost, Units: []bundle.UnitStatus{{Name: "S99tool", Manager: initd, Active: "active"}}}
+	st := &wire.Status{Scope: wire.ScopeHost, Units: []wire.UnitStatus{{Name: "S99tool", Manager: initd, Active: "active"}}}
 	var out bytes.Buffer
 	PrintStatus(&out, "console", st, false, false)
 	if want := "console: 1 units active\n"; out.String() != want {
@@ -607,13 +608,13 @@ func TestPrintStatusWithoutApplyTime(t *testing.T) {
 
 func TestRestart(t *testing.T) {
 	h := newHarness(t)
-	h.b.Scope = bundle.ScopeHost
+	h.b.Scope = wire.ScopeHost
 	h.b.Units[0].Main = true
 	h.apply()
 	h.units()
 
 	s, _ := h.session()
-	if err := s.Restart(context.Background(), []string{bundle.ScopeHost}); err != nil {
+	if err := s.Restart(context.Background(), []string{wire.ScopeHost}); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.units(); got != "S99tool restart" {
@@ -680,7 +681,7 @@ func TestHoldMainThenRunStopped(t *testing.T) {
 		t.Errorf("units = %q, want S15firewall start", got)
 	}
 
-	r := bundle.StoppedRun{Scope: "tool", Unit: bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: "S50restore"}}
+	r := wire.StoppedRun{Scope: "tool", Unit: bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: "S50restore"}}
 	if err := s.RunStopped(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
@@ -698,11 +699,11 @@ func TestPaintDiff(t *testing.T) {
 }
 
 func TestPrintColors(t *testing.T) {
-	rep := &bundle.Report{Changes: []bundle.Change{
-		{Kind: bundle.Create, Path: "/a"},
-		{Kind: bundle.Remove, Path: "/b"},
-		{Kind: bundle.Adopt, Path: "/c"},
-		{Kind: bundle.Record, Path: "/d"},
+	rep := &wire.Report{Changes: []wire.Change{
+		{Kind: wire.Create, Path: "/a"},
+		{Kind: wire.Remove, Path: "/b"},
+		{Kind: wire.Adopt, Path: "/c"},
+		{Kind: wire.Record, Path: "/d"},
 	}}
 	var out bytes.Buffer
 	Print(&out, "test", nil, rep, true)
@@ -727,7 +728,7 @@ func TestApplyReboot(t *testing.T) {
 		want   error
 	}{{bundle.ExitReboot, ErrReboot}, {1, nil}} {
 		s := &Session{conn: transport.Local{}, host: "test", exe: fmt.Sprintf("exit %d;", tc.status), asRoot: func(c string) string { return c }}
-		_, err := s.Apply(context.Background(), nil, &bundle.Observed{})
+		_, err := s.Apply(context.Background(), nil, &wire.Observed{})
 		switch {
 		case tc.want != nil && !errors.Is(err, tc.want):
 			t.Errorf("exit %d: err = %v, want %v", tc.status, err, tc.want)
@@ -738,7 +739,7 @@ func TestApplyReboot(t *testing.T) {
 }
 
 func TestPrintStatusColor(t *testing.T) {
-	st := &bundle.Status{Scope: "svc", Applied: time.Unix(1, 0), Units: []bundle.UnitStatus{
+	st := &wire.Status{Scope: "svc", Applied: time.Unix(1, 0), Units: []wire.UnitStatus{
 		{Name: "svc-pod.service", Active: "active"},
 		{Name: "app.service", Active: "failed"},
 	}, Errors: []string{"boom"}}

@@ -20,12 +20,13 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
 	"github.com/pdeslaur/hl/internal/artifact"
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // Deployer plans and applies bundles.
@@ -42,8 +43,8 @@ type Deployer struct {
 
 // Materialized is a bundle with its secrets and artifacts resolved.
 type Materialized struct {
-	Resolved *bundle.Resolved
-	blobs    map[string]bundle.Blob
+	Resolved *wire.Resolved
+	blobs    map[string]wire.Blob
 	// text holds the contents of files that aren't artifacts, for diffs:
 	// redacted if they're sensitive.
 	text map[string][]byte
@@ -68,7 +69,7 @@ func (d *Deployer) Materialize(ctx context.Context, bundles []*bundle.Bundle) ([
 func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map[secrets.Ref]string) (*Materialized, error) {
 
 	m := &Materialized{
-		Resolved: &bundle.Resolved{
+		Resolved: &wire.Resolved{
 			Host:     b.Host,
 			Scope:    b.Scope,
 			Platform: b.Platform,
@@ -77,12 +78,12 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 			Dirs:     b.Dirs,
 			Units:    b.Units,
 		},
-		blobs: map[string]bundle.Blob{},
+		blobs: map[string]wire.Blob{},
 		text:  map[string][]byte{},
 	}
 	for _, f := range b.Files {
-		rf := bundle.ResolvedFile{Path: f.Path, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Trigger: f.Trigger, Sensitive: f.Sensitive()}
-		var blob bundle.Blob
+		rf := wire.ResolvedFile{Path: f.Path, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Trigger: f.Trigger, Sensitive: f.Sensitive()}
+		var blob wire.Blob
 		if f.Artifact != nil {
 			local, err := artifact.Fetch(ctx, d.HTTP, d.CacheDir, *f.Artifact)
 			if err != nil {
@@ -115,7 +116,7 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 		}
 		blob := bytesBlob(data)
 		m.blobs[blob.SHA256] = blob
-		m.Resolved.Secrets = append(m.Resolved.Secrets, bundle.ResolvedSecret{
+		m.Resolved.Secrets = append(m.Resolved.Secrets, wire.ResolvedSecret{
 			User: ps.User, Name: ps.Name, Unit: ps.Unit, SHA256: blob.SHA256, Size: blob.Size,
 		})
 	}
@@ -182,27 +183,27 @@ func render(parts []bundle.Part, values map[secrets.Ref]string) ([]byte, error) 
 	return []byte(strings.Join(out, "")), nil
 }
 
-func bytesBlob(data []byte) bundle.Blob {
+func bytesBlob(data []byte) wire.Blob {
 	h := sha256.Sum256(data)
-	return bundle.Blob{
+	return wire.Blob{
 		SHA256: hex.EncodeToString(h[:]),
 		Size:   int64(len(data)),
 		Open:   func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil },
 	}
 }
 
-func fileBlob(p string) (bundle.Blob, error) {
+func fileBlob(p string) (wire.Blob, error) {
 	f, err := os.Open(p)
 	if err != nil {
-		return bundle.Blob{}, err
+		return wire.Blob{}, err
 	}
 	defer f.Close()
 	h := sha256.New()
 	n, err := io.Copy(h, f)
 	if err != nil {
-		return bundle.Blob{}, err
+		return wire.Blob{}, err
 	}
-	return bundle.Blob{
+	return wire.Blob{
 		SHA256: hex.EncodeToString(h.Sum(nil)),
 		Size:   n,
 		Open:   func() (io.ReadCloser, error) { return os.Open(p) },
@@ -291,14 +292,14 @@ for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(e
 }
 
 // Observe runs `hl-agent manifest` once for the paths of every bundle.
-func (s *Session) Observe(ctx context.Context, ms []*Materialized) (*bundle.Observed, error) {
+func (s *Session) Observe(ctx context.Context, ms []*Materialized) (*wire.Observed, error) {
 	paths := []string{}
 	for _, m := range ms {
 		for _, f := range m.Resolved.Files {
 			paths = append(paths, f.Path)
 		}
 	}
-	var obs bundle.Observed
+	var obs wire.Observed
 	if err := s.call(ctx, "manifest", paths, &obs); err != nil {
 		return nil, err
 	}
@@ -307,14 +308,14 @@ func (s *Session) Observe(ctx context.Context, ms []*Materialized) (*bundle.Obse
 
 // Plan reports what Apply would change, without changing anything, with one
 // exchange for every bundle.
-func (s *Session) Plan(ctx context.Context, ms []*Materialized) ([]*bundle.Report, error) {
+func (s *Session) Plan(ctx context.Context, ms []*Materialized) ([]*wire.Report, error) {
 	return s.apply(ctx, ms, nil, true)
 }
 
 // Apply applies every bundle in one exchange, sending only the files whose
 // contents differ from obs, which Observe returned for the same bundles.
-func (s *Session) Apply(ctx context.Context, ms []*Materialized, obs *bundle.Observed) ([]*bundle.Report, error) {
-	var blobs []bundle.Blob
+func (s *Session) Apply(ctx context.Context, ms []*Materialized, obs *wire.Observed) ([]*wire.Report, error) {
+	var blobs []wire.Blob
 	sent := map[string]bool{}
 	for _, m := range ms {
 		for _, f := range m.Resolved.Files {
@@ -336,22 +337,22 @@ func (s *Session) Apply(ctx context.Context, ms []*Materialized, obs *bundle.Obs
 	return s.apply(ctx, ms, blobs, false)
 }
 
-func (s *Session) apply(ctx context.Context, ms []*Materialized, blobs []bundle.Blob, dryRun bool) ([]*bundle.Report, error) {
+func (s *Session) apply(ctx context.Context, ms []*Materialized, blobs []wire.Blob, dryRun bool) ([]*wire.Report, error) {
 	cmd := s.command("apply")
 	if dryRun {
 		cmd = s.command("apply", "--dry-run")
 	}
-	bundles := make([]*bundle.Resolved, len(ms))
+	bundles := make([]*wire.Resolved, len(ms))
 	for i, m := range ms {
 		bundles[i] = m.Resolved
 	}
 	pr, pw := io.Pipe()
-	go func() { pw.CloseWithError(bundle.WriteApply(pw, bundles, blobs)) }()
+	go func() { pw.CloseWithError(wire.WriteApply(pw, bundles, blobs)) }()
 	defer pr.Close()
 
 	var out bytes.Buffer
 	runErr := s.conn.Run(ctx, cmd, pr, &out, relay(ctx, s.host))
-	var reps []*bundle.Report
+	var reps []*wire.Report
 	if out.Len() > 0 {
 		if err := json.Unmarshal(out.Bytes(), &reps); err != nil {
 			return nil, fmt.Errorf("%s: decoding the reports: %w", s.host, err)
@@ -388,8 +389,8 @@ func exitStatus(err error) int {
 }
 
 // Status reports the state of the units each scope last applied.
-func (s *Session) Status(ctx context.Context, scopes []string) ([]*bundle.Status, error) {
-	var statuses []*bundle.Status
+func (s *Session) Status(ctx context.Context, scopes []string) ([]*wire.Status, error) {
+	var statuses []*wire.Status
 	if err := s.call(ctx, "status", scopes, &statuses); err != nil {
 		return nil, err
 	}
@@ -410,7 +411,7 @@ func (s *Session) Stop(ctx context.Context, scopes []string) error {
 }
 
 // RunStopped runs a unit with its scope's main units stopped.
-func (s *Session) RunStopped(ctx context.Context, r bundle.StoppedRun) error {
+func (s *Session) RunStopped(ctx context.Context, r wire.StoppedRun) error {
 	return s.call(ctx, "run-stopped", r, nil)
 }
 

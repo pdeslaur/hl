@@ -12,8 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agent/systemd"
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // fakeSystem records commands and knows a fixed set of users. Units of
@@ -158,9 +159,9 @@ func newSystemdFixture(t *testing.T) (*fixture, *fakeSystem) {
 }
 
 // svcSpec is a service user with a user unit file and a system unit file.
-func svcSpec() (*bundle.Resolved, *blobs) { return namedSvcSpec("svc") }
+func svcSpec() (*wire.Resolved, *blobs) { return namedSvcSpec("svc") }
 
-func namedSvcSpec(name string) (*bundle.Resolved, *blobs) {
+func namedSvcSpec(name string) (*wire.Resolved, *blobs) {
 	user := bundle.Manager{Init: bundle.Systemd, User: name}
 	system := bundle.Manager{Init: bundle.Systemd}
 	owner := name + ":" + name
@@ -174,7 +175,7 @@ func namedSvcSpec(name string) (*bundle.Resolved, *blobs) {
 		{"/home/" + name + "/.config/containers/systemd/" + name + "-app.container", "[Container]\n", name + "-pod.service", &user, owner},
 		{"/etc/systemd/system/network-" + name + ".service", "[Service]\n", "network-" + name + ".service", &system, fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())},
 	}
-	res := &bundle.Resolved{
+	res := &wire.Resolved{
 		Host:  "test",
 		Scope: name,
 		Users: []bundle.User{{Name: name, UID: os.Getuid(), GID: os.Getgid(), Home: "/home/" + name, Shell: "/bin/bash", Linger: true}},
@@ -186,7 +187,7 @@ func namedSvcSpec(name string) (*bundle.Resolved, *blobs) {
 	}
 	b := &blobs{}
 	for _, f := range files {
-		res.Files = append(res.Files, bundle.ResolvedFile{
+		res.Files = append(res.Files, wire.ResolvedFile{
 			Path: f.path, Owner: f.owner, Mode: 0o644, Unit: f.unit, Reloads: f.reloads,
 			SHA256: sum(f.data), Size: int64(len(f.data)),
 		})
@@ -204,7 +205,7 @@ func TestServiceFirstApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dry.Changes[0].Path != "user svc" || dry.Changes[0].Kind != bundle.Create {
+	if dry.Changes[0].Path != "user svc" || dry.Changes[0].Kind != wire.Create {
 		t.Errorf("first change = %+v, want the user's creation", dry.Changes[0])
 	}
 	if cmds := sys.take(); len(cmds) != 0 {
@@ -311,7 +312,7 @@ func TestEmptyBundleRemovesScope(t *testing.T) {
 	}
 	sys.take()
 
-	empty := &bundle.Resolved{Host: "test", Scope: "svc"}
+	empty := &wire.Resolved{Host: "test", Scope: "svc"}
 	dry, err := fx.reconcile(empty, &blobs{}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +322,7 @@ func TestEmptyBundleRemovesScope(t *testing.T) {
 		"remove /home/svc/.config/containers/systemd/svc-app.container",
 		"remove /home/svc/.config/containers/systemd/svc.pod",
 	})
-	assertEqual(t, "planned actions", dry.Actions, []bundle.Action{
+	assertEqual(t, "planned actions", dry.Actions, []wire.Action{
 		{Unit: "network-svc.service", Verb: "stop"},
 		{Unit: "network-svc.service", Verb: "disable"},
 		{Unit: "svc-pod.service", Verb: "stop"},
@@ -381,7 +382,7 @@ func TestEmptyBundleRemovesUser(t *testing.T) {
 	sys.users["svc"] = [2]int{2023, 2023}
 	sys.take()
 
-	empty := &bundle.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
+	empty := &wire.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
 	dry, err := fx.reconcile(empty, &blobs{}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -420,34 +421,34 @@ func TestEmptyBundleRemovesUser(t *testing.T) {
 func TestUserRemovalIsRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		bundles func() []*bundle.Resolved
+		bundles func() []*wire.Resolved
 		uid     int
 	}{{
 		name: "bundle isn't empty",
-		bundles: func() []*bundle.Resolved {
+		bundles: func() []*wire.Resolved {
 			res, _ := svcSpec()
 			res.RemoveUsers = []string{"svc"}
-			return []*bundle.Resolved{res}
+			return []*wire.Resolved{res}
 		},
 		uid: 2023,
 	}, {
 		name: "another bundle declares the user",
-		bundles: func() []*bundle.Resolved {
+		bundles: func() []*wire.Resolved {
 			res, _ := svcSpec()
 			res.Scope = "renamed"
-			return []*bundle.Resolved{res, {Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
+			return []*wire.Resolved{res, {Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
 		},
 		uid: 2023,
 	}, {
 		name: "user hl didn't create",
-		bundles: func() []*bundle.Resolved {
-			return []*bundle.Resolved{{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
+		bundles: func() []*wire.Resolved {
+			return []*wire.Resolved{{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
 		},
 		uid: 2023,
 	}, {
 		name: "system user",
-		bundles: func() []*bundle.Resolved {
-			return []*bundle.Resolved{{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
+		bundles: func() []*wire.Resolved {
+			return []*wire.Resolved{{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}}
 		},
 		uid: 100,
 	}} {
@@ -484,7 +485,7 @@ func TestFailedUserRemovalOfOldManifestIsRetried(t *testing.T) {
 	sys.fail["userdel -r svc"] = true
 	sys.take()
 
-	empty := &bundle.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
+	empty := &wire.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
 	if _, err := fx.reconcile(empty, &blobs{}, false); err == nil {
 		t.Fatal("removal succeeded despite userdel failing")
 	}
@@ -525,7 +526,7 @@ func TestUserOwningAnotherScopesFileIsKept(t *testing.T) {
 	sys.users["svc"] = [2]int{2023, 2023}
 	sys.take()
 
-	empty := &bundle.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
+	empty := &wire.Resolved{Host: "test", Scope: "svc", RemoveUsers: []string{"svc"}}
 	if _, err := fx.reconcile(empty, &blobs{}, false); err == nil || !strings.Contains(err.Error(), "managed by renamed") {
 		t.Fatalf("err = %v, want a refusal naming the other scope", err)
 	}
@@ -545,8 +546,8 @@ func TestUserWithOtherUID(t *testing.T) {
 }
 
 // withSecret adds a podman secret restarting the pod to a service bundle.
-func withSecret(res *bundle.Resolved, b *blobs, value string) {
-	res.Secrets = []bundle.ResolvedSecret{{
+func withSecret(res *wire.Resolved, b *blobs, value string) {
+	res.Secrets = []wire.ResolvedSecret{{
 		User: "svc", Name: "svc-oidc", Unit: "svc-pod.service", SHA256: sum(value), Size: int64(len(value)),
 	}}
 	b.entries = append(b.entries, [2]string{sum(value), value})
@@ -580,7 +581,7 @@ func TestPodmanSecret(t *testing.T) {
 			t.Errorf("recreated an unchanged secret: %s", c)
 		}
 	}
-	if !slices.Contains(rep.Actions, bundle.Action{Unit: "svc-pod.service", Verb: "start"}) {
+	if !slices.Contains(rep.Actions, wire.Action{Unit: "svc-pod.service", Verb: "start"}) {
 		t.Errorf("actions = %v, want the pod started", rep.Actions)
 	}
 
@@ -593,7 +594,7 @@ func TestPodmanSecret(t *testing.T) {
 	}
 	assertEqual(t, "changes", changes(rep), []string{"update podman secret svc/svc-oidc"})
 	assertEqual(t, "value", sys.values["svc/svc-oidc"], "n3w")
-	if !slices.Contains(rep.Actions, bundle.Action{Unit: "svc-pod.service", Verb: "restart"}) {
+	if !slices.Contains(rep.Actions, wire.Action{Unit: "svc-pod.service", Verb: "restart"}) {
 		t.Errorf("actions = %v, want the pod restarted", rep.Actions)
 	}
 }
@@ -670,7 +671,7 @@ func TestTrigger(t *testing.T) {
 	profile := "/config/ rw,\n"
 	owner := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 	for _, p := range []string{"/etc/apparmor.d/local/svc", "/etc/apparmor.d/local/svc2"} {
-		res.Files = append(res.Files, bundle.ResolvedFile{
+		res.Files = append(res.Files, wire.ResolvedFile{
 			Path: p, Owner: owner, Mode: 0o644, Unit: "svc-pod.service",
 			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/svc"},
 			SHA256:  sum(profile), Size: int64(len(profile)),

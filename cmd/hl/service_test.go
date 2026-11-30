@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func TestLogsCommand(t *testing.T) {
@@ -62,7 +62,7 @@ func TestRemovalHosts(t *testing.T) {
 			t.Errorf("removalHosts(%q) = %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	for _, name := range []string{"pi01", bundle.ScopeHost} {
+	for _, name := range []string{"pi01", wire.ScopeHost} {
 		if _, err := removalHosts(s, name); err == nil {
 			t.Errorf("removalHosts(%q) succeeded", name)
 		}
@@ -88,12 +88,12 @@ func TestSnapshotRE(t *testing.T) {
 
 func TestMovedServices(t *testing.T) {
 	applied := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	if err := movedServices(map[string][]*bundle.Status{
+	if err := movedServices(map[string][]*wire.Status{
 		"pi01": {{Scope: "site"}, {Scope: "media"}},
 	}); err != nil {
 		t.Errorf("never applied elsewhere: %v", err)
 	}
-	err := movedServices(map[string][]*bundle.Status{
+	err := movedServices(map[string][]*wire.Status{
 		"pi01": {{Scope: "site", Applied: applied}, {Scope: "media"}},
 		"pi03": {{Scope: "site"}, {Scope: "media", Applied: applied}},
 	})

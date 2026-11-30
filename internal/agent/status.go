@@ -5,25 +5,26 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // Status reports the state of the units each scope last applied, as the
 // manifest records them, in the order of scopes. A scope never applied has
 // none. A manager failing to report is recorded in its scope's status.
-func (a *Agent) Status(ctx context.Context, scopes []string) ([]*bundle.Status, error) {
+func (a *Agent) Status(ctx context.Context, scopes []string) ([]*wire.Status, error) {
 	m, err := a.Manifest()
 	if err != nil {
 		return nil, err
 	}
 	if m == nil {
-		m = &bundle.Manifest{}
+		m = &wire.Manifest{}
 	}
 
-	statuses := make([]*bundle.Status, len(scopes))
+	statuses := make([]*wire.Status, len(scopes))
 	var wg sync.WaitGroup
 	for i, scope := range scopes {
-		st := &bundle.Status{Scope: scope, Applied: m.Scopes[scope]}
+		st := &wire.Status{Scope: scope, Applied: m.Scopes[scope]}
 		statuses[i] = st
 
 		// Each manager is asked once, for its units in manifest order.
@@ -54,7 +55,7 @@ func (a *Agent) Status(ctx context.Context, scopes []string) ([]*bundle.Status, 
 	return statuses, nil
 }
 
-func (a *Agent) managerStatus(ctx context.Context, m bundle.Manager, units []string) ([]bundle.UnitStatus, error) {
+func (a *Agent) managerStatus(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
 	d, err := a.driver(m.Init)
 	if err != nil {
 		return nil, err

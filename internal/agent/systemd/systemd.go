@@ -10,7 +10,8 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // Driver runs systemctl through Exec, and through Output when it needs
@@ -59,7 +60,7 @@ func (d Driver) Reload(ctx context.Context, m bundle.Manager) error {
 // Status reports the state of units in manager m. A user manager runs only
 // its service's units, so its other failed units are reported too, marked
 // undeclared: quadlet generates container units no bundle declares.
-func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([]bundle.UnitStatus, error) {
+func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
 	names := slices.Clone(units)
 	declared := map[string]bool{}
 	for _, u := range units {
@@ -90,14 +91,14 @@ func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([
 	if len(blocks) != len(names) {
 		return nil, fmt.Errorf("systemctl show: %d blocks for %d units", len(blocks), len(names))
 	}
-	statuses := make([]bundle.UnitStatus, len(names))
+	statuses := make([]wire.UnitStatus, len(names))
 	for i, block := range blocks {
 		props := map[string]string{}
 		for line := range strings.Lines(block) {
 			k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
 			props[k] = v
 		}
-		statuses[i] = bundle.UnitStatus{
+		statuses[i] = wire.UnitStatus{
 			Name:       names[i],
 			Manager:    m,
 			Active:     props["ActiveState"],

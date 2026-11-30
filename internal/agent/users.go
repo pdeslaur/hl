@@ -14,7 +14,7 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // lingerDir holds one file per user whose systemd manager starts at boot.
@@ -73,7 +73,7 @@ const minRemovableUID = 1000
 // it for the scope, or, in manifests written before users were recorded, the
 // scope's files are the user's. It refuses system users, and users owning a
 // file another scope manages.
-func (a *Agent) planUserRemoval(name, scope string, m *bundle.Manifest) (op userRemoval, ok bool, err error) {
+func (a *Agent) planUserRemoval(name, scope string, m *wire.Manifest) (op userRemoval, ok bool, err error) {
 	uid, _, ok, err := a.System.LookupUser(name)
 	if err != nil || !ok {
 		return op, false, err
@@ -82,7 +82,7 @@ func (a *Agent) planUserRemoval(name, scope string, m *bundle.Manifest) (op user
 		return op, false, fmt.Errorf("user %s has uid %d: refusing to remove a system user", name, uid)
 	}
 	if m == nil {
-		m = &bundle.Manifest{}
+		m = &wire.Manifest{}
 	}
 	created := m.Users[name] == scope
 	for path, f := range m.Files {

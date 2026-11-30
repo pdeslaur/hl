@@ -12,10 +12,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/compile"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/wire"
 	"github.com/pdeslaur/hl/modules/backup"
 )
 
@@ -136,7 +137,7 @@ func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, f
 				if dryRun {
 					fmt.Fprintf(out, "%s on %s: would stop and back up\n", name, h)
 				} else {
-					r := bundle.StoppedRun{Scope: name, Unit: backup.BackupUnit(name), KeepStopped: true}
+					r := wire.StoppedRun{Scope: name, Unit: backup.BackupUnit(name), KeepStopped: true}
 					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}
@@ -170,7 +171,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 				fmt.Fprintf(out, "%s on %s: would restore latest and start\n", name, h)
 				return nil
 			}
-			r := bundle.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, "latest")}
+			r := wire.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, "latest")}
 			if err := sess.RunStopped(ctx, r); err != nil {
 				return err
 			}
@@ -208,7 +209,7 @@ func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *dep
 	host := ms[0].Resolved.Host
 	var services []string
 	for _, m := range ms {
-		if m.Resolved.Scope != bundle.ScopeHost {
+		if m.Resolved.Scope != wire.ScopeHost {
 			services = append(services, m.Resolved.Scope)
 		}
 	}
@@ -230,7 +231,7 @@ func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *dep
 	}
 
 	others := otherServiceHosts(s, host)
-	found := make([][]*bundle.Status, len(others))
+	found := make([][]*wire.Status, len(others))
 	errs := make([]error, len(others))
 	d := deployer(cfg)
 	var wg sync.WaitGroup
@@ -249,7 +250,7 @@ func checkNotElsewhere(ctx context.Context, cfg *config, s *spec.Spec, sess *dep
 			return fmt.Errorf("checking whether %s already run on %s: %w", strings.Join(fresh, ", "), others[i], err)
 		}
 	}
-	elsewhere := map[string][]*bundle.Status{}
+	elsewhere := map[string][]*wire.Status{}
 	for i, h := range others {
 		elsewhere[h] = found[i]
 	}
@@ -273,7 +274,7 @@ func otherServiceHosts(s *spec.Spec, host string) []string {
 
 // movedServices fails for each service another host has applied, given each
 // host's status of the services.
-func movedServices(elsewhere map[string][]*bundle.Status) error {
+func movedServices(elsewhere map[string][]*wire.Status) error {
 	var errs []string
 	for _, h := range slices.Sorted(maps.Keys(elsewhere)) {
 		for _, st := range elsewhere[h] {

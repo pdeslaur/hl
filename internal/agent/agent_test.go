@@ -13,8 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agent/initd"
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 var owner = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
@@ -116,12 +117,12 @@ func (fx *fixture) baseSpec() spec {
 	}
 }
 
-func (s spec) resolved() *bundle.Resolved {
+func (s spec) resolved() *wire.Resolved {
 	scope := s.scope
 	if scope == "" {
-		scope = bundle.ScopeHost
+		scope = wire.ScopeHost
 	}
-	r := &bundle.Resolved{Host: "test", Scope: scope, Dirs: s.dirs, Units: s.units}
+	r := &wire.Resolved{Host: "test", Scope: scope, Dirs: s.dirs, Units: s.units}
 	paths := make([]string, 0, len(s.files))
 	for p := range s.files {
 		paths = append(paths, p)
@@ -129,7 +130,7 @@ func (s spec) resolved() *bundle.Resolved {
 	slices.Sort(paths)
 	for _, p := range paths {
 		f := s.files[p]
-		r.Files = append(r.Files, bundle.ResolvedFile{
+		r.Files = append(r.Files, wire.ResolvedFile{
 			Path: p, Owner: owner, Mode: f.mode, Unit: f.unit,
 			SHA256: sum(f.data), Size: int64(len(f.data)), Sensitive: f.sensitive,
 		})
@@ -159,15 +160,15 @@ func (s spec) blobs() *blobs {
 }
 
 // reconcile applies one bundle.
-func (fx *fixture) reconcile(res *bundle.Resolved, b Blobs, dryRun bool) (*bundle.Report, error) {
-	reps, err := fx.agent.Reconcile(context.Background(), []*bundle.Resolved{res}, b, dryRun)
+func (fx *fixture) reconcile(res *wire.Resolved, b Blobs, dryRun bool) (*wire.Report, error) {
+	reps, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{res}, b, dryRun)
 	if len(reps) == 0 {
 		return nil, err
 	}
 	return reps[0], err
 }
 
-func (fx *fixture) apply(s spec, dryRun bool) *bundle.Report {
+func (fx *fixture) apply(s spec, dryRun bool) *wire.Report {
 	fx.t.Helper()
 	rep, err := fx.reconcile(s.resolved(), s.blobs(), dryRun)
 	if err != nil {
@@ -176,7 +177,7 @@ func (fx *fixture) apply(s spec, dryRun bool) *bundle.Report {
 	return rep
 }
 
-func changes(r *bundle.Report) []string {
+func changes(r *wire.Report) []string {
 	var out []string
 	for _, c := range r.Changes {
 		s := string(c.Kind) + " " + c.Path
@@ -254,7 +255,7 @@ func TestAdoptExistingFiles(t *testing.T) {
 
 	rep := fx.apply(s, false)
 	for _, c := range rep.Changes {
-		if c.Kind != bundle.Adopt {
+		if c.Kind != wire.Adopt {
 			t.Errorf("change %+v, want only adopts", c)
 		}
 	}
@@ -312,7 +313,7 @@ func TestDriftAndRestore(t *testing.T) {
 			}
 		}
 	}
-	assertEqual(t, "actions", rep.Actions, []bundle.Action{{Unit: "S99tool", Verb: "restart"}, {Unit: "S15firewall", Verb: "start"}})
+	assertEqual(t, "actions", rep.Actions, []wire.Action{{Unit: "S99tool", Verb: "restart"}, {Unit: "S15firewall", Verb: "start"}})
 
 	fx.apply(s, false)
 	assertEqual(t, "units", fx.units(), []string{"S99tool restart", "S15firewall start"})
@@ -481,17 +482,17 @@ func TestWireRoundTrip(t *testing.T) {
 	fx := newFixture(t)
 	s := fx.baseSpec()
 	var buf bytes.Buffer
-	var bl []bundle.Blob
+	var bl []wire.Blob
 	for _, f := range s.files {
 		data := f.data
-		bl = append(bl, bundle.Blob{SHA256: sum(data), Size: int64(len(data)), Open: func() (io.ReadCloser, error) {
+		bl = append(bl, wire.Blob{SHA256: sum(data), Size: int64(len(data)), Open: func() (io.ReadCloser, error) {
 			return io.NopCloser(strings.NewReader(data)), nil
 		}})
 	}
-	if err := bundle.WriteApply(&buf, []*bundle.Resolved{s.resolved()}, bl); err != nil {
+	if err := wire.WriteApply(&buf, []*wire.Resolved{s.resolved()}, bl); err != nil {
 		t.Fatal(err)
 	}
-	bundles, r, err := bundle.ReadApply(&buf)
+	bundles, r, err := wire.ReadApply(&buf)
 	if err != nil {
 		t.Fatal(err)
 	}

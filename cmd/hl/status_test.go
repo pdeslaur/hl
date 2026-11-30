@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func statusSpec() *spec.Spec {
@@ -44,7 +44,7 @@ func TestHostScopes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][]string{"pi01": {bundle.ScopeHost, "media", "site"}}
+	want := map[string][]string{"pi01": {wire.ScopeHost, "media", "site"}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("hostScopes = %v, want %v", got, want)
 	}

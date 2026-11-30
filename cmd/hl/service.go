@@ -13,11 +13,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/compile"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/transport"
+	"github.com/pdeslaur/hl/internal/wire"
 	"github.com/pdeslaur/hl/modules/backup"
 )
 
@@ -71,7 +72,7 @@ too. Backups and NAS-backed paths stay.`,
 					mu.Unlock()
 
 					if !dryRun {
-						var obs *bundle.Observed
+						var obs *wire.Observed
 						if obs, err = sess.Observe(ctx, ms); err != nil {
 							return err
 						}
@@ -114,14 +115,14 @@ func removal(ctx context.Context, d *deploy.Deployer, s *spec.Spec, host, name s
 }
 
 // changes reports whether applying would change anything.
-func changes(rep *bundle.Report) bool {
+func changes(rep *wire.Report) bool {
 	return len(rep.Changes) > 0 || len(rep.Actions) > 0
 }
 
 // removalHosts returns the hosts to remove a service from: every host but
 // the one the spec places it on. The service may have left the spec.
 func removalHosts(s *spec.Spec, name string) ([]string, error) {
-	if _, ok := s.Hosts[name]; ok || name == bundle.ScopeHost {
+	if _, ok := s.Hosts[name]; ok || name == wire.ScopeHost {
 		return nil, fmt.Errorf("%q is a host, not a service", name)
 	}
 	keep := compile.HostOf(s, name)
@@ -168,7 +169,7 @@ reported as the scheduled backups' are.`,
 			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
 					for _, name := range targets[h] {
-						r := bundle.StoppedRun{Scope: name, Unit: backup.BackupUnit(name)}
+						r := wire.StoppedRun{Scope: name, Unit: backup.BackupUnit(name)}
 						if err := sess.RunStopped(ctx, r); err != nil {
 							return err
 						}
@@ -233,7 +234,7 @@ the last two on every apply.`,
 					if err := planOrApply(ctx, sess, ms, out, false); err != nil {
 						return err
 					}
-					r := bundle.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, snapshot)}
+					r := wire.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, snapshot)}
 					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}

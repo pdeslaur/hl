@@ -8,8 +8,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/internal/wire"
 	"github.com/pdeslaur/hl/modules"
 	// The modules hl ships, which register themselves.
 	_ "github.com/pdeslaur/hl/modules/standard"
@@ -38,7 +39,7 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	}
 	ms = append(ms, ps...)
 
-	b := &bundle.Bundle{Host: name, Scope: bundle.ScopeHost, Platform: h.Platform}
+	b := &bundle.Bundle{Host: name, Scope: wire.ScopeHost, Platform: h.Platform}
 	owners := map[string]string{}
 	for _, in := range ms {
 		inst, m := in.name, in.module

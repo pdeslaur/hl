@@ -593,6 +593,7 @@ pod/                  a service's pod, rendered as quadlets
 cmd/hl/               CLI (cobra)
 cmd/hl-agent/         on-host agent (stdlib flag)
 schema/               framework CUE schema
+bundle/               Bundle, File, Unit, Platform: what modules build (stdlib only)
 modules/              Module, Builder, Facet, Concept, Register, Decode
 modules/standard/     the modules hl ships, and the Go/CUE option test
 modules/service/      the core service, and podman and netns, which every service host gets
@@ -604,7 +605,7 @@ bastions/registry/    every bastion provider, and the Go/CUE option test
 bastions/<provider>/  one provider: Go, CUE definition
 internal/spec/        spec structs, CUE loading and validation
 internal/compile/     host → bundles by rendering its instances; golden snapshots
-internal/bundle/      Bundle, Resolved, Manifest, Report, tar encoding (stdlib only)
+internal/wire/        the agent protocol: Resolved, Manifest, Report, tar encoding (stdlib only)
 internal/agent/       reconcile, users; initd and systemd drivers
 internal/agentbin/    embedded agent builds
 internal/transport/   SSH and local command execution

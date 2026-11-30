@@ -24,7 +24,8 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // maxDiff bounds the size of the old contents returned for a diff.
@@ -35,7 +36,7 @@ const maxDiff = 64 << 10
 type Driver interface {
 	Run(ctx context.Context, u bundle.Unit, verb string) error
 	Reload(ctx context.Context, m bundle.Manager) error
-	Status(ctx context.Context, m bundle.Manager, units []string) ([]bundle.UnitStatus, error)
+	Status(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error)
 }
 
 // System looks up and changes what lives outside the filesystem.
@@ -93,7 +94,7 @@ func (a *Agent) lock() (func(), error) {
 }
 
 // Manifest returns the last applied manifest, or nil before the first apply.
-func (a *Agent) Manifest() (*bundle.Manifest, error) {
+func (a *Agent) Manifest() (*wire.Manifest, error) {
 	b, err := os.ReadFile(a.manifestPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -101,17 +102,17 @@ func (a *Agent) Manifest() (*bundle.Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	var m bundle.Manifest
+	var m wire.Manifest
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("%s: %w", a.manifestPath(), err)
 	}
-	if m.Version != bundle.ManifestVersion {
-		return nil, fmt.Errorf("%s: version %d, want %d", a.manifestPath(), m.Version, bundle.ManifestVersion)
+	if m.Version != wire.ManifestVersion {
+		return nil, fmt.Errorf("%s: version %d, want %d", a.manifestPath(), m.Version, wire.ManifestVersion)
 	}
 	return &m, nil
 }
 
-func (a *Agent) writeManifest(m *bundle.Manifest) error {
+func (a *Agent) writeManifest(m *wire.Manifest) error {
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
@@ -124,7 +125,7 @@ func (a *Agent) writeManifest(m *bundle.Manifest) error {
 }
 
 // Observe returns the manifest and the state on disk of its paths and paths.
-func (a *Agent) Observe(ctx context.Context, paths []string) (*bundle.Observed, error) {
+func (a *Agent) Observe(ctx context.Context, paths []string) (*wire.Observed, error) {
 	m, err := a.Manifest()
 	if err != nil {
 		return nil, err
@@ -135,7 +136,7 @@ func (a *Agent) Observe(ctx context.Context, paths []string) (*bundle.Observed, 
 			all = append(all, p)
 		}
 	}
-	obs := &bundle.Observed{Manifest: m, Files: map[string]bundle.FileState{}}
+	obs := &wire.Observed{Manifest: m, Files: map[string]wire.FileState{}}
 	for _, p := range all {
 		if _, ok := obs.Files[p]; ok {
 			continue
@@ -151,7 +152,7 @@ func (a *Agent) Observe(ctx context.Context, paths []string) (*bundle.Observed, 
 
 // diskState is a path as found on disk, with numeric ownership.
 type diskState struct {
-	bundle.FileState
+	wire.FileState
 	uid, gid int
 }
 
@@ -196,7 +197,7 @@ func hashFile(d dirFS, rel string) (string, error) {
 
 // fileOp is what an apply does to one file of the bundle.
 type fileOp struct {
-	file  bundle.ResolvedFile
+	file  wire.ResolvedFile
 	uid   int
 	gid   int
 	write bool // contents differ: write from a blob
@@ -229,7 +230,7 @@ type unitAction struct {
 }
 
 type plan struct {
-	report         bundle.Report
+	report         wire.Report
 	packages       []string
 	users          []userOp
 	userRemovals   []userRemoval
@@ -247,9 +248,9 @@ type plan struct {
 // plan compares one bundle with the host. claimed holds what every bundle of
 // the exchange declares, so a file or unit moving to another scope isn't
 // removed by the scope it left.
-func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manifest, claimed claims) (*plan, error) {
-	p := &plan{report: bundle.Report{Scope: res.Scope}, reloads: map[bundle.Manager]bool{}}
-	change := func(c bundle.Change) { p.report.Changes = append(p.report.Changes, c) }
+func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, claimed claims) (*plan, error) {
+	p := &plan{report: wire.Report{Scope: res.Scope}, reloads: map[bundle.Manager]bool{}}
+	change := func(c wire.Change) { p.report.Changes = append(p.report.Changes, c) }
 
 	for _, u := range res.Users {
 		op := userOp{user: u}
@@ -259,7 +260,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			return nil, fmt.Errorf("user %s: %w", u.Name, err)
 		case !ok:
 			op.create = true
-			change(bundle.Change{Kind: bundle.Create, Path: "user " + u.Name, Reason: fmt.Sprintf("uid %d", u.UID)})
+			change(wire.Change{Kind: wire.Create, Path: "user " + u.Name, Reason: fmt.Sprintf("uid %d", u.UID)})
 		case uid != u.UID || gid != u.GID:
 			return nil, fmt.Errorf("user %s exists with uid %d and gid %d, want %d and %d", u.Name, uid, gid, u.UID, u.GID)
 		}
@@ -267,7 +268,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			if _, err := os.Stat(a.path(filepath.Join(lingerDir, u.Name))); errors.Is(err, fs.ErrNotExist) {
 				op.linger = true
 				if !op.create {
-					change(bundle.Change{Kind: bundle.Update, Path: "user " + u.Name, Reason: "enable lingering"})
+					change(wire.Change{Kind: wire.Update, Path: "user " + u.Name, Reason: "enable lingering"})
 				}
 			}
 		}
@@ -290,9 +291,9 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		switch {
 		case !st.Exists:
 			op.create = true
-			change(bundle.Change{Kind: bundle.Create, Path: d.Path, Reason: "directory"})
+			change(wire.Change{Kind: wire.Create, Path: d.Path, Reason: "directory"})
 		case st.Mode.Perm() != d.Mode.Perm() || st.uid != uid || st.gid != gid:
-			change(bundle.Change{Kind: bundle.Update, Path: d.Path, Reason: attrsReason(st, d.Owner, uid, gid, d.Mode)})
+			change(wire.Change{Kind: wire.Update, Path: d.Path, Reason: attrsReason(st, d.Owner, uid, gid, d.Mode)})
 		default:
 			continue
 		}
@@ -309,20 +310,20 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		if err != nil {
 			return nil, err
 		}
-		prev, managed := bundle.ManifestFile{}, false
+		prev, managed := wire.ManifestFile{}, false
 		if m != nil {
 			prev, managed = m.Files[f.Path]
 		}
 
 		op := fileOp{file: f, uid: uid, gid: gid}
-		c := bundle.Change{Path: f.Path}
+		c := wire.Change{Path: f.Path}
 		switch {
 		case !st.Exists && managed:
-			op.write, c.Kind, c.Reason = true, bundle.Restore, "missing"
+			op.write, c.Kind, c.Reason = true, wire.Restore, "missing"
 		case !st.Exists:
-			op.write, c.Kind = true, bundle.Create
+			op.write, c.Kind = true, wire.Create
 		case st.SHA256 != f.SHA256:
-			op.write, c.Kind, c.Reason = true, bundle.Update, "content"
+			op.write, c.Kind, c.Reason = true, wire.Update, "content"
 			if managed && st.SHA256 != prev.SHA256 {
 				c.Reason = "content, modified on host"
 			}
@@ -334,11 +335,11 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 				c.Old = []byte(prev.Redacted)
 			}
 		case st.Mode.Perm() != f.Mode.Perm() || st.uid != uid || st.gid != gid:
-			op.attrs, c.Kind, c.Reason = true, bundle.Update, attrsReason(st, f.Owner, uid, gid, f.Mode)
+			op.attrs, c.Kind, c.Reason = true, wire.Update, attrsReason(st, f.Owner, uid, gid, f.Mode)
 		case !managed || prev.Scope != res.Scope:
-			c.Kind = bundle.Adopt
+			c.Kind = wire.Adopt
 		case !sameEntry(prev, manifestFile(f, res.Scope)):
-			c.Kind = bundle.Record
+			c.Kind = wire.Record
 		default:
 			continue
 		}
@@ -369,7 +370,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		if write == "" {
 			continue
 		}
-		change(bundle.Change{Kind: write, Path: "podman secret " + s.User + "/" + s.Name})
+		change(wire.Change{Kind: write, Path: "podman secret " + s.User + "/" + s.Name})
 		p.secrets = append(p.secrets, op)
 		if s.Unit != "" {
 			changedUnits[s.Unit] = true
@@ -393,8 +394,8 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			return nil, err
 		}
 		for _, name := range stale {
-			change(bundle.Change{Kind: bundle.Remove, Path: "podman secret " + u.Name + "/" + name})
-			p.secretRemovals = append(p.secretRemovals, secretOp{secret: bundle.ResolvedSecret{User: u.Name, Name: name}, user: u})
+			change(wire.Change{Kind: wire.Remove, Path: "podman secret " + u.Name + "/" + name})
+			p.secretRemovals = append(p.secretRemovals, secretOp{secret: wire.ResolvedSecret{User: u.Name, Name: name}, user: u})
 		}
 	}
 
@@ -402,9 +403,9 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		for _, u := range m.Units {
 			if u.Scope == res.Scope && !claimed.units[unitKey(u.Unit)] {
 				p.stops = append(p.stops, u.Unit)
-				p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: "stop"})
+				p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "stop"})
 				if u.Enable {
-					p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: "disable"})
+					p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "disable"})
 				}
 			}
 		}
@@ -417,7 +418,7 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		sort.Strings(gone)
 		for _, path := range gone {
 			p.removals = append(p.removals, path)
-			change(bundle.Change{Kind: bundle.Remove, Path: path})
+			change(wire.Change{Kind: wire.Remove, Path: path})
 			if r := m.Files[path].Reloads; r != nil {
 				p.reloads[*r] = true
 			}
@@ -431,12 +432,12 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 		}
 		if ok {
 			p.userRemovals = append(p.userRemovals, op)
-			change(bundle.Change{Kind: bundle.Remove, Path: "user " + name, Reason: fmt.Sprintf("uid %d, with its home", op.uid)})
+			change(wire.Change{Kind: wire.Remove, Path: "user " + name, Reason: fmt.Sprintf("uid %d, with its home", op.uid)})
 		}
 	}
 
 	for _, t := range p.triggers {
-		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: strings.Join(t, " "), Verb: "run"})
+		p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(t, " "), Verb: "run"})
 	}
 	for _, u := range res.Units {
 		if (u.Main || u.PartOf != "") && res.HoldMain {
@@ -451,18 +452,18 @@ func (a *Agent) plan(ctx context.Context, res *bundle.Resolved, m *bundle.Manife
 			continue
 		}
 		p.actions = append(p.actions, unitAction{u, verb})
-		p.report.Actions = append(p.report.Actions, bundle.Action{Unit: u.Name, Verb: verb})
+		p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: verb})
 	}
 	return p, nil
 }
 
-func manifestFile(f bundle.ResolvedFile, scope string) bundle.ManifestFile {
-	return bundle.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope, Redacted: f.Redacted}
+func manifestFile(f wire.ResolvedFile, scope string) wire.ManifestFile {
+	return wire.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope, Redacted: f.Redacted}
 }
 
 // sameEntry compares manifest entries by value, but not their redacted
 // contents: the next apply records them, without adopting every sensitive file.
-func sameEntry(a, b bundle.ManifestFile) bool {
+func sameEntry(a, b wire.ManifestFile) bool {
 	a.Redacted, b.Redacted = "", ""
 	ra, rb := a.Reloads, b.Reloads
 	a.Reloads, b.Reloads = nil, nil
@@ -532,7 +533,7 @@ func unitKey(u bundle.Unit) string {
 
 // claim checks that no two bundles share a scope, a user or a path, and
 // returns what they declare.
-func claim(bundles []*bundle.Resolved) (claims, error) {
+func claim(bundles []*wire.Resolved) (claims, error) {
 	c := claims{files: map[string]bool{}, units: map[string]bool{}}
 	scopes := map[string]bool{}
 	users := map[string]string{}
@@ -578,7 +579,7 @@ func claim(bundles []*bundle.Resolved) (claims, error) {
 // reloaded once, then the host layer's units run, then every service's
 // concurrently. With dryRun, it only reports what it would do and reads no
 // blobs.
-func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs Blobs, dryRun bool) ([]*bundle.Report, error) {
+func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs Blobs, dryRun bool) ([]*wire.Report, error) {
 	c, err := claim(bundles)
 	if err != nil {
 		return nil, err
@@ -594,7 +595,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 		return nil, err
 	}
 	plans := make([]*plan, len(bundles))
-	reports := make([]*bundle.Report, len(bundles))
+	reports := make([]*wire.Report, len(bundles))
 	for i, res := range bundles {
 		p, err := a.plan(ctx, res, m, c)
 		if err != nil {
@@ -779,13 +780,13 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*bundle.Resolved, blobs
 	// service's in order.
 	unitErrs := make([]error, len(plans))
 	for i, p := range plans {
-		if p.report.Scope == bundle.ScopeHost {
+		if p.report.Scope == wire.ScopeHost {
 			unitErrs[i] = a.runUnits(ctx, p)
 		}
 	}
 	var wg sync.WaitGroup
 	for i, p := range plans {
-		if p.report.Scope != bundle.ScopeHost {
+		if p.report.Scope != wire.ScopeHost {
 			wg.Go(func() { unitErrs[i] = a.runUnits(ctx, p) })
 		}
 	}
@@ -848,12 +849,12 @@ func (a *Agent) run(ctx context.Context, u bundle.Unit, verb string) error {
 // nextManifest replaces the entries of each bundle's scope with the bundle's
 // and keeps every other scope's. An empty bundle's scope is forgotten, but
 // not its users: they're recorded until they're removed.
-func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) *bundle.Manifest {
-	m := &bundle.Manifest{
-		Version:     bundle.ManifestVersion,
+func (a *Agent) nextManifest(prev *wire.Manifest, bundles []*wire.Resolved) *wire.Manifest {
+	m := &wire.Manifest{
+		Version:     wire.ManifestVersion,
 		AgentSHA256: a.SHA256,
 		Applied:     time.Now().UTC(),
-		Files:       map[string]bundle.ManifestFile{},
+		Files:       map[string]wire.ManifestFile{},
 		Scopes:      map[string]time.Time{},
 		Users:       map[string]string{},
 	}
@@ -880,7 +881,7 @@ func (a *Agent) nextManifest(prev *bundle.Manifest, bundles []*bundle.Resolved) 
 			m.Files[f.Path] = manifestFile(f, res.Scope)
 		}
 		for _, u := range res.Units {
-			m.Units = append(m.Units, bundle.ManifestUnit{Unit: u, Scope: res.Scope})
+			m.Units = append(m.Units, wire.ManifestUnit{Unit: u, Scope: res.Scope})
 		}
 		for _, u := range res.Users {
 			m.Users[u.Name] = res.Scope

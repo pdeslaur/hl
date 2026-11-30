@@ -4,7 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func TestStatus(t *testing.T) {
@@ -13,7 +14,7 @@ func TestStatus(t *testing.T) {
 	// The firewall's rules are gone: its status fails.
 	fx.write("/etc/init.d/S15firewall", "#!/bin/sh\n[ \"$1\" != status ]\n", 0o755)
 
-	statuses, err := fx.agent.Status(context.Background(), []string{bundle.ScopeHost, "svc"})
+	statuses, err := fx.agent.Status(context.Background(), []string{wire.ScopeHost, "svc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,20 +23,20 @@ func TestStatus(t *testing.T) {
 		t.Error("host: applied is zero")
 	}
 	initd := bundle.Manager{Init: bundle.InitD}
-	assertEqual(t, "host units", host.Units, []bundle.UnitStatus{
+	assertEqual(t, "host units", host.Units, []wire.UnitStatus{
 		{Name: "S99tool", Manager: initd, Active: "active"},
 		{Name: "S15firewall", Manager: initd, Active: "inactive"},
 	})
-	assertEqual(t, "svc", *svc, bundle.Status{Scope: "svc"})
+	assertEqual(t, "svc", *svc, wire.Status{Scope: "svc"})
 }
 
 func TestStatusBeforeFirstApply(t *testing.T) {
 	fx := newFixture(t)
-	statuses, err := fx.agent.Status(context.Background(), []string{bundle.ScopeHost})
+	statuses, err := fx.agent.Status(context.Background(), []string{wire.ScopeHost})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertEqual(t, "host", *statuses[0], bundle.Status{Scope: bundle.ScopeHost})
+	assertEqual(t, "host", *statuses[0], wire.Status{Scope: wire.ScopeHost})
 }
 
 func TestStatusRecordsManagerErrors(t *testing.T) {
@@ -43,7 +44,7 @@ func TestStatusRecordsManagerErrors(t *testing.T) {
 	fx.apply(fx.baseSpec(), false)
 	delete(fx.agent.Drivers, bundle.InitD)
 
-	statuses, err := fx.agent.Status(context.Background(), []string{bundle.ScopeHost})
+	statuses, err := fx.agent.Status(context.Background(), []string{wire.ScopeHost})
 	if err != nil {
 		t.Fatal(err)
 	}

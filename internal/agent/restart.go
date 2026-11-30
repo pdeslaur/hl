@@ -7,7 +7,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // Restart restarts the main units each scope last applied, as the manifest
@@ -35,7 +36,7 @@ func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) erro
 		return err
 	}
 	if m == nil {
-		m = &bundle.Manifest{}
+		m = &wire.Manifest{}
 	}
 
 	mains := make([][]bundle.Unit, len(scopes))

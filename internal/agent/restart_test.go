@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 func TestRestartRestartsMainUnits(t *testing.T) {
@@ -15,7 +15,7 @@ func TestRestartRestartsMainUnits(t *testing.T) {
 	fx.apply(s, false)
 	fx.units()
 
-	if err := fx.agent.Restart(context.Background(), []string{bundle.ScopeHost}); err != nil {
+	if err := fx.agent.Restart(context.Background(), []string{wire.ScopeHost}); err != nil {
 		t.Fatal(err)
 	}
 	assertEqual(t, "units", fx.units(), []string{"S99tool restart"})
@@ -28,7 +28,7 @@ func TestRestartWithoutMainUnitRestartsNothing(t *testing.T) {
 	fx.apply(s, false)
 	fx.units()
 
-	err := fx.agent.Restart(context.Background(), []string{bundle.ScopeHost, "svc"})
+	err := fx.agent.Restart(context.Background(), []string{wire.ScopeHost, "svc"})
 	if err == nil || !strings.Contains(err.Error(), "svc has no main unit") {
 		t.Errorf("err = %v, want svc has no main unit", err)
 	}
@@ -43,7 +43,7 @@ func TestStopStopsMainUnitsInReverse(t *testing.T) {
 	fx.apply(s, false)
 	fx.units()
 
-	if err := fx.agent.Stop(context.Background(), []string{bundle.ScopeHost}); err != nil {
+	if err := fx.agent.Stop(context.Background(), []string{wire.ScopeHost}); err != nil {
 		t.Fatal(err)
 	}
 	assertEqual(t, "units", fx.units(), []string{"S15firewall stop", "S99tool stop"})
@@ -56,7 +56,7 @@ func TestStopWithoutMainUnitStopsNothing(t *testing.T) {
 	fx.apply(s, false)
 	fx.units()
 
-	err := fx.agent.Stop(context.Background(), []string{bundle.ScopeHost, "svc"})
+	err := fx.agent.Stop(context.Background(), []string{wire.ScopeHost, "svc"})
 	if err == nil || !strings.Contains(err.Error(), "svc has no main unit to stop") {
 		t.Errorf("err = %v, want svc has no main unit to stop", err)
 	}

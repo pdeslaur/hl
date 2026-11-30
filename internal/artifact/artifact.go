@@ -18,7 +18,7 @@ import (
 
 	"github.com/chainguard-dev/clog"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
 )
 
 // Fetch returns the local path of the artifact's file, downloading it into

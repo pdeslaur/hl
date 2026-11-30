@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // fakeOutput answers systemctl with canned output keyed by its arguments.
@@ -37,7 +38,7 @@ func TestUserManagerStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []bundle.UnitStatus{
+	want := []wire.UnitStatus{
 		{Name: "svc-pod.service", Manager: user, Active: "failed", Sub: "failed"},
 		{Name: "podman-auto-update.timer", Manager: user, Active: "active", Sub: "waiting"},
 		{Name: "app.service", Manager: user, Active: "failed", Sub: "failed", Undeclared: true},
@@ -58,7 +59,7 @@ func TestSystemManagerStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []bundle.UnitStatus{{Name: "svc-backup.timer", Manager: system, Active: "active", Sub: "waiting"}}
+	want := []wire.UnitStatus{{Name: "svc-backup.timer", Manager: system, Active: "active", Sub: "waiting"}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("status:\n got %v\nwant %v", got, want)
 	}

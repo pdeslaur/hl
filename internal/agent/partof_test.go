@@ -3,7 +3,8 @@ package agent
 import (
 	"testing"
 
-	"github.com/pdeslaur/hl/internal/bundle"
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/wire"
 )
 
 // podSpec is a pod and a container part of it, each with a file of its own.
@@ -26,16 +27,16 @@ func TestPartOfRestartsAloneWhenOnlyItsFilesChanged(t *testing.T) {
 	fx := newFixture(t)
 	s := fx.podSpec()
 	rep := fx.apply(s, false)
-	assertEqual(t, "first apply", rep.Actions, []bundle.Action{{Unit: "S50pod", Verb: "restart"}})
+	assertEqual(t, "first apply", rep.Actions, []wire.Action{{Unit: "S50pod", Verb: "restart"}})
 	assertEqual(t, "units on first apply", fx.units(), []string{"S50pod restart"})
 
 	s.files["/data/Caddyfile.proxy"] = file{data: "proxy v2", mode: 0o644, unit: "S60proxy"}
 	rep = fx.apply(s, false)
-	assertEqual(t, "actions", rep.Actions, []bundle.Action{{Unit: "S50pod", Verb: "start"}, {Unit: "S60proxy", Verb: "restart"}})
+	assertEqual(t, "actions", rep.Actions, []wire.Action{{Unit: "S50pod", Verb: "start"}, {Unit: "S60proxy", Verb: "restart"}})
 	assertEqual(t, "units", fx.units(), []string{"S50pod start", "S60proxy restart"})
 
 	rep = fx.apply(s, false)
-	assertEqual(t, "actions when nothing changed", rep.Actions, []bundle.Action{{Unit: "S50pod", Verb: "start"}})
+	assertEqual(t, "actions when nothing changed", rep.Actions, []wire.Action{{Unit: "S50pod", Verb: "start"}})
 }
 
 func TestPartOfRestartsWithItsPod(t *testing.T) {
@@ -47,7 +48,7 @@ func TestPartOfRestartsWithItsPod(t *testing.T) {
 	s.files["/data/pod.conf"] = file{data: "pod v2", mode: 0o644, unit: "S50pod"}
 	s.files["/data/Caddyfile.proxy"] = file{data: "proxy v2", mode: 0o644, unit: "S60proxy"}
 	rep := fx.apply(s, false)
-	assertEqual(t, "actions", rep.Actions, []bundle.Action{{Unit: "S50pod", Verb: "restart"}})
+	assertEqual(t, "actions", rep.Actions, []wire.Action{{Unit: "S50pod", Verb: "restart"}})
 	assertEqual(t, "units", fx.units(), []string{"S50pod restart"})
 }
 
@@ -64,6 +65,6 @@ func TestHoldMainLeavesPartOfAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertEqual(t, "actions", rep.Actions, []bundle.Action(nil))
+	assertEqual(t, "actions", rep.Actions, []wire.Action(nil))
 	assertEqual(t, "units", fx.units(), []string(nil))
 }

@@ -1,4 +1,8 @@
-package bundle
+// Package wire is hl-agent's protocol: a bundle's resolved form sent to
+// the agent, with its blobs, the manifest the agent keeps, and the agent's
+// reports and statuses. It depends only on the standard library and
+// bundle, so the agent stays small.
+package wire
 
 import (
 	"archive/tar"
@@ -8,6 +12,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/pdeslaur/hl/bundle"
 )
 
 // Scope of the host layer. Service scopes are named after the service.
@@ -21,13 +27,13 @@ type Resolved struct {
 	// longer in the bundle are removed. A bundle that declares nothing removes
 	// its scope from the host.
 	Scope    string           `json:"scope"`
-	Platform Platform         `json:"platform"`
+	Platform bundle.Platform  `json:"platform"`
 	Packages []string         `json:"packages,omitempty"`
-	Users    []User           `json:"users,omitempty"`
-	Dirs     []Dir            `json:"dirs"`
+	Users    []bundle.User    `json:"users,omitempty"`
+	Dirs     []bundle.Dir     `json:"dirs"`
 	Files    []ResolvedFile   `json:"files"`
 	Secrets  []ResolvedSecret `json:"secrets,omitempty"`
-	Units    []Unit           `json:"units"`
+	Units    []bundle.Unit    `json:"units"`
 	// RemoveUsers are users the agent deletes, with their groups and homes,
 	// once the scope's units are stopped and its files removed. Only an empty
 	// bundle removes users.
@@ -47,15 +53,15 @@ func (r *Resolved) Empty() bool {
 
 // ResolvedFile is a file of a Resolved bundle.
 type ResolvedFile struct {
-	Path      string   `json:"path"`
-	Owner     string   `json:"owner"`
-	Mode      Mode     `json:"mode"`
-	Unit      string   `json:"unit,omitempty"`
-	Reloads   *Manager `json:"reloads,omitempty"`
-	Trigger   []string `json:"trigger,omitempty"`
-	SHA256    string   `json:"sha256"`
-	Size      int64    `json:"size"`
-	Sensitive bool     `json:"sensitive,omitempty"`
+	Path      string          `json:"path"`
+	Owner     string          `json:"owner"`
+	Mode      bundle.Mode     `json:"mode"`
+	Unit      string          `json:"unit,omitempty"`
+	Reloads   *bundle.Manager `json:"reloads,omitempty"`
+	Trigger   []string        `json:"trigger,omitempty"`
+	SHA256    string          `json:"sha256"`
+	Size      int64           `json:"size"`
+	Sensitive bool            `json:"sensitive,omitempty"`
 	// Redacted is a sensitive file's contents with its secrets replaced, for
 	// diffs: the agent keeps it in its manifest.
 	Redacted string `json:"redacted,omitempty"`
@@ -90,12 +96,12 @@ const ManifestVersion = 1
 
 // ManifestFile is a file the agent wrote or adopted.
 type ManifestFile struct {
-	SHA256  string   `json:"sha256"`
-	Owner   string   `json:"owner"`
-	Mode    Mode     `json:"mode"`
-	Unit    string   `json:"unit,omitempty"`
-	Reloads *Manager `json:"reloads,omitempty"`
-	Scope   string   `json:"scope"`
+	SHA256  string          `json:"sha256"`
+	Owner   string          `json:"owner"`
+	Mode    bundle.Mode     `json:"mode"`
+	Unit    string          `json:"unit,omitempty"`
+	Reloads *bundle.Manager `json:"reloads,omitempty"`
+	Scope   string          `json:"scope"`
 	// Redacted is the ResolvedFile's, so a later plan can diff a sensitive
 	// file without reading its secrets from disk.
 	Redacted string `json:"redacted,omitempty"`
@@ -103,16 +109,16 @@ type ManifestFile struct {
 
 // ManifestUnit is a unit the agent started.
 type ManifestUnit struct {
-	Unit
+	bundle.Unit
 	Scope string `json:"scope"`
 }
 
 // FileState is a path as found on disk.
 type FileState struct {
-	Exists bool   `json:"exists"`
-	SHA256 string `json:"sha256,omitempty"`
-	Owner  string `json:"owner,omitempty"`
-	Mode   Mode   `json:"mode,omitempty"`
+	Exists bool        `json:"exists"`
+	SHA256 string      `json:"sha256,omitempty"`
+	Owner  string      `json:"owner,omitempty"`
+	Mode   bundle.Mode `json:"mode,omitempty"`
 }
 
 // Observed is the output of `hl-agent manifest`.
@@ -286,8 +292,8 @@ type Status struct {
 
 // UnitStatus is a unit's state as its manager reports it.
 type UnitStatus struct {
-	Name    string  `json:"name"`
-	Manager Manager `json:"manager"`
+	Name    string         `json:"name"`
+	Manager bundle.Manager `json:"manager"`
 	// Active is systemd's ActiveState, e.g. "active" or "failed". An init
 	// script is "active" when its status exits 0, "inactive" otherwise.
 	Active string `json:"active"`
@@ -304,8 +310,8 @@ func (u UnitStatus) OK() bool { return u.Active == "active" }
 // StoppedRun is what `hl-agent run-stopped` reads: a unit to run with the
 // scope's main units stopped, such as one restoring or backing up its data.
 type StoppedRun struct {
-	Scope string `json:"scope"`
-	Unit  Unit   `json:"unit"`
+	Scope string      `json:"scope"`
+	Unit  bundle.Unit `json:"unit"`
 	// KeepStopped leaves the main units stopped after the unit succeeds, as
 	// before a service leaves the host.
 	KeepStopped bool `json:"keepStopped,omitempty"`
