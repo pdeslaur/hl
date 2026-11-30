@@ -1,14 +1,17 @@
-// Package lego obtains a certificate from Let's Encrypt through dns01proxy
-// and renews it daily, from a BusyBox init script or a systemd timer. Its
+// Package lego obtains a certificate from Let's Encrypt through a DNS
+// provider and renews it daily, from a BusyBox init script or a systemd timer. Its
 // options are #Lego in lego.cue.
 package lego
 
 import (
 	"embed"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/certs"
 )
 
 func init() {
@@ -22,16 +25,12 @@ var tmpl = modules.Templates(files)
 
 // Lego mirrors #Lego.
 type Lego struct {
-	Home       string   `json:"home"`
-	InitScript string   `json:"initScript"`
-	Unit       string   `json:"unit"`
-	Domains    []string `json:"domains"`
-	Email      string   `json:"email"`
-	DNS01Proxy struct {
-		URL  string         `json:"url"`
-		User string         `json:"user"`
-		Key  modules.Secret `json:"key"`
-	} `json:"dns01proxy"`
+	Home       string          `json:"home"`
+	InitScript string          `json:"initScript"`
+	Unit       string          `json:"unit"`
+	Domains    []string        `json:"domains"`
+	Email      string          `json:"email"`
+	DNS        certs.ACMEDNS   `json:"dns"`
 	Release    bundle.Artifact `json:"release"`
 	DeployHook string          `json:"deployHook,omitempty"`
 }
@@ -56,19 +55,48 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 	release := l.Release
 	b.File(bundle.File{Path: l.Home + "/bin/lego", Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
-	// The JetKVM has no CA bundle; Let's Encrypt and dns01proxy both chain to ISRG.
-	roots, err := files.ReadFile("isrg-roots.pem")
-	if err != nil {
-		return err
+	// A host without a package manager, the JetKVM, has no CA bundle: Let's
+	// Encrypt, and the provider's endpoint, chain to ISRG.
+	isrg := h.Platform.Packages == ""
+	if isrg {
+		roots, err := files.ReadFile("isrg-roots.pem")
+		if err != nil {
+			return err
+		}
+		b.File(bundle.File{Path: l.Home + "/isrg-roots.pem", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
+			Parts: []bundle.Part{bundle.Text(string(roots))}})
 	}
-	b.File(bundle.File{Path: l.Home + "/isrg-roots.pem", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
-		Parts: []bundle.Part{bundle.Text(string(roots))}})
 
-	b.File(bundle.File{Path: l.Home + "/httpreq.env", Owner: modules.RootOwner, Mode: 0o600, Unit: unit, Parts: []bundle.Part{
-		bundle.Text(fmt.Sprintf("HTTPREQ_ENDPOINT=%s\nHTTPREQ_USERNAME=%s\nHTTPREQ_PASSWORD=", l.DNS01Proxy.URL, l.DNS01Proxy.User)),
-		{Secret: l.DNS01Proxy.Key.HMAC(l.DNS01Proxy.User)},
-		bundle.Text("\n"),
-	}})
+	// The provider's credentials, lego reading its environment from a file.
+	d := l.DNS
+	switch {
+	case d.CloudflareSTS != nil:
+		return fmt.Errorf("lego can't act through cloudflare-sts yet: use cloudflare or generic")
+	case d.PropagationTimeout != "":
+		return fmt.Errorf("lego takes dns.propagationDelay, not dns.propagationTimeout")
+	case d.Generic != nil && len(d.Generic.Options) > 0:
+		return fmt.Errorf("lego configures dns.generic by its env alone, not options")
+	}
+	var provider string
+	var env []bundle.Part
+	switch {
+	case d.Cloudflare != nil:
+		provider = "cloudflare"
+		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: d.Cloudflare.Token.Bundle()}, bundle.Text("\n")}
+	case d.Generic != nil:
+		provider = d.Generic.Provider
+		for _, name := range slices.Sorted(maps.Keys(d.Generic.Env)) {
+			env = append(env, bundle.Text(name+"="), d.Generic.Env[name].Part(), bundle.Text("\n"))
+		}
+	default:
+		return fmt.Errorf("lego answers DNS-01 challenges through cloudflare or a generic provider")
+	}
+	b.File(bundle.File{Path: l.Home + "/dns.env", Owner: modules.RootOwner, Mode: 0o600, Unit: unit, Parts: env})
+	data := struct {
+		*Lego
+		Provider  string
+		ISRGRoots bool
+	}{l, provider, isrg}
 
 	type script struct {
 		path, tmpl string
@@ -91,7 +119,7 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 	}
 	for _, s := range scripts {
 		f := bundle.File{Path: s.path, Owner: modules.RootOwner, Mode: s.mode, Unit: unit, Reloads: s.reloads}
-		if err := b.Template(f, tmpl, s.tmpl, l); err != nil {
+		if err := b.Template(f, tmpl, s.tmpl, data); err != nil {
 			return err
 		}
 	}

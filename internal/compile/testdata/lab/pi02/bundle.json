@@ -118,18 +118,11 @@
       }
     },
     {
-      "path": "/var/lib/lego/isrg-roots.pem",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "lego-renew.timer",
-      "contents": "files/var/lib/lego/isrg-roots.pem"
-    },
-    {
-      "path": "/var/lib/lego/httpreq.env",
+      "path": "/var/lib/lego/dns.env",
       "owner": "root:root",
       "mode": "0600",
       "unit": "lego-renew.timer",
-      "contents": "files/var/lib/lego/httpreq.env"
+      "contents": "files/var/lib/lego/dns.env"
     },
     {
       "path": "/var/lib/lego/renew",

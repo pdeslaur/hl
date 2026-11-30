@@ -41,11 +41,11 @@
       "contents": "files/userdata/lego/isrg-roots.pem"
     },
     {
-      "path": "/userdata/lego/httpreq.env",
+      "path": "/userdata/lego/dns.env",
       "owner": "root:root",
       "mode": "0600",
       "unit": "S99lego-renew",
-      "contents": "files/userdata/lego/httpreq.env"
+      "contents": "files/userdata/lego/dns.env"
     },
     {
       "path": "/userdata/lego/renew",

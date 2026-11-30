@@ -29,7 +29,7 @@ hosts: console: {
 	modules: {
 		"lego": lego.#Lego & {
 			email:   _acme.email
-			dns01proxy: _acme.dns01proxy & {user: "console"}
+			dns: (#dns01proxy & {user: "console"}).dns
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
 		}
@@ -48,7 +48,7 @@ for name in ["pi01", "pi02"] {
 			"lego": lego.#Lego & {
 				home:    "/var/lib/lego"
 				email:   _acme.email
-				dns01proxy: _acme.dns01proxy & {user: name}
+				dns: (#dns01proxy & {user: name}).dns
 				release: _legoARM64
 			}
 			// chrony's config at Ubuntu's path on pi01, openSUSE's on pi02.

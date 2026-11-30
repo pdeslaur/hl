@@ -1,13 +1,12 @@
 #!/bin/sh
 # Obtains the certificate, or renews it when due. lego runs install-cert only
 # when it issued a new certificate.
-# The JetKVM has no CA bundle; Let's Encrypt and dns01proxy both chain to ISRG.
-# The router's resolver doesn't return the challenge record, so lego checks
-# propagation through Cloudflare's.
+# The host has no CA bundle: Let's Encrypt, and the DNS provider's endpoint,
+# chain to ISRG.
 export SSL_CERT_FILE=/userdata/lego/isrg-roots.pem
 exec /userdata/lego/bin/lego run \
     --path /userdata/lego/data \
-    --env-file /userdata/lego/httpreq.env \
+    --env-file /userdata/lego/dns.env \
     --email admin@example.com \
     --accept-tos \
     --dns httpreq \
