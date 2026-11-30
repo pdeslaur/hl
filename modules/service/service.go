@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +35,6 @@ type Service struct {
 	Network     string                  `json:"network"`
 	Net         Network                 `json:"net"`
 	Ports       []int                   `json:"ports"`
-	HTTPS       *HTTPS                  `json:"https,omitempty"`
 	Files       map[string]File         `json:"files"`
 	Secrets     map[string]PodmanSecret `json:"secrets"`
 	Credentials map[string]Credential   `json:"credentials"`
@@ -72,14 +70,11 @@ type Keybroker struct {
 
 // Sidecars mirrors schema.#Sidecars: the images of the containers hl adds.
 type Sidecars struct {
-	Caddy           string `json:"caddy"`
-	Cloudflared     string `json:"cloudflared"`
-	CloudflaredSVID string `json:"cloudflaredSVID"`
-	SMTPRelay       string `json:"smtpRelay"`
-	Ghostunnel      string `json:"ghostunnel"`
-	Keybroker       string `json:"keybroker"`
-	MatrixRelay     string `json:"matrixRelay"`
-	OIDCRelay       string `json:"oidcRelay"`
+	SMTPRelay   string `json:"smtpRelay"`
+	Ghostunnel  string `json:"ghostunnel"`
+	Keybroker   string `json:"keybroker"`
+	MatrixRelay string `json:"matrixRelay"`
+	OIDCRelay   string `json:"oidcRelay"`
 }
 
 // Spiffe mirrors #Service.spiffe. It renders nothing here: spire.#Entries
@@ -108,10 +103,7 @@ type Caller struct {
 }
 
 // Request mirrors #Request.
-type Request struct {
-	Method string `json:"method"`
-	Path   string `json:"path"`
-}
+type Request = modules.Request
 
 // limit names what limits the caller, get or requests, or is empty for a
 // caller allowed everything.
@@ -172,6 +164,16 @@ type Macvlan struct {
 	MTU  int `json:"mtu,omitempty"`
 }
 
+// proxy returns the facet serving the service over HTTPS, if any.
+func (s *Service) proxy() modules.Proxy {
+	for _, f := range s.Facets {
+		if p, ok := f.(modules.Proxy); ok {
+			return p
+		}
+	}
+	return nil
+}
+
 // backer returns the facet deciding what the service's backups hold, if any.
 func (s *Service) backer() modules.Backer {
 	for _, f := range s.Facets {
@@ -204,56 +206,8 @@ func (s *Service) Warnings() []string {
 	return nil
 }
 
-// HTTPS mirrors #HTTPS.
-type HTTPS struct {
-	Port      int      `json:"port"`
-	Domains   []string `json:"domains"`
-	Routes    []Route  `json:"routes"`
-	Auth      *Auth    `json:"auth,omitempty"`
-	Tunnel    *Tunnel  `json:"tunnel,omitempty"`
-	HTTP3     bool     `json:"http3"`
-	WriteIdle string   `json:"writeIdle"`
-	ACME      ACME     `json:"acme"`
-}
-
-// ACME mirrors #ACME: dns or internal.
-type ACME struct {
-	Email    string    `json:"email,omitempty"`
-	DNS      *ACMEDNS  `json:"dns,omitempty"`
-	Internal *struct{} `json:"internal,omitempty"`
-}
-
-// ACMEDNS mirrors #ACMEDNS: one provider, and Caddy's DNS-01 settings.
-type ACMEDNS struct {
-	Cloudflare         *Cloudflare `json:"cloudflare,omitempty"`
-	CloudflareSTS      *struct{}   `json:"cloudflareSTS,omitempty"`
-	Resolvers          []string    `json:"resolvers"`
-	PropagationDelay   string      `json:"propagationDelay"`
-	PropagationTimeout string      `json:"propagationTimeout"`
-}
-
-// Cloudflare mirrors #ACMEDNS.cloudflare.
-type Cloudflare struct {
-	Token modules.Secret `json:"token"`
-}
-
-// Tunnel mirrors #HTTPS.tunnel: a token or an id.
-type Tunnel struct {
-	Token *modules.Secret `json:"token,omitempty"`
-	ID    string          `json:"id,omitempty"`
-}
-
 // CloudflareSTS mirrors #Service.cloudflareSTS.
-type CloudflareSTS struct {
-	URL      string `json:"url"`
-	SPIFFEID string `json:"spiffeID"`
-}
-
-// Route mirrors #HTTPS.routes.
-type Route struct {
-	Port  int      `json:"port"`
-	Paths []string `json:"paths"`
-}
+type CloudflareSTS = modules.CloudflareSTS
 
 // PodmanSecret mirrors #PodmanSecret: a secret, parts joining secrets and
 // text, or a secret the key broker derives.
@@ -406,23 +360,11 @@ type AppArmor struct {
 // Health mirrors #Container.health.
 type Health = pod.Health
 
-// Auth mirrors #Auth.
-type Auth struct {
-	Issuer          string                    `json:"issuer"`
-	ClientID        string                    `json:"clientID"`
-	ClientSecret    *modules.Secret           `json:"clientSecret,omitempty"`
-	ClientAssertion string                    `json:"clientAssertion,omitempty"`
-	BypassPaths     []string                  `json:"bypassPaths"`
-	BypassQuery     Ordered                   `json:"bypassQuery"`
-	BypassHeaders   map[string]modules.Secret `json:"bypassHeaders"`
-	SetHeaders      map[string]modules.Secret `json:"setHeaders"`
-	Paths           []string                  `json:"paths"`
-	ForwardClaims   map[string]string         `json:"forwardClaims"`
-	LogoutPath      string                    `json:"logoutPath,omitempty"`
-	CookieDomain    string                    `json:"cookieDomain,omitempty"`
-	Refresh         bool                      `json:"refresh"`
-	TouchIcon       string                    `json:"touchIcon,omitempty"`
-}
+// Ordered is modules.Ordered: an object decoded in its key order.
+type Ordered = modules.Ordered
+
+// Entry is one key and value of an Ordered.
+type Entry = modules.Entry
 
 // Container mirrors #Container.
 type Container struct {
@@ -863,104 +805,6 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		pd.Add(spec)
 	}
 
-	if s.HTTPS != nil {
-		// Caddy answers its certificates' challenges through cloudflare-sts,
-		// or Cloudflare's API with a token.
-		if a := s.HTTPS.ACME; a.DNS == nil && a.Internal == nil {
-			return fmt.Errorf("%s: https.acme sets neither dns nor internal", s.Name)
-		}
-		var sts *CloudflareSTS
-		if d := s.HTTPS.ACME.DNS; d != nil && d.CloudflareSTS != nil {
-			var err error
-			if sts, err = s.cloudflareSTS(); err != nil {
-				return err
-			}
-		}
-		r.caddy(s.HTTPS, s.MTLS, sts)
-		var secrets []string
-		env := []string{"XDG_DATA_HOME=/data"}
-		vols := []string{
-			p.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
-			s.Name + "-caddy.volume:/data:z",
-		}
-		if s.Spiffe != nil {
-			// The Workload API, as a container's workloadAPI gives it, for
-			// cloudflare-sts and a client assertion.
-			env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
-			vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
-		}
-		if d := s.HTTPS.ACME.DNS; d != nil && d.Cloudflare != nil {
-			token := s.Name + "-caddy-cloudflare"
-			r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: d.Cloudflare.Token.Bundle()}}})
-			secrets = append(secrets, token+",type=env,target=CLOUDFLARE_API_TOKEN")
-		}
-		if a := s.HTTPS.Auth; a != nil {
-			switch {
-			case a.ClientSecret != nil:
-				oidc := s.Name + "-caddy-oidc"
-				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: oidc, Unit: p.Pod, Parts: []bundle.Part{{Secret: a.ClientSecret.Bundle()}}})
-				secrets = append(secrets, oidc+",type=env,target=CADDY_OIDC_CLIENT_SECRET")
-			case a.ClientAssertion != "":
-				// Signed with the JWT-SVIDs Caddy already fetches.
-			default:
-				return fmt.Errorf("%s: https.auth sets neither clientSecret nor clientAssertion", s.Name)
-			}
-		}
-		pd.Volume("caddy")
-		pd.Add(&pod.Container{
-			Image:          s.Sidecars.Caddy,
-			AddCapability:  []string{"NET_BIND_SERVICE"},
-			AutoUpdate:     "registry",
-			Name:           s.Name + "-proxy",
-			DropCapability: []string{"ALL"},
-			Environment:    env,
-			Exec:           "--config /etc/caddy/Caddyfile.proxy",
-			Group:          "10001",
-			Secret:         secrets,
-			User:           "10001",
-			Volume:         vols,
-		})
-		if t := s.HTTPS.Tunnel; t != nil {
-			if _, ok := s.Containers["cloudflared"]; ok {
-				return fmt.Errorf("%s: container cloudflared has the name of the tunnel's sidecar", s.Name)
-			}
-			if t.Token != nil {
-				token := s.Name + "-tunnel-token"
-				r.b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: p.Pod, Parts: []bundle.Part{{Secret: t.Token.Bundle()}}})
-				pd.Add(&pod.Container{
-					Image:           s.Sidecars.Cloudflared,
-					AutoUpdate:      "registry",
-					Name:            s.Name + "-cloudflared",
-					DropCapability:  []string{"ALL"},
-					Exec:            "tunnel --no-autoupdate run",
-					Group:           "10001",
-					NoNewPrivileges: true,
-					Secret:          []string{token + ",type=env,target=TUNNEL_TOKEN"},
-					User:            "10001",
-				})
-			} else {
-				sts, err := s.cloudflareSTS()
-				if err != nil {
-					return err
-				}
-				text, err := cloudflaredConfig(s.HTTPS.Domains)
-				if err != nil {
-					return err
-				}
-				r.file(p.Config+"/cloudflared.yml", r.owner, text, s.Name+"-cloudflared.service", nil)
-				// The credentials live on a tmpfs of the container's own,
-				// owned by its user.
-				spec := s.workloadSidecar("cloudflared", s.Sidecars.CloudflaredSVID, sts.SPIFFEID+":tunnel")
-				spec.Environment = append(spec.Environment,
-					"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
-					"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")
-				spec.Mount = []string{"type=tmpfs,destination=/run/cloudflared,tmpfs-mode=0700,U=true"}
-				spec.Volume = append(spec.Volume, p.Config+"/cloudflared.yml:/etc/cloudflared/config.yml:ro,z")
-				pd.Add(spec)
-			}
-		}
-	}
-
 	if s.SMTP != nil {
 		if _, ok := s.Containers["smtp"]; ok {
 			return fmt.Errorf("%s: container smtp has the name of the SMTP relay", s.Name)
@@ -981,7 +825,10 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		pd.Add(t)
 	}
 
-	svc := modules.Service{Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod}
+	svc := modules.Service{
+		Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod,
+		Spiffe: s.Spiffe != nil, CloudflareSTS: s.CloudflareSTS, Limited: s.limited(),
+	}
 	if s.Net.Macvlan != nil {
 		svc.NetNS, svc.NetworkService = p.NetNS, p.NetworkService
 	}
@@ -1094,54 +941,10 @@ func (s *Service) cloudflareSTS() (*CloudflareSTS, error) {
 	return s.CloudflareSTS, nil
 }
 
-// workloadSidecar returns a sidecar running image, acting through
-// cloudflare-sts as profile with the service's JWT-SVIDs, which it fetches
-// from the host's SPIRE agent, through the socket's directory mounted
-// read-only and not relabeled.
+// workloadSidecar returns a sidecar acting through the service's
+// cloudflare-sts as profile: spire.BrokerSidecar.
 func (s *Service) workloadSidecar(name, image, profile string) *pod.Container {
-	return &pod.Container{
-		Image:          image,
-		AutoUpdate:     "registry",
-		Name:           s.Name + "-" + name,
-		DropCapability: []string{"ALL"},
-		Environment: []string{
-			"BROKER_URL=" + s.CloudflareSTS.URL,
-			pod.QuoteEnv("PROFILE=" + profile),
-			"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
-		},
-		Group:           "10001",
-		NoNewPrivileges: true,
-		// It exits when the broker refuses it, so it retries slower than
-		// systemd's start limit, 5 starts in 10s.
-		RestartSec: "5s",
-		User:       "10001",
-		Volume:     []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
-	}
-}
-
-// cloudflaredConfig returns the config of a locally-managed tunnel's
-// cloudflared: each of domains to the Caddy sidecar, which serves it with its
-// certificate, and a 404 for anything else.
-func cloudflaredConfig(domains []string) (string, error) {
-	type originRequest struct {
-		OriginServerName string `json:"originServerName"`
-	}
-	type rule struct {
-		Hostname      string         `json:"hostname,omitempty"`
-		Service       string         `json:"service"`
-		OriginRequest *originRequest `json:"originRequest,omitempty"`
-	}
-	var ingress []rule
-	for _, d := range domains {
-		ingress = append(ingress, rule{Hostname: d, Service: "https://localhost:443", OriginRequest: &originRequest{d}})
-	}
-	ingress = append(ingress, rule{Service: "http_status:404"})
-	b, err := json.MarshalIndent(map[string]any{"ingress": ingress}, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	// YAML is a superset of JSON.
-	return string(b) + "\n", nil
+	return spire.BrokerSidecar(s.Name, name, image, s.CloudflareSTS.URL, profile)
 }
 
 // secretsDir holds the env files of the service's derived secrets, on tmpfs.
@@ -1252,8 +1055,8 @@ func (s *Service) checkLimited(name string, i int, claim func(int, string) error
 	if len(c.Get) > 0 && len(c.Requests) > 0 {
 		return fmt.Errorf("%s: mtls.callers.%s sets both get and requests", s.Name, name)
 	}
-	if s.HTTPS == nil {
-		return fmt.Errorf("%s: mtls.callers.%s sets %s, which needs https, for the Caddy sidecar", s.Name, name, limit)
+	if s.proxy() == nil {
+		return fmt.Errorf("%s: mtls.callers.%s sets %s, which needs https, for its proxy", s.Name, name, limit)
 	}
 	if c.Port == 0 {
 		return fmt.Errorf("%s: mtls.callers.%s sets %s without a port", s.Name, name, limit)
@@ -1277,12 +1080,8 @@ func (s *Service) checkTunnels() error {
 		return nil
 	}
 	taken := map[int]string{}
-	if h := s.HTTPS; h != nil {
-		taken[80], taken[443], taken[2019] = "the Caddy sidecar", "the Caddy sidecar", "the Caddy sidecar"
-		taken[h.Port] = "https.port"
-		for _, r := range h.Routes {
-			taken[r.Port] = "a route"
-		}
+	if p := s.proxy(); p != nil {
+		maps.Copy(taken, p.Ports())
 	}
 	claim := func(port int, what string) error {
 		if other, ok := taken[port]; ok {
@@ -1415,161 +1214,6 @@ func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Ma
 	r.file(path, owner, text, unit, reloads)
 }
 
-// secretParts renders text with secrets: mark stands for a secret while
-// rendering, and parts splits the result around the marks.
-type secretParts struct{ secrets []bundle.Secret }
-
-func (s *secretParts) mark(sec bundle.Secret) string {
-	s.secrets = append(s.secrets, sec)
-	return fmt.Sprintf("\x00%d\x00", len(s.secrets)-1)
-}
-
-func (s *secretParts) parts(text string) []bundle.Part {
-	var parts []bundle.Part
-	for i, chunk := range strings.Split(text, "\x00") {
-		if i%2 == 0 {
-			parts = append(parts, bundle.Text(chunk))
-			continue
-		}
-		n, _ := strconv.Atoi(chunk)
-		parts = append(parts, bundle.Part{Secret: &s.secrets[n]})
-	}
-	return parts
-}
-
-// touchIconPaths are where browsers look for a site's icon when its pages
-// don't name one.
-var touchIconPaths = []string{"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
-
-// caddyAuth is #Auth as the Caddyfile writes it.
-type caddyAuth struct {
-	Issuer, ClientID, CookieDomain string
-	ClientAssertion                string
-	Refresh                        bool
-	TouchIcon, TouchIconPaths      string
-	BypassPaths, BypassQuery       string
-	BypassHeaders, SetHeaders      []caddyHeader
-	Bypass                         bool
-	// Paths, with the callback and the logout path, are the only ones
-	// authenticated, when set.
-	Paths string
-	// Claims are forward_claim's arguments, the claim then the header.
-	Claims []caddyHeader
-	// LogoutPath signs the user out, when set.
-	LogoutPath string
-}
-
-// callbackPath is where caddy-pocketid takes PocketID's redirect.
-const callbackPath = "/auth/callback"
-
-// caddyHeader is a header whose value is a secret's mark.
-type caddyHeader struct{ Name, Value string }
-
-func (r *renderer) caddy(h *HTTPS, m *MTLS, sts *CloudflareSTS) {
-	var sp secretParts
-	headers := func(m map[string]modules.Secret) []caddyHeader {
-		var hs []caddyHeader
-		for _, name := range slices.Sorted(maps.Keys(m)) {
-			hs = append(hs, caddyHeader{name, sp.mark(*m[name].Bundle())})
-		}
-		return hs
-	}
-	var auth *caddyAuth
-	if a := h.Auth; a != nil {
-		var iconPaths string
-		bypassPaths := a.BypassPaths
-		if a.TouchIcon != "" {
-			bypassPaths = append(slices.Clone(bypassPaths), touchIconPaths...)
-			iconPaths = strings.Join(touchIconPaths, " ")
-		}
-		auth = &caddyAuth{
-			Issuer:          a.Issuer,
-			ClientID:        a.ClientID,
-			ClientAssertion: a.ClientAssertion,
-			CookieDomain:    a.CookieDomain,
-			LogoutPath:      a.LogoutPath,
-			Refresh:         a.Refresh,
-			TouchIcon:       a.TouchIcon,
-			TouchIconPaths:  iconPaths,
-			BypassPaths:     strings.Join(bypassPaths, " "),
-			BypassHeaders:   headers(a.BypassHeaders),
-			SetHeaders:      headers(a.SetHeaders),
-		}
-		var query []string
-		for _, q := range a.BypassQuery {
-			query = append(query, q.Key+"="+q.Value)
-		}
-		auth.BypassQuery = strings.Join(query, " ")
-		if len(a.Paths) > 0 {
-			paths := append(slices.Clone(a.Paths), callbackPath)
-			if a.LogoutPath != "" {
-				paths = append(paths, a.LogoutPath)
-			}
-			auth.Paths = strings.Join(paths, " ")
-		}
-		for _, claim := range slices.Sorted(maps.Keys(a.ForwardClaims)) {
-			auth.Claims = append(auth.Claims, caddyHeader{claim, a.ForwardClaims[claim]})
-		}
-		auth.Bypass = auth.Paths != "" || auth.BypassPaths != "" || auth.BypassQuery != "" || len(auth.BypassHeaders) > 0
-	}
-	if auth != nil && len(h.Routes) > 0 {
-		r.fail(fmt.Errorf("%s: https.routes would bypass auth", r.p.Name))
-		return
-	}
-	type route struct {
-		Port  int
-		Paths string
-	}
-	var routes []route
-	for _, rt := range h.Routes {
-		routes = append(routes, route{rt.Port, strings.Join(rt.Paths, " ")})
-	}
-	type limited struct {
-		Caller         string
-		Listen, Target int
-		Get            []string
-		// Allowed is a CEL expression matching the caller's requests, any of
-		// them; #Request's patterns keep quotes out of it.
-		Allowed string
-		// Query replaces each request's query string when set, encoded.
-		Query       string
-		DropHeaders []string
-	}
-	var limits []limited
-	if m != nil {
-		for i, name := range m.limited() {
-			c := m.Callers[name]
-			var allowed []string
-			for _, r := range c.Requests {
-				allowed = append(allowed, fmt.Sprintf("(method('%s') && path('%s'))", r.Method, r.Path))
-			}
-			q := url.Values{}
-			for k, v := range c.Query {
-				q.Set(k, v)
-			}
-			limits = append(limits, limited{name, getPort + i, cmp.Or(c.Target, m.Target), c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
-		}
-	}
-	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
-		"Auth":      auth,
-		"HTTP3":     h.HTTP3,
-		"WriteIdle": h.WriteIdle,
-		"Tunnel":    h.Tunnel != nil,
-		"Limited":   limits,
-		"Domains":   strings.Join(h.Domains, ", "),
-		"Port":      h.Port,
-		"Routes":    routes,
-		"Name":      r.p.Name,
-		"ACME":      h.ACME,
-		"STS":       sts,
-	})
-	if err != nil {
-		r.fail(err)
-		return
-	}
-	r.file(r.p.Config+"/Caddyfile.proxy", r.owner, "", r.p.Name+"-proxy.service", nil, sp.parts(text)...)
-}
-
 // checkNetwork checks that the service's options suit its network. On
 // podman's default network or the host's, the pod has no namespace hl set
 // up: what needs one, or a listener of its own on a low port, needs a
@@ -1596,7 +1240,6 @@ func (s *Service) checkNetwork() error {
 		name string
 		set  bool
 	}{
-		{"https", s.HTTPS != nil},
 		{"mtls", s.MTLS != nil},
 		{"credentials", len(s.Credentials) > 0},
 	} {
@@ -1731,4 +1374,22 @@ func (s *Service) UnmarshalJSON(data []byte) error {
 	}
 	s.Facets = facets
 	return nil
+}
+
+// limited returns the mTLS callers limited to get or requests, which the
+// proxy serves: the i-th on getPort+i, forwarding to its target.
+func (s *Service) limited() []modules.Limited {
+	m := s.MTLS
+	if m == nil {
+		return nil
+	}
+	var out []modules.Limited
+	for i, name := range m.limited() {
+		c := m.Callers[name]
+		out = append(out, modules.Limited{
+			Caller: name, Listen: getPort + i, Target: cmp.Or(c.Target, m.Target),
+			Get: c.Get, Requests: c.Requests, Query: c.Query, DropHeaders: c.DropHeaders,
+		})
+	}
+	return out
 }

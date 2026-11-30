@@ -45,6 +45,47 @@ type Service struct {
 	// NetworkService the root unit creating its macvlan in it; empty on
 	// another network.
 	NetNS, NetworkService string
+	// Spiffe reports whether the service fetches SVIDs from its host's SPIRE
+	// agent.
+	Spiffe bool
+	// CloudflareSTS is the broker its sidecars act through, if it sets one.
+	CloudflareSTS *CloudflareSTS
+	// Limited are the service's mTLS callers limited to some requests, which
+	// its proxy serves.
+	Limited []Limited
+}
+
+// CloudflareSTS is a cloudflare-sts broker: its URL and its SPIFFE ID.
+type CloudflareSTS struct {
+	URL      string `json:"url"`
+	SPIFFEID string `json:"spiffeID"`
+}
+
+// Limited is an mTLS caller limited to some requests: a sidecar terminates
+// its mTLS and forwards to the proxy on 127.0.0.1:Listen, which lets through
+// only its requests to Target.
+type Limited struct {
+	Caller         string
+	Listen, Target int
+	// Get are the paths it may GET; Requests, the requests it may make.
+	Get      []string
+	Requests []Request
+	// Query replaces each request's query string, when set.
+	Query       map[string]string
+	DropHeaders []string
+}
+
+// Request is a method and a path pattern.
+type Request struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
+
+// Proxy is a facet serving the service over HTTPS, which also serves its
+// limited mTLS callers.
+type Proxy interface {
+	// Ports returns the ports it listens on in the pod, and what each is.
+	Ports() map[int]string
 }
 
 // registered maps a module's id to its constructor.
