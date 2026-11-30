@@ -1,11 +1,12 @@
 // Package restic backs services up with restic: an implementation of the
 // backup concept, backup.restic, and the host module providing restic and the
-// units reporting each backup's result, which hl adds to hosts whose
-// services back up (modules.Needs).
+// units reporting each backup's result, which each backup asks its host for
+// (modules.Needs).
 package restic
 
 import (
 	"embed"
+	"fmt"
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -30,7 +31,27 @@ var tmpl = modules.Templates(files)
 // Restic provides restic to the services that back up with it.
 type Restic struct {
 	// Report is where their backups report; nil reports nowhere.
-	Report *modules.Report
+	Report *Report
+}
+
+// Report is a Gatus instance receiving each backup's result as the external
+// endpoint backups_<name>.
+type Report struct {
+	URL   string         `json:"url"`
+	Token modules.Secret `json:"token"`
+}
+
+// Merge returns the module serving both backups: one reporting nowhere
+// leaves it to the other, as the host's report units are shared.
+func (r *Restic) Merge(other modules.Module) (modules.Module, error) {
+	o := other.(*Restic)
+	switch {
+	case r.Report == nil:
+		return o, nil
+	case o.Report == nil || *r.Report == *o.Report:
+		return r, nil
+	}
+	return nil, fmt.Errorf("they report their backups to different places, and share the host's report units")
 }
 
 // Render installs restic, which the services' backups run, so a host has it

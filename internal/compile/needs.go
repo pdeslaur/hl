@@ -2,10 +2,12 @@ package compile
 
 import (
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
 
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/backup/restic"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/standard"
@@ -48,23 +50,24 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 // provide merges requests and returns the host modules providing them. Two
 // requests contradicting each other fail, naming both requesters.
 func provide(reqs []request, shims []string) ([]instance, error) {
-	var (
-		pods, macvlan, backups bool
-		report                 *modules.Report
-		reporter               string
-	)
+	var pods, macvlan bool
+	// The modules requested by name, and who first asked for each.
+	asked := map[string]modules.Module{}
+	from := map[string]string{}
 	for _, r := range reqs {
 		pods = pods || r.needs.Podman
 		macvlan = macvlan || r.needs.Macvlan
-		if r.needs.Restic == nil {
-			continue
-		}
-		backups = true
-		if rep := r.needs.Restic.Report; rep != nil {
-			if report != nil && *report != *rep {
-				return nil, fmt.Errorf("%s and %s report their backups to different places, and share the host's report units", reporter, r.from)
+		for _, req := range r.needs.Modules {
+			prev, ok := asked[req.Name]
+			if !ok {
+				asked[req.Name], from[req.Name] = req.Module, r.from
+				continue
 			}
-			report, reporter = rep, r.from
+			m, err := merge(prev, req.Module)
+			if err != nil {
+				return nil, fmt.Errorf("%s and %s ask for different %s modules: %w", from[req.Name], r.from, req.Name, err)
+			}
+			asked[req.Name] = m
 		}
 	}
 
@@ -75,8 +78,20 @@ func provide(reqs []request, shims []string) ([]instance, error) {
 	if macvlan || len(shims) > 0 {
 		out = append(out, instance{"netns", &netns.Netns{Shims: shims}})
 	}
-	if backups {
-		out = append(out, instance{"restic", &restic.Restic{Report: report}})
+	for _, name := range slices.Sorted(maps.Keys(asked)) {
+		out = append(out, instance{name, asked[name]})
 	}
 	return out, nil
+}
+
+// merge returns the module serving two requests for the same name: either,
+// if they're equal, or what they merge into.
+func merge(a, b modules.Module) (modules.Module, error) {
+	if m, ok := a.(modules.Merger); ok && reflect.TypeOf(a) == reflect.TypeOf(b) {
+		return m.Merge(b)
+	}
+	if !reflect.DeepEqual(a, b) {
+		return nil, fmt.Errorf("%T and %T differ", a, b)
+	}
+	return a, nil
 }

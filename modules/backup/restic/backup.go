@@ -5,6 +5,7 @@ import (
 
 	"github.com/pdeslaur/hl/internal/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
@@ -14,10 +15,10 @@ func init() {
 
 // Backup mirrors #Restic, a service's backup.restic.
 type Backup struct {
-	Repository string          `json:"repository"`
-	Password   modules.Secret  `json:"password"`
-	Offsite    *Offsite        `json:"offsite,omitempty"`
-	Report     *modules.Report `json:"report,omitempty"`
+	Repository string         `json:"repository"`
+	Password   modules.Secret `json:"password"`
+	Offsite    *Offsite       `json:"offsite,omitempty"`
+	Report     *Report        `json:"report,omitempty"`
 }
 
 // Offsite mirrors #Restic.offsite.
@@ -26,25 +27,9 @@ type Offsite struct {
 	Audience string `json:"audience"`
 }
 
-// BackupUnit returns the unit backing up a service's volumes and ~/.config.
-func BackupUnit(service string) bundle.Unit {
-	return bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: service + "-backup.service"}
-}
-
-// RestoreUnit returns the unit restoring a service's backed-up volumes from
-// a restic snapshot, "latest" or an ID. A service without any has none.
-func RestoreUnit(service, snapshot string) bundle.Unit {
-	return bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: service + "-restore@" + snapshot + ".service"}
-}
-
-// RestoreUnitFile is the path of the template of a service's restore units.
-func RestoreUnitFile(service string) string {
-	return "/etc/systemd/system/" + service + "-restore@.service"
-}
-
-// Needs asks for restic, reporting where the backup says.
+// Needs asks for restic on the host, reporting where the backup says.
 func (b *Backup) Needs() modules.Needs {
-	return modules.Needs{Restic: &modules.Restic{Report: b.Report}}
+	return modules.Needs{Modules: []modules.HostModule{{Name: "restic", Module: &Restic{Report: b.Report}}}}
 }
 
 // data is what the backup's templates read.
@@ -83,7 +68,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		{Secret: b.Password.HMAC(s.Name)},
 		bundle.Text("\n"),
 	}})
-	if err := unit(BackupUnit(s.Name).Name, "backup.service.tmpl"); err != nil {
+	if err := unit(backup.BackupUnit(s.Name).Name, "backup.service.tmpl"); err != nil {
 		return err
 	}
 	if err := unit(s.Name+"-backup.timer", "backup.timer.tmpl"); err != nil {
@@ -96,7 +81,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		d.Volumes = append(d.Volumes, s.Name+"-"+v)
 	}
 	if len(d.Volumes) > 0 {
-		f := bundle.File{Path: RestoreUnitFile(s.Name), Owner: modules.RootOwner, Mode: 0o644, Reloads: &system}
+		f := bundle.File{Path: backup.RestoreUnitFile(s.Name), Owner: modules.RootOwner, Mode: 0o644, Reloads: &system}
 		if err := mb.Template(f, tmpl, "restore.service.tmpl", d); err != nil {
 			return err
 		}

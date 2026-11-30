@@ -564,7 +564,7 @@ func TestFacet(t *testing.T) {
 	var restore string
 	containers := map[string]bool{}
 	for _, f := range b.Files {
-		if f.Path == restic.RestoreUnitFile("svc") {
+		if f.Path == backup.RestoreUnitFile("svc") {
 			restore = f.Parts[0].Text
 		}
 		containers[f.Path] = true
@@ -603,7 +603,7 @@ func TestBackupDecision(t *testing.T) {
 			t.Errorf("file %s without a backup", f.Path)
 		}
 	}
-	if slices.Contains(b.Packages, "restic") || s.Needs().Restic != nil {
+	if slices.Contains(b.Packages, "restic") || len(s.Needs().Modules) != 0 {
 		t.Error("restic without a backup")
 	}
 	if got := s.Unbacked(); strings.Join(got, ",") != "data,cache" {
@@ -620,12 +620,12 @@ func TestBackupDecision(t *testing.T) {
 	if got := s.Unbacked(); len(got) != 2 {
 		t.Errorf("backup: false: unbacked = %v, want both volumes", got)
 	}
-	if s.Needs().Restic != nil {
+	if len(s.Needs().Modules) != 0 {
 		t.Error("backup: false asks for restic")
 	}
 
 	s = svc(&backup.Backup{Impl: &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/f"}}})
-	if s.Needs().Restic == nil || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
+	if len(s.Needs().Modules) != 1 || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
 		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), s.Unbacked(), s.Warnings())
 	}
 }
