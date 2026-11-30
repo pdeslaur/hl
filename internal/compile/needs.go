@@ -10,6 +10,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 )
 
 // instance is a host module to render, by the name it renders as.
@@ -43,7 +44,22 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 	if len(h.Shims) > 0 {
 		shims = []string{h.Link}
 	}
-	return provide(reqs, shims)
+	out, err := provide(reqs, shims)
+	if err != nil {
+		return nil, err
+	}
+	// The NAS's shares, mounted as the host says.
+	for i, in := range out {
+		if n, ok := in.module.(*nfs.NFS); ok {
+			mounts := *n
+			if h.NAS.Options != "" {
+				mounts.Options = h.NAS.Options
+			}
+			mounts.Tmpfs = h.NAS.Tmpfs
+			out[i].module = &mounts
+		}
+	}
+	return out, nil
 }
 
 // provide merges requests and returns the host modules providing them. Two

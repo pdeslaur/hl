@@ -16,6 +16,7 @@ import (
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
@@ -39,6 +40,7 @@ type Service struct {
 	UID           int                     `json:"uid"`
 	Network       string                  `json:"network"`
 	Net           Network                 `json:"net"`
+	NAS           *nfs.NAS                `json:"nas,omitempty"`
 	Ports         []int                   `json:"ports"`
 	Files         map[string]File         `json:"files"`
 	Secrets       map[string]PodmanSecret `json:"secrets"`
@@ -289,7 +291,7 @@ type Container struct {
 	StartTimeout    string                       `json:"startTimeout,omitempty"`
 	StopTimeout     int                          `json:"stopTimeout,omitempty"`
 	Relabel         bool                         `json:"relabel"`
-	Volumes         Ordered                      `json:"volumes"`
+	Volumes         Volumes                      `json:"volumes"`
 	Quadlet         map[string]map[string]Values `json:"quadlet,omitempty"`
 }
 
@@ -381,6 +383,9 @@ func (s *Service) Needs() modules.Needs {
 		n.Macvlan = n.Macvlan || fn.Macvlan
 		n.Modules = append(n.Modules, fn.Modules...)
 	}
+	if refs := s.shares(); len(refs) > 0 && s.NAS != nil {
+		n.Modules = append(n.Modules, modules.HostModule{Name: "nas", Module: s.NAS.Mounts(refs)})
+	}
 	return n
 }
 
@@ -396,6 +401,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
 	}
 	if err := s.checkNetwork(); err != nil {
+		return err
+	}
+	if err := s.NAS.Check(s.shares()); err != nil {
 		return err
 	}
 	macvlan := s.Net.Macvlan != nil

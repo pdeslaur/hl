@@ -17,6 +17,7 @@ import (
 	"github.com/pdeslaur/hl/modules/https/caddy"
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/mtls/ghostunnel"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
@@ -432,8 +433,8 @@ func TestFacet(t *testing.T) {
 
 	s = Service{
 		Name: "svc", UID: 2099,
-		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}, &backup.Backup{Impl: &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/p"}}}},
-		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Ordered{{Key: "/data", Value: "data"}}}},
+		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}, &backup.Backup{Impl: &restic.Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"}}}},
+		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Volumes{{Key: "/data", Value: "data"}}}},
 	}
 	b := &bundle.Bundle{}
 	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
@@ -468,7 +469,7 @@ func TestFacet(t *testing.T) {
 // asks for restic and leaves nothing behind.
 func TestBackupDecision(t *testing.T) {
 	svc := func(facets ...modules.Facet) *Service {
-		volumes := Ordered{{Key: "/data", Value: "data"}, {Key: "/cache", Value: "cache"}}
+		volumes := Volumes{{Key: "/data", Value: "data"}, {Key: "/cache", Value: "cache"}}
 		return &Service{Name: "svc", UID: 2099, Facets: facets, Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: volumes}}}
 	}
 
@@ -504,8 +505,62 @@ func TestBackupDecision(t *testing.T) {
 		t.Error("backup: false asks for restic")
 	}
 
-	s = svc(&backup.Backup{Impl: &restic.Backup{Repository: "/srv/backups", Password: modules.Secret{Op: "op://v/i/f"}}})
+	s = svc(&backup.Backup{Impl: &restic.Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/f"}}})
 	if len(s.Needs().Modules) != 1 || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
 		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), s.Unbacked(), s.Warnings())
+	}
+}
+
+// TestNASShares checks volumes and a repository on the lab's NAS: the host
+// mounts the shares they use, once each, and the container mounts the
+// share's directory.
+func TestNASShares(t *testing.T) {
+	var s Service
+	err := json.Unmarshal([]byte(`{
+		"name": "svc", "uid": 2099,
+		"nas": {"server": "nas", "options": "soft", "shares": {"family": {"export": "/export/family"}, "backups": {"export": "/export/backups"}}},
+		"backup": {"restic": {"repository": {"nfs": {"share": "backups", "path": "services"}}, "password": {"op": "op://v/i/p"}}},
+		"containers": {"app": {"image": "x.io/a", "relabel": true, "volumes": {
+			"/data": {"nfs": {"share": "family", "path": "Media", "ro": true}},
+			"/config": "config"
+		}}}
+	}`), &s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mounts *nfs.NFS
+	for _, m := range s.Needs().Modules {
+		if m.Name == "nas" {
+			mounts = m.Module.(*nfs.NFS)
+		}
+	}
+	if mounts == nil || len(mounts.Mounts) != 2 || mounts.Mounts["/mnt/nas/family"].Export != "/export/family" || mounts.Mounts["/mnt/nas/backups"].Export != "/export/backups" {
+		t.Errorf("nas = %+v", mounts)
+	}
+
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	if err := s.Render(h, modules.NewBuilder(b, s.Name, map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	var app, env string
+	for _, f := range b.Files {
+		switch f.Path {
+		case "/home/svc/.config/containers/systemd/svc-app.container":
+			app = f.Parts[0].Text
+		case "/etc/restic-svc.env":
+			env = f.Parts[0].Text
+		}
+	}
+	if !strings.Contains(app, "Volume=/mnt/nas/family/Media:/data:ro,z\n") {
+		t.Errorf("app doesn't mount the share:\n%s", app)
+	}
+	if !strings.Contains(env, "RESTIC_REPOSITORY=/mnt/nas/backups/services/svc\n") {
+		t.Errorf("repository isn't on the share:\n%s", env)
+	}
+
+	s.NAS = nil
+	if err := renderService(t, &s); err == nil || !strings.Contains(err.Error(), "the lab sets no nas") {
+		t.Errorf("err = %v, want shares refused without a nas", err)
 	}
 }

@@ -22,6 +22,8 @@ import "github.com/pdeslaur/hl/schema"
 	// https, mtls, wireguard and credentials need a macvlan network.
 	network?: string
 	net?:     schema.#Network
+	// The lab's NAS, whose shares volumes and backups may be on.
+	nas?: schema.#NAS
 	// Ports published on the host's address, on podman's default network:
 	// the same port in the pod. Rootless podman can't publish ports below
 	// 1024.
@@ -189,12 +191,14 @@ import "github.com/pdeslaur/hl/schema"
 	// take longer. Below systemd's 90s stop timeout, which would kill the
 	// podman command stopping it.
 	stopTimeout?: int & >0 & <90
-	// Mount target → a named volume of the service, a path on the host, or a
-	// path under the service's home as "~/…"; ":ro" mounts it read-only.
+	// Mount target → a named volume of the service, a path on the host, a
+	// path under the service's home as "~/…", or a directory of one of the
+	// lab's NAS shares, which the host mounts; ":ro", or ro on a share's
+	// directory, mounts it read-only.
 	// Volume lines end in :z, asking podman to relabel them for SELinux; false
 	// leaves the option off.
 	relabel: *true | bool
-	volumes: [=~"^/"]: =~"^[a-z0-9-]+(:ro)?$" | =~"^/" | =~"^~/"
+	volumes: [=~"^/"]: =~"^[a-z0-9-]+(:ro)?$" | =~"^/" | =~"^~/" | {nfs: schema.#NFSVolume}
 	// Quadlet keys hl doesn't type, by section of the container's unit,
 	// such as quadlet: Container: ShmSize: "1g", a list for a repeated key,
 	// added after hl's own: podman validates them at hl check. A [Container]

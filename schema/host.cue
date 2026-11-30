@@ -63,6 +63,15 @@ package schema
 	// through a drop-in for netplan's file.
 	shims: *[] | [...string]
 
+	// The host's own options for the NAS shares its services use: mount
+	// options replacing the lab's, for shares without their own, and a
+	// directory of a read-only root, such as MicroOS's /mnt, to mount a
+	// tmpfs on first so systemd can create the mount points under it.
+	nas?: {
+		options?: string
+		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
+	}
+
 	// Module instances, by name. The instance's `module` field names the Go
 	// module that renders it.
 	modules: [string]: #Module

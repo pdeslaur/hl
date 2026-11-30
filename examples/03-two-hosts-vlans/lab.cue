@@ -14,8 +14,15 @@ networks: {
 	apps: macvlan: vlan: 60
 }
 
-// The NAS that services' shares and backups come from.
-nas: server: "nas.example.com"
+// The NAS that services' media and backups come from. A host mounts the
+// shares its services use.
+nas: {
+	server: "nas.example.com"
+	shares: {
+		backups: export: "/export/backups"
+		media: export:   "/export/media"
+	}
+}
 
 // Every host's own layer. hl adds what the services placed on it need: their
 // macvlans, restic, a VLAN interface for each of their networks, and their
@@ -35,12 +42,14 @@ hosts: srv02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
 	ssh: host: "srv02.example.com"
 	link: "enp1s0"
+	// Its shares' mount points under MicroOS's read-only /mnt.
+	nas: tmpfs: "/mnt"
 }
 
 services: [string]: {
 	timeZone: "America/New_York"
 	backup: restic: {
-		repository: nfs: export: "/export/backups"
+		repository: nfs: share: "backups"
 		password: op: "op://Lab/Restic/password"
 	}
 	https?: caddy: acme: {
@@ -99,7 +108,7 @@ services: jellyfin: {
 			"/config": "config"
 			"/cache":  "cache"
 			// Mounted on whichever host runs Jellyfin.
-			"/media": nfs: {export: "/export/media", ro: true}
+			"/media": nfs: {share: "media", ro: true}
 		}
 	}
 }

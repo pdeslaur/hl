@@ -14,7 +14,6 @@ import (
 	"github.com/pdeslaur/hl/modules/certs/lego"
 	"github.com/pdeslaur/hl/modules/network/netplan"
 	"github.com/pdeslaur/hl/modules/network/networkmanager"
-	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
@@ -32,7 +31,7 @@ hosts: console: {
 	ssh: {host: "console.example.com", user: "root"}
 	modules: {
 		"lego": lego.#Lego & {
-			email:   _acme.email
+			email: _acme.email
 			dns01proxy: _acme.dns01proxy & {user: "console"}
 			release:    _legoARMv7
 			deployHook: modules.tls.hook
@@ -50,8 +49,8 @@ for name in ["pi01", "pi02"] {
 		ssh: host: "\(name).example.com"
 		modules: {
 			"lego": lego.#Lego & {
-				home:    "/var/lib/lego"
-				email:   _acme.email
+				home:  "/var/lib/lego"
+				email: _acme.email
 				dns01proxy: _acme.dns01proxy & {user: name}
 				release: _legoARM64
 			}
@@ -73,14 +72,6 @@ hosts: pi01: {
 				id: n.macvlan.vlan
 				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
-		}
-		nas: nfs.#NFS & {
-			server: "nas.example.com"
-			mounts: {
-				"/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
-				// Its writer waits out the NAS instead of failing.
-				"/mnt/nas/media": {description: "NAS media share", export: "/export/media", options: "hard,_netdev"}
-			}
 		}
 		"spire": spire.#Agent & {
 			release: {
@@ -104,6 +95,11 @@ hosts: pi01: {
 
 hosts: pi02: {
 	platform: schema.#MicroOS & {arch: "arm64"}
+	// Its NAS shares under MicroOS's read-only /mnt, without locking.
+	nas: {
+		tmpfs:   "/mnt"
+		options: "soft,timeo=30,_netdev,nolock"
+	}
 	// systemd's name for a Pi's ethernet, from its device tree.
 	link: "end0"
 	// A certificate with more than one domain.
@@ -114,12 +110,6 @@ hosts: pi02: {
 				id: n.macvlan.vlan
 				if n.macvlan.mtu != _|_ {mtu: n.macvlan.mtu}
 			}]
-		}
-		// Under MicroOS's read-only /mnt.
-		nas: nfs.#NFS & {
-			server: "nas.example.com"
-			tmpfs:  "/mnt"
-			mounts: "/mnt/nas/backups": {description: "NAS backups share", export: "/export/backups"}
 		}
 		// Attesting with a DevID in the TPM.
 		"spire": spire.#Agent & {

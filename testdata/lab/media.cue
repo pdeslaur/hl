@@ -91,8 +91,8 @@ services: media: {
 		caps: add: ["SETUID", "SETGID"]
 		mounts: ["type=tmpfs,destination=/run,chown=true"]
 		volumes: {
-			"/config":               "config"
-			"/data":                 "/mnt/nas/media"
+			"/config": "config"
+			"/data": nfs: share: "media"
 			"/inter":                "inter"
 			"/config/settings.json": "~/.config/settings.json"
 			"/custom-cont-init.d":   "~/.config/init:ro"

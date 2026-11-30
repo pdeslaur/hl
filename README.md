@@ -144,6 +144,7 @@ A CUE instance holds the files of one directory and its ancestors with the same 
 	}
 	link: *"eth0" | string     // carries its services' networks: untagged, or <link>.<vlan>
 	shims: [...string]         // untagged networks the host reaches its own services on
+	nas?: {options?: string, tmpfs?: string} // for the NAS shares its services use
 	modules: [string]: #Module // instances by name; `module` names the Go module
 }
 
@@ -268,7 +269,7 @@ func (b *Builder) Unit(bundle.Unit)
 
 `modules/standard` is an explicit table from ids to constructors for host modules. Facets register themselves from their package's `init` (`modules.Register("service.mesh", ...)`), and so do their implementations (`modules.Register("mesh.tailscale", ...)`); `modules/standard` imports their packages. Every module, concept or implementation, lives at the path its id names: `modules/<concept>/<implementation>`, such as `modules/time/chrony` for `time.chrony`. The compiler renders a host's instances in the order of their names, then the modules providing what its services need.
 
-**Capabilities** are the API between services and hosts. A module asks its host for capabilities (`modules.Needs`): every service asks for podman, and one on a macvlan network for a macvlan, in hl's terms; a facet asks for host modules of its own by name, as restic's backups ask for `restic`, with `backup.restic.report` if they set one. hl merges the requests of a host's services and renders the host modules providing them, such as `podman`, `netns` and `restic`, which a spec never declares. Requests for one module must be equal or merge (`modules.Merger`); two contradicting each other, such as services on one host reporting their backups to different places, fail `hl check`, naming both. A module embeds its templates (`text/template`) and data files, and renders only from its options and the host's name and platform. Secrets stay `bundle.Secret` references; downloads stay `bundle.Artifact` references.
+**Capabilities** are the API between services and hosts. A module asks its host for capabilities (`modules.Needs`): every service asks for podman, one on a macvlan network for a macvlan, and one whose volumes or repository are on the lab's NAS for those shares' mounts, in hl's terms; a facet asks for host modules of its own by name, as restic's backups ask for `restic`, with `backup.restic.report` if they set one. hl merges the requests of a host's services and renders the host modules providing them, such as `podman`, `netns`, `nas` and `restic`, which a spec never declares; a host sets its own `nas.options` and `nas.tmpfs` for the shares its services use. Requests for one module must be equal or merge (`modules.Merger`); two contradicting each other, such as services on one host reporting their backups to different places, fail `hl check`, naming both. A module embeds its templates (`text/template`) and data files, and renders only from its options and the host's name and platform. Secrets stay `bundle.Secret` references; downloads stay `bundle.Artifact` references.
 
 | Module | Renders |
 |--------|---------|
@@ -280,7 +281,7 @@ func (b *Builder) Unit(bundle.Unit)
 | `network.networkmanager` | a NetworkManager connection per tagged network, `/etc/NetworkManager/system-connections/<link>.<id>.nmconnection`, a VLAN without addresses of its own, loaded and brought up as its trigger; for MicroOS, where netplan isn't. Removing one leaves its connection until `nmcli connection reload` |
 | `podman` (provided, `modules/service/podman`) | podman, and podman's API socket and service masked in every user's manager, in `/etc/systemd/user`, before a service's user exists: nothing uses them, and Debian starts them with each manager |
 | `netns` (provided, `modules/service/netns`) | `netns-pin`, with which services' network units pin a namespace into root-owned `/run/hl/<svc>`; `netns-dhclient-script`, which their DHCP units run, and its AppArmor override on a host whose platform's `lsm` is `apparmor`; on one whose `lsm` is `selinux`, a policy module, `hl-netns`, giving the tools that set up the namespaces their capabilities in them and containers the SPIRE agent's socket, and `macvlan` loaded at boot; with any `shims` on the host, a bridge-mode macvlan `shim-<link>` in systemd-networkd through which the host reaches the services on the link's untagged networks, as a link can't reach its own macvlans |
-| `storage.nfs` | a `.mount` unit per NAS share, enabled and started (never restarted: the share is in use), with the module's `options` or its own; with `tmpfs`, first a tmpfs on that directory of a read-only root, such as MicroOS's `/mnt`, for the mount points |
+| `nas` (provided, `modules/storage/nfs`) | a `.mount` unit per share of the lab's `nas` the host's services use, at `/mnt/nas/<share>`, enabled and started (never restarted: the share is in use), with the share's `options`, else the host's `nas.options`, else the lab's; with the host's `nas.tmpfs`, first a tmpfs on that directory of a read-only root, such as MicroOS's `/mnt`, for the mount points; and `nfs-stale-check.timer`, remounting every 2 minutes a share whose handle went stale |
 | `edge.wireguard.forwarder` | WireGuard (`wg-quick@wg0`) to `peers`, its key generated on the host before it first starts and never leaving it, and the host's whole firewall in nftables: `ports` DNATed to a peer's tunnel addresses without masquerading, only replies leaving the tunnel, TCP MSS clamped, SSH from `sshFrom`, a monthly egress quota on `interface`, and the image's `InstanceServices` rules; `forwarder-firewall.service` loads it, keeping the quota's count across reloads and reboots, with timers saving it every 10 minutes and resetting it on the 1st (UTC); with `allowCountries`, ports are forwarded only from those countries' addresses, which `forwarder-countries.timer` downloads daily from ipverse/country-ip-blocks, and every apply too, forwarding nothing until the first. The image's `rules.v4` emptied, and forwarding on with `accept_ra = 2` |
 | `logs.journal` | `systemd-journal-remote`, and a drop-in for `systemd-journal-upload.service` sending the journal to `url` with an X.509-SVID of its own: `ExecStartPre=` fetches it with `spire-agent api fetch x509` into its `RuntimeDirectory`, which only its dynamic user reads, the agent attesting it as `systemd:id:systemd-journal-upload.service`; `journal-upload-restart.timer` restarts it every 12 hours, which resumes from its cursor, so its SVID is never older than the agent's renewal plus 12 hours. Needs `spire.agent`, and an entry from `spire.#Entries`' host workloads. On a host whose platform's `lsm` is `selinux`, enforcing openSUSE's policy, which lets journal-upload reach journal-remote's port alone, a policy module, `hl-journal-upload`, labels `url`'s port as `journal_remote_port_t` and the SVID's directory as the uploader's own state, `systemd_journal_upload_var_lib_t`, which it may read; the URL must name a port of 1024 or above |
 | `restic` (provided) | restic, and the `restic-succeeded@` and `restic-failed@` units the backups run, pushing the result to a Gatus external endpoint when the host's services set `backup.restic.report` |
@@ -296,13 +297,13 @@ A module needing a program declares its Debian package with `b.Package(...)`, re
 
 A service is one instance of the `service` module, whose core options are `service.#Service` (`modules/service/service.cue`, which documents each option). A facet adds a feature to a service through a field of its own, named for a concept rather than a tool: `backup`, `edge`, `https`, `mesh`, `mtls` and `workloadidentity`. The field holds the options every implementation of the concept shares, from the concept's package (`modules/<concept>`), and one key naming the implementation, holding its own, from the implementation's package: `backup.restic` (`modules/backup/restic`), `edge.cloudflared` (`modules/edge/cloudflared`) or `edge.wireguard` (`modules/edge/wireguard`), `https.caddy` (`modules/https/caddy`), `mesh.tailscale` (`modules/mesh/tailscale`), `mtls.ghostunnel` (`modules/mtls/ghostunnel`) and `workloadidentity.spire` (`modules/workloadidentity/spire`). A rule making one facet imply another, such as mTLS implying `workloadidentity`, lives in `facets.cue`. An implementation registers as `<concept>.<key>`, so another, such as `backup.kopia`, plugs in without changing the concept or the service. `hl.#Service` (`facets.cue`) is the core and a field per facet hl registers, which a test keeps in step with the Go registry. A facet's Go type decodes its field and implements `modules.Facet`: its `Extend` adds containers, volumes, files, secrets and units to the service's `pod.Pod` and bundle, its units after the service's own. A facet implementing `modules.Finisher` also reads the finished pod, as backups do its volumes, so a facet's volumes are restored with the rest. A service names the host it runs on in `host`; each is compiled into its own bundle, scoped to the service, so `hl apply media` touches media's files and units only.
 
-`hl.#Lab` types each service as `#Service`, names it by its key and gives it its network's declaration as `net`. The spec fills in what every service shares (`testdata/lab/services.cue`, abridged):
+`hl.#Lab` types each service as `#Service`, names it by its key and gives it its network's declaration as `net`, and the lab's `nas`: the NFS server and its `shares` by name, which a volume or a restic repository names as `nfs: {share, path?}` (a volume's also `ro`), for the host to mount at `/mnt/nas/<share>`. The spec fills in what every service shares (`testdata/lab/services.cue`, abridged):
 
 ```cue
 services: [string]: {
 	backup: *{
 		restic: {
-			repository: "/mnt/nas/backups/services"
+			repository: nfs: {share: "backups", path: "services"}
 			password: op: "op://Lab/Secrets/RESTIC_PASSWORD"
 		}
 	} | false
@@ -333,8 +334,8 @@ services: media: {
 		image: "ghcr.io/example/media:latest"
 		caps: add: ["SETUID", "SETGID"]
 		volumes: {
-			"/config":               "config"
-			"/data":                 "/mnt/nas/media"
+			"/config": "config"
+			"/data": nfs: share: "media"
 			"/config/settings.json": "~/.config/settings.json"
 		}
 		requires: ["vpn"]

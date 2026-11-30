@@ -9,6 +9,7 @@ Pod=library.pod
 Pull=newer
 User=10001
 Volume=library-config.volume:/config:z
+Volume=/mnt/nas/media/books:/books:ro,z
 
 [Service]
 Restart=always

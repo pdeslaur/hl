@@ -13,7 +13,6 @@ import (
 	_ "github.com/pdeslaur/hl/modules/network/networkmanager"
 	_ "github.com/pdeslaur/hl/modules/service"
 	_ "github.com/pdeslaur/hl/modules/ssh/sshd"
-	_ "github.com/pdeslaur/hl/modules/storage/nfs"
 	_ "github.com/pdeslaur/hl/modules/time/chrony"
 
 	// Facets, the concepts, and their implementations, some of which also

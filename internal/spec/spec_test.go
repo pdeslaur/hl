@@ -101,6 +101,7 @@ func TestLoadRejects(t *testing.T) {
 		{"mtls-undeclared", "gatus->radarr"},
 		{"unknown-top-level", "domain"},
 		{"shim-vlan", `_shims."pi01.dmz"`},
+		{"unknown-share", `_shares."gatus.app./data"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())
