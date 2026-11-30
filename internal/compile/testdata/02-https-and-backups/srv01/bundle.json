@@ -1,0 +1,81 @@
+{
+  "host": "srv01",
+  "scope": "host",
+  "platform": {
+    "arch": "amd64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "netplan"
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "dirs": null,
+  "files": [
+    {
+      "path": "/etc/systemd/user/podman.socket",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.socket"
+    },
+    {
+      "path": "/etc/systemd/user/podman.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/systemd/user/podman.service"
+    },
+    {
+      "path": "/usr/local/sbin/netns-dhclient-script",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-dhclient-script"
+    },
+    {
+      "path": "/usr/local/sbin/netns-pin",
+      "owner": "root:root",
+      "mode": "0755",
+      "contents": "files/usr/local/sbin/netns-pin"
+    },
+    {
+      "path": "/etc/apparmor.d/local/sbin.dhclient",
+      "owner": "root:root",
+      "mode": "0644",
+      "trigger": [
+        "apparmor_parser",
+        "-r",
+        "/etc/apparmor.d/sbin.dhclient"
+      ],
+      "contents": "files/etc/apparmor.d/local/sbin.dhclient"
+    },
+    {
+      "path": "/etc/systemd/system/restic-succeeded@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/restic-succeeded@.service"
+    },
+    {
+      "path": "/etc/systemd/system/restic-failed@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/restic-failed@.service"
+    }
+  ],
+  "units": null,
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
+}

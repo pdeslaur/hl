@@ -20,8 +20,9 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 // labs are the specs the golden test compiles, by their golden files'
 // directory under testdata: the test lab, and the examples as each compiles.
 var labs = map[string]string{
-	"lab":            filepath.Join("..", "..", "testdata", "lab"),
-	"01-one-service": filepath.Join("..", "..", "examples", "01-one-service"),
+	"lab":                  filepath.Join("..", "..", "testdata", "lab"),
+	"01-one-service":       filepath.Join("..", "..", "examples", "01-one-service"),
+	"02-https-and-backups": filepath.Join("..", "..", "examples", "02-https-and-backups"),
 }
 
 func loadSpec(t *testing.T, dir string) *spec.Spec {
