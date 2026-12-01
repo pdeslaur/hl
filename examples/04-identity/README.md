@@ -1,34 +1,98 @@
 # 04: an identity plane
 
-[03](../03-two-hosts-vlans/)'s lab, with every workload holding a SPIFFE identity. A third host runs the SPIRE server alone; each host's SPIRE agent attests to it; services prove who they are to each other and to the services they call, instead of sharing passwords.
+[03](../03-two-hosts-vlans/)'s lab and a third server, where every service has a cryptographic identity. Services prove who they are with it instead of sharing passwords.
 
-- **SPIRE**: `identity` turns it on. `srv03`, on its own VLAN, runs the SPIRE server and the key broker, a service hl fills in. Each host whose services use an identity gets an agent: `srv02` and `srv03` attest with the DevID `hl host devid` made in their TPMs, `srv01`, which has none, with a key and certificate on disk. Each service using an identity gets `spiffe://lab.example.com/svc/<name>`.
-- **mTLS between services**: Homepage shows Jellyfin's status through a ghostunnel client in Homepage's pod and a ghostunnel server in Jellyfin's, each checking the other's SPIFFE ID. Jellyfin admits a bodiless `GET` of two paths, nothing else. Homepage only names the call; hl works out the port, address and ID from Jellyfin's side.
-- **Derived secrets**: Paperless's secret key and database password come from the key broker, derived from Paperless's SPIFFE ID. Nobody stores them; a restore on another host derives the same values.
-- **SSO**: PocketID, on its own VLAN, signs users in with passkeys. Homepage and Paperless are behind it, each OIDC client authenticated with the service's JWT-SVID instead of a client secret.
+## Concepts
 
-## Needs
+### Service identities
 
-- [03](../03-two-hosts-vlans/)'s lab, and a third host, `srv03`, an amd64 machine running MicroOS with a TPM 2.0. `srv02` needs a TPM too; `srv01` doesn't. The CA of their TPMs' endorsement key certificates in `spire/ek.pem`, from the TPM's maker.
+Each service gets an ID, like `spiffe://lab.example.com/svc/paperless`, and short-lived certificates or tokens proving it (SVIDs), from SPIRE, which implements the SPIFFE standard. hl runs the SPIRE server as the `spire-server` service, alone on `srv03` and its own VLAN; the spec only places it, and hl fills in its containers. The server publishes its public keys (its trust bundle) to an S3 bucket, where hosts fetch them first.
+
+```cue
+identity: {
+	trustDomain: "lab.example.com"
+	server: bundlePublisher: s3: {...}
+}
+services: "spire-server": {
+	host:    "srv03"
+	uid:     2010
+	network: "identity"
+}
+```
+
+Everything below needs `identity`: without it, `hl check` fails.
+
+### Agents
+
+Each host whose services use an identity runs a SPIRE agent, which gets the SVIDs for them. An agent first proves to the server which host it runs on. `srv02` and `srv03` prove it with a key in their TPM chip, called a DevID, which `hl host devid` creates; hl reads it from `spire/devid/<host>.*`. `srv01` has no TPM, so it uses a key and certificate on disk.
+
+```cue
+hosts: srv01: identity: attest: "x509pop"
+```
+
+### mTLS between services
+
+Homepage shows Jellyfin's status. Homepage names the call, Jellyfin names its caller, and hl adds a ghostunnel container to each pod, each side checking the other's identity. Jellyfin lets Homepage `GET` two paths and nothing else.
+
+```cue
+services: homepage: mtls: calls: jellyfin: {}
+services: jellyfin: mtls: {
+	port:   9443
+	target: 8096
+	callers: homepage: {port: 9444, get: ["/System/Info/Public", "/Sessions"]}
+}
+```
+
+### Derived secrets
+
+The key broker, a container hl adds to the SPIRE server's pod, derives secrets from a service's identity. They're stored nowhere, and a restore on another host gets the same values.
+
+```cue
+services: paperless: secrets: {
+	SECRET_KEY: derive: {}
+	DB_PASSWORD: derive: {bytes: 24, encoding: "base64"}
+}
+```
+
+### Single sign-on
+
+Users sign in to Homepage and Paperless through PocketID, with passkeys. Each service proves itself to PocketID with its identity instead of a client secret. PocketID is an ordinary service in the lab; hl only needs its URL.
+
+```cue
+sso: {issuer: "https://id.example.com", kind: "pocketid"}
+services: homepage: https: auth: {
+	clientID:        "00000000-0000-4000-8000-000000000004"
+	clientAssertion: "spiffe"
+}
+```
+
+### Files
+
+A file next to the spec, written to the service user's `~/.config`, which the container mounts.
+
+```cue
+services: homepage: {
+	files: "services.yaml": _ @embed(file=homepage/services.yaml, type=text)
+	containers: app: volumes: "/app/config/services.yaml": "~/.config/services.yaml:ro"
+}
+```
+
+## You need
+
+- [03](../03-two-hosts-vlans/)'s lab, and a third host, `srv03`, an amd64 machine running MicroOS with a TPM 2.0. `srv02` needs a TPM too; `srv01` doesn't.
+- The certificate authority of the TPMs' endorsement keys, from their maker, in `spire/ek.pem`: it lets the server check that a DevID is in a real TPM.
 - VLANs 30 (`identity`) and 40 (`infra`) on the switch; the firewall letting every VLAN reach `spire-server` on 8081 and 8443, and `pocketid` on 443.
-- An S3 bucket for the server's bundle, publicly readable, and a key writing to it in 1Password.
+- A publicly readable S3 bucket for the trust bundle, and a key that writes to it, in 1Password.
 
 ## Run
 
 ```bash
-hl host devid srv02 && hl host devid srv03
-hl host devid srv01         # x509pop: a key and certificate on disk
+hl host devid srv02 && hl host devid srv03   # a DevID in each TPM
+hl host devid srv01                          # a key and certificate on disk
 hl host apply srv01 srv02 srv03
 hl apply spire-server
 hl apply pocketid homepage jellyfin paperless
 ```
-
-## What it shows
-
-- **`identity`**: without it, `workloadidentity`, `derive`, `mtls` and SPIFFE client assertions fail `hl check`.
-- **The SPIRE server filled in**: its service entry only places it; hl adds the server and its config, the reconciler applying the registration entries, and the key broker, and publishes the bundle agents bootstrap from with `bundlePublisher`.
-- **DevIDs by convention** in `spire/devid/`, overridable per host with `hosts.<host>.identity.devid` and as a directory with `identity.devidDir`.
-- **`sso`**: a generic OIDC issuer; `kind` enables what an issuer supports beyond OIDC, like PocketID's SPIFFE client assertions. The issuer is an ordinary service.
 
 ## Not built yet
 

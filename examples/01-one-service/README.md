@@ -1,27 +1,63 @@
 # 01: one service
 
-One Raspberry Pi on a home network, running one service, `whoami`, which answers with the request it got. No VLANs, no TLS, no backups, no secrets, and no host modules: hl adds what the service needs on its host.
+One Raspberry Pi running one service, `whoami`, a small web server that answers with the request it got.
 
-The service runs as its own Linux user, in a rootless podman pod with its own network namespace, podman's default. Its port is published on the host's address: `http://pi.example.com:8080`.
+## Concepts
 
-## Needs
+### The lab
+
+`hl.#Lab` is the schema of a whole spec. Embedding it checks the lab as a whole: a misspelled field, two services with the same uid, or a service on a host that doesn't exist is an error.
+
+```cue
+hl.#Lab
+```
+
+### A host
+
+A machine hl manages over SSH, at `ssh.host`, as your SSH user unless `ssh.user` says otherwise. `platform` names its OS, its CPU (`arch`) and, on Debian, what manages its network (`netconfig`), so hl knows how to configure it.
+
+```cue
+hosts: pi: {
+	platform: schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}
+	ssh: host: "pi.example.com"
+}
+```
+
+### A service
+
+One or more containers. `host` names the host it runs on, by its key under `hosts`. `uid` is the Linux user it runs as, its own, so services can't read each other's files. A container has an `image`, and `exec`, the arguments it runs with.
+
+```cue
+services: whoami: {
+	host: "pi"
+	uid:  2001
+	containers: app: {
+		image: "docker.io/traefik/whoami:v1"
+		exec:  "--port 8080"
+	}
+}
+```
+
+### A pod
+
+A service's containers run together in a rootless podman pod. With no `network`, the pod gets podman's default one, and `ports` are published on the host's address: `http://pi.example.com:8080`. Rootless podman can't publish ports below 1024.
+
+```cue
+services: whoami: ports: [8080]
+```
+
+hl installs what the service needs on its host, like podman and the service's user; the spec doesn't list it.
+
+## You need
 
 - A Raspberry Pi running Raspberry Pi OS, reachable over SSH with a key, as a user with passwordless sudo.
 
 ## Run
 
 ```bash
-hl check
-hl host add pi       # the host's layer, the first time
-hl plan
-hl apply whoami
+hl check             # validate the spec
+hl host add pi       # prepare the host, once
+hl plan              # show what would change
+hl apply whoami      # deploy the service
 hl logs whoami -f
 ```
-
-## What it shows
-
-- **A golden test**: `internal/compile` compiles this lab and compares each bundle with `internal/compile/testdata/01-one-service/`.
-- **`hl.#Lab`** declares `hosts`, `services` and `networks` and holds the fleet-wide checks: host names and service names are disjoint, uids are unique, every service's host exists, no two services on a host publish the same port. It's closed: a misspelled top-level field is an error.
-- **`host:` on the service** places it. Moving it is changing that line and running `hl move`.
-- **Podman's default network** when a service names none: its own namespace, `ports` published on the host's address. Ports below 1024 are refused, since rootless podman can't publish them.
-- **No backup block**: the service has no volumes, so nothing to back up. A service with volumes and no backup gets a warning from `hl check`.
