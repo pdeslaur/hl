@@ -1,0 +1,36 @@
+[Unit]
+Description=Restic backup for homepage
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@homepage.service
+OnFailure=restic-failed@homepage.service
+
+[Service]
+Type=oneshot
+User=homepage
+EnvironmentFile=/etc/restic-homepage.env
+Environment="XDG_CACHE_HOME=/tmp/homepage"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/homepage/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi \
+  --tag homepage \
+  --exclude-if-present .nobackup \
+  /home/homepage/.local/share/containers/storage/volumes/ \
+  /home/homepage/.config
+# One history, whichever hosts the service ran on. The repository is the
+# service's alone, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag homepage \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Stopped rather than holding the repository's lock indefinitely, as on a
+# hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=homepage-backup

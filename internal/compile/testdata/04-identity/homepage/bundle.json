@@ -1,0 +1,373 @@
+{
+  "host": "pi",
+  "scope": "homepage",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "networkmanager"
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "homepage",
+      "uid": 2004,
+      "gid": 2004,
+      "home": "/home/homepage",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/homepage",
+      "owner": "homepage:homepage",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/homepage/.config",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homepage/.config/systemd",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homepage/.config/containers",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homepage/.config/containers/systemd",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "homepage:homepage",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/homepage/.config/systemd/user/netns-homepage.service",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/systemd/user/netns-homepage.service"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user/homepage-network-ready.path",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/systemd/user/homepage-network-ready.path"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user/homepage-network-ready.service",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/systemd/user/homepage-network-ready.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-homepage-apps.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-homepage-apps.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-homepage-apps.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-homepage-apps.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-homepage-apps.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-homepage-apps.service"
+    },
+    {
+      "path": "/etc/systemd/system/homepage-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homepage-netns-bind.service"
+    },
+    {
+      "path": "/home/homepage/.config/Caddyfile.proxy",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-proxy.service",
+      "contents": "files/home/homepage/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/etc/restic-homepage.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-homepage.env"
+    },
+    {
+      "path": "/etc/systemd/system/homepage-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homepage-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/homepage-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homepage-backup.timer"
+    },
+    {
+      "path": "/etc/systemd/system/homepage-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/homepage-restore@.service"
+    },
+    {
+      "path": "/home/homepage/.config/services.yaml",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-pod.service",
+      "contents": "files/home/homepage/.config/services.yaml"
+    },
+    {
+      "path": "/home/homepage/.config/containers/systemd/homepage.pod",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/containers/systemd/homepage.pod"
+    },
+    {
+      "path": "/home/homepage/.config/containers/systemd/homepage-app.container",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/containers/systemd/homepage-app.container"
+    },
+    {
+      "path": "/home/homepage/.config/containers/systemd/homepage-caddy.volume",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/containers/systemd/homepage-caddy.volume"
+    },
+    {
+      "path": "/home/homepage/.config/containers/systemd/homepage-proxy.container",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/containers/systemd/homepage-proxy.container"
+    },
+    {
+      "path": "/home/homepage/.config/containers/systemd/homepage-mtls-jellyfin.container",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "homepage-mtls-jellyfin.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/containers/systemd/homepage-mtls-jellyfin.container"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/homepage/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "homepage:homepage",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "contents": "files/home/homepage/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "homepage",
+      "name": "homepage-caddy-cloudflare",
+      "unit": "homepage-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Cloudflare/dns-token"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "netns-homepage.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "homepage-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-homepage-apps.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-homepage-apps.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "homepage-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "homepage-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "homepage-app.service",
+      "onChange": "restart",
+      "partOf": "homepage-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "homepage-proxy.service",
+      "onChange": "restart",
+      "partOf": "homepage-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "homepage"
+      },
+      "name": "homepage-mtls-jellyfin.service",
+      "onChange": "restart",
+      "partOf": "homepage-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "homepage-backup.timer",
+      "onChange": "start",
+      "enable": true
+    }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
+}

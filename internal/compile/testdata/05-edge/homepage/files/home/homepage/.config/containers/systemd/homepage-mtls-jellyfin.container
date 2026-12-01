@@ -1,0 +1,20 @@
+[Container]
+Image=ghcr.io/pdeslaur/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=homepage-mtls-jellyfin
+DropCapability=ALL
+Environment=TZ=America/New_York
+Exec=client --listen 127.0.0.1:8096 --target jellyfin.example.com:9444 --verify-uri spiffe://lab.example.com/svc/jellyfin --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=homepage.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,18 @@
+[Unit]
+Description=pocketid netns ready
+After=network-pocketid-infra.service
+After=dhcp-pocketid-infra.service
+BindsTo=network-pocketid-infra.service
+Wants=dhcp-pocketid-infra.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/pocketid/net; \
+  touch /run/hl/pocketid/ready; \
+'
+ExecStop=-rm -f /run/hl/pocketid/ready
+
+[Install]
+WantedBy=multi-user.target

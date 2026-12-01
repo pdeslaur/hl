@@ -1,0 +1,407 @@
+{
+  "host": "srv01",
+  "scope": "pocketid",
+  "platform": {
+    "arch": "amd64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "netplan"
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "pocketid",
+      "uid": 2011,
+      "gid": 2011,
+      "home": "/home/pocketid",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/pocketid",
+      "owner": "pocketid:pocketid",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/pocketid/.config",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/pocketid/.config/containers",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "pocketid:pocketid",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/pocketid/.config/systemd/user/netns-pocketid.service",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/systemd/user/netns-pocketid.service"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user/pocketid-network-ready.path",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/systemd/user/pocketid-network-ready.path"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user/pocketid-network-ready.service",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/systemd/user/pocketid-network-ready.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-pocketid-infra.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-pocketid-infra.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-pocketid-infra.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-pocketid-infra.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-pocketid-infra.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-pocketid-infra.service"
+    },
+    {
+      "path": "/etc/systemd/system/pocketid-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/pocketid-netns-bind.service"
+    },
+    {
+      "path": "/home/pocketid/.config/keybroker.env",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-pod.service",
+      "contents": "files/home/pocketid/.config/keybroker.env"
+    },
+    {
+      "path": "/home/pocketid/.config/Caddyfile.proxy",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-proxy.service",
+      "contents": "files/home/pocketid/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/etc/restic-pocketid.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-pocketid.env"
+    },
+    {
+      "path": "/etc/systemd/system/pocketid-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/pocketid-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/pocketid-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/pocketid-backup.timer"
+    },
+    {
+      "path": "/etc/systemd/system/pocketid-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/pocketid-restore@.service"
+    },
+    {
+      "path": "/etc/restic-pocketid-offsite.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-pocketid-offsite.env"
+    },
+    {
+      "path": "/etc/restic-pocketid-gcp.json",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/restic-pocketid-gcp.json"
+    },
+    {
+      "path": "/etc/systemd/system/pocketid-offsite.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/pocketid-offsite.service"
+    },
+    {
+      "path": "/etc/systemd/system/pocketid-offsite.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/pocketid-offsite.timer"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd/pocketid.pod",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/containers/systemd/pocketid.pod"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd/pocketid-data.volume",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/containers/systemd/pocketid-data.volume"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd/pocketid-secrets.container",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-secrets.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/containers/systemd/pocketid-secrets.container"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd/pocketid-app.container",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/containers/systemd/pocketid-app.container"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd/pocketid-caddy.volume",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/containers/systemd/pocketid-caddy.volume"
+    },
+    {
+      "path": "/home/pocketid/.config/containers/systemd/pocketid-proxy.container",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "pocketid-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/containers/systemd/pocketid-proxy.container"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/pocketid/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "pocketid:pocketid",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "contents": "files/home/pocketid/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "netns-pocketid.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "pocketid-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-pocketid-infra.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-pocketid-infra.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "pocketid-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "pocketid-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "pocketid-secrets.service",
+      "onChange": "restart",
+      "partOf": "pocketid-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "pocketid-app.service",
+      "onChange": "restart",
+      "partOf": "pocketid-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "pocketid"
+      },
+      "name": "pocketid-proxy.service",
+      "onChange": "restart",
+      "partOf": "pocketid-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "pocketid-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "pocketid-offsite.timer",
+      "onChange": "start",
+      "enable": true
+    }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
+}

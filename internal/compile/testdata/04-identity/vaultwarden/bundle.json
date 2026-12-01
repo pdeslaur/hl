@@ -1,0 +1,370 @@
+{
+  "host": "srv01",
+  "scope": "vaultwarden",
+  "platform": {
+    "arch": "amd64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "netplan"
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "vaultwarden",
+      "uid": 2002,
+      "gid": 2002,
+      "home": "/home/vaultwarden",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/vaultwarden",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/vaultwarden/.config",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers/systemd",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/netns-vaultwarden.service",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/systemd/user/netns-vaultwarden.service"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/vaultwarden-network-ready.path",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/systemd/user/vaultwarden-network-ready.path"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/vaultwarden-network-ready.service",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/systemd/user/vaultwarden-network-ready.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-vaultwarden-lan.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-vaultwarden-lan.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-vaultwarden-lan.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-vaultwarden-lan.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-vaultwarden-lan.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-vaultwarden-lan.service"
+    },
+    {
+      "path": "/etc/systemd/system/vaultwarden-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/vaultwarden-netns-bind.service"
+    },
+    {
+      "path": "/home/vaultwarden/.config/Caddyfile.proxy",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "vaultwarden-proxy.service",
+      "contents": "files/home/vaultwarden/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/etc/restic-vaultwarden.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-vaultwarden.env"
+    },
+    {
+      "path": "/etc/systemd/system/vaultwarden-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/vaultwarden-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/vaultwarden-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/vaultwarden-backup.timer"
+    },
+    {
+      "path": "/etc/systemd/system/vaultwarden-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/vaultwarden-restore@.service"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers/systemd/vaultwarden.pod",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "vaultwarden-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/containers/systemd/vaultwarden.pod"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers/systemd/vaultwarden-data.volume",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "vaultwarden-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/containers/systemd/vaultwarden-data.volume"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers/systemd/vaultwarden-app.container",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "vaultwarden-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/containers/systemd/vaultwarden-app.container"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers/systemd/vaultwarden-caddy.volume",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "vaultwarden-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/containers/systemd/vaultwarden-caddy.volume"
+    },
+    {
+      "path": "/home/vaultwarden/.config/containers/systemd/vaultwarden-proxy.container",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "vaultwarden-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/containers/systemd/vaultwarden-proxy.container"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/vaultwarden/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "vaultwarden:vaultwarden",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "contents": "files/home/vaultwarden/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "vaultwarden",
+      "name": "vaultwarden-caddy-cloudflare",
+      "unit": "vaultwarden-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Cloudflare/dns-token"
+          }
+        }
+      ]
+    },
+    {
+      "user": "vaultwarden",
+      "name": "ADMIN_TOKEN",
+      "unit": "vaultwarden-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Vaultwarden/admin-token"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "name": "netns-vaultwarden.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "name": "vaultwarden-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-vaultwarden-lan.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-vaultwarden-lan.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "vaultwarden-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "name": "vaultwarden-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "name": "vaultwarden-app.service",
+      "onChange": "restart",
+      "partOf": "vaultwarden-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "vaultwarden"
+      },
+      "name": "vaultwarden-proxy.service",
+      "onChange": "restart",
+      "partOf": "vaultwarden-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "vaultwarden-backup.timer",
+      "onChange": "start",
+      "enable": true
+    }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
+}

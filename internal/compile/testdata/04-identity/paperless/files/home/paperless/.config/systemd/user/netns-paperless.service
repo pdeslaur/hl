@@ -1,0 +1,10 @@
+[Unit]
+Description=paperless paperless network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2005/netns-paperless.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target

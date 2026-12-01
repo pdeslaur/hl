@@ -1,0 +1,18 @@
+[Unit]
+Description=homepage netns ready
+After=network-homepage-apps.service
+After=dhcp-homepage-apps.service
+BindsTo=network-homepage-apps.service
+Wants=dhcp-homepage-apps.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/homepage/net; \
+  touch /run/hl/homepage/ready; \
+'
+ExecStop=-rm -f /run/hl/homepage/ready
+
+[Install]
+WantedBy=multi-user.target

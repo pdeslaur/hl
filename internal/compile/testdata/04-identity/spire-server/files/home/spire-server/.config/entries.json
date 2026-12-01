@@ -1,0 +1,26 @@
+[
+  {
+    "id": "hl-svc-homepage",
+    "spiffeID": "spiffe://lab.example.com/svc/homepage",
+    "parentID": "spiffe://lab.example.com/spire/agent/tpm_devid/0830b669917b0129447d23fe9ef2f9a4d3b81443",
+    "selectors": [
+      "systemd:id:user@2004.service"
+    ]
+  },
+  {
+    "id": "hl-svc-jellyfin",
+    "spiffeID": "spiffe://lab.example.com/svc/jellyfin",
+    "parentID": "spiffe://lab.example.com/spire/agent/x509pop/96ec6ae1447bc7c5c875401e3bbf5df24b9faa44",
+    "selectors": [
+      "systemd:id:user@2003.service"
+    ]
+  },
+  {
+    "id": "hl-svc-spire-server",
+    "spiffeID": "spiffe://lab.example.com/svc/spire-server",
+    "parentID": "spiffe://lab.example.com/spire/agent/tpm_devid/588e5e046185cbaa16dc03485ebc88ab4698aab6",
+    "selectors": [
+      "systemd:id:user@2010.service"
+    ]
+  }
+]

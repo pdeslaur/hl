@@ -1,0 +1,10 @@
+[Unit]
+Description=Restic backup for whoami
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

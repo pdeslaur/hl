@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=homepage-caddy
+
+[Install]
+WantedBy=default.target

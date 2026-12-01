@@ -1,0 +1,7 @@
+[Unit]
+Description=Report a successful restic run of %i
+
+[Service]
+Type=oneshot
+# Nowhere to report to.
+ExecStart=true

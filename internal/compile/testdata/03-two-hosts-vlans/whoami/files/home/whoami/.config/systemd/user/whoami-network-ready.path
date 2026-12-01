@@ -1,8 +1,0 @@
-[Unit]
-Description=whoami network namespace ready
-
-[Path]
-PathExists=/run/hl/whoami/ready
-
-[Install]
-WantedBy=default.target

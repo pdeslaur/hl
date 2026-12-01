@@ -1,0 +1,281 @@
+{
+  "host": "pi",
+  "scope": "whoami",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "networkmanager"
+  },
+  "packages": [
+    "podman",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "whoami",
+      "uid": 2001,
+      "gid": 2001,
+      "home": "/home/whoami",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/whoami",
+      "owner": "whoami:whoami",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/whoami/.config",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/whoami/.config/systemd",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/whoami/.config/systemd/user",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/whoami/.config/containers",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/whoami/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/whoami/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "whoami:whoami",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/whoami/.config/tailscale-serve.json",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-tailscale.service",
+      "contents": "files/home/whoami/.config/tailscale-serve.json"
+    },
+    {
+      "path": "/etc/restic-whoami.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-whoami.env"
+    },
+    {
+      "path": "/etc/systemd/system/whoami-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/whoami-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/whoami-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/whoami-backup.timer"
+    },
+    {
+      "path": "/etc/systemd/system/whoami-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/whoami-restore@.service"
+    },
+    {
+      "path": "/etc/restic-whoami-offsite.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-whoami-offsite.env"
+    },
+    {
+      "path": "/etc/restic-whoami-gcp.json",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/restic-whoami-gcp.json"
+    },
+    {
+      "path": "/etc/systemd/system/whoami-offsite.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/whoami-offsite.service"
+    },
+    {
+      "path": "/etc/systemd/system/whoami-offsite.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/whoami-offsite.timer"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami.pod",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami.pod"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-app.container",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-app.container"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.volume",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-tailscale.volume"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.container",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-tailscale.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-tailscale.container"
+    },
+    {
+      "path": "/home/whoami/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/whoami/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "whoami",
+      "name": "whoami-tailscale-authkey",
+      "unit": "whoami-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Tailscale/auth-key"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "name": "whoami-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "name": "whoami-app.service",
+      "onChange": "restart",
+      "partOf": "whoami-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "name": "whoami-tailscale.service",
+      "onChange": "restart",
+      "partOf": "whoami-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "whoami-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "whoami-offsite.timer",
+      "onChange": "start",
+      "enable": true
+    }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[Unit]
+Description=DHCP client for spire-server spire-server identity
+After=network-spire-server-identity.service
+BindsTo=network-spire-server-identity.service
+PartOf=network-spire-server-identity.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-spire-server.pid -lf /var/lib/dhcp/dhclient-spire-server.leases eth30; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/spire-server/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

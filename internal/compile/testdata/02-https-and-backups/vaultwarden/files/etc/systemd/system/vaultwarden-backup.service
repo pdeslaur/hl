@@ -16,7 +16,7 @@ ExecStartPre=sh -c '[ -e /srv/backups/vaultwarden/config ] || restic init'
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
-  --host srv01 \
+  --host pi \
   --tag vaultwarden \
   --exclude-if-present .nobackup \
   /home/vaultwarden/.local/share/containers/storage/volumes/ \

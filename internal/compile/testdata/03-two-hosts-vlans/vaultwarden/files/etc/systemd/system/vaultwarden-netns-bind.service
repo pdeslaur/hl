@@ -1,9 +1,9 @@
 [Unit]
 Description=vaultwarden netns ready
-After=network-vaultwarden-dmz.service
-After=dhcp-vaultwarden-dmz.service
-BindsTo=network-vaultwarden-dmz.service
-Wants=dhcp-vaultwarden-dmz.service
+After=network-vaultwarden-lan.service
+After=dhcp-vaultwarden-lan.service
+BindsTo=network-vaultwarden-lan.service
+Wants=dhcp-vaultwarden-lan.service
 
 [Service]
 Type=oneshot

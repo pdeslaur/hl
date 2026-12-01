@@ -1,0 +1,13 @@
+[Unit]
+Requires=pocketid-network-ready.service
+After=pocketid-network-ready.service
+Requires=pocketid-secrets.service
+After=pocketid-secrets.service
+
+[Pod]
+Network=ns:/run/hl/pocketid/net
+PodName=pocketid
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target

@@ -1,14 +1,14 @@
 {
-  "host": "srv01",
+  "host": "pi",
   "scope": "vaultwarden",
   "platform": {
-    "arch": "amd64",
+    "arch": "arm64",
     "stateDir": "/var/lib/hl",
     "init": "systemd",
     "sudo": true,
     "packages": "apt",
     "lsm": "apparmor",
-    "netconfig": "netplan"
+    "netconfig": "networkmanager"
   },
   "packages": [
     "podman",

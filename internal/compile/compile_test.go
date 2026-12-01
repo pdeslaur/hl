@@ -24,6 +24,8 @@ var labs = map[string]string{
 	"01-one-service":       filepath.Join("..", "..", "examples", "01-one-service"),
 	"02-https-and-backups": filepath.Join("..", "..", "examples", "02-https-and-backups"),
 	"03-two-hosts-vlans":   filepath.Join("..", "..", "examples", "03-two-hosts-vlans"),
+	"04-identity":          filepath.Join("..", "..", "examples", "04-identity"),
+	"05-edge":              filepath.Join("..", "..", "examples", "05-edge"),
 }
 
 func loadSpec(t *testing.T, dir string) *spec.Spec {
