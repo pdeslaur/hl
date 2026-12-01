@@ -46,6 +46,8 @@ func TestExtend(t *testing.T) {
 	s := service()
 	s.Facets = []modules.Facet{front{}, &mtls.MTLS{Target: 8080, Callers: map[string]mtls.Caller{
 		"web": {ID: "spiffe://td/svc/web", Port: 9444, Requests: []mtls.Request{{Method: "POST", Path: "/hook"}}},
+		// Shares web's listener.
+		"api": {ID: "spiffe://td/svc/api", Port: 9444, Requests: []mtls.Request{{Method: "POST", Path: "/hook"}}},
 	}}}
 	b, p, err := extend(t, h, s)
 	if err != nil {
@@ -55,10 +57,13 @@ func TestExtend(t *testing.T) {
 		t.Fatalf("files = %+v", b.Files)
 	}
 	caddyfile := b.Files[0].Parts[0].Text
-	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "http://:2020 {", "method('POST') && path('/hook')"} {
+	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web, through ghostunnel", "http://:2020 {", "method('POST') && path('/hook')"} {
 		if !strings.Contains(caddyfile, want) {
 			t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
 		}
+	}
+	if strings.Contains(caddyfile, "http://:2021") {
+		t.Errorf("Caddyfile has a listener for each of the callers sharing one:\n%s", caddyfile)
 	}
 	var names []string
 	for _, sec := range b.Secrets {

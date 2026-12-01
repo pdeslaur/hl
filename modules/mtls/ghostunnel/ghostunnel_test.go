@@ -11,14 +11,17 @@ import (
 )
 
 // TestExtend checks the sidecars: a server for the callers allowed
-// everything, one for each limited caller, forwarding to its listener on
-// the proxy, and a client for each call.
+// everything, one for each listener of limited callers, forwarding to its
+// listener on the proxy, and a client for each call.
 func TestExtend(t *testing.T) {
+	up := []mtls.Request{{Method: "POST", Path: "/up"}}
 	m := &mtls.MTLS{
 		Port: 9443, Target: 8080,
 		Callers: map[string]mtls.Caller{
 			"a": {ID: "spiffe://td/svc/a"},
 			"g": {ID: "spiffe://td/svc/g", Port: 9444, Get: []string{"/ping"}},
+			"r": {ID: "spiffe://td/host/r/up", Port: 9445, Requests: up},
+			"s": {ID: "spiffe://td/host/s/up", Port: 9445, Requests: up},
 		},
 		Calls: map[string]mtls.Call{"b": {LocalPort: 19000, Address: "b.example:9443", SPIFFEID: "spiffe://td/svc/b"}},
 	}
@@ -28,9 +31,10 @@ func TestExtend(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"svc-mtls":   "server --listen 0.0.0.0:9443 --target 127.0.0.1:8080 --allow-uri spiffe://td/svc/a --use-workload-api-addr unix:///run/spire/agent/public/api.sock",
-		"svc-mtls-g": "server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://td/svc/g ",
-		"svc-mtls-b": "client --listen 127.0.0.1:19000 --target b.example:9443 --verify-uri spiffe://td/svc/b ",
+		"svc-mtls":      "server --listen 0.0.0.0:9443 --target 127.0.0.1:8080 --allow-uri spiffe://td/svc/a --use-workload-api-addr unix:///run/spire/agent/public/api.sock",
+		"svc-mtls-g":    "server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://td/svc/g ",
+		"svc-mtls-9445": "server --listen 0.0.0.0:9445 --target 127.0.0.1:2021 --allow-uri spiffe://td/host/r/up --allow-uri spiffe://td/host/s/up ",
+		"svc-mtls-b":    "client --listen 127.0.0.1:19000 --target b.example:9443 --verify-uri spiffe://td/svc/b ",
 	} {
 		c := p.Container(name)
 		if c == nil {

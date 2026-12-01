@@ -9,23 +9,26 @@ package mtls
 // it in its calls: a listener on port authenticates them and forwards to
 // target on 127.0.0.1.
 //
-// A caller setting get is allowed only a GET of those paths: a listener of
-// its own on its port forwards to the service's https proxy, which sends
+// A caller setting get is allowed only a GET of those paths: the listener
+// on its port forwards to the service's https proxy, which sends
 // target that request alone, its path exactly one of get, without a query
 // or a body, and refuses anything else. Needs https, and the service can't
 // call that caller too. port is needed only for the callers without get.
 //
-// A caller setting requests instead is limited the same way, through its
-// own listener and port, to the requests matching one of them: its method,
+// A caller setting requests instead is limited the same way, through the
+// listener on its port, to the requests matching one of them: its method,
 // and its path, exactly or, ending in *, by prefix. Their queries and
 // bodies pass, unless query is set: it replaces every request's query
 // string, so a caller can't add arguments of its own. dropHeaders removes
 // request headers by name, or by prefix ending in *, before the request
 // reaches target. A caller setting get or requests can set a target of its
 // own, which the proxy sends its requests to instead, like a second
-// listener of the app's for it alone. A caller that is a host's unit rather
-// than a service, a workload a host module registers, names it by host:
-// {name, unit}, and hl.#Lab derives its id from it.
+// listener of the app's for it alone. Limited callers setting the same port
+// share its listener, limited alike: the proxy can't tell them apart.
+//
+// A caller that is a host's unit rather than a service, a workload a host
+// module registers, names it by host: {name, unit}, and hl.#Lab derives its
+// id from it.
 //
 // calls are the services this one calls, by name, each listing it in its
 // callers: a client for each listens on 127.0.0.1:localPort and connects to
