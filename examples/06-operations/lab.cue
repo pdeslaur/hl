@@ -37,6 +37,8 @@ identity: {
 	domain:  "example.com"
 	version: "1.14.0"
 	server: {
+		// The service running the server: hl fills in its containers.
+		service: "spire-server"
 		// The CA of the TPMs' endorsement keys, with which the Pi and srv02
 		// prove their DevIDs are in a TPM.
 		endorsementCAs: [_ekCA]

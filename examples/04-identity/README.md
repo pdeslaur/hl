@@ -23,14 +23,17 @@ hosts: srv02: {
 
 ### Service identities
 
-Each service gets an ID, like `spiffe://lab.example.com/svc/paperless`, and short-lived certificates or tokens proving it (SVIDs), from SPIRE, which implements the SPIFFE standard. hl runs the SPIRE server as the `spire-server` service, alone on `srv02` and its own VLAN; the spec only places it, and hl fills in its containers. The server publishes its public keys (its trust bundle) to an S3 bucket, where hosts fetch them first.
+Each service gets an ID, like `spiffe://lab.example.com/svc/paperless`, and short-lived certificates or tokens proving it (SVIDs), from SPIRE, which implements the SPIFFE standard. hl runs the SPIRE server as the service `identity.server.service` names, `spire-server`, alone on `srv02` and its own VLAN: the spec only places it, and hl fills in its containers. The server publishes its public keys (its trust bundle) to an S3 bucket, where hosts fetch them first.
 
 ```cue
 identity: {
 	trustDomain: "lab.example.com"
-	server: bundlePublisher: s3: {
-		bucket: "lab-spire"
-		// ...
+	server: {
+		service: "spire-server"
+		bundlePublisher: s3: {
+			bucket: "lab-spire"
+			// ...
+		}
 	}
 }
 services: "spire-server": {

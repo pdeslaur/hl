@@ -87,8 +87,8 @@ services: jellyfin: {
 	}
 }
 
-// hl fills in its containers: the server, its entries reconciler and the key
-// broker.
+// The service identity.server.service names: hl fills in its containers, the
+// server, its entries reconciler and the key broker.
 services: "spire-server": {
 	host:    "srv02"
 	uid:     2010
