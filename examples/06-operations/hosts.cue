@@ -6,7 +6,8 @@ import (
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
 )
 
-hosts: [string]: modules: {
+// Every host but the JetKVM, which has no systemd to run them.
+hosts: [!="kvm"]: modules: {
 	time: chrony.#Chrony & {servers: ["time.cloudflare.com", "nts.netnod.se"]}
 	ssh: sshd.#SSHD
 }

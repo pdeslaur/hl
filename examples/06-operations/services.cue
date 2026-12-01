@@ -18,8 +18,8 @@ services: [string]: {
 			audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/lab/providers/spire"
 		}
 	}
-	// The broker the Caddy, cloudflared and SMTP sidecars act through, as the
-	// service's SPIFFE ID: no Cloudflare token on any host.
+	// The broker the Caddy and cloudflared sidecars act through, as the
+	// service's SPIFFE ID: no Cloudflare token in their pods.
 	cloudflareSTS: url: "https://sts.example.com"
 	https?: caddy: acme: {
 		email: "admin@example.com"

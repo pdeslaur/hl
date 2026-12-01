@@ -35,7 +35,7 @@ services: jellyfin: network: "dmz"
 
 ### A NAS
 
-An NFS server and its shares. A volume or backup repository naming a share gets it mounted at `/mnt/nas/<share>` on whichever host runs the service, so Jellyfin's media follows Jellyfin. Backups move from the Pi's USB disk to the NAS.
+An NFS server and its shares. A volume or backup repository naming a share gets it mounted at `/mnt/nas/<share>` on whichever host runs the service, so Jellyfin's media follows Jellyfin; `ro: true` mounts it read-only. Backups move from the Pi's USB disk to the NAS.
 
 ```cue
 nas: {

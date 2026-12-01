@@ -37,4 +37,4 @@ services: jellyfin: https: http3: false
 
 // Paperless, reached from outside through a locally-managed Cloudflare
 // tunnel, its credentials from cloudflare-sts.
-services: paperless: edge: cloudflared: id: "00000000-0000-4000-8000-000000000005"
+services: paperless: edge: cloudflared: id: "11111111-1111-4111-8111-111111111111"

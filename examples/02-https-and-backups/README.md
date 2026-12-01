@@ -96,11 +96,11 @@ services: vaultwarden: containers: app: volumes: "/data": "data"
 
 ### Backups
 
-Every 6 hours, restic backs up each service's volumes and its files in `~/.config` into a repository of its own under `/srv/backups`, a USB disk on the Pi. Each repository's password is an HMAC of `LAB_RESTIC_PASSWORD` and the service's name, so no service can read another's backups. `hl check` warns about a service with volumes and no backup. The repository is set in the shared defaults above.
+Every 6 hours, hl's default, restic backs up each service's volumes and its files in `~/.config` into a repository of its own under `/srv/backups`, a USB disk on the Pi. Each repository's password is an HMAC of `LAB_RESTIC_PASSWORD` and the service's name, so no service can read another's backups. `hl check` warns about a service with volumes and no backup. The repository is set in the shared defaults above.
 
 ### Secrets from the environment
 
-`env: "NAME"` reads a secret from the environment `hl` runs in. It's sent only to the host that needs it.
+`env: "NAME"` reads a secret from the environment `hl` runs in. hl sends the value only to the host that needs it.
 
 ## You need
 

@@ -6,7 +6,7 @@
 
 ### An appliance
 
-In `appliances.cue`. A JetKVM, with no systemd, package manager or SPIRE agent. hl ships it lego, which gets the certificate for its web UI. Without an identity it can't use cloudflare-sts, so it calls `dns01proxy`, a service in the lab holding the Cloudflare token, with a password allowing its own domains only.
+In `appliances.cue`. A JetKVM, with no systemd, package manager or SPIRE agent. hl downloads lego's `release` and ships it in the JetKVM's bundle; lego gets the certificate for its web UI. The host modules every other host gets skip it: `[!="kvm"]` matches every key but `kvm`. Without an identity it can't use cloudflare-sts, so it calls `dns01proxy`, on `infra`, the one service holding a Cloudflare token again, with a password allowing its own domains only.
 
 ```cue
 hosts: kvm: {
@@ -23,7 +23,7 @@ hosts: kvm: {
 
 ### Logs
 
-In `operations.cue`. The Pi, `srv01` and `srv02` send their journal to VictoriaLogs. Each host's `journal-upload` authenticates with an identity of its own and may only post to one path.
+In `operations.cue`. The Pi, `srv01` and `srv02` send their journal to VictoriaLogs. Each host's `journal-upload` authenticates with an identity of its own and may only post to one path. VictoriaLogs is a service on `srv01`; its `mtls.callers` are those units.
 
 ```cue
 hosts: pi: modules: "journal": journal.#Upload & {
@@ -58,13 +58,14 @@ images: {
 
 ### hlet
 
-In `operations.cue`. A dashboard with a card per service, through a small unprivileged agent on each host. Any service can be restarted from it; a service's `hlet.actions` changes that, and hosts in `readOnly` show their services without acting on them.
+In `operations.cue`. A dashboard with a card per service, through a small unprivileged agent on each host. Any service can be restarted from it; a service's `hlet.actions` changes that, and hosts in `readOnly` show their services without acting on them. The dashboard is a service hl fills in, like the SPIRE server.
 
 ```cue
 hlet: {
 	dashboard: "dashboard"
 	readOnly: ["srv02"]
 }
+services: pocketid: hlet: actions: ["restart"]
 services: jellyfin: hlet: actions: ["restart", "stop"]
 services: "spire-server": hlet: actions: []
 ```
@@ -77,9 +78,10 @@ services: "spire-server": hlet: actions: []
 ## Run
 
 ```bash
+hl apply dns01proxy               # before the JetKVM's lego needs it
 hl host add kvm
 hl host apply pi srv01 srv02    # journal upload, the image policy, hlet
-hl apply dns01proxy victorialogs dashboard
+hl apply victorialogs dashboard
 ```
 
 ## Not built yet

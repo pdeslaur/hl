@@ -61,7 +61,7 @@ _ekCA: _ @embed(file=spire/ek.pem, type=text)
 hosts: srv01: identity: attest: "x509pop"
 ```
 
-`@embed` reads a file next to the spec into it; a CUE file using it starts with `@extern(embed)`. `_` means any value, filled here by the file's text. A name starting with `_`, like `_ekCA`, is hidden: a helper inside the spec that hl doesn't read.
+`@embed` reads a file next to the spec into it; a CUE file using it starts with `@extern(embed)`. `_` means any value; `` fills it with the file's text. A name starting with `_`, like `_ekCA`, is hidden: a helper inside the spec that hl doesn't read.
 
 ### mTLS between services
 
@@ -78,7 +78,7 @@ services: jellyfin: mtls: {
 
 ### Derived secrets
 
-The key broker, a container hl adds to the SPIRE server's pod, derives secrets from a service's identity. They're stored nowhere, and a restore on another host gets the same values.
+The key broker, a container hl adds to the SPIRE server's pod, derives secrets from a service's identity: Paperless's secret key and database password, and PocketID's encryption key. They're stored nowhere, and a restore on another host gets the same values.
 
 ```cue
 services: paperless: secrets: {
@@ -133,7 +133,7 @@ services: paperless: containers: {
 
 - [03](../03-two-hosts-vlans/)'s lab, and a third host, `srv02`, an amd64 machine running MicroOS with a TPM 2.0. The Pi needs a TPM add-on board too; `srv01` needs none.
 - The certificate authority of the TPMs' endorsement keys, from their maker, in `spire/ek.pem`: it lets the server check that a DevID is in a real TPM.
-- VLANs 30 (`identity`) and 40 (`infra`) on the switch; the firewall letting every VLAN reach `spire-server` on 8081 and 8443, and `pocketid` on 443.
+- VLANs 30 (`identity`), 40 (`infra`) and 60 (`apps`) on the switch; the firewall letting every VLAN reach `spire-server` on 8081 and 8443, and `pocketid` on 443.
 - A publicly readable S3 bucket for the trust bundle, and a key that writes to it, in 1Password.
 
 ## Run

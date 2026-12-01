@@ -1,12 +1,12 @@
 # 05: the edge
 
-[04](../04-identity/)'s lab, reachable from the internet: Jellyfin through a cloud instance, Paperless through a Cloudflare tunnel. No host holds a Cloudflare token any more, and backups get an offsite copy. The edge has a file of its own, `edge.cue`.
+[04](../04-identity/)'s lab, reachable from the internet: Jellyfin through a cloud instance, Paperless through a Cloudflare tunnel. No service holds a Cloudflare token any more, and backups get an offsite copy. The edge has a file of its own, `edge.cue`.
 
 ## Concepts
 
 ### A forwarder
 
-In `edge.cue`. A cloud instance forwards port 443 from the internet to Jellyfin over WireGuard, straight into Jellyfin's pod, so clients' addresses arrive unchanged. Video can't go through a Cloudflare tunnel, hence WireGuard. The instance has no public SSH; hl reaches it through the cloud provider's bastion. Each end creates its WireGuard key on its own host, and hl writes the public half to `wireguard/<name>.pub`.
+In `edge.cue`. A cloud instance forwards port 443 from the internet to Jellyfin over WireGuard, straight into Jellyfin's pod, so clients' addresses arrive unchanged. Video can't go through a Cloudflare tunnel, hence WireGuard. The instance has no public SSH; hl reaches it through the cloud provider's bastion. Each end creates its WireGuard key on its own host, and hl writes the public half to `wireguard/<name>.pub`. The forwarder takes SSH only from the bastion's subnet (`sshFrom`) and HTTPS only from some countries (`allowCountries`). It passes TCP alone, so Jellyfin turns off HTTP/3, which runs over UDP.
 
 ```cue
 hosts: edge: {
@@ -26,7 +26,7 @@ hosts: edge: {
 In `edge.cue`. Paperless is reached from the internet through a Cloudflare tunnel.
 
 ```cue
-services: paperless: edge: cloudflared: id: "00000000-0000-4000-8000-000000000005"
+services: paperless: edge: cloudflared: id: "11111111-1111-4111-8111-111111111111"
 ```
 
 ### cloudflare-sts
@@ -61,7 +61,7 @@ services: [string]: backup: restic: offsite: {
 ## Run
 
 ```bash
-hl apply jellyfin          # creates its WireGuard key: wireguard/jellyfin.pub
+hl apply jellyfin          # generates its WireGuard key; hl writes wireguard/jellyfin.pub
 hl host add edge           # peers with it
 hl apply vaultwarden pocketid homepage paperless   # certificates through cloudflare-sts
 ```

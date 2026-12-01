@@ -54,8 +54,8 @@ _dns01Accounts: {
 
 services: dns01proxy: {
 	host:    "srv01"
-	uid:     2000
-	network: "dmz"
+	uid:     2008
+	network: "infra"
 	files: "config.toml": parts: list.Concat([[{text: """
 		hostnames = ["dns01.example.com"]
 		listen = [":8443"]

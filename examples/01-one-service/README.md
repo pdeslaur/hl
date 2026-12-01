@@ -8,7 +8,7 @@ The spec is written in CUE, which reads like JSON here: keys and values, nested 
 
 ### The lab
 
-`hl.#Lab` is hl's schema for a whole spec, imported from hl's CUE package. A name starting with `#` is a schema, not a value. Writing it on a line of its own applies it to the whole file: a misspelled field, two services with the same uid, or a service on a host that doesn't exist is an error.
+`hl.#Lab` is hl's schema for a whole spec, imported from hl's CUE package. A name starting with `#` is a schema, not a value. Writing it on a line of its own checks the whole file against it: a misspelled field, two services with the same uid, or a service on a host that doesn't exist is an error.
 
 ```cue
 import "github.com/pdeslaur/hl"

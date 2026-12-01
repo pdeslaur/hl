@@ -13,7 +13,7 @@ Six example labs, one home lab growing: each is a complete hl spec, the one befo
 
 ## Reading a lab
 
-A lab is a CUE package: every `.cue` file in its directory says `package lab` at its top, and hl reads them together as one spec. The files only make it easier to read:
+A lab is a CUE package: every `.cue` file in its directory says `package lab`, and hl reads them together as one spec. The files only make it easier to read:
 
 - `lab.cue`: `hl.#Lab` and what the whole lab shares, like networks, the NAS, identities and sign-in.
 - `hosts.cue`: the machines, and what runs on them besides services.
