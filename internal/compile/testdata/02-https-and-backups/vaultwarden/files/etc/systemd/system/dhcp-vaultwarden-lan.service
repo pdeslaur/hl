@@ -7,7 +7,7 @@ PartOf=network-vaultwarden-lan.service
 [Service]
 Type=simple
 ExecStart=/bin/bash -ec '\
-  exec nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- dhclient -d -4 -e SHIM=shim-enp1s0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-vaultwarden.pid -lf /var/lib/dhcp/dhclient-vaultwarden.leases eth0; \
+  exec nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-vaultwarden.pid -lf /var/lib/dhcp/dhclient-vaultwarden.leases eth0; \
 '
 ExecStartPost=/bin/bash -ec '\
   timeout 30 bash -c \

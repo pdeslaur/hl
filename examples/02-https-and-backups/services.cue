@@ -2,9 +2,10 @@ package lab
 
 // What every service shares.
 services: [string]: {
-	host:     *"srv01" | string
+	host:     *"pi" | string
 	timeZone: "America/New_York"
 	backup: restic: {
+		// A USB disk on the Pi.
 		repository: "/srv/backups"
 		// Each service's repository password is derived from it and the
 		// service's name.
@@ -12,8 +13,9 @@ services: [string]: {
 	}
 }
 
-// Reached on the tailnet as https://whoami.<tailnet>.ts.net, with a
-// certificate from Tailscale: no domain, no DNS provider.
+// 01's whoami, moved to the tailnet: reached as
+// https://whoami.<tailnet>.ts.net, with a certificate from Tailscale, and no
+// port published on the Pi.
 services: whoami: {
 	uid: 2001
 	mesh: {

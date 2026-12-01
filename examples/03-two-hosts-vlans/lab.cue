@@ -5,8 +5,10 @@ import "github.com/pdeslaur/hl"
 hl.#Lab
 
 networks: {
-	dmz: macvlan: vlan:  10
-	apps: macvlan: vlan: 60
+	// 02's home network.
+	lan: macvlan: {}
+	// What users reach from outside the home, on its own VLAN.
+	dmz: macvlan: vlan: 10
 }
 
 // The NAS that services' media and backups come from. A host mounts the

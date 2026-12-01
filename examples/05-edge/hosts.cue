@@ -11,6 +11,13 @@ hosts: [string]: modules: {
 	ssh: sshd.#SSHD
 }
 
+// With a TPM add-on board: its agent attests with a DevID.
+hosts: pi: {
+	platform: schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}
+	link: "eth0"
+	ssh: host: "pi.example.com"
+}
+
 // A host without a TPM: its agent attests with a key and certificate on disk.
 hosts: srv01: {
 	platform: schema.#Ubuntu & {arch: "amd64"}
@@ -19,15 +26,11 @@ hosts: srv01: {
 	identity: attest: "x509pop"
 }
 
-hosts: srv02: {
-	platform: schema.#MicroOS & {arch: "arm64"}
-	ssh: host: "srv02.example.com"
-	link: "enp1s0"
-}
-
 // The identity host runs the SPIRE server alone.
-hosts: srv03: {
+hosts: srv02: {
 	platform: schema.#MicroOS & {arch: "amd64"}
-	ssh: host: "srv03.example.com"
 	link: "enp1s0"
+	ssh: host: "srv02.example.com"
+	// Its shares' mount points under MicroOS's read-only /mnt.
+	nas: tmpfs: "/mnt"
 }

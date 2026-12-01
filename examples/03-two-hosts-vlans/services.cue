@@ -1,7 +1,9 @@
 package lab
 
 services: [string]: {
+	host:     *"pi" | string
 	timeZone: "America/New_York"
+	// Backups move from the Pi's disk to the NAS.
 	backup: restic: {
 		repository: nfs: share: "backups"
 		password: op: "op://Lab/Restic/password"
@@ -13,9 +15,11 @@ services: [string]: {
 }
 
 services: whoami: {
-	host:    "srv02"
-	uid:     2001
-	network: "apps"
+	uid: 2001
+	mesh: {
+		port: 8080
+		tailscale: authKey: op: "op://Lab/Tailscale/auth-key"
+	}
 	containers: app: {
 		image: "docker.io/traefik/whoami:v1"
 		exec:  "--port 8080"
@@ -23,10 +27,10 @@ services: whoami: {
 }
 
 services: vaultwarden: {
-	// Moves to srv02 with `hl move vaultwarden` once this changes.
+	// On the Pi in 02: `hl move vaultwarden` moves it here, with its data.
 	host:    "srv01"
 	uid:     2002
-	network: "dmz"
+	network: "lan"
 	https: {
 		port: 8080
 		domains: ["vault.example.com"]

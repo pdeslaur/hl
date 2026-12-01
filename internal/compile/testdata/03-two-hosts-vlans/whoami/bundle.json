@@ -1,18 +1,17 @@
 {
-  "host": "srv02",
+  "host": "pi",
   "scope": "whoami",
   "platform": {
     "arch": "arm64",
     "stateDir": "/var/lib/hl",
     "init": "systemd",
     "sudo": true,
-    "packages": "transactional",
-    "lsm": "selinux",
+    "packages": "apt",
+    "lsm": "apparmor",
     "netconfig": "networkmanager"
   },
   "packages": [
     "podman",
-    "dhcp-client",
     "restic"
   ],
   "users": [
@@ -69,63 +68,11 @@
   ],
   "files": [
     {
-      "path": "/home/whoami/.config/systemd/user/netns-whoami.service",
+      "path": "/home/whoami/.config/tailscale-serve.json",
       "owner": "whoami:whoami",
       "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "whoami"
-      },
-      "contents": "files/home/whoami/.config/systemd/user/netns-whoami.service"
-    },
-    {
-      "path": "/home/whoami/.config/systemd/user/whoami-network-ready.path",
-      "owner": "whoami:whoami",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "whoami"
-      },
-      "contents": "files/home/whoami/.config/systemd/user/whoami-network-ready.path"
-    },
-    {
-      "path": "/home/whoami/.config/systemd/user/whoami-network-ready.service",
-      "owner": "whoami:whoami",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd",
-        "user": "whoami"
-      },
-      "contents": "files/home/whoami/.config/systemd/user/whoami-network-ready.service"
-    },
-    {
-      "path": "/etc/systemd/system/network-whoami-apps.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "network-whoami-apps.service",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/network-whoami-apps.service"
-    },
-    {
-      "path": "/etc/systemd/system/dhcp-whoami-apps.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "unit": "dhcp-whoami-apps.service",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/dhcp-whoami-apps.service"
-    },
-    {
-      "path": "/etc/systemd/system/whoami-netns-bind.service",
-      "owner": "root:root",
-      "mode": "0644",
-      "reloads": {
-        "init": "systemd"
-      },
-      "contents": "files/etc/systemd/system/whoami-netns-bind.service"
+      "unit": "whoami-tailscale.service",
+      "contents": "files/home/whoami/.config/tailscale-serve.json"
     },
     {
       "path": "/etc/restic-whoami.env",
@@ -152,6 +99,15 @@
       "contents": "files/etc/systemd/system/whoami-backup.timer"
     },
     {
+      "path": "/etc/systemd/system/whoami-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/whoami-restore@.service"
+    },
+    {
       "path": "/home/whoami/.config/containers/systemd/whoami.pod",
       "owner": "whoami:whoami",
       "mode": "0644",
@@ -172,6 +128,28 @@
         "user": "whoami"
       },
       "contents": "files/home/whoami/.config/containers/systemd/whoami-app.container"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.volume",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-tailscale.volume"
+    },
+    {
+      "path": "/home/whoami/.config/containers/systemd/whoami-tailscale.container",
+      "owner": "whoami:whoami",
+      "mode": "0644",
+      "unit": "whoami-tailscale.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "contents": "files/home/whoami/.config/containers/systemd/whoami-tailscale.container"
     },
     {
       "path": "/home/whoami/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
@@ -195,50 +173,22 @@
       "contents": "files/home/whoami/.config/systemd/user/podman-auto-update.service.d/retry.conf"
     }
   ],
+  "secrets": [
+    {
+      "user": "whoami",
+      "name": "whoami-tailscale-authkey",
+      "unit": "whoami-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Tailscale/auth-key"
+          }
+        }
+      ]
+    }
+  ],
   "units": [
-    {
-      "manager": {
-        "init": "systemd",
-        "user": "whoami"
-      },
-      "name": "netns-whoami.service",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd",
-        "user": "whoami"
-      },
-      "name": "whoami-network-ready.path",
-      "onChange": "start",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "network-whoami-apps.service",
-      "onChange": "restart",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "dhcp-whoami-apps.service",
-      "onChange": "restart",
-      "enable": true
-    },
-    {
-      "manager": {
-        "init": "systemd"
-      },
-      "name": "whoami-netns-bind.service",
-      "onChange": "start",
-      "enable": true,
-      "ignoreFailure": true
-    },
     {
       "manager": {
         "init": "systemd",
@@ -263,6 +213,15 @@
         "user": "whoami"
       },
       "name": "whoami-app.service",
+      "onChange": "restart",
+      "partOf": "whoami-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "whoami"
+      },
+      "name": "whoami-tailscale.service",
       "onChange": "restart",
       "partOf": "whoami-pod.service"
     },

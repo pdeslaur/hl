@@ -14,16 +14,14 @@ hosts: [string]: modules: {
 	ssh: sshd.#SSHD
 }
 
+hosts: pi: {
+	platform: schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}
+	link: "eth0"
+	ssh: host: "pi.example.com"
+}
+
 hosts: srv01: {
 	platform: schema.#Ubuntu & {arch: "amd64"}
 	link: "enp1s0"
 	ssh: host: "srv01.example.com"
-}
-
-hosts: srv02: {
-	platform: schema.#MicroOS & {arch: "arm64"}
-	ssh: host: "srv02.example.com"
-	link: "enp1s0"
-	// Its shares' mount points under MicroOS's read-only /mnt.
-	nas: tmpfs: "/mnt"
 }

@@ -2,8 +2,9 @@ package lab
 
 import "github.com/pdeslaur/hl/schema"
 
-hosts: srv01: {
-	platform: schema.#Ubuntu & {arch: "amd64"}
-	link: "enp1s0"
-	ssh: host: "srv01.example.com"
+// 01's Pi, its platform from a preset, and its Ethernet for the macvlan.
+hosts: pi: {
+	platform: schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}
+	link: "eth0"
+	ssh: host: "pi.example.com"
 }

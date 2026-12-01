@@ -99,24 +99,24 @@
       "contents": "files/home/vaultwarden/.config/systemd/user/vaultwarden-network-ready.service"
     },
     {
-      "path": "/etc/systemd/system/network-vaultwarden-dmz.service",
+      "path": "/etc/systemd/system/network-vaultwarden-lan.service",
       "owner": "root:root",
       "mode": "0644",
-      "unit": "network-vaultwarden-dmz.service",
+      "unit": "network-vaultwarden-lan.service",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/network-vaultwarden-dmz.service"
+      "contents": "files/etc/systemd/system/network-vaultwarden-lan.service"
     },
     {
-      "path": "/etc/systemd/system/dhcp-vaultwarden-dmz.service",
+      "path": "/etc/systemd/system/dhcp-vaultwarden-lan.service",
       "owner": "root:root",
       "mode": "0644",
-      "unit": "dhcp-vaultwarden-dmz.service",
+      "unit": "dhcp-vaultwarden-lan.service",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/dhcp-vaultwarden-dmz.service"
+      "contents": "files/etc/systemd/system/dhcp-vaultwarden-lan.service"
     },
     {
       "path": "/etc/systemd/system/vaultwarden-netns-bind.service",
@@ -295,7 +295,7 @@
       "manager": {
         "init": "systemd"
       },
-      "name": "network-vaultwarden-dmz.service",
+      "name": "network-vaultwarden-lan.service",
       "onChange": "restart",
       "enable": true
     },
@@ -303,7 +303,7 @@
       "manager": {
         "init": "systemd"
       },
-      "name": "dhcp-vaultwarden-dmz.service",
+      "name": "dhcp-vaultwarden-lan.service",
       "onChange": "restart",
       "enable": true
     },

@@ -1,24 +1,41 @@
 # 03: two hosts and VLANs
 
-Two servers, `srv01` (Ubuntu, amd64) and `srv02` (openSUSE MicroOS, arm64), with services split across VLANs, media and backups on a NAS, and secrets in 1Password. With two hosts, each service now names its `host`.
+[02](../02-https-and-backups/)'s lab and a second host, `srv01`, an Ubuntu server. Vaultwarden moves to it, and it runs Jellyfin on a VLAN of its own. Media and backups now come from a NAS, and secrets from 1Password.
 
 ## Concepts
 
-### VLANs
+### A second host
 
-A macvlan network on a tagged VLAN. `dmz` holds what users reach, `apps` the rest, and your router firewalls between them. A host gets a VLAN's interface only if it runs a service on that VLAN; hl adds it with netplan on Ubuntu and NetworkManager on MicroOS.
+`srv01` uses another preset, `schema.#Ubuntu`, whose network is always managed by netplan, so it only sets `arch`. Services still run on the Pi unless they name `srv01`.
 
 ```cue
-networks: {
-	dmz: macvlan: vlan:  10
-	apps: macvlan: vlan: 60
+hosts: srv01: {
+	platform: schema.#Ubuntu & {arch: "amd64"}
+	link: "enp1s0"
+	ssh: host: "srv01.example.com"
 }
+```
+
+### Moving a service
+
+Vaultwarden ran on the Pi in 02. Its `host` now names `srv01`, and `hl move vaultwarden` backs it up, removes it from the Pi and restores it on `srv01`. Its MAC comes from its uid and `lan` reaches both hosts, so it keeps its IP address.
+
+```cue
+services: vaultwarden: host: "srv01"
+```
+
+### VLANs
+
+A macvlan network on a tagged VLAN: `dmz` (10) holds what users reach from outside the home, and your router firewalls it from the rest. A host gets a VLAN's interface only if it runs a service on that VLAN; hl adds it with what the platform's `netconfig` names: netplan on `srv01`.
+
+```cue
+networks: dmz: macvlan: vlan: 10
 services: jellyfin: network: "dmz"
 ```
 
 ### A NAS
 
-An NFS server and its shares. A volume or backup repository naming a share gets it mounted at `/mnt/nas/<share>` on whichever host runs the service, so Jellyfin's media follows Jellyfin. MicroOS's `/mnt` is read-only, so `srv02` sets how it mounts its shares: under a tmpfs.
+An NFS server and its shares. A volume or backup repository naming a share gets it mounted at `/mnt/nas/<share>` on whichever host runs the service, so Jellyfin's media follows Jellyfin. Backups move from the Pi's USB disk to the NAS.
 
 ```cue
 nas: {
@@ -30,12 +47,11 @@ nas: {
 }
 services: [string]: backup: restic: repository: nfs: share: "backups"
 services: jellyfin: containers: app: volumes: "/media": nfs: {share: "media", ro: true}
-hosts: srv02: nas: tmpfs: "/mnt"
 ```
 
 ### Host modules
 
-Configuration of the host itself rather than of a service. A module is a schema from one of hl's packages, merged with its options: every host gets chrony for time, and sshd refusing passwords and root logins.
+Configuration of the host itself rather than of a service. A module is a schema from one of hl's packages, merged with its options: every host gets chrony for time, and sshd refusing passwords and root logins. `import ( ... )` imports several packages at once.
 
 ```cue
 import (
@@ -51,7 +67,7 @@ hosts: [string]: modules: {
 
 ### Secrets in 1Password
 
-`op: "op://..."` reads a secret from 1Password instead of the environment. The service declares its secrets; a container lists the ones it gets, by name, in podman's syntax: `type=env` makes it an environment variable.
+`op: "op://..."` reads a secret from 1Password; every `env` secret from 02 moves there. A service declares its own secrets, and a container lists the ones it gets, by name, in podman's syntax: `type=env` makes it an environment variable.
 
 ```cue
 services: vaultwarden: {
@@ -62,21 +78,13 @@ services: vaultwarden: {
 
 ### Defaults for some services
 
-A `?` after a key makes a default apply only to services that set that key themselves: every service with `https` gets this ACME account, and the others don't get `https` at all.
+A `?` after a key makes a default apply only to services that have that key. Vaultwarden and Jellyfin have `https`, so both get this ACME account; `whoami` has none, and the default doesn't give it one.
 
 ```cue
 services: [string]: https?: caddy: acme: {
 	email: "admin@example.com"
 	dns: cloudflare: token: op: "op://Lab/Cloudflare/dns-token"
 }
-```
-
-### Moving a service
-
-Change Vaultwarden's `host` to `srv02` and run `hl move vaultwarden`. hl backs it up, removes it from `srv01` and restores it on `srv02`. Its MAC comes from its uid, so it keeps its IP address.
-
-```cue
-services: vaultwarden: host: "srv01" // → "srv02"
 ```
 
 ### Proxy and backup options
@@ -92,20 +100,16 @@ services: jellyfin: {
 
 ## You need
 
-- [02](../02-https-and-backups/)'s `srv01`, and an arm64 machine running openSUSE MicroOS as `srv02`.
-- A switch port to each host carrying VLANs 10 and 60 tagged, the LAN untagged.
+- 02's Pi, and an amd64 machine running Ubuntu Server as `srv01`, its Ethernet `enp1s0`.
+- A switch port to `srv01` carrying VLAN 10 tagged, the LAN untagged.
 - A NAS exporting `/export/backups` and `/export/media` over NFS to both hosts.
 - A 1Password account, its desktop app signed in, and `OP_ACCOUNT` set.
 
 ## Run
 
 ```bash
-hl host plan
-hl host apply srv01 srv02
-hl plan
-hl apply whoami vaultwarden jellyfin
-# Later, with vaultwarden's host changed to srv02: srv02 has no dmz VLAN
-# interface yet, so apply its layer first, then move.
-hl host apply srv02
-hl move vaultwarden
+hl host add srv01
+hl host apply pi           # chrony, sshd and the NAS mount
+hl move vaultwarden        # from the Pi to srv01, with its data
+hl apply whoami jellyfin
 ```

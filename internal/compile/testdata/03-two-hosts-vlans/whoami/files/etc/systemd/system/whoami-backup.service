@@ -16,7 +16,7 @@ ExecStartPre=sh -c '[ -e /mnt/nas/backups/whoami/config ] || restic init'
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
-  --host srv02 \
+  --host pi \
   --tag whoami \
   --exclude-if-present .nobackup \
   /home/whoami/.local/share/containers/storage/volumes/ \

@@ -7,13 +7,23 @@ import "github.com/pdeslaur/hl"
 hl.#Lab
 
 networks: {
-	dmz: macvlan: vlan:      10
+	lan: macvlan: {}
+	dmz: macvlan: vlan: 10
+	// The SPIRE server, alone.
 	identity: macvlan: vlan: 30
-	infra: macvlan: vlan:    40
-	apps: macvlan: vlan:     60
+	// What other services depend on, like sign-in.
+	infra: macvlan: vlan: 40
+	// The rest.
+	apps: macvlan: vlan: 60
 }
 
-nas: server: "nas.example.com"
+nas: {
+	server: "nas.example.com"
+	shares: {
+		backups: export: "/export/backups"
+		media: export:   "/export/media"
+	}
+}
 
 // SPIFFE identities for the lab's workloads. hl renders the SPIRE server's
 // service, its registration entries and the key broker, and adds an agent to
@@ -27,7 +37,7 @@ identity: {
 	domain:  "example.com"
 	version: "1.14.0"
 	server: {
-		// The CA of the TPMs' endorsement keys, with which srv02 and srv03
+		// The CA of the TPMs' endorsement keys, with which the Pi and srv02
 		// prove their DevIDs are in a TPM.
 		endorsementCAs: [_ekCA]
 		// Publishes the bundle where agents bootstrap from.
@@ -41,7 +51,7 @@ identity: {
 		}
 	}
 	agent: {
-		// The agents' releases, for the hosts' arches.
+		// The agents' releases, for the hosts' arches. Placeholders here.
 		sha256: {
 			amd64: "1111111111111111111111111111111111111111111111111111111111111111"
 			arm64: "0000000000000000000000000000000000000000000000000000000000000000"
