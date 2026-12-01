@@ -24,10 +24,10 @@ type Ghostunnel struct {
 }
 
 // Extend adds the sidecars: a server, mtls, if the service accepts callers
-// allowed everything, forwarding to its app on 127.0.0.1; one more,
-// mtls-<caller>, for each limited caller, forwarding to the https proxy;
-// and a client, mtls-<callee>, listening on 127.0.0.1 for each service it
-// calls.
+// allowed everything, forwarding to its app on 127.0.0.1; one more for each
+// listener of limited callers, forwarding to the https proxy, mtls-<caller>
+// for one caller and mtls-<port> for several sharing it; and a client,
+// mtls-<callee>, listening on 127.0.0.1 for each service it calls.
 func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modules.Builder) error {
 	add := func(name string, args []string) error {
 		c := g.sidecar(s.Name, name, args)
@@ -43,7 +43,11 @@ func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modu
 		}
 	}
 	for _, l := range m.Limited() {
-		if err := add("mtls-"+l.Caller, serverArgs(l.Port, l.Listen, []string{l.ID})); err != nil {
+		name := "mtls-" + l.Callers[0]
+		if len(l.Callers) > 1 {
+			name = fmt.Sprintf("mtls-%d", l.Port)
+		}
+		if err := add(name, serverArgs(l.Port, l.Listen, l.IDs)); err != nil {
 			return err
 		}
 	}

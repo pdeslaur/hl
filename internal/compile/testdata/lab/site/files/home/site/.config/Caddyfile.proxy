@@ -80,8 +80,8 @@ www.example.org, example.org {
     }
 }
 
-# media, through its own ghostunnel sidecar: a GET of one of its paths
-# alone, without a body, sent on as exactly that path, without a query.
+# media, through ghostunnel: a GET of one of these paths alone,
+# without a body, sent on as exactly that path, without a query.
 http://:2020 {
     bind 127.0.0.1
     @get0 {
@@ -109,9 +109,8 @@ http://:2020 {
     }
 }
 
-# pi01, through its own ghostunnel sidecar: the requests it's allowed
-# alone, their query string replaced by its own, without the
-# headers it may not set.
+# pi01, through ghostunnel: these requests alone, their
+# query string replaced, without the headers callers may not set.
 http://:2021 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
@@ -125,8 +124,8 @@ http://:2021 {
     }
 }
 
-# pi02, through its own ghostunnel sidecar: the requests it's allowed
-# alone, their query string replaced by its own.
+# pi02, through ghostunnel: these requests alone, their
+# query string replaced.
 http://:2022 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
@@ -139,8 +138,8 @@ http://:2022 {
     }
 }
 
-# relay-journal, through its own ghostunnel sidecar: the requests it's allowed
-# alone, their query string replaced by its own.
+# relay-journal, through ghostunnel: these requests alone, their
+# query string replaced.
 http://:2023 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
