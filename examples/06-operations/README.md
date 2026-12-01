@@ -23,7 +23,7 @@ hosts: kvm: {
 
 ### Logs
 
-In `operations.cue`. The Pi, `srv01` and `srv02` send their journal to VictoriaLogs. Each host's `journal-upload` authenticates with an identity of its own and may only post to one path. VictoriaLogs is a service on `srv01`; its `mtls.callers` are those units.
+In `operations.cue`. The Pi, `srv01` and `srv02` send their journal to VictoriaLogs. Each host's `journal-upload` authenticates with an identity of its own and may only post to one path. VictoriaLogs is a service on `srv01`; its `mtls.callers` are those units. They're allowed the same request, so they share one listener, on port 9443, and every host uploads to the same URL. Its `https` proxy is what limits them to that request.
 
 ```cue
 hosts: pi: modules: "journal": journal.#Upload & {
@@ -90,4 +90,5 @@ The labs record their design choices in [DECISIONS.md](../DECISIONS.md).
 
 - `images`, the approver, its OpenTofu modules (decision 06.2).
 - `hlet`, the dashboard and `hl-agent snapshot` (decision 06.3).
+- Limited mTLS callers sharing a listener (decision 06.4).
 - The platform's `lsm`, which journal's upload follows on MicroOS (decision 01.6).

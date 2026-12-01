@@ -16,13 +16,19 @@ services: victorialogs: {
 	host:    "srv01"
 	uid:     2006
 	network: "apps"
+	// Its UI, and the proxy limiting what the uploaders may send.
+	https: {
+		port: 9428
+		domains: ["logs.example.com"]
+	}
 	mtls: {
-		port:   9443
 		target: 9428
 		// Each host's journal-upload unit; hl registers its identity.
 		callers: {for h in ["pi", "srv01", "srv02"] {
 			(h): {
 				host: {name: h, unit: "journal-upload"}
+				// Allowed the same request, so they share one listener.
+				port: 9443
 				requests: [{method: "POST", path: "/insert/journald"}]
 			}
 		}}
