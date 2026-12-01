@@ -258,7 +258,8 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		routes = append(routes, route{rt.Port, strings.Join(rt.Paths, " ")})
 	}
 	type limited struct {
-		Caller         string
+		// Callers names the callers sharing the listener.
+		Callers        string
 		Listen, Target int
 		Get            []string
 		// Allowed is a CEL expression matching the caller's requests, any of
@@ -282,7 +283,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		for k, v := range c.Query {
 			q.Set(k, v)
 		}
-		limits = append(limits, limited{c.Caller, c.Listen, c.Target, c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
+		limits = append(limits, limited{strings.Join(c.Callers, ", "), c.Listen, c.Target, c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":           auth,

@@ -2,6 +2,7 @@ package mtls
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -148,6 +149,22 @@ func TestExtendRefuses(t *testing.T) {
 		m:     &MTLS{Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}, Calls: map[string]Call{"g": call(19000)}},
 		https: web(8080),
 		want:  "mtls calls g, which mtls.callers limits to get",
+	}, {
+		name: "a shared port, allowed different paths",
+		m: &MTLS{Target: 8080, Callers: map[string]Caller{
+			"g": get("g", 9444),
+			"h": {ID: "spiffe://td/svc/h", Port: 9444, Get: []string{"/other"}},
+		}},
+		https: web(8080),
+		want:  "mtls.callers.g and h share port 9444, but not what they're allowed",
+	}, {
+		name: "a shared port, through different targets",
+		m: &MTLS{Target: 8080, Callers: map[string]Caller{
+			"g": get("g", 9444),
+			"h": {ID: "spiffe://td/svc/h", Port: 9444, Target: 8081, Get: []string{"/ping"}},
+		}},
+		https: web(8080),
+		want:  "mtls.callers.g and h share port 9444, but not what they're allowed",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			var facets []modules.Facet
@@ -171,6 +188,8 @@ func TestExtend(t *testing.T) {
 			"a": caller("a"),
 			"g": get("g", 9444),
 			"r": {ID: "spiffe://td/svc/r", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+			// Shares r's listener, allowed the same requests.
+			"s": {ID: "spiffe://td/svc/s", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
 		},
 		Calls: map[string]Call{"b": call(19000)},
 		Impl:  i,
@@ -186,8 +205,9 @@ func TestExtend(t *testing.T) {
 		t.Errorf("allowed = %v", got)
 	}
 	l := m.Limited()
-	if len(l) != 2 || l[0].Caller != "g" || l[0].Listen != 2020 || l[0].Target != 8080 || l[0].Port != 9444 ||
-		l[1].Caller != "r" || l[1].Listen != 2021 || l[1].Target != 8081 || l[1].ID != "spiffe://td/svc/r" {
+	if len(l) != 2 || !slices.Equal(l[0].Callers, []string{"g"}) || l[0].Listen != 2020 || l[0].Target != 8080 || l[0].Port != 9444 ||
+		!slices.Equal(l[1].Callers, []string{"r", "s"}) || l[1].Listen != 2021 || l[1].Target != 8081 ||
+		!slices.Equal(l[1].IDs, []string{"spiffe://td/svc/r", "spiffe://td/svc/s"}) {
 		t.Errorf("limited = %+v", l)
 	}
 	if len(p.Keys) != 1 || p.Keys[0] != (pod.Line{Key: "AddHost", Value: "b:127.0.0.1"}) {

@@ -97,8 +97,8 @@ media.example.com {
     }
 }
 
-# exitnode, through its own ghostunnel sidecar: a GET of one of its paths
-# alone, without a body, sent on as exactly that path, without a query.
+# exitnode, through ghostunnel: a GET of one of these paths alone,
+# without a body, sent on as exactly that path, without a query.
 http://:2020 {
     bind 127.0.0.1
     @get0 {

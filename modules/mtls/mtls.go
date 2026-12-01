@@ -62,15 +62,17 @@ type Call struct {
 	SPIFFEID  string `json:"spiffeID"`
 }
 
-// Limited is a caller limited to get or requests: its own listener on Port
-// accepts only its ID and forwards to the https proxy on 127.0.0.1:Listen,
-// which sends Target the requests it allows.
+// Limited is a listener for callers limited to get or requests: on Port, it
+// accepts only their IDs and forwards to the https proxy on
+// 127.0.0.1:Listen, which sends Target the requests they're allowed.
+// Callers setting the same port share its listener, limited alike.
 type Limited struct {
-	Caller         string
-	ID             string
+	// Callers are the callers' names, sorted, and IDs their SPIFFE IDs.
+	Callers        []string
+	IDs            []string
 	Port           int
 	Listen, Target int
-	// Get are the paths it may GET; Requests, the requests it may make.
+	// Get are the paths they may GET; Requests, the requests they may make.
 	Get      []string
 	Requests []Request
 	// Query replaces each request's query string, when set.
@@ -128,21 +130,38 @@ func (m *MTLS) Allowed() []string {
 	return ids
 }
 
-// Limited returns the callers limited to get or requests, sorted by name,
-// which the https proxy serves: the i-th on listenPort+i.
+// Limited returns the listeners of the callers limited to get or requests,
+// one for each port they set, in the order of their first caller's name,
+// which the https proxy serves: the i-th on listenPort+i. A listener's
+// limits are its first caller's; check refuses callers sharing a port but
+// not their limits.
 func (m *MTLS) Limited() []Limited {
 	var out []Limited
+	byPort := map[int]int{}
 	for _, name := range slices.Sorted(maps.Keys(m.Callers)) {
 		c := m.Callers[name]
 		if c.limit() == "" {
 			continue
 		}
+		if i, ok := byPort[c.Port]; ok && c.Port != 0 {
+			out[i].Callers = append(out[i].Callers, name)
+			out[i].IDs = append(out[i].IDs, c.ID)
+			continue
+		}
+		byPort[c.Port] = len(out)
 		out = append(out, Limited{
-			Caller: name, ID: c.ID, Port: c.Port, Listen: listenPort + len(out), Target: cmp.Or(c.Target, m.Target),
+			Callers: []string{name}, IDs: []string{c.ID}, Port: c.Port, Listen: listenPort + len(out), Target: cmp.Or(c.Target, m.Target),
 			Get: c.Get, Requests: c.Requests, Query: c.Query, DropHeaders: c.DropHeaders,
 		})
 	}
 	return out
+}
+
+// sameLimits reports whether two limited callers are allowed the same
+// requests, through the same target.
+func sameLimits(a, b Caller) bool {
+	return a.Target == b.Target && slices.Equal(a.Get, b.Get) && slices.Equal(a.Requests, b.Requests) &&
+		maps.Equal(a.Query, b.Query) && slices.Equal(a.DropHeaders, b.DropHeaders)
 }
 
 // Extend checks the options and ports, has the pod resolve each callee to
@@ -220,25 +239,36 @@ func (m *MTLS) check(s modules.Service) error {
 		return fmt.Errorf("mtls sets a port or target without callers")
 	}
 
-	for _, l := range m.Limited() {
-		c := m.Callers[l.Caller]
+	for _, name := range slices.Sorted(maps.Keys(m.Callers)) {
+		c := m.Callers[name]
 		limit := c.limit()
+		if limit == "" {
+			continue
+		}
 		if len(c.Get) > 0 && len(c.Requests) > 0 {
-			return fmt.Errorf("mtls.callers.%s sets both get and requests", l.Caller)
+			return fmt.Errorf("mtls.callers.%s sets both get and requests", name)
 		}
 		if !hasProxy {
-			return fmt.Errorf("mtls.callers.%s sets %s, which needs https, for its proxy", l.Caller, limit)
+			return fmt.Errorf("mtls.callers.%s sets %s, which needs https, for its proxy", name, limit)
 		}
 		if c.Port == 0 {
-			return fmt.Errorf("mtls.callers.%s sets %s without a port", l.Caller, limit)
+			return fmt.Errorf("mtls.callers.%s sets %s without a port", name, limit)
 		}
-		if _, ok := m.Calls[l.Caller]; ok {
-			return fmt.Errorf("mtls calls %s, which mtls.callers limits to %s", l.Caller, limit)
+		if _, ok := m.Calls[name]; ok {
+			return fmt.Errorf("mtls calls %s, which mtls.callers limits to %s", name, limit)
 		}
-		if err := claim(c.Port, "mtls.callers."+l.Caller+".port"); err != nil {
+	}
+	for _, l := range m.Limited() {
+		first := l.Callers[0]
+		for _, name := range l.Callers[1:] {
+			if !sameLimits(m.Callers[first], m.Callers[name]) {
+				return fmt.Errorf("mtls.callers.%s and %s share port %d, but not what they're allowed", first, name, l.Port)
+			}
+		}
+		if err := claim(l.Port, "mtls.callers."+first+".port"); err != nil {
 			return err
 		}
-		if err := claim(l.Listen, "the https proxy's listener for "+l.Caller); err != nil {
+		if err := claim(l.Listen, "the https proxy's listener for "+first); err != nil {
 			return err
 		}
 	}

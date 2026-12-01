@@ -207,8 +207,8 @@
 {{- range $l := .Limited}}
 {{- if $l.Get}}
 
-# {{$l.Caller}}, through its own ghostunnel sidecar: a GET of one of its paths
-# alone, without a body, sent on as exactly that path, without a query.
+# {{$l.Callers}}, through ghostunnel: a GET of one of these paths alone,
+# without a body, sent on as exactly that path, without a query.
 http://:{{$l.Listen}} {
     bind 127.0.0.1
 {{- range $i, $p := $l.Get}}
@@ -229,9 +229,8 @@ http://:{{$l.Listen}} {
 }
 {{- else}}
 
-# {{$l.Caller}}, through its own ghostunnel sidecar: the requests it's allowed
-# alone{{if $l.Query}}, their query string replaced by its own{{end}}{{if $l.DropHeaders}}, without the
-# headers it may not set{{end}}.
+# {{$l.Callers}}, through ghostunnel: these requests alone{{if $l.Query}}, their
+# query string replaced{{end}}{{if $l.DropHeaders}}, without the headers callers may not set{{end}}.
 http://:{{$l.Listen}} {
     bind 127.0.0.1
     @allowed expression `{{$l.Allowed}}`
