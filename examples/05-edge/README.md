@@ -1,6 +1,6 @@
 # 05: the edge, appliances and operations
 
-[04](../04-identity/)'s lab, reachable from the internet, with a device that isn't a Linux server, logs from every server, approved images only, and a dashboard. Each feature has a file of its own.
+[04](../04-identity/)'s lab, reachable from the internet, with a device that isn't a Linux server, logs from every server, approved images only, and a dashboard. The edge, the appliance and the operations features each have a file: `edge.cue`, `appliances.cue`, `operations.cue`.
 
 ## Concepts
 
@@ -10,7 +10,10 @@ In `edge.cue`. A cloud instance forwards port 443 from the internet to Jellyfin 
 
 ```cue
 hosts: edge: {
-	ssh: bastion: oci.#Bastion & {...}
+	ssh: bastion: oci.#Bastion & {
+		id:     "ocid1.bastion.oc1.iad.example"
+		region: "us-ashburn-1"
+	}
 	modules: "forwarder": wireguard.#Forwarder & {
 		endpoint: "203.0.113.10"
 		ports: tcp: "443": "jellyfin"
@@ -50,14 +53,17 @@ backup: restic: offsite: {
 
 ### An appliance
 
-In `appliances.cue`. A JetKVM, with no systemd, package manager or SPIRE agent. hl ships it lego, which gets the certificate for its web UI. Without an identity it can't use cloudflare-sts, so it calls `dns01proxy`, a service in the lab holding the Cloudflare token, with a password allowing its own domains only. The proxy gets an account for each host whose lego uses it, built from the spec.
+In `appliances.cue`. A JetKVM, with no systemd, package manager or SPIRE agent. hl ships it lego, which gets the certificate for its web UI. Without an identity it can't use cloudflare-sts, so it calls `dns01proxy`, a service in the lab holding the Cloudflare token, with a password allowing its own domains only.
 
 ```cue
 hosts: kvm: {
 	platform: schema.#JetKVM
 	modules: "lego": lego.#Lego & {
 		domains: ["kvm.example.com"]
-		dns: generic: {provider: "httpreq", env: {...}}
+		dns: generic: {
+			provider: "httpreq"
+			env: HTTPREQ_ENDPOINT: text: "https://dns01.example.com"
+		}
 	}
 }
 ```
@@ -71,6 +77,20 @@ hosts: srv01: modules: "journal": journal.#Upload & {
 	url: "https://victorialogs.example.com:9443/insert/journald"
 }
 ```
+
+### Configuration built from the spec
+
+CUE can compute part of the spec from the rest. `for` repeats a block for each item of a list; a key in parentheses, `(name)`, is computed; `"\(x)"` puts a value in a string. `operations.cue` gives each server the journal module this way:
+
+```cue
+for name in ["srv01", "srv02", "srv03"] {
+	hosts: (name): modules: "journal": journal.#Upload & {
+		url: "https://victorialogs.example.com:9443/insert/journald"
+	}
+}
+```
+
+`appliances.cue` goes further: it builds the DNS-01 proxy's `config.toml` with an account for each host whose lego uses the proxy. A file's `parts` join text and secrets, and a secret part can be turned into an HMAC (each host's password) or a bcrypt hash (what the proxy stores).
 
 ### Image approval
 

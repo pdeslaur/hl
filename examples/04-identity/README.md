@@ -11,7 +11,10 @@ Each service gets an ID, like `spiffe://lab.example.com/svc/paperless`, and shor
 ```cue
 identity: {
 	trustDomain: "lab.example.com"
-	server: bundlePublisher: s3: {...}
+	server: bundlePublisher: s3: {
+		bucket: "lab-spire"
+		// ...
+	}
 }
 services: "spire-server": {
 	host:    "srv03"
@@ -20,19 +23,32 @@ services: "spire-server": {
 }
 ```
 
-Everything below needs `identity`: without it, `hl check` fails.
+The shared defaults pick SPIRE and ghostunnel for the services that use an identity or mTLS. As in 02, `{}` picks an option with no settings. Everything below needs `identity`: without it, `hl check` fails.
+
+```cue
+services: [string]: {
+	workloadidentity?: spire: {}
+	mtls?: ghostunnel: {}
+}
+```
 
 ### Agents
 
-Each host whose services use an identity runs a SPIRE agent, which gets the SVIDs for them. An agent first proves to the server which host it runs on. `srv02` and `srv03` prove it with a key in their TPM chip, called a DevID, which `hl host devid` creates; hl reads it from `spire/devid/<host>.*`. `srv01` has no TPM, so it uses a key and certificate on disk.
+Each host whose services use an identity runs a SPIRE agent, which gets the SVIDs for them. An agent first proves to the server which host it runs on. `srv02` and `srv03` prove it with a key in their TPM chip, called a DevID, which `hl host devid` creates; hl reads it from `spire/devid/<host>.*`. The server checks a DevID is in a real TPM with the CA of the TPMs' maker, `spire/ek.pem`. `srv01` has no TPM, so it uses a key and certificate on disk (`x509pop`).
 
 ```cue
+@extern(embed)
+
+identity: server: endorsementCAs: [_ekCA]
+_ekCA: _ @embed(file=spire/ek.pem, type=text)
 hosts: srv01: identity: attest: "x509pop"
 ```
 
+`@embed` reads a file next to the spec into it; a CUE file using it starts with `@extern(embed)`. `_` means any value, filled here by the file's text. A name starting with `_`, like `_ekCA`, is hidden: a helper inside the spec that hl doesn't read.
+
 ### mTLS between services
 
-Homepage shows Jellyfin's status. Homepage names the call, Jellyfin names its caller, and hl adds a ghostunnel container to each pod, each side checking the other's identity. Jellyfin lets Homepage `GET` two paths and nothing else.
+Homepage shows Jellyfin's status. Homepage names the call, Jellyfin names its caller, and hl adds a ghostunnel container to each pod, each side checking the other's identity. Jellyfin's ghostunnel listens on 9443 and forwards to Jellyfin on 8096; Homepage gets a listener of its own on 9444, which lets it `GET` two paths and nothing else. Homepage's ghostunnel finds that port from Jellyfin's side.
 
 ```cue
 services: homepage: mtls: calls: jellyfin: {}
@@ -68,12 +84,31 @@ services: homepage: https: auth: {
 
 ### Files
 
-A file next to the spec, written to the service user's `~/.config`, which the container mounts.
+A file next to the spec, embedded as above, written to the service user's `~/.config`, which the container mounts.
 
 ```cue
 services: homepage: {
 	files: "services.yaml": _ @embed(file=homepage/services.yaml, type=text)
 	containers: app: volumes: "/app/config/services.yaml": "~/.config/services.yaml:ro"
+}
+```
+
+### Two containers in a pod
+
+Paperless runs its database beside it, in the same pod. `requires` and `after` start the database first; `user` runs a container as a user other than hl's default.
+
+```cue
+services: paperless: containers: {
+	app: {
+		image: "ghcr.io/paperless-ngx/paperless-ngx:2"
+		user:  "1000"
+		requires: ["db"]
+		after: ["db"]
+	}
+	db: {
+		image: "docker.io/library/postgres:17"
+		user:  "999"
+	}
 }
 ```
 

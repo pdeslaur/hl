@@ -12,20 +12,13 @@ Five example labs. Each is a complete hl spec and adds a few ideas to the one be
 
 ## Reading a lab
 
-A lab is a CUE package: hl reads every `.cue` file in its directory as one spec. The files only make it easier to read:
+A lab is a CUE package: every `.cue` file in its directory starts with `package lab`, and hl reads them together as one spec. The files only make it easier to read:
 
 - `lab.cue`: `hl.#Lab` and what the whole lab shares, like networks, the NAS, identities and sign-in.
 - `hosts.cue`: the machines, and what runs on them besides services.
 - `services.cue`: the services, and the defaults they share.
 
-01 fits in one file. 05 adds a file per feature.
-
-The CUE you need to read them:
-
-- `services: [string]: {...}` is a pattern: every entry of `services` must match it, so it sets defaults for all of them.
-- `*"srv01" | string` is a default: `"srv01"` unless the service says otherwise.
-- `https?: ...` applies only to services that set `https` themselves.
-- `_ @embed(file=...)` reads a file next to the spec, for a file too long to inline.
+01 fits in one file, written like JSON. 02 introduces the CUE the others use. 05 adds a file for each group of features: `edge.cue`, `appliances.cue`, `operations.cue`.
 
 ## Commands
 
@@ -38,8 +31,12 @@ hl host plan [host...]    # what applying hosts' layers would change
 hl host apply <host...>   # apply hosts' layers
 hl plan [service...]      # what applying services would change
 hl apply <service...>     # apply services; never touches a host's layer
+hl logs <service>         # a service's logs; -f follows
+hl backup <service...>    # back up now, with the pod stopped
+hl move <service>         # move a service and its data to the host the spec now names
+hl host devid <host>      # make the key a host proves its identity with (04)
 ```
 
 ## Status
 
-The labs show a spec as it should look, a little ahead of what hl accepts today. 01 to 03 compile, and hl's tests compare their output with golden snapshots. [DECISIONS.md](DECISIONS.md) records the choices behind the labs, numbered by lab; a lab's "Not built yet" section lists the decisions it waits on.
+The labs show a spec as it should look, a little ahead of what hl accepts today. 01 to 03 work, and hl's tests compare their output with golden snapshots; 04 and 05 don't yet. [DECISIONS.md](DECISIONS.md) records the choices behind the labs, numbered by lab; a lab's "Not built yet" section lists the decisions it waits on.
