@@ -1,0 +1,8 @@
+[Unit]
+Description=homepage network namespace ready
+
+[Path]
+PathExists=/run/hl/homepage/ready
+
+[Install]
+WantedBy=default.target

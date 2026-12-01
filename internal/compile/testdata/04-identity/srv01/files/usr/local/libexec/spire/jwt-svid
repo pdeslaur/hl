@@ -1,0 +1,10 @@
+#!/bin/sh
+# Writes a JWT-SVID for the audience $1 to the file $2, for an app reading it
+# from a file. The file is readable by all, for containers' users: its
+# directory, the caller's alone, guards it.
+set -eu
+svid=$(/usr/local/bin/spire-agent api fetch jwt -audience "$1" -socketPath /run/spire/agent/public/api.sock -output json)
+mkdir -p -m 0700 "$(dirname "$2")"
+printf '%s' "$svid" | jq -j '.[0].svids[0].svid' >"$2.tmp"
+chmod 0644 "$2.tmp"
+mv "$2.tmp" "$2"

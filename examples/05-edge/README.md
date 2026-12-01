@@ -54,6 +54,7 @@ services: [string]: backup: restic: offsite: {
 ## You need
 
 - [04](../04-identity/)'s lab.
+- The lab ships stand-in public keys in `wireguard/`; hl replaces them with your hosts' own as they generate their keys.
 - An arm64 OCI instance running Ubuntu, and an OCI Bastion.
 - cloudflare-sts deployed for the zone, allowing each service the tokens it asks for.
 - A Cloud Storage bucket and a workload identity pool trusting SPIRE's OIDC discovery.

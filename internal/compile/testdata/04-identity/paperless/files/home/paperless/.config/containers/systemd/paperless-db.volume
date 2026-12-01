@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=paperless-db
+
+[Install]
+WantedBy=default.target

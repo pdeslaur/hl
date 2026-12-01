@@ -40,4 +40,4 @@ hl host devid <host>      # make the key a host proves its identity with (04)
 
 ## Status
 
-The labs show a spec as it should look, a little ahead of what hl accepts today. 01 to 03 work, and hl's tests compare their output with golden snapshots; 04 to 06 don't yet. [DECISIONS.md](DECISIONS.md) records the choices behind the labs, numbered by lab; a lab's "Not built yet" section lists the decisions it waits on.
+The labs show a spec as it should look, a little ahead of what hl accepts today. 01 to 05 work, and hl's tests compare their output with golden snapshots; 06 doesn't yet. [DECISIONS.md](DECISIONS.md) records the choices behind the labs, numbered by lab; a lab's "Not built yet" section lists the decisions it waits on.

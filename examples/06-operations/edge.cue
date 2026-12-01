@@ -3,7 +3,7 @@ package lab
 import (
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/bastions/oci"
-	"github.com/pdeslaur/hl/modules/edge/wireguard"
+	wg "github.com/pdeslaur/hl/modules/edge/wireguard"
 )
 
 // A cloud instance with no public SSH, reached through its provider's bastion,
@@ -24,7 +24,7 @@ hosts: edge: {
 			region: "us-ashburn-1"
 		}
 	}
-	modules: "forwarder": wireguard.#Forwarder & {
+	modules: "forwarder": wg.#Forwarder & {
 		endpoint: "203.0.113.10"
 		ports: tcp: "443": "jellyfin"
 		sshFrom: ["10.20.0.0/24"]

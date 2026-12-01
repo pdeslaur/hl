@@ -62,7 +62,6 @@ services: jellyfin: {
 		timeouts: send: "5m"
 	}
 	mtls: {
-		port:   9443
 		target: 8096
 		// Homepage gets a listener of its own, passing a bodiless GET of these
 		// paths alone.
@@ -147,7 +146,7 @@ services: paperless: {
 		auth: {
 			clientID:        "00000000-0000-4000-8000-000000000005"
 			clientAssertion: "spiffe"
-			forwardClaims: {"X-Remote-User": "preferred_username"}
+			forwardClaims: preferred_username: "X-Remote-User"
 		}
 	}
 	// Derived by the key broker from Paperless's SPIFFE ID: stored nowhere,

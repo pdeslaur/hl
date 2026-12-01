@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the countries the forwarder forwards ports from daily, as the registries publish their delegations
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

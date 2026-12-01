@@ -1,0 +1,31 @@
+[Unit]
+Description=Configure spire-server spire-server identity
+After=network.target
+
+# The namespace holder is a user unit, which starts only once boot lets users
+# in: a slow boot outlasts the wait, so the unit tries again until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2010/netns-spire-server.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2010 /run/user/2010/netns-spire-server.pid /run/hl/spire-server; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link del eth30 2>/dev/null || true; \
+  ip link add eth30 link enp1s0.30 netns /run/hl/spire-server/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set eth30 address b2:3f:d8:00:20:10; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- hostname spire-server; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set eth30 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link del eth30 2>/dev/null; \
+  umount /run/hl/spire-server/net /run/hl/spire-server/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target

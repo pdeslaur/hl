@@ -65,12 +65,11 @@ hosts: srv01: identity: attest: "x509pop"
 
 ### mTLS between services
 
-Homepage shows Jellyfin's status. Homepage names the call, Jellyfin names its caller, and hl adds a ghostunnel container to each pod, each side checking the other's identity. Jellyfin's ghostunnel listens on 9443 and forwards to Jellyfin on 8096; Homepage gets a listener of its own on 9444, which lets it `GET` two paths and nothing else. Homepage's ghostunnel finds that port from Jellyfin's side.
+Homepage shows Jellyfin's status. Homepage names the call, Jellyfin names its caller, and hl adds a ghostunnel container to each pod, each side checking the other's identity. Jellyfin's ghostunnel gives Homepage a listener of its own on 9444, forwarding to Jellyfin on 8096 (`target`) only a `GET` of two paths. Homepage's ghostunnel finds that port from Jellyfin's side.
 
 ```cue
 services: homepage: mtls: calls: jellyfin: {}
 services: jellyfin: mtls: {
-	port:   9443
 	target: 8096
 	callers: homepage: {port: 9444, get: ["/System/Info/Public", "/Sessions"]}
 }
@@ -132,7 +131,7 @@ services: paperless: containers: {
 ## You need
 
 - [03](../03-two-hosts-vlans/)'s lab, and a third host, `srv02`, an amd64 machine running MicroOS with a TPM 2.0. The Pi needs a TPM add-on board too; `srv01` needs none.
-- The certificate authority of the TPMs' endorsement keys, from their maker, in `spire/ek.pem`: it lets the server check that a DevID is in a real TPM.
+- The certificate authority of the TPMs' endorsement keys, from their maker, in `spire/ek.pem`: it lets the server check that a DevID is in a real TPM. The lab ships stand-ins for it and for the DevIDs in `spire/devid/`, so it compiles; `hl host devid` replaces them with your hosts' own.
 - VLANs 30 (`identity`), 40 (`infra`) and 60 (`apps`) on the switch; the firewall letting every VLAN reach `spire-server` on 8081 and 8443, and `pocketid` on 443.
 - A publicly readable S3 bucket for the trust bundle, and a key that writes to it, in 1Password.
 

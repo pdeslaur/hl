@@ -1,0 +1,47 @@
+[Unit]
+Description=Restore paperless's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=paperless
+EnvironmentFile=/etc/restic-paperless.env
+Environment="XDG_CACHE_HOME=/tmp/paperless" "XDG_RUNTIME_DIR=/run/user/2005"
+# Podman creates the volumes, as starting the pod would, before restic fills
+# them.
+ExecStartPre=podman volume create --ignore paperless-data
+ExecStartPre=podman volume create --ignore paperless-media
+ExecStartPre=podman volume create --ignore paperless-db
+ExecStartPre=podman volume create --ignore paperless-caddy
+# Restores each volume on its own, so that --delete, removing what the
+# snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
+# backup is, it maps the containers' uids onto this host's subuids. SELinux labels
+# are the host's, which podman relabels the volumes with: a snapshot from a
+# host without SELinux has none, and one from a host with it, the wrong ones.
+ExecStart=podman unshare restic restore %i:/home/paperless/.local/share/containers/storage/volumes/paperless-data \
+  --retry-lock 1h \
+  --tag paperless \
+  --target /home/paperless/.local/share/containers/storage/volumes/paperless-data \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/paperless/.local/share/containers/storage/volumes/paperless-media \
+  --retry-lock 1h \
+  --tag paperless \
+  --target /home/paperless/.local/share/containers/storage/volumes/paperless-media \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/paperless/.local/share/containers/storage/volumes/paperless-db \
+  --retry-lock 1h \
+  --tag paperless \
+  --target /home/paperless/.local/share/containers/storage/volumes/paperless-db \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/paperless/.local/share/containers/storage/volumes/paperless-caddy \
+  --retry-lock 1h \
+  --tag paperless \
+  --target /home/paperless/.local/share/containers/storage/volumes/paperless-caddy \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=paperless-restore

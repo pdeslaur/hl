@@ -1,0 +1,25 @@
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=jellyfin-proxy
+DropCapability=ALL
+Environment=TZ=America/New_York
+Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=jellyfin.pod
+Pull=newer
+Secret=jellyfin-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
+User=10001
+Volume=/home/jellyfin/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=jellyfin-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

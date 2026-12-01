@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=paperless-caddy
+
+[Install]
+WantedBy=default.target

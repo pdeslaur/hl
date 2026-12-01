@@ -1,0 +1,31 @@
+[Unit]
+Description=Configure vaultwarden vaultwarden lan
+After=network.target
+
+# The namespace holder is a user unit, which starts only once boot lets users
+# in: a slow boot outlasts the wait, so the unit tries again until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2002/netns-vaultwarden.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2002 /run/user/2002/netns-vaultwarden.pid /run/hl/vaultwarden; \
+  nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- ip link del eth0 2>/dev/null || true; \
+  ip link add eth0 link enp1s0 netns /run/hl/vaultwarden/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- ip link set eth0 address b2:3f:d8:00:20:02; \
+  nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- hostname vaultwarden; \
+  nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- ip link set eth0 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/vaultwarden/net --uts=/run/hl/vaultwarden/uts -- ip link del eth0 2>/dev/null; \
+  umount /run/hl/vaultwarden/net /run/hl/vaultwarden/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target

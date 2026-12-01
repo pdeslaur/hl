@@ -1,0 +1,463 @@
+{
+  "host": "srv01",
+  "scope": "jellyfin",
+  "platform": {
+    "arch": "amd64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "netplan"
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client",
+    "wireguard-tools",
+    "nftables",
+    "restic"
+  ],
+  "users": [
+    {
+      "name": "jellyfin",
+      "uid": 2003,
+      "gid": 2003,
+      "home": "/home/jellyfin",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/jellyfin",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/jellyfin/.config",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/jellyfin/.local/share/containers/storage/volumes/jellyfin-cache",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0700"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/jellyfin/.config/systemd/user/netns-jellyfin.service",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/systemd/user/netns-jellyfin.service"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user/jellyfin-network-ready.path",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/systemd/user/jellyfin-network-ready.path"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user/jellyfin-network-ready.service",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/systemd/user/jellyfin-network-ready.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-jellyfin-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-jellyfin-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-jellyfin-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-jellyfin-dmz.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-jellyfin-dmz.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-jellyfin-dmz.service"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-netns-bind.service"
+    },
+    {
+      "path": "/etc/wireguard/jellyfin.conf",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "jellyfin-wireguard.service",
+      "contents": "files/etc/wireguard/jellyfin.conf"
+    },
+    {
+      "path": "/etc/wireguard/jellyfin.nft",
+      "owner": "root:root",
+      "mode": "0600",
+      "unit": "jellyfin-wireguard.service",
+      "contents": "files/etc/wireguard/jellyfin.nft"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-wireguard.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "jellyfin-wireguard.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-wireguard.service"
+    },
+    {
+      "path": "/home/jellyfin/.config/Caddyfile.proxy",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-proxy.service",
+      "contents": "files/home/jellyfin/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/etc/restic-jellyfin.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-jellyfin.env"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-backup.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-backup.service"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-backup.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-backup.timer"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-restore@.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-restore@.service"
+    },
+    {
+      "path": "/etc/restic-jellyfin-offsite.env",
+      "owner": "root:root",
+      "mode": "0600",
+      "contents": "files/etc/restic-jellyfin-offsite.env"
+    },
+    {
+      "path": "/etc/restic-jellyfin-gcp.json",
+      "owner": "root:root",
+      "mode": "0644",
+      "contents": "files/etc/restic-jellyfin-gcp.json"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-offsite.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-offsite.service"
+    },
+    {
+      "path": "/etc/systemd/system/jellyfin-offsite.timer",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/jellyfin-offsite.timer"
+    },
+    {
+      "path": "/home/jellyfin/.local/share/containers/storage/volumes/jellyfin-cache/.nobackup",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "contents": "files/home/jellyfin/.local/share/containers/storage/volumes/jellyfin-cache/.nobackup"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin.pod",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin.pod"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin-config.volume",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin-config.volume"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin-cache.volume",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin-cache.volume"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin-app.container",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin-app.container"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin-caddy.volume",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin-caddy.volume"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin-proxy.container",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin-proxy.container"
+    },
+    {
+      "path": "/home/jellyfin/.config/containers/systemd/jellyfin-mtls-homepage.container",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "jellyfin-mtls-homepage.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/containers/systemd/jellyfin-mtls-homepage.container"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/jellyfin/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "jellyfin:jellyfin",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "contents": "files/home/jellyfin/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "netns-jellyfin.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "jellyfin-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-jellyfin-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-jellyfin-dmz.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "jellyfin-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "jellyfin-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "jellyfin-app.service",
+      "onChange": "restart",
+      "partOf": "jellyfin-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "jellyfin-proxy.service",
+      "onChange": "restart",
+      "partOf": "jellyfin-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "jellyfin"
+      },
+      "name": "jellyfin-mtls-homepage.service",
+      "onChange": "restart",
+      "partOf": "jellyfin-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "jellyfin-wireguard.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "jellyfin-backup.timer",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "jellyfin-offsite.timer",
+      "onChange": "start",
+      "enable": true
+    }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ],
+  "publicKeys": [
+    {
+      "name": "wireguard/jellyfin.pub",
+      "kind": "wireguard",
+      "path": "/etc/wireguard/jellyfin.key"
+    }
+  ]
+}

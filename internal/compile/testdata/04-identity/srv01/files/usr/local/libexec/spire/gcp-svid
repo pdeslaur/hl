@@ -1,0 +1,11 @@
+#!/bin/sh
+# Prints a JWT-SVID for the audience $1 as an executable-sourced credential
+# response, which Google's clients run for external_account configurations.
+set -eu
+svid=$(/usr/local/bin/spire-agent api fetch jwt -audience "$1" -socketPath /run/spire/agent/public/api.sock -output json)
+printf '%s' "$svid" | jq -c '{
+  version: 1,
+  success: true,
+  token_type: "urn:ietf:params:oauth:token-type:jwt",
+  id_token: .[0].svids[0].svid
+}'
