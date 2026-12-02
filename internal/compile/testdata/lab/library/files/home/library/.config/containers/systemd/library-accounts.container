@@ -8,12 +8,14 @@ AutoUpdate=registry
 ContainerName=library-accounts
 DropCapability=ALL
 Environment=LIBRARY_DB=/config/library.db
+Environment=INTERNAL_ADDR=unix:/run/internal/accounts.sock
 Group=10001
 NoNewPrivileges=true
 Pod=library.pod
 Pull=newer
 User=10001
 Volume=library-config.volume:/config:z
+Volume=library-internal.volume:/run/internal:z
 
 [Service]
 Restart=always

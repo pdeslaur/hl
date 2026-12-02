@@ -26,6 +26,12 @@ package mtls
 // listener of the app's for it alone. Limited callers setting the same port
 // share its listener, limited alike: the proxy can't tell them apart.
 //
+// A caller setting socket instead has a listener of its own on its port,
+// forwarding to a unix socket at path in volume, one of the service's named
+// volumes: only the containers mounting that volume reach the socket, not
+// the whole pod, as with target on 127.0.0.1. The caller's calls set
+// localPort, which has no target to default to.
+//
 // A caller that is a host's unit rather than a service, a workload a host
 // module registers, names it by host: {name, unit}, and hl.#Lab derives its
 // id from it.
@@ -59,12 +65,20 @@ package mtls
 		requests?: [#Request, ...#Request]
 		query?: [=~"^[A-Za-z0-9_.-]+$"]: string
 		dropHeaders?: [=~"^[A-Za-z0-9-]+\\*?$", ...=~"^[A-Za-z0-9-]+\\*?$"]
+		socket?: #Socket
 	}
 	calls?: [string]: {
 		localPort: int & >=1024 & <65536
 		address:   =~":[0-9]+$"
 		spiffeID:  =~"^spiffe://"
 	}
+}
+
+// #Socket is a unix socket a container serves: path, relative, inside the
+// service's named volume volume.
+#Socket: {
+	volume: =~"^[a-z0-9-]+$"
+	path:   =~"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$"
 }
 
 // #Request is a request an mTLS caller is allowed: its method, and its path,

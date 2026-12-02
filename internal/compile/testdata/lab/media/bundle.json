@@ -368,6 +368,17 @@
       "contents": "files/home/media/.config/containers/systemd/media-mtls-exitnode.container"
     },
     {
+      "path": "/home/media/.config/containers/systemd/media-mtls-library.container",
+      "owner": "media:media",
+      "mode": "0644",
+      "unit": "media-mtls-library.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "contents": "files/home/media/.config/containers/systemd/media-mtls-library.container"
+    },
+    {
       "path": "/home/media/.config/containers/systemd/media-mtls-site.container",
       "owner": "media:media",
       "mode": "0644",
@@ -530,6 +541,15 @@
         "user": "media"
       },
       "name": "media-mtls-exitnode.service",
+      "onChange": "restart",
+      "partOf": "media-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "media"
+      },
+      "name": "media-mtls-library.service",
       "onChange": "restart",
       "partOf": "media-pod.service"
     },
