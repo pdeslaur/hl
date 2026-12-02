@@ -1,5 +1,4 @@
-# On wg0, only the ports the forwarder forwards to {{.Name}}: its peer allows
-# any source, so anything else listening in the namespace stays out of reach.
+# On wg0, only the ports the forwarder forwards to {{.Name}}.
 table inet wireguard
 delete table inet wireguard
 

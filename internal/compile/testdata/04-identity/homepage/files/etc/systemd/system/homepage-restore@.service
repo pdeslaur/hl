@@ -8,14 +8,9 @@ Type=oneshot
 User=homepage
 EnvironmentFile=/etc/restic-homepage.env
 Environment="XDG_CACHE_HOME=/tmp/homepage" "XDG_RUNTIME_DIR=/run/user/2004"
-# Podman creates the volumes, as starting the pod would, before restic fills
-# them.
+# Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore homepage-caddy
-# Restores each volume on its own, so that --delete, removing what the
-# snapshot doesn't hold, stays inside it. Run inside podman unshare, as the
-# backup is, it maps the containers' uids onto this host's subuids. SELinux labels
-# are the host's, which podman relabels the volumes with: a snapshot from a
-# host without SELinux has none, and one from a host with it, the wrong ones.
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
 ExecStart=podman unshare restic restore %i:/home/homepage/.local/share/containers/storage/volumes/homepage-caddy \
   --retry-lock 1h \
   --tag homepage \

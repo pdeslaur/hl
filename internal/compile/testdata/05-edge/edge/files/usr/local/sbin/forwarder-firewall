@@ -1,9 +1,5 @@
 #!/bin/sh
-# forwarder-firewall load|save|reset: loads the forwarder's ruleset, keeping
-# its egress quota's count across reloads and reboots.
-#   load   load the ruleset, its count the live one, else the saved one
-#   save   save the live count
-#   reset  zero the count, live and saved
+# forwarder-firewall load|save|reset: the ruleset, keeping the egress count across reloads and reboots.
 set -eu
 
 ruleset=/etc/forwarder/ruleset.nft
@@ -31,8 +27,7 @@ load)
 	trap 'rm -f "$tmp"' EXIT
 	sed "s/@USED@/$used/" "$ruleset" >"$tmp"
 	nft -f "$tmp"
-	# nft can exit 0 having loaded nothing, as early in a soft-reboot,
-	# leaving the host without a firewall: the table must be there after.
+	# nft can exit 0 having loaded nothing, as early in a soft-reboot: check the table.
 	if ! nft list table inet forwarder >/dev/null 2>&1; then
 		echo "$0: the ruleset didn't load" >&2
 		exit 1

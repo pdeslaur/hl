@@ -1,9 +1,6 @@
 #!/bin/sh
-# Obtains the certificate, or renews it when due. lego runs install-cert only
-# when it issued a new certificate.
+# Obtain or renew; lego runs install-cert only on a new certificate.
 {{- if .ISRGRoots}}
-# The host has no CA bundle: Let's Encrypt, and the DNS provider's endpoint,
-# chain to ISRG.
 export SSL_CERT_FILE={{.Home}}/isrg-roots.pem
 {{- end}}
 exec {{.Home}}/bin/lego run \

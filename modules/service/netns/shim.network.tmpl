@@ -1,7 +1,4 @@
-# The shim's own addresses, for the services to reply to, without a default
-# route, and with subnet routes of lower priority than {{.Link}}'s: the host's
-# other traffic stays on {{.Link}}. The services' dhclient script adds the
-# routes to them.
+# Shim addresses for replies; no default route, subnet routes below {{.Link}}'s.
 [Match]
 Name={{.Shim}}
 

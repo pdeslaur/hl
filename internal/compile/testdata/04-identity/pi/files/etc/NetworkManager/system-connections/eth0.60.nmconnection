@@ -1,6 +1,4 @@
-# Carries the services' macvlans on VLAN 60, without an address of its
-# own, not even link-local: the host would otherwise sit on the VLAN, its SSH
-# reachable from the services without crossing the firewall.
+# VLAN 60 for the services' macvlans, with no host address, not even link-local.
 [connection]
 id=eth0.60
 type=vlan

@@ -1,3 +1,8 @@
+{
+    # No admin API: the pod shares localhost.
+    admin off
+}
+
 id.example.com {
     reverse_proxy localhost:1411
     handle_errors {

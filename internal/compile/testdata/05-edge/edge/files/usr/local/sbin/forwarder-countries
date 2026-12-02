@@ -1,8 +1,5 @@
 #!/bin/sh
-# forwarder-countries CC...: has the forwarder forward ports only from the
-# addresses the regional internet registries delegate to countries, by ISO
-# 3166 code, from ipverse/country-ip-blocks' daily lists. A failed download,
-# or a list the firewall refuses, keeps the last one.
+# forwarder-countries CC...: forward only from these countries' blocks; a failed update keeps the last list.
 set -eu
 
 url=https://raw.githubusercontent.com/ipverse/country-ip-blocks/master/country
@@ -30,8 +27,7 @@ for family in 4 6; do
 	echo "}"
 done >"$tmp/countries.nft"
 
-# The firewall loads the list with its ruleset, atomically: if it refuses the
-# list, the previous one is restored.
+# Loaded with the ruleset, atomically: a refused list restores the previous one.
 mkdir -p "${list%/*}"
 if [ -e "$list" ]; then
 	cp "$list" "$tmp/previous.nft"

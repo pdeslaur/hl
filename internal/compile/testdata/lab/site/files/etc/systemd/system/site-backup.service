@@ -21,8 +21,7 @@ ExecStart=podman unshare restic backup \
   --exclude-if-present .nobackup \
   /home/site/.local/share/containers/storage/volumes/ \
   /home/site/.config
-# One history, whichever hosts the service ran on. The repository is the
-# service's alone, so its backup prunes it.
+# One repository per service, so its backup prunes it.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --tag site \
@@ -30,7 +29,6 @@ ExecStartPost=restic forget \
   --keep-daily 7 \
   --keep-weekly 4 \
   --prune
-# Stopped rather than holding the repository's lock indefinitely, as on a
-# hung NFS mount.
+# Don't hold the repository's lock forever, as on a hung NFS mount.
 TimeoutStartSec=3h
 SyslogIdentifier=site-backup

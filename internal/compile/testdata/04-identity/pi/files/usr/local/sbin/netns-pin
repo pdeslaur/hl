@@ -1,10 +1,5 @@
 #!/bin/bash
-# netns-pin UID PIDFILE DIR
-#
-# Bind-mounts the network and UTS namespaces of the process PIDFILE names
-# onto DIR/net and DIR/uts, for root's units to enter by path. The service
-# user writes PIDFILE, so it is read as that user, and the process must be
-# the user's own and outside the host's namespaces.
+# netns-pin UID PIDFILE DIR: bind-mount the user's process's net and UTS namespaces onto DIR.
 set -euo pipefail
 
 uid=$1 pidfile=$2 dir=$3
@@ -22,8 +17,7 @@ inode() {
   stat -L -c %i "$1"
 }
 
-# check fails unless the process is the user's and outside the host's
-# namespaces; with "mounted", also unless DIR/<ns> are the namespaces it is in.
+# check: the process is the user's, outside the host's namespaces; with "mounted", DIR holds them.
 check() {
   if [ "$(stat -c %u "/proc/$pid")" != "$uid" ]; then
     echo "netns-pin: process $pid is not uid $uid's" >&2

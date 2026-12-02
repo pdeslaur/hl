@@ -1,10 +1,5 @@
 #!/bin/sh
-# Remounts each share given whose handle the server no longer knows: an export
-# recreated on the server, as an update of its NAS software may do, fails every
-# call on the old mount with ESTALE until it's mounted again. A share that
-# doesn't answer is left alone: remounting it wouldn't help, and a hard mount
-# would wait out the server anyway. NFS waits are killable, so the timeout
-# holds on a hard mount too.
+# Remount shares failing with ESTALE, as after the server recreates an export.
 set -u
 status=0
 for where in "$@"; do

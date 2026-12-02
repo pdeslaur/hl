@@ -11,14 +11,12 @@ Type=oneshot
 User=pocketid
 EnvironmentFile=/etc/restic-pocketid-offsite.env
 Environment="XDG_CACHE_HOME=/tmp/pocketid"
-# Creates the copy on its first run, with the source's chunker parameters, so
-# that it deduplicates as the source does.
+# Created on first run with the source's chunker parameters, to deduplicate alike.
 ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-params'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=restic copy --retry-lock 1h --tag pocketid
-# The long history the NAS doesn't keep: dense for two months, then monthly
-# for two years, then yearly.
+# Dense for two months, monthly for two years, then yearly.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --tag pocketid \
@@ -27,8 +25,7 @@ ExecStartPost=restic forget \
   --keep-weekly 8 \
   --keep-monthly 24 \
   --keep-yearly 10
-# Prunes on Sundays only: pruning downloads packs to repack them, and Cloud
-# Storage bills the egress.
+# Prune on Sundays only: Cloud Storage bills the egress.
 ExecStartPost=sh -c '[ "$$(date +%%u)" = 7 ] || exit 0; exec restic prune --retry-lock 1h'
 # The first copy uploads the whole repository.
 TimeoutStartSec=12h

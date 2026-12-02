@@ -1,5 +1,4 @@
-# Empty: the forwarder's ruleset, forwarder-firewall.service, is the whole
-# firewall, the image's InstanceServices rules included.
+# Empty: forwarder-ruleset.nft is the whole firewall.
 *filter
 :INPUT ACCEPT [0:0]
 :FORWARD ACCEPT [0:0]
