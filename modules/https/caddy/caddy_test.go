@@ -57,7 +57,7 @@ func TestExtend(t *testing.T) {
 		t.Fatalf("files = %+v", b.Files)
 	}
 	caddyfile := b.Files[0].Parts[0].Text
-	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web, through ghostunnel", "http://:2020 {", "method('POST') && path('/hook')"} {
+	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web: these requests only", "admin off", "http://:2020 {", "method('POST') && path('/hook')"} {
 		if !strings.Contains(caddyfile, want) {
 			t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
 		}

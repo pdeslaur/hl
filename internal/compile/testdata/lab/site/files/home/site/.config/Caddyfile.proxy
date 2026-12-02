@@ -1,6 +1,8 @@
 {
-    # What is in front of Caddy, in the pod, dials localhost:443: trust it
-    # alone for the client's address, which it passes in Cf-Connecting-Ip.
+    # No admin API: the pod shares localhost.
+    admin off
+
+    # Client address from localhost, in Cf-Connecting-Ip.
     servers :443 {
         trusted_proxies static 127.0.0.1/32 ::1/128
         client_ip_headers Cf-Connecting-Ip
@@ -8,8 +10,7 @@
 }
 
 www.example.org, example.org {
-    # The app sees the client's address, not the address of what is in
-    # front of Caddy.
+    # Pass the client's address.
     request_header X-Forwarded-For {client_ip}
     @route9000 path /api/* /healthz
     handle @route9000 {
@@ -80,8 +81,7 @@ www.example.org, example.org {
     }
 }
 
-# media, through ghostunnel: a GET of one of these paths alone,
-# without a body, sent on as exactly that path, without a query.
+# media: bodiless GETs of these paths only.
 http://:2020 {
     bind 127.0.0.1
     @get0 {
@@ -109,8 +109,7 @@ http://:2020 {
     }
 }
 
-# pi01, through ghostunnel: these requests alone, their
-# query string replaced, without the headers callers may not set.
+# pi01: these requests only, query replaced, headers dropped.
 http://:2021 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
@@ -124,8 +123,7 @@ http://:2021 {
     }
 }
 
-# pi02, through ghostunnel: these requests alone, their
-# query string replaced.
+# pi02: these requests only, query replaced.
 http://:2022 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
@@ -138,8 +136,7 @@ http://:2022 {
     }
 }
 
-# relay-journal, through ghostunnel: these requests alone, their
-# query string replaced.
+# relay-journal: these requests only, query replaced.
 http://:2023 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
