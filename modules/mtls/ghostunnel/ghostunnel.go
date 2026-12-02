@@ -5,6 +5,7 @@ package ghostunnel
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -26,7 +27,9 @@ type Ghostunnel struct {
 // Extend adds the sidecars: a server, mtls, if the service accepts callers
 // allowed everything, forwarding to its app on 127.0.0.1; one more for each
 // listener of limited callers, forwarding to the https proxy, mtls-<caller>
-// for one caller and mtls-<port> for several sharing it; and a client,
+// for one caller and mtls-<port> for several sharing it; one, mtls-<caller>,
+// for each caller setting socket, forwarding to the socket in the volume it
+// mounts; and a client,
 // mtls-<callee>, listening on 127.0.0.1 for each service it calls.
 func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modules.Builder) error {
 	add := func(name string, args []string) error {
@@ -51,6 +54,19 @@ func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modu
 			return err
 		}
 	}
+	for _, l := range m.Sockets() {
+		args := []string{"server",
+			"--listen", fmt.Sprintf("0.0.0.0:%d", l.Port),
+			"--target", "unix:" + path.Join(socketDir, l.Socket.Path),
+			"--allow-uri", l.ID}
+		c := g.sidecar(s.Name, "mtls-"+l.Caller, args)
+		if p.Container(c.Name) != nil {
+			return fmt.Errorf("container mtls-%s has the name of a ghostunnel sidecar", l.Caller)
+		}
+		// Not relabeled: the container serving the socket labels the volume.
+		c.Volume = append(c.Volume, s.Name+"-"+l.Socket.Volume+".volume:"+socketDir)
+		p.Add(c)
+	}
 	for _, callee := range slices.Sorted(maps.Keys(m.Calls)) {
 		c := m.Calls[callee]
 		err := add("mtls-"+callee, []string{"client",
@@ -63,6 +79,9 @@ func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modu
 	}
 	return nil
 }
+
+// socketDir is where a socket caller's sidecar mounts the socket's volume.
+const socketDir = "/run/mtls"
 
 // serverArgs returns the arguments of a ghostunnel server listening on port
 // and forwarding to target on 127.0.0.1, for the SPIFFE IDs in allow.

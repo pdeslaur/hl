@@ -1,6 +1,7 @@
 package ghostunnel
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,5 +58,31 @@ func TestExtendRefusesAClash(t *testing.T) {
 	err := (&Ghostunnel{}).Extend(modules.Service{Name: "svc"}, m, p, b)
 	if err == nil || !strings.Contains(err.Error(), "container mtls-b has the name of a ghostunnel sidecar") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// TestExtendSocket checks a caller setting socket: a server of its own,
+// forwarding to the socket in its volume, which it mounts.
+func TestExtendSocket(t *testing.T) {
+	m := &mtls.MTLS{Callers: map[string]mtls.Caller{
+		"k": {ID: "spiffe://td/svc/k", Port: 9446, Socket: &mtls.Socket{Volume: "run", Path: "internal.sock"}},
+	}}
+	p := &pod.Pod{Name: "svc"}
+	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
+	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc", Volumes: []string{"run"}}, m, p, b); err != nil {
+		t.Fatal(err)
+	}
+	c := p.Container("svc-mtls-k")
+	if c == nil {
+		t.Fatal("no container svc-mtls-k")
+	}
+	if want := "server --listen 0.0.0.0:9446 --target unix:/run/mtls/internal.sock --allow-uri spiffe://td/svc/k "; !strings.HasPrefix(c.Exec, want) {
+		t.Errorf("exec %q, want %q...", c.Exec, want)
+	}
+	if !slices.Contains(c.Volume, "svc-run.volume:/run/mtls") {
+		t.Errorf("volumes %v, want svc-run.volume:/run/mtls", c.Volume)
+	}
+	if p.Container("svc-mtls") != nil {
+		t.Error("a server for callers allowed everything, with none")
 	}
 }

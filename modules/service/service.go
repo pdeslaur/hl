@@ -692,6 +692,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 	svc := modules.Service{
 		Name: s.Name, UID: s.UID, Host: r.h, Owner: r.owner, Home: p.Home, Config: p.Config, Pod: p.Pod,
 		Spiffe: s.spiffe(), CloudflareSTS: s.broker(), Facets: s.Facets,
+		Volumes: s.namedVolumes(),
 	}
 	if s.Net.Macvlan != nil {
 		svc.NetNS, svc.NetworkService, svc.NetNSBind = p.NetNS, p.NetworkService, s.Name+"-netns-bind.service"

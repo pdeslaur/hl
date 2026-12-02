@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=library-internal
+
+[Install]
+WantedBy=default.target

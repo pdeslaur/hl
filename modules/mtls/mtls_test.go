@@ -29,7 +29,7 @@ func extend(t *testing.T, m *MTLS, facets ...modules.Facet) (*pod.Pod, error) {
 	if m.Impl == nil {
 		m.Impl = &impl{}
 	}
-	s := modules.Service{Name: "svc", Facets: append(facets, m)}
+	s := modules.Service{Name: "svc", Facets: append(facets, m), Volumes: []string{"run"}}
 	p := &pod.Pod{Name: "svc"}
 	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
 	return p, m.Extend(s, p, b)
@@ -44,6 +44,11 @@ func caller(id string) Caller { return Caller{ID: "spiffe://td/svc/" + id} }
 
 func get(id string, port int) Caller {
 	return Caller{ID: "spiffe://td/svc/" + id, Port: port, Get: []string{"/ping"}}
+}
+
+// sock is a caller setting socket, at path in the volume run, on port.
+func sock(id string, port int, path string) Caller {
+	return Caller{ID: "spiffe://td/svc/" + id, Port: port, Socket: &Socket{Volume: "run", Path: path}}
 }
 
 func call(port int) Call {
@@ -133,7 +138,7 @@ func TestExtendRefuses(t *testing.T) {
 		name:  "a port without callers allowed everything",
 		m:     &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}},
 		https: web(8080),
-		want:  "mtls.port is set, but every caller sets get or requests",
+		want:  "mtls.port is set, but every caller sets get, requests or socket",
 	}, {
 		name:  "get on the mtls port",
 		m:     &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a"), "g": get("g", 9443)}},
@@ -165,6 +170,33 @@ func TestExtendRefuses(t *testing.T) {
 		}},
 		https: web(8080),
 		want:  "mtls.callers.g and h share port 9444, but not what they're allowed",
+	}, {
+		name: "a socket without a port",
+		m:    &MTLS{Callers: map[string]Caller{"k": sock("k", 0, "k.sock")}},
+		want: "mtls.callers.k sets socket without a port",
+	}, {
+		name: "a socket and a target",
+		m: &MTLS{Callers: map[string]Caller{
+			"k": {ID: "spiffe://td/svc/k", Port: 9446, Target: 8098, Socket: &Socket{Volume: "run", Path: "k.sock"}},
+		}},
+		want: "mtls.callers.k sets socket with target, get or requests",
+	}, {
+		name: "a socket in another volume",
+		m: &MTLS{Callers: map[string]Caller{
+			"k": {ID: "spiffe://td/svc/k", Port: 9446, Socket: &Socket{Volume: "data", Path: "k.sock"}},
+		}},
+		want: `mtls.callers.k.socket.volume "data" is no named volume`,
+	}, {
+		name: "a socket outside its volume",
+		m:    &MTLS{Callers: map[string]Caller{"k": sock("k", 9446, "../k.sock")}},
+		want: `mtls.callers.k.socket.path "../k.sock" isn't a path inside the volume`,
+	}, {
+		name: "a socket on a port taken",
+		m: &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{
+			"a": caller("a"),
+			"k": sock("k", 9443, "k.sock"),
+		}},
+		want: "mtls.callers.k.port is port 9443, which mtls.port uses",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			var facets []modules.Facet
@@ -227,5 +259,33 @@ func TestDecode(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"targt": 8080, "test": {}}`), &m); err == nil || !strings.Contains(err.Error(), "targt") {
 		t.Errorf("err = %v, want the unknown field named", err)
+	}
+}
+
+// TestExtendSockets checks callers setting socket: listeners of their own,
+// apart from the callers allowed everything, and no target needed when
+// every caller sets socket.
+func TestExtendSockets(t *testing.T) {
+	m := &MTLS{
+		Port: 9443, Target: 8080,
+		Callers: map[string]Caller{"a": caller("a"), "k": sock("k", 9446, "internal/k.sock")},
+	}
+	if _, err := extend(t, m); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Allowed(); !slices.Equal(got, []string{"spiffe://td/svc/a"}) {
+		t.Errorf("allowed = %v", got)
+	}
+	if got := m.Limited(); len(got) != 0 {
+		t.Errorf("limited = %+v", got)
+	}
+	want := []SocketListener{{Caller: "k", ID: "spiffe://td/svc/k", Port: 9446, Socket: Socket{Volume: "run", Path: "internal/k.sock"}}}
+	if got := m.Sockets(); !slices.Equal(got, want) {
+		t.Errorf("sockets = %+v, want %+v", got, want)
+	}
+
+	alone := &MTLS{Callers: map[string]Caller{"k": sock("k", 9446, "k.sock")}}
+	if _, err := extend(t, alone); err != nil {
+		t.Errorf("socket callers alone: %v", err)
 	}
 }

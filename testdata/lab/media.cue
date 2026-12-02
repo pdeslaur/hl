@@ -14,7 +14,10 @@ services: media: {
 	// It checks the site's API. The exit node may only GET its ping path. No
 	// caller has full access, so it sets no port.
 	mtls: {
-		calls: site: {}
+		calls: {
+			site: {}
+			library: localPort: 8098
+		}
 		target: 8000
 		callers: exitnode: {port: 9444, get: ["/ping"]}
 	}

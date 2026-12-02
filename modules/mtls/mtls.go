@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 
 	"github.com/pdeslaur/hl/modules"
@@ -47,6 +48,23 @@ type Caller struct {
 	Requests    []Request         `json:"requests,omitempty"`
 	Query       map[string]string `json:"query,omitempty"`
 	DropHeaders []string          `json:"dropHeaders,omitempty"`
+	Socket      *Socket           `json:"socket,omitempty"`
+}
+
+// Socket mirrors #Socket: a unix socket at Path in the service's named
+// volume Volume.
+type Socket struct {
+	Volume string `json:"volume"`
+	Path   string `json:"path"`
+}
+
+// SocketListener is the listener of a caller setting socket: on Port, it
+// accepts only ID and forwards to the socket.
+type SocketListener struct {
+	Caller string
+	ID     string
+	Port   int
+	Socket Socket
 }
 
 // Request mirrors #Request: a method and a path pattern.
@@ -84,7 +102,8 @@ type Limited struct {
 type Implementation interface {
 	// Extend adds the listeners and clients: one on m.Port, forwarding to
 	// m.Target, for the callers in m.Allowed(); one for each of
-	// m.Limited(), on its Port, forwarding to its Listen; and a client on
+	// m.Limited(), on its Port, forwarding to its Listen; one for each of
+	// m.Sockets(), on its Port, forwarding to its socket; and a client on
 	// 127.0.0.1 for each of m.Calls.
 	Extend(s modules.Service, m *MTLS, p *pod.Pod, b *modules.Builder) error
 }
@@ -123,11 +142,23 @@ func (c Caller) limit() string {
 func (m *MTLS) Allowed() []string {
 	var ids []string
 	for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-		if m.Callers[c].limit() == "" {
+		if m.Callers[c].limit() == "" && m.Callers[c].Socket == nil {
 			ids = append(ids, m.Callers[c].ID)
 		}
 	}
 	return ids
+}
+
+// Sockets returns the listeners of the callers setting socket, sorted by
+// name.
+func (m *MTLS) Sockets() []SocketListener {
+	var out []SocketListener
+	for _, name := range slices.Sorted(maps.Keys(m.Callers)) {
+		if c := m.Callers[name]; c.Socket != nil {
+			out = append(out, SocketListener{Caller: name, ID: c.ID, Port: c.Port, Socket: *c.Socket})
+		}
+	}
+	return out
 }
 
 // Limited returns the listeners of the callers limited to get or requests,
@@ -196,11 +227,17 @@ func (m *MTLS) check(s modules.Service) error {
 	}
 
 	if len(m.Callers) > 0 {
-		if m.Target == 0 {
-			return fmt.Errorf("mtls.target is unset, which callers need")
+		if m.Target == 0 && len(m.Sockets()) < len(m.Callers) {
+			return fmt.Errorf("mtls.target is unset, which callers without socket need")
 		}
 		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
 			caller := m.Callers[c]
+			if caller.Socket != nil {
+				if err := checkSocket(c, caller, s.Volumes); err != nil {
+					return err
+				}
+				continue
+			}
 			if caller.Port != 0 && caller.limit() == "" {
 				return fmt.Errorf("mtls.callers.%s sets a port without get or requests", c)
 			}
@@ -222,10 +259,10 @@ func (m *MTLS) check(s modules.Service) error {
 				return err
 			}
 		} else if m.Port != 0 {
-			return fmt.Errorf("mtls.port is set, but every caller sets get or requests")
+			return fmt.Errorf("mtls.port is set, but every caller sets get, requests or socket")
 		}
 		// The app listens on target, often https.port too.
-		if _, ok := taken[m.Target]; !ok {
+		if _, ok := taken[m.Target]; !ok && m.Target != 0 {
 			taken[m.Target] = "mtls.target"
 		}
 		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
@@ -272,10 +309,31 @@ func (m *MTLS) check(s modules.Service) error {
 			return err
 		}
 	}
+	for _, l := range m.Sockets() {
+		if err := claim(l.Port, "mtls.callers."+l.Caller+".port"); err != nil {
+			return err
+		}
+	}
 	for _, callee := range slices.Sorted(maps.Keys(m.Calls)) {
 		if err := claim(m.Calls[callee].LocalPort, "mtls.calls."+callee+".localPort"); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// checkSocket checks a caller setting socket: a port of its own, nothing
+// else limiting it, and a socket in one of the service's named volumes.
+func checkSocket(name string, c Caller, volumes []string) error {
+	switch {
+	case c.Port == 0:
+		return fmt.Errorf("mtls.callers.%s sets socket without a port", name)
+	case c.limit() != "" || c.Target != 0 || len(c.Query) > 0 || len(c.DropHeaders) > 0:
+		return fmt.Errorf("mtls.callers.%s sets socket with target, get or requests", name)
+	case !slices.Contains(volumes, c.Socket.Volume):
+		return fmt.Errorf("mtls.callers.%s.socket.volume %q is no named volume of the service's containers", name, c.Socket.Volume)
+	case !filepath.IsLocal(c.Socket.Path):
+		return fmt.Errorf("mtls.callers.%s.socket.path %q isn't a path inside the volume", name, c.Socket.Path)
 	}
 	return nil
 }

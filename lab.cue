@@ -68,7 +68,7 @@ import (
 		mtls?: calls?: [Callee=string]: {
 			let e = _mtlsEnds[Callee]
 			let c = e.callers[Name]
-			localPort: *[if c.target != _|_ {c.target}, e.target][0] | _
+			localPort: *[if c.target != _|_ {c.target}, if c.socket == _|_ {e.target}][0] | _
 			address:  *"\(e.at):\([if c.port != _|_ {c.port}, e.port][0])" | _
 			spiffeID: *"spiffe://\(_identity.trustDomain)/svc/\(Callee)" | _
 		}
@@ -103,6 +103,7 @@ import (
 		callers: {if s.mtls.callers != _|_ for c, v in s.mtls.callers {(c): {
 			if v.port != _|_ {port: v.port}
 			if v.target != _|_ {target: v.target}
+			if v.socket != _|_ {socket: true}
 		}}}
 	}}}
 

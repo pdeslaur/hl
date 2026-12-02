@@ -56,6 +56,9 @@ type Service struct {
 	// Facets are the service's facets, which a facet finds others among
 	// with Find.
 	Facets []Facet
+	// Volumes are the named volumes the containers mount, which a sidecar
+	// mounts as <Name>-<volume>.volume.
+	Volumes []string
 }
 
 // CloudflareSTS is a cloudflare-sts broker: its URL and its SPIFFE ID.

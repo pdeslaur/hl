@@ -34,10 +34,20 @@ services: library: {
 			"/books": nfs: {share: "media", path: "books", ro: true}
 		}
 	}
+	// The media service approves sign-ins on the accounts sidecar's socket,
+	// which the app, not mounting its volume, can't reach.
+	mtls: callers: media: {port: 9446, socket: {volume: "internal", path: "accounts.sock"}}
+	backup: exclude: ["internal"]
 	containers: accounts: {
 		image: "ghcr.io/example/library-accounts:latest"
-		env: LIBRARY_DB:    "/config/library.db"
-		volumes: "/config": "config"
+		env: {
+			LIBRARY_DB:    "/config/library.db"
+			INTERNAL_ADDR: "unix:/run/internal/accounts.sock"
+		}
+		volumes: {
+			"/config":       "config"
+			"/run/internal": "internal"
+		}
 		requires: ["app"]
 		after: ["app"]
 	}

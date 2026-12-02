@@ -65,6 +65,11 @@
       "path": "/home/library/.config/systemd/user/podman-auto-update.service.d",
       "owner": "library:library",
       "mode": "0755"
+    },
+    {
+      "path": "/home/library/.local/share/containers/storage/volumes/library-internal",
+      "owner": "library:library",
+      "mode": "0700"
     }
   ],
   "files": [
@@ -175,6 +180,12 @@
       "contents": "files/etc/systemd/system/library-restore@.service"
     },
     {
+      "path": "/home/library/.local/share/containers/storage/volumes/library-internal/.nobackup",
+      "owner": "library:library",
+      "mode": "0644",
+      "contents": "files/home/library/.local/share/containers/storage/volumes/library-internal/.nobackup"
+    },
+    {
       "path": "/home/library/.config/containers/systemd/library.pod",
       "owner": "library:library",
       "mode": "0644",
@@ -195,6 +206,17 @@
         "user": "library"
       },
       "contents": "files/home/library/.config/containers/systemd/library-config.volume"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-internal.volume",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-internal.volume"
     },
     {
       "path": "/home/library/.config/containers/systemd/library-accounts.container",
@@ -250,6 +272,17 @@
         "user": "library"
       },
       "contents": "files/home/library/.config/containers/systemd/library-proxy.container"
+    },
+    {
+      "path": "/home/library/.config/containers/systemd/library-mtls-media.container",
+      "owner": "library:library",
+      "mode": "0644",
+      "unit": "library-mtls-media.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "contents": "files/home/library/.config/containers/systemd/library-mtls-media.container"
     },
     {
       "path": "/home/library/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
@@ -368,6 +401,15 @@
         "user": "library"
       },
       "name": "library-proxy.service",
+      "onChange": "restart",
+      "partOf": "library-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "library"
+      },
+      "name": "library-mtls-media.service",
       "onChange": "restart",
       "partOf": "library-pod.service"
     },
