@@ -1,7 +1,9 @@
-{{if .ClientIPHeader -}}
 {
-    # What is in front of Caddy, in the pod, dials localhost:443: trust it
-    # alone for the client's address, which it passes in {{.ClientIPHeader}}.
+    # No admin API: the pod shares localhost.
+    admin off
+{{- if .ClientIPHeader}}
+
+    # Client address from localhost, in {{.ClientIPHeader}}.
     servers :443 {
         trusted_proxies static 127.0.0.1/32 ::1/128
         client_ip_headers {{.ClientIPHeader}}
@@ -14,10 +16,8 @@
         }
 {{- end}}
     }
-}
+{{- else if or (not .HTTP3) .SendTimeout}}
 
-{{else if or (not .HTTP3) .SendTimeout -}}
-{
     servers {
 {{- if not .HTTP3}}
         protocols h1 h2
@@ -28,13 +28,12 @@
         }
 {{- end}}
     }
+{{- end}}
 }
 
-{{end -}}
 {{.Domains}} {
 {{- if .ClientIPHeader}}
-    # The app sees the client's address, not the address of what is in
-    # front of Caddy.
+    # Pass the client's address.
     request_header X-Forwarded-For {client_ip}
 {{- end}}
 {{- if .Auth}}{{range .Auth.Claims}}
@@ -207,8 +206,7 @@
 {{- range $l := .Limited}}
 {{- if $l.Get}}
 
-# {{$l.Callers}}, through ghostunnel: a GET of one of these paths alone,
-# without a body, sent on as exactly that path, without a query.
+# {{$l.Callers}}: bodiless GETs of these paths only.
 http://:{{$l.Listen}} {
     bind 127.0.0.1
 {{- range $i, $p := $l.Get}}
@@ -229,8 +227,7 @@ http://:{{$l.Listen}} {
 }
 {{- else}}
 
-# {{$l.Callers}}, through ghostunnel: these requests alone{{if $l.Query}}, their
-# query string replaced{{end}}{{if $l.DropHeaders}}, without the headers callers may not set{{end}}.
+# {{$l.Callers}}: these requests only{{if $l.Query}}, query replaced{{end}}{{if $l.DropHeaders}}, headers dropped{{end}}.
 http://:{{$l.Listen}} {
     bind 127.0.0.1
     @allowed expression `{{$l.Allowed}}`

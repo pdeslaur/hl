@@ -1,8 +1,7 @@
 - Media:
     - Jellyfin:
         href: https://media.example.com
-        # Through the ghostunnel client in the pod, which Jellyfin admits
-        # for these GET paths alone.
+        # Through the pod's ghostunnel client: Jellyfin admits these GETs only.
         widget:
           type: jellyfin
           url: http://jellyfin:9444

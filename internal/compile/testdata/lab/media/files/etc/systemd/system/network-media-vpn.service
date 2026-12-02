@@ -2,8 +2,7 @@
 Description=Configure media media vpn
 After=network.target
 
-# The namespace holder is a user unit, which starts only once boot lets users
-# in: a slow boot outlasts the wait, so the unit tries again until it's there.
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes

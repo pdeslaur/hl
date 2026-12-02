@@ -53,7 +53,7 @@ type Generic = certs.Generic
 
 // Ports returns the ports the sidecar listens on in the pod.
 func (c *Caddy) Ports() map[int]string {
-	return map[int]string{80: "the Caddy sidecar", 443: "the Caddy sidecar", 2019: "the Caddy sidecar"}
+	return map[int]string{80: "the Caddy sidecar", 443: "the Caddy sidecar"}
 }
 
 // Extend adds a Caddy sidecar obtaining certificates for the domains, as

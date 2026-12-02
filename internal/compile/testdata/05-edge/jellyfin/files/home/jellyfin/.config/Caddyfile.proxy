@@ -1,4 +1,7 @@
 {
+    # No admin API: the pod shares localhost.
+    admin off
+
     servers {
         protocols h1 h2
         timeouts {
@@ -71,8 +74,7 @@ media.example.com {
     }
 }
 
-# homepage, through ghostunnel: a GET of one of these paths alone,
-# without a body, sent on as exactly that path, without a query.
+# homepage: bodiless GETs of these paths only.
 http://:2020 {
     bind 127.0.0.1
     @get0 {

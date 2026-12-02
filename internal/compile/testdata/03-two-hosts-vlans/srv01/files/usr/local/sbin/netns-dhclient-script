@@ -1,19 +1,14 @@
 #!/bin/bash
-# Runs in the service's network namespace. SHIM, if dhclient sets it, is the
-# host's shim on the service's link: the host reaches the service's addresses
-# through routes to it, in the host's namespace. Without the shim, the routes
-# fail and are skipped.
+# In the service's namespace; routes on the host go through SHIM, skipped without it.
 
-# host_route runs ip with its arguments in the host's namespace, through the
-# shim.
+# host_route runs ip in the host's namespace.
 host_route() {
   if [ -n "${SHIM:-}" ]; then
     nsenter --net=/proc/1/ns/net -- ip "$@" dev "$SHIM" 2>/dev/null || true
   fi
 }
 
-# route_ipv6 routes the service's global IPv6 addresses through the shim,
-# waiting up to $1 seconds for SLAAC to give it one.
+# route_ipv6 routes the global IPv6 addresses through the shim, waiting up to $1s for SLAAC.
 route_ipv6() {
   [ -n "${SHIM:-}" ] || return 0
   local addrs i

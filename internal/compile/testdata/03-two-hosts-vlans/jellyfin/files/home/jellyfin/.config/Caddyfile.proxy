@@ -1,4 +1,7 @@
 {
+    # No admin API: the pod shares localhost.
+    admin off
+
     servers {
         timeouts {
             write_idle 5m

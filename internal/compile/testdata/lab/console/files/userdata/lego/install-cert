@@ -1,6 +1,5 @@
 #!/bin/sh
-# lego deploy hook. jetkvm_app reads the certificate and tls_mode only at
-# startup, so the device reboots to pick them up.
+# lego deploy hook: jetkvm_app reads the certificate only at startup, so reboot.
 set -e
 mkdir -p /userdata/jetkvm/tls
 cp "$LEGO_HOOK_CERT_PATH" /userdata/jetkvm/tls/user-defined.crt

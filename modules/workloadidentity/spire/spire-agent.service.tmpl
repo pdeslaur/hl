@@ -5,10 +5,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/spire-agent run -config /etc/spire-agent/agent.conf
-# Started once the Workload API answers, which it does only after the agent
-# attested: units ordered after it, such as one fetching an SVID before it
-# starts, find it ready. The health check fetches as the agent itself, which
-# no entry selects, and takes that refusal as healthy.
+# Ready once the Workload API answers, after attestation.
 ExecStartPost=/bin/sh -c 'until /usr/local/bin/spire-agent healthcheck -socketPath /run/spire/agent/public/api.sock >/dev/null 2>&1; do sleep 1; done'
 TimeoutStartSec=5min
 Restart=always
@@ -18,9 +15,7 @@ User=spire-agent
 Group=spire-agent
 StateDirectory=spire-agent
 StateDirectoryMode=0700
-# Every service's sidecars connect to the socket; the agent opens it to all.
-# Containers bind-mount the directory, so it outlives the agent: one created
-# again on restart would leave them the deleted one, without a socket.
+# Open to all sidecars; the directory outlives restarts for their bind mounts.
 RuntimeDirectory=spire/agent/public
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
@@ -32,8 +27,7 @@ LoadCredential=x509pop.key:{{.X509PopKey}}
 SupplementaryGroups=tss
 {{- end}}
 
-# Attestation reads /proc and asks systemd over the system bus, and the
-# DevID needs the TPM; nothing more.
+# Attestation needs /proc, the system bus and the TPM.
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

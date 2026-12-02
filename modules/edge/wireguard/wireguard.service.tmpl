@@ -10,9 +10,7 @@ RemainAfterExit=yes
 # The key is the host's: generated once, it never leaves.
 ExecStartPre=/bin/sh -c 'umask 077; [ -s {{.Key}} ] || wg genkey >{{.Key}}'
 ExecStartPre=/sbin/modprobe tcp_bbr
-# The firewall first; wg0 is created in the namespace, so it dials from the
-# service's macvlan. Only what comes from the tunnel's address goes back
-# through it: the service's own traffic keeps its network's default route.
+# Firewall first, then wg0 in the namespace; only tunnel replies route back through it.
 ExecStart=/bin/bash -ec '\
   nsenter --net={{.NetNS}} -- nft -f {{.Firewall}}; \
   nsenter --net={{.NetNS}} -- ip link del wg0 2>/dev/null || true; \

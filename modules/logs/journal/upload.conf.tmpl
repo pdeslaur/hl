@@ -4,8 +4,7 @@ After=spire-agent.service
 StartLimitIntervalSec=0
 
 [Service]
-# The SVID, fetched as this unit, which the agent attests by its name, into
-# a directory only the unit's dynamic user reads.
+# The SVID, fetched as this unit, readable by its dynamic user alone.
 RuntimeDirectory={{.RuntimeDirectory}}
 RuntimeDirectoryMode=0700
 ExecStartPre={{.Agent}} api fetch x509 -socketPath {{.Socket}} -write {{.Dir}}

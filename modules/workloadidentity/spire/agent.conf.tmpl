@@ -8,8 +8,7 @@ agent {
     # Read only without a saved bundle; then the server keeps it current.
     trust_bundle_url = "{{.TrustBundleURL}}"
     trust_bundle_format = "spiffe"
-    # After 10 minutes of not trusting the server, as when it lost its keys,
-    # fetches the bundle and attests again, if its node attestor supports it.
+    # Rebootstrap after 10 minutes of not trusting the server.
     rebootstrap_mode = "auto"
     availability_target = "{{.AvailabilityTarget}}"
 }
@@ -35,8 +34,7 @@ plugins {
     }
 {{- end}}
 
-    # Persists the agent's SVID, so a restart needs neither the internet nor
-    # a new attestation.
+    # Persist the SVID: a restart needs no internet or new attestation.
     KeyManager "disk" {
         plugin_data {
             directory = "/var/lib/spire-agent"

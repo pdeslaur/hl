@@ -1,6 +1,5 @@
 #!/bin/sh
-# Prints a JWT-SVID for the audience $1 as an executable-sourced credential
-# response, which Google's clients run for external_account configurations.
+# Print a JWT-SVID for audience $1 as a Google executable-sourced credential.
 set -eu
 svid=$({{.Bin}} api fetch jwt -audience "$1" -socketPath {{.Socket}} -output json)
 printf '%s' "$svid" | jq -c '{

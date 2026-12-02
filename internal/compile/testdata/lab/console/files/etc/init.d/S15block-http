@@ -1,7 +1,5 @@
 #!/bin/sh
-# jetkvm_app serves the UI over plain HTTP on port 80 even with HTTPS enabled.
-# Reject it from the network; loopback stays open for the device itself.
-# Declaring then deleting the table makes reapplying replace the rules.
+# Block jetkvm_app's plain-HTTP UI from the network; recreating the table replaces the rules.
 
 # nf_tables ships as modules, some only in /oem/usr/ko, outside modprobe's path.
 load() {

@@ -1,7 +1,4 @@
-# The shim's own addresses, for the services to reply to, without a default
-# route, and with subnet routes of lower priority than eth0's: the host's
-# other traffic stays on eth0. The services' dhclient script adds the
-# routes to them.
+# Shim addresses for replies; no default route, subnet routes below eth0's.
 [Match]
 Name=shim-eth0
 
