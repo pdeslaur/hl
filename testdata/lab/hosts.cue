@@ -100,6 +100,7 @@ hosts: pi02: {
 		"journal": journal.#Upload & {url: "https://www.example.org:9446/api/events"}
 		// OpenSSH 10.6 on MicroOS, offering its ML-DSA host key first.
 		ssh: mldsaHostKey: true
+		ssh: allowUsers: ["admin"]
 	}
 }
 
