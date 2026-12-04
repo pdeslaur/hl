@@ -17,8 +17,13 @@ func init() {
 //go:embed sshd.conf
 var conf string
 
+// mldsa offers the ML-DSA host key first, over the crypto policy for host keys alone.
+const mldsa = "HostKeyAlgorithms ^ssh-mldsa44-ed25519\n"
+
 // SSHD mirrors #SSHD.
-type SSHD struct{}
+type SSHD struct {
+	MLDSAHostKey bool `json:"mldsaHostKey"`
+}
 
 // Render writes a drop-in ahead of the distribution's config, restarting
 // the server when it changes; sessions open through it stay up.
@@ -32,8 +37,12 @@ func (s *SSHD) Render(h modules.Host, b *modules.Builder) error {
 	default:
 		return fmt.Errorf("sshd needs a package manager, which %s's platform doesn't have", h.Name)
 	}
+	parts := []bundle.Part{bundle.Text(conf)}
+	if s.MLDSAHostKey {
+		parts = append(parts, bundle.Text(mldsa))
+	}
 	b.File(bundle.File{Path: "/etc/ssh/sshd_config.d/00-hl.conf", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
-		Parts: []bundle.Part{bundle.Text(conf)}})
+		Parts: parts})
 	b.Unit(bundle.Unit{Manager: bundle.Manager{Init: bundle.Systemd}, Name: unit, OnChange: bundle.Restart})
 	return nil
 }
