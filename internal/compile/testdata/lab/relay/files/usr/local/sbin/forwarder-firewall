@@ -27,7 +27,7 @@ load)
 	trap 'rm -f "$tmp"' EXIT
 	sed "s/@USED@/$used/" "$ruleset" >"$tmp"
 	nft -f "$tmp"
-	# nft can exit 0 having loaded nothing, as early in a soft-reboot: check the table.
+	# Another unit flushing the ruleset meanwhile leaves no table: check it.
 	if ! nft list table inet forwarder >/dev/null 2>&1; then
 		echo "$0: the ruleset didn't load" >&2
 		exit 1
