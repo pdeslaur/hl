@@ -5,6 +5,7 @@ package sshd
 import (
 	_ "embed"
 	"fmt"
+	"strings"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -22,7 +23,8 @@ const mldsa = "HostKeyAlgorithms ^ssh-mldsa44-ed25519\n"
 
 // SSHD mirrors #SSHD.
 type SSHD struct {
-	MLDSAHostKey bool `json:"mldsaHostKey"`
+	MLDSAHostKey bool     `json:"mldsaHostKey"`
+	AllowUsers   []string `json:"allowUsers,omitempty"`
 }
 
 // Render writes a drop-in ahead of the distribution's config, restarting
@@ -40,6 +42,9 @@ func (s *SSHD) Render(h modules.Host, b *modules.Builder) error {
 	parts := []bundle.Part{bundle.Text(conf)}
 	if s.MLDSAHostKey {
 		parts = append(parts, bundle.Text(mldsa))
+	}
+	if len(s.AllowUsers) > 0 {
+		parts = append(parts, bundle.Text("AllowUsers "+strings.Join(s.AllowUsers, " ")+"\n"))
 	}
 	b.File(bundle.File{Path: "/etc/ssh/sshd_config.d/00-hl.conf", Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
 		Parts: parts})
