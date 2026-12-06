@@ -196,8 +196,12 @@ func sameLimits(a, b Caller) bool {
 }
 
 // Extend checks the options and ports, has the pod resolve each callee to
-// 127.0.0.1, and adds the implementation's listeners and clients.
+// 127.0.0.1, and adds the implementation's listeners and clients, which
+// listen in the service's own namespace.
 func (m *MTLS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
+	if _, err := s.RequireNamespace("mtls"); err != nil {
+		return err
+	}
 	if err := m.check(s); err != nil {
 		return err
 	}

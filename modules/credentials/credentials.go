@@ -63,10 +63,11 @@ func (c *Credentials) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) 
 	if len(*c) == 0 {
 		return nil
 	}
-	if s.NetNS == "" {
-		return fmt.Errorf("credentials needs a macvlan network")
+	ns, err := s.RequireNamespace("credentials")
+	if err != nil {
+		return err
 	}
-	dir := path.Dir(s.NetNS) + "/credentials"
+	dir := path.Dir(ns.Path) + "/credentials"
 	var lines []line
 	for _, name := range slices.Sorted(maps.Keys(*c)) {
 		cred := (*c)[name]
@@ -89,13 +90,13 @@ func (c *Credentials) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) 
 
 	system := bundle.Manager{Init: bundle.Systemd}
 	unit := s.Name + "-credentials.service"
-	data := map[string]any{"Name": s.Name, "CredentialsScript": ScriptPath, "CredentialsDir": dir, "Credentials": lines, "Service": unit, "NetNSBind": s.NetNSBind}
+	data := map[string]any{"Name": s.Name, "CredentialsScript": ScriptPath, "CredentialsDir": dir, "Credentials": lines, "Service": unit, "NetNSBind": ns.Bind}
 	if err := b.Template(bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Reloads: &system},
 		tmpl, "credentials.service.tmpl", data); err != nil {
 		return err
 	}
-	b.Dir(bundle.Dir{Path: "/etc/systemd/system/" + s.NetNSBind + ".d", Owner: modules.RootOwner, Mode: 0o755})
-	if err := b.Template(bundle.File{Path: "/etc/systemd/system/" + s.NetNSBind + ".d/credentials.conf", Owner: modules.RootOwner, Mode: 0o644, Reloads: &system},
+	b.Dir(bundle.Dir{Path: "/etc/systemd/system/" + ns.Bind + ".d", Owner: modules.RootOwner, Mode: 0o755})
+	if err := b.Template(bundle.File{Path: "/etc/systemd/system/" + ns.Bind + ".d/credentials.conf", Owner: modules.RootOwner, Mode: 0o644, Reloads: &system},
 		tmpl, "netns-bind.conf.tmpl", data); err != nil {
 		return err
 	}

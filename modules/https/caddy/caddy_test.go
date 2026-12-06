@@ -20,7 +20,7 @@ func (front) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return 
 func (front) ClientIPHeader() string                                   { return "X-Client" }
 
 func service() modules.Service {
-	return modules.Service{Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service", NetNS: "/run/user/2099/netns/svc"}
+	return modules.Service{Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service", Namespace: &modules.Namespace{Path: "/run/user/2099/netns/svc"}}
 }
 
 func extend(t *testing.T, h *https.HTTPS, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
@@ -92,7 +92,7 @@ func TestExtendRefuses(t *testing.T) {
 		s    func() modules.Service
 		want string
 	}{
-		{"no macvlan", func() modules.Service { s := service(); s.NetNS = ""; return s }, "needs a macvlan network"},
+		{"no macvlan", func() modules.Service { s := service(); s.Namespace = nil; return s }, "needs a macvlan network"},
 		{"no broker", service, "sets no cloudflareSTS"},
 		{"no workloadidentity", func() modules.Service {
 			s := service()

@@ -29,7 +29,7 @@ func extend(t *testing.T, m *MTLS, facets ...modules.Facet) (*pod.Pod, error) {
 	if m.Impl == nil {
 		m.Impl = &impl{}
 	}
-	s := modules.Service{Name: "svc", Facets: append(facets, m), Volumes: []string{"run"}}
+	s := modules.Service{Name: "svc", Facets: append(facets, m), Volumes: []string{"run"}, Namespace: &modules.Namespace{Path: "/run/hl/svc/net"}}
 	p := &pod.Pod{Name: "svc"}
 	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
 	return p, m.Extend(s, p, b)
@@ -287,5 +287,16 @@ func TestExtendSockets(t *testing.T) {
 	alone := &MTLS{Callers: map[string]Caller{"k": sock("k", 9446, "k.sock")}}
 	if _, err := extend(t, alone); err != nil {
 		t.Errorf("socket callers alone: %v", err)
+	}
+}
+
+// TestExtendNeedsNamespace checks that mTLS refuses a service without a
+// namespace of its own, which only a macvlan network gives it.
+func TestExtendNeedsNamespace(t *testing.T) {
+	m := &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a")}, Impl: &impl{}}
+	s := modules.Service{Name: "svc", Facets: []modules.Facet{m}}
+	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
+	if err := m.Extend(s, &pod.Pod{Name: "svc"}, b); err == nil || !strings.Contains(err.Error(), "mtls needs a macvlan network") {
+		t.Errorf("err = %v, want mtls to need a macvlan network", err)
 	}
 }

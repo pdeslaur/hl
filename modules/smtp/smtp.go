@@ -22,13 +22,11 @@ type SMTP struct {
 // Extend adds the relay, the container smtp, acting through the service's
 // cloudflare-sts as its <spiffeID>:email profile.
 func (m *SMTP) Extend(s modules.Service, p *pod.Pod, _ *modules.Builder) error {
-	if s.CloudflareSTS == nil {
-		return fmt.Errorf("sets no cloudflareSTS, which its smtp acts through")
+	sts, err := s.Broker()
+	if err != nil {
+		return err
 	}
-	if !s.Spiffe {
-		return fmt.Errorf("sets no workloadidentity, which its smtp acts through cloudflare-sts with")
-	}
-	c := spire.BrokerSidecar(s.Name, "smtp", m.Image, s.CloudflareSTS.URL, s.CloudflareSTS.SPIFFEID+":email")
+	c := spire.BrokerSidecar(s.Name, "smtp", m.Image, sts.URL, sts.SPIFFEID+":email")
 	if p.Container(c.Name) != nil {
 		return fmt.Errorf("container smtp has the name of the SMTP relay")
 	}

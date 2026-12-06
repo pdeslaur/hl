@@ -64,7 +64,7 @@ func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modu
 			return fmt.Errorf("container mtls-%s has the name of a ghostunnel sidecar", l.Caller)
 		}
 		// Not relabeled: the container serving the socket labels the volume.
-		c.Volume = append(c.Volume, s.Name+"-"+l.Socket.Volume+".volume:"+socketDir)
+		c.Volume = append(c.Volume, pod.VolumeUnit(s.Name, l.Socket.Volume)+":"+socketDir)
 		p.Add(c)
 	}
 	for _, callee := range slices.Sorted(maps.Keys(m.Calls)) {

@@ -48,7 +48,7 @@ func (t *Cloudflared) Extend(s modules.Service, e *edge.Edge, p *pod.Pod, b *mod
 			return fmt.Errorf("edge.domains are configured in Cloudflare for a tunnel with a token")
 		}
 		token := s.Name + "-tunnel-token"
-		b.Secret(bundle.PodmanSecret{User: s.Name, Name: token, Unit: s.Pod, Parts: []bundle.Part{{Secret: t.Token.Bundle()}}})
+		b.Secret(s.PodmanSecret(token, bundle.Part{Secret: t.Token.Bundle()}))
 		p.Add(&pod.Container{
 			Image:           t.Image,
 			AutoUpdate:      "registry",
@@ -70,8 +70,9 @@ func (t *Cloudflared) Extend(s modules.Service, e *edge.Edge, p *pod.Pod, b *mod
 	if err != nil {
 		return err
 	}
-	config := s.Config + "/cloudflared.yml"
-	b.File(bundle.File{Path: config, Owner: s.Owner, Mode: 0o644, Unit: name + ".service", Parts: []bundle.Part{bundle.Text(text)}})
+	f := s.ConfigFile("cloudflared.yml", name+".service", bundle.Text(text))
+	b.File(f)
+	config := f.Path
 	// The credentials live on a tmpfs of the container's own, owned by its
 	// user.
 	spec := spire.BrokerSidecar(s.Name, "cloudflared", t.Image, sts.URL, sts.SPIFFEID+":tunnel")

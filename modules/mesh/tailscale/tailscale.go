@@ -29,7 +29,7 @@ type Tailscale struct {
 func (t *Tailscale) Extend(s modules.Service, m *mesh.Mesh, p *pod.Pod, b *modules.Builder) error {
 	name := s.Name + "-tailscale"
 	key := name + "-authkey"
-	b.Secret(bundle.PodmanSecret{User: s.Name, Name: key, Unit: s.Pod, Parts: []bundle.Part{{Secret: t.AuthKey.Bundle()}}})
+	b.Secret(s.PodmanSecret(key, bundle.Part{Secret: t.AuthKey.Bundle()}))
 	serve, err := json.MarshalIndent(map[string]any{
 		"TCP": map[string]any{"443": map[string]bool{"HTTPS": true}},
 		"Web": map[string]any{"${TS_CERT_DOMAIN}:443": map[string]any{
@@ -39,8 +39,9 @@ func (t *Tailscale) Extend(s modules.Service, m *mesh.Mesh, p *pod.Pod, b *modul
 	if err != nil {
 		return err
 	}
-	config := s.Config + "/tailscale-serve.json"
-	b.File(bundle.File{Path: config, Owner: s.Owner, Mode: 0o644, Unit: name + ".service", Parts: []bundle.Part{bundle.Text(string(serve) + "\n")}})
+	f := s.ConfigFile("tailscale-serve.json", name+".service", bundle.Text(string(serve)+"\n"))
+	b.File(f)
+	config := f.Path
 	p.Volume("tailscale")
 	p.Add(&pod.Container{
 		Image:          t.Image,

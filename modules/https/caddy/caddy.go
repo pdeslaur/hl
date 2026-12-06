@@ -60,8 +60,8 @@ func (c *Caddy) Ports() map[int]string {
 // acme says, and proxying them to the port on localhost, the volume holding
 // its certificates.
 func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules.Builder) error {
-	if s.NetNS == "" {
-		return fmt.Errorf("https needs a macvlan network")
+	if _, err := s.RequireNamespace("https"); err != nil {
+		return err
 	}
 	// Caddy answers its certificates' challenges through cloudflare-sts,
 	// or Cloudflare's API with a token.
@@ -91,7 +91,7 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 		vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
 	}
 	secret := func(name string, sec modules.Secret) {
-		b.Secret(bundle.PodmanSecret{User: s.Name, Name: name, Unit: s.Pod, Parts: []bundle.Part{{Secret: sec.Bundle()}}})
+		b.Secret(s.PodmanSecret(name, bundle.Part{Secret: sec.Bundle()}))
 	}
 	if d := c.ACME.DNS; d != nil && d.Cloudflare != nil {
 		token := s.Name + "-caddy-cloudflare"
@@ -127,7 +127,7 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 				continue
 			}
 			sec := s.Name + "-caddy-dns-" + strings.ReplaceAll(strings.ToLower(name), "_", "-")
-			b.Secret(bundle.PodmanSecret{User: s.Name, Name: sec, Unit: s.Pod, Parts: []bundle.Part{v.Part()}})
+			b.Secret(s.PodmanSecret(sec, v.Part()))
 			secrets = append(secrets, sec+",type=env,target="+name)
 		}
 	}
@@ -301,7 +301,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 	if err != nil {
 		return err
 	}
-	b.File(bundle.File{Path: s.Config + "/Caddyfile.proxy", Owner: s.Owner, Mode: 0o644, Unit: s.Name + "-proxy.service", Parts: sp.parts(text)})
+	b.File(s.ConfigFile("Caddyfile.proxy", s.Name+"-proxy.service", sp.parts(text)...))
 	return nil
 }
 
