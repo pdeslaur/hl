@@ -13,7 +13,6 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
@@ -684,7 +683,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		Volumes: s.namedVolumes(),
 	}
 	if s.Net.Macvlan != nil {
-		svc.NetNS, svc.NetworkService, svc.NetNSBind = p.NetNS, p.NetworkService, s.Name+"-netns-bind.service"
+		svc.Namespace = &modules.Namespace{Path: p.NetNS, Network: p.NetworkService, Bind: s.Name + "-netns-bind.service"}
 	}
 	// Facets' units run after the service's own; Render releases them.
 	return r.b.Hold(func() error {
@@ -831,7 +830,7 @@ func (s *Service) volumeSource(p paths, source string) string {
 	case strings.HasPrefix(source, "~/"):
 		return p.Home + source[1:]
 	case named(source):
-		return s.Name + "-" + source + ".volume"
+		return pod.VolumeUnit(s.Name, source)
 	}
 	return source
 }
@@ -878,38 +877,24 @@ func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Ma
 	r.file(path, owner, text, unit, reloads)
 }
 
-// checkNetwork checks that the service's options suit its network. On
-// podman's default network or the host's, the pod has no namespace hl set
-// up: what needs one, or a listener of its own on a low port, needs a
-// macvlan. On a macvlan, every port is the service's own, and on the host's
-// network every port is the host's: there is nothing to publish.
+// checkNetwork checks that the service's ports suit its network. On a
+// macvlan, every port is the service's own, and on the host's network every
+// port is the host's: there is nothing to publish. A facet needing the
+// namespace only a macvlan has refuses the others itself
+// (modules.Service.RequireNamespace).
 func (s *Service) checkNetwork() error {
-	kind := "podman's default network"
 	switch {
 	case s.Network == "":
 	case s.Net.Macvlan != nil:
 		if len(s.Ports) > 0 {
 			return fmt.Errorf("%s: ports are published on podman's default network; on network %s, every port is the service's own", s.Name, s.Network)
 		}
-		return nil
 	case s.Net.Host != nil:
 		if len(s.Ports) > 0 {
 			return fmt.Errorf("%s: ports are published on podman's default network; on network %s, the host's, every port is the host's", s.Name, s.Network)
 		}
-		kind = "the host's network"
 	default:
 		return fmt.Errorf("%s: network %s has no kind", s.Name, s.Network)
-	}
-	_, hasMTLS := modules.Find[*mtls.MTLS](s.Facets)
-	for _, o := range []struct {
-		name string
-		set  bool
-	}{
-		{"mtls", hasMTLS},
-	} {
-		if o.set {
-			return fmt.Errorf("%s: %s needs a macvlan network, not %s", s.Name, o.name, kind)
-		}
 	}
 	return nil
 }

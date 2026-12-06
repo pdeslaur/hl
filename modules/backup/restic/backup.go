@@ -8,6 +8,7 @@ import (
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/pod"
 )
 
 func init() {
@@ -92,7 +93,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 	// Neither ~/.config, which hl writes on every apply, nor secrets, which
 	// come from their providers, are restored.
 	for _, v := range volumes {
-		d.Volumes = append(d.Volumes, s.Name+"-"+v)
+		d.Volumes = append(d.Volumes, pod.VolumeName(s.Name, v))
 	}
 	if len(d.Volumes) > 0 {
 		f := bundle.File{Path: backup.RestoreUnitFile(s.Name), Owner: modules.RootOwner, Mode: 0o644, Reloads: &system}
@@ -109,7 +110,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 
 	// Excluded volumes are marked for restic to skip.
 	for _, v := range excluded {
-		dir := volumeDir + "/" + s.Name + "-" + v
+		dir := volumeDir + "/" + pod.VolumeName(s.Name, v)
 		mb.Dir(bundle.Dir{Path: dir, Owner: s.Owner, Mode: 0o700})
 		mb.File(bundle.File{Path: dir + "/.nobackup", Owner: s.Owner, Mode: 0o644, Parts: []bundle.Part{bundle.Text("")}})
 	}

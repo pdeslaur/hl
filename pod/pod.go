@@ -78,8 +78,17 @@ type Container struct {
 // Add adds a container.
 func (p *Pod) Add(c *Container) { p.units = append(p.units, quadlet{container: c}) }
 
-// Volume adds the named volume <Pod>-<name>.
+// Volume adds the named volume name, which podman holds as VolumeName and
+// containers mount by VolumeUnit.
 func (p *Pod) Volume(name string) { p.units = append(p.units, quadlet{volume: name}) }
+
+// VolumeName returns the podman volume holding the named volume of the pod
+// called pod.
+func VolumeName(pod, volume string) string { return pod + "-" + volume }
+
+// VolumeUnit returns the quadlet a container mounts the named volume of the
+// pod called pod by.
+func VolumeUnit(pod, volume string) string { return VolumeName(pod, volume) + ".volume" }
 
 // Volumes returns the names of the named volumes, in the order added.
 func (p *Pod) Volumes() []string {
@@ -117,7 +126,7 @@ type Quadlet struct {
 func (p *Pod) Render() ([]Quadlet, error) {
 	seen := map[string]bool{}
 	for _, q := range p.units {
-		file := p.Name + "-" + q.volume + ".volume"
+		file := VolumeUnit(p.Name, q.volume)
 		if q.container != nil {
 			file = q.container.Name + ".container"
 		}
@@ -134,9 +143,9 @@ func (p *Pod) Render() ([]Quadlet, error) {
 	out := []Quadlet{{File: p.Name + ".pod"}}
 	for _, q := range p.units {
 		if q.container == nil {
-			name := p.Name + "-" + q.volume
-			files = append(files, unitFile(name+".volume", nil, "Volume", []Line{{"VolumeName", name}}, nil, true))
-			out = append(out, Quadlet{File: name + ".volume"})
+			unit := VolumeUnit(p.Name, q.volume)
+			files = append(files, unitFile(unit, nil, "Volume", []Line{{"VolumeName", VolumeName(p.Name, q.volume)}}, nil, true))
+			out = append(out, Quadlet{File: unit})
 			continue
 		}
 		c := q.container

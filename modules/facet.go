@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -41,13 +42,9 @@ type Service struct {
 	Config string
 	// Pod is the pod's unit, which a file restarting the pod names.
 	Pod string
-	// On a macvlan network, NetNS is the pod's network namespace and
-	// NetworkService the root unit creating its macvlan in it; empty, like
-	// NetNSBind, on another network.
-	NetNS, NetworkService string
-	// NetNSBind is the system unit marking the namespace ready, which the pod
-	// waits for: a unit the pod must not start without orders it after itself.
-	NetNSBind string
+	// Namespace is the service's own network namespace, on a macvlan
+	// network; nil on another. A facet needing one asks RequireNamespace.
+	Namespace *Namespace
 	// Spiffe reports whether the service has a SPIFFE ID, which its
 	// workloadidentity gives it.
 	Spiffe bool
@@ -57,8 +54,43 @@ type Service struct {
 	// with Find.
 	Facets []Facet
 	// Volumes are the named volumes the containers mount, which a sidecar
-	// mounts as <Name>-<volume>.volume.
+	// mounts by pod.VolumeUnit.
 	Volumes []string
+}
+
+// Namespace is a service's own network namespace, on a macvlan network.
+type Namespace struct {
+	// Path is the namespace's path, which root enters it by.
+	Path string
+	// Network is the root unit creating the service's macvlan in it.
+	Network string
+	// Bind is the system unit marking the namespace ready, which the pod
+	// waits for: a unit the pod must not start without orders it after
+	// itself.
+	Bind string
+}
+
+// RequireNamespace returns the service's own network namespace, or an error
+// naming the facet needing one: on podman's default network or the host's,
+// the service has none.
+func (s Service) RequireNamespace(facet string) (*Namespace, error) {
+	if s.Namespace == nil {
+		return nil, fmt.Errorf("%s needs a macvlan network", facet)
+	}
+	return s.Namespace, nil
+}
+
+// PodmanSecret returns the podman secret name of the service's user, made
+// of parts: a change to it restarts the pod.
+func (s Service) PodmanSecret(name string, parts ...bundle.Part) bundle.PodmanSecret {
+	return bundle.PodmanSecret{User: s.Name, Name: name, Unit: s.Pod, Parts: parts}
+}
+
+// ConfigFile returns the file name in the service's ~/.config, owned by
+// its user and readable by its containers, made of parts: a change to it
+// restarts unit.
+func (s Service) ConfigFile(name, unit string, parts ...bundle.Part) bundle.File {
+	return bundle.File{Path: s.Config + "/" + name, Owner: s.Owner, Mode: 0o644, Unit: unit, Parts: parts}
 }
 
 // CloudflareSTS is a cloudflare-sts broker: its URL and its SPIFFE ID.

@@ -20,7 +20,7 @@ func tunnel() *edge.Edge {
 // TestExtend checks the tunnel: its peer, its firewall and the root unit
 // setting them up in the service's namespace.
 func TestExtend(t *testing.T) {
-	s := modules.Service{Name: "svc", NetNS: "/run/user/2099/netns/svc", NetworkService: "svc-network.service"}
+	s := modules.Service{Name: "svc", Namespace: &modules.Namespace{Path: "/run/user/2099/netns/svc", Network: "svc-network.service"}}
 	b := &bundle.Bundle{}
 	mb := modules.NewBuilder(b, "svc", map[string]string{})
 	if err := tunnel().Extend(s, &pod.Pod{Name: "svc"}, mb); err != nil {
@@ -70,7 +70,7 @@ func TestExtendNeedsMacvlan(t *testing.T) {
 // TestExtendRefusesDomains checks that an edge's domains, which WireGuard
 // doesn't carry, are refused, and its ports needed.
 func TestExtendRefusesDomains(t *testing.T) {
-	s := modules.Service{Name: "svc", NetNS: "/run/user/2099/netns/svc"}
+	s := modules.Service{Name: "svc", Namespace: &modules.Namespace{Path: "/run/user/2099/netns/svc"}}
 	for _, tc := range []struct {
 		name string
 		edit func(*edge.Edge)

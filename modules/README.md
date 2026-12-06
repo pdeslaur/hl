@@ -117,6 +117,12 @@ Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
 - `s` is what the facet knows about its service: its name, UID, host, owner,
   home and `~/.config`, its pod unit, its network namespace, whether it has a
   SPIFFE ID (a workloadidentity), its cloudflare-sts broker, and its other facets.
+  Its methods hold the service's conventions, so a facet doesn't repeat
+  them: `s.PodmanSecret` and `s.ConfigFile` name a secret and a file the
+  pod restarts on, `s.RequireNamespace` refuses a service without a
+  namespace of its own, which only a macvlan network gives it, and
+  `s.Broker` refuses one without cloudflare-sts or a SPIFFE ID. A sidecar
+  mounts a named volume by `pod.VolumeUnit`.
 - `p` is the service's pod. `p.Add` adds a container (`*pod.Container`, the
   quadlet keys hl sets), `p.Volume` adds a named volume, and `p.Container`
   finds a container by name. hl renders the pod into quadlet units after
