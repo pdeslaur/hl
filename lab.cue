@@ -123,15 +123,18 @@ import (
 	// uids are unique.
 	_uids: {for n, s in services {"\(s.uid)": n}}
 
-	// A service's volumes and repository on NAS shares name the lab's.
+	// The NAS shares a service's volumes, and what its facets export, name
+	// the lab's.
 	_shares: {
 		for n, s in services {
 			for c, ct in s.containers for t, v in ct.volumes if v.nfs != _|_ {
 				"\(n).\(c).\(t)": nas.shares[v.nfs.share] & {}
 			}
-			if s.backup.restic.repository.nfs != _|_ {
-				"\(n).backup": nas.shares[s.backup.restic.repository.nfs.share] & {}
-			}
+		}
+
+		// The shares services' facets export (schema.#Exports.nas.shares), by use.
+		for n, es in _serviceExports for e in es for use, share in *e.nas.shares | {} {
+			"\(n).\(use)": nas.shares[share] & {}
 		}
 	}
 
@@ -223,16 +226,19 @@ import (
 	// pi01 and pi02.
 	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules for k, u in *m.#exports.spiffe.workloads | {} {(k): u}}}}
 
-	// Each service's units with SPIFFE IDs of their own, by name: those its
-	// facets and extensions, or their implementations, export
-	// (schema.#Exports.spiffe.units), found without naming any. Only their
-	// fields: the SPIRE server's core fields hold these entries.
-	_serviceUnits: {for n, s in services {(n): {
-		for f in #FacetFields if s[f] != _|_ {
-			for k, u in *s[f].#exports.spiffe.units | {} {(k): u}
-			for _, i in *(s[f] & {}) | {} for k, u in *i.#exports.spiffe.units | {} {(k): u}
-		}
+	// Each service's units with SPIFFE IDs of their own, by name
+	// (schema.#Exports.spiffe.units).
+	_serviceUnits: {for n, es in _serviceExports {(n): {
+		for e in es for k, u in *e.spiffe.units | {} {(k): u}
 	}}}
+
+	// What each service's facets and extensions, or their implementations,
+	// export (schema.#Exports), found without naming any. Only their fields:
+	// the SPIRE server's core fields hold its entries, which read these.
+	_serviceExports: {for n, s in services {(n): [
+		for f in #FacetFields if s[f] != _|_ {*s[f].#exports | {}},
+		for f in #FacetFields if s[f] != _|_ for _, i in *(s[f] & {}) | {} {*i.#exports | {}},
+	]}}
 
 	// The tunnels of forwarders, hosts' edge.wireguard.forwarder modules, and
 	// the services whose ports they forward: each service's addresses from

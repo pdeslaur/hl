@@ -109,6 +109,7 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown-top-level", "domain"},
 		{"shim-vlan", `_shims."pi01.dmz"`},
 		{"unknown-share", `_shares."gatus.app./data"`},
+		{"unknown-backup-share", `_shares."gatus.backup"`},
 		{"unplaced-identity-server", `services."spire-server".host`},
 		{"devid-without-key", "a.pem without its whole key"},
 		{"mtls-host-unit", `_mtlsHostUnits."pi01->logs"`},

@@ -26,6 +26,9 @@ import "github.com/pdeslaur/hl/schema"
 	if offsite != _|_ {
 		#exports: schema.#Exports & {spiffe: units: offsite: {path: "backup", unit: "offsite.service"}}
 	}
+	if repository.nfs != _|_ {
+		#exports: schema.#Exports & {nas: shares: backup: repository.nfs.share}
+	}
 
 	// Gatus receiving each backup's result as the external endpoint
 	// backups_<name>. Every service on a host that sets it must agree: the

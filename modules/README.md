@@ -342,6 +342,16 @@ agree.
   }
   ```
 
+`nas` names the lab's NAS shares a facet uses beyond the service's volumes,
+by use, which `hl check` checks the lab's `nas` declares, as restic's
+repository on a share does:
+
+```cue
+if repository.nfs != _|_ {
+	#exports: schema.#Exports & {nas: shares: backup: repository.nfs.share}
+}
+```
+
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`
 and `#UnitID` do, and Go's `spire.Lab.ServiceID`. A facet's field must be
 in `hl.#FacetFields` for its exports to be found, which a test keeps in step
