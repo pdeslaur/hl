@@ -3,12 +3,6 @@ package nfs
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
-	"maps"
-	"reflect"
-	"slices"
-
-	"github.com/pdeslaur/hl/modules"
 )
 
 // Root holds the mount point of each share a host's services use, named
@@ -53,47 +47,27 @@ type Sharer interface {
 	Shares() []Ref
 }
 
-// Check returns an error naming the first of refs that isn't one of the
-// NAS's shares, for a NAS that may be nil.
-func (n *NAS) Check(refs []Ref) error {
-	for _, r := range refs {
-		if n == nil {
-			return fmt.Errorf("share %s: the lab sets no nas", r.Share)
-		}
-		if _, ok := n.Shares[r.Share]; !ok {
-			return fmt.Errorf("nas has no share %s", r.Share)
-		}
-	}
-	return nil
+// Host mirrors #Host.nas: a host's own options for the shares it mounts.
+type Host struct {
+	// Options replaces the lab's mount options, for shares without their
+	// own.
+	Options string `json:"options,omitempty"`
+	// Tmpfs is a directory of a read-only root to mount a tmpfs on first.
+	Tmpfs string `json:"tmpfs,omitempty"`
 }
 
-// Mounts returns the host module mounting the shares refs name, under Root,
-// skipping those Check refuses.
-func (n *NAS) Mounts(refs []Ref) *NFS {
-	m := &NFS{Server: n.Server, Options: n.Options, Mounts: map[string]Mount{}}
-	for _, r := range refs {
-		if s, ok := n.Shares[r.Share]; ok {
-			m.Mounts[Root+"/"+r.Share] = Mount{Description: "NAS " + r.Share + " share", Export: s.Export, Options: s.Options}
-		}
+// Mounts returns the host module mounting shares, the NAS's by name, under
+// Root, as h says.
+func (n *NAS) Mounts(shares []string, h Host) *NFS {
+	m := &NFS{Server: n.Server, Options: n.Options, Tmpfs: h.Tmpfs, Mounts: map[string]Mount{}}
+	if h.Options != "" {
+		m.Options = h.Options
+	}
+	for _, name := range shares {
+		s := n.Shares[name]
+		m.Mounts[Root+"/"+name] = Mount{Description: "NAS " + name + " share", Export: s.Export, Options: s.Options}
 	}
 	return m
-}
-
-// Merge returns the module mounting the shares of both, from one server with
-// the same options.
-func (n *NFS) Merge(other modules.Module) (modules.Module, error) {
-	o := other.(*NFS)
-	if n.Server != o.Server || n.Options != o.Options || n.Tmpfs != o.Tmpfs {
-		return nil, fmt.Errorf("they mount from different NAS servers or with different options")
-	}
-	merged := &NFS{Server: n.Server, Options: n.Options, Tmpfs: n.Tmpfs, Mounts: maps.Clone(n.Mounts)}
-	for _, where := range slices.Sorted(maps.Keys(o.Mounts)) {
-		if prev, ok := merged.Mounts[where]; ok && !reflect.DeepEqual(prev, o.Mounts[where]) {
-			return nil, fmt.Errorf("they mount different shares at %s", where)
-		}
-		merged.Mounts[where] = o.Mounts[where]
-	}
-	return merged, nil
 }
 
 // Path is a directory on the host, given as a path, or as a share of the

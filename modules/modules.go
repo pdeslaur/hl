@@ -227,6 +227,9 @@ type Needs struct {
 	// SPIFFE asks for the SPIRE agent, from the lab's identity, for
 	// workloads proving a SPIFFE ID: a service's, or a unit of the host's own.
 	SPIFFE bool
+	// Shares asks for the lab's NAS shares, by name, mounted as the host
+	// says, for volumes and backups on them.
+	Shares []string
 	// Modules asks for host modules of a facet's own, such as the one
 	// installing what a backup runs.
 	Modules []HostModule
@@ -241,6 +244,7 @@ func (n Needs) With(o Needs) Needs {
 		Macvlan: n.Macvlan || o.Macvlan,
 		VLANs:   append(slices.Clip(n.VLANs), o.VLANs...),
 		SPIFFE:  n.SPIFFE || o.SPIFFE,
+		Shares:  append(slices.Clip(n.Shares), o.Shares...),
 		Modules: append(slices.Clip(n.Modules), o.Modules...),
 	}
 }

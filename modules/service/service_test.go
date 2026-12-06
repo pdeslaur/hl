@@ -556,14 +556,13 @@ func warnings(t *testing.T, s *Service, h modules.Host) []string {
 	return w
 }
 
-// TestNASShares checks volumes and a repository on the lab's NAS: the host
-// mounts the shares they use, once each, and the container mounts the
-// share's directory.
+// TestNASShares checks volumes and a repository on the lab's NAS: the
+// service asks its host for the shares they use, and the container mounts
+// the share's directory.
 func TestNASShares(t *testing.T) {
 	var s Service
 	err := json.Unmarshal([]byte(`{
 		"name": "svc", "uid": 2099,
-		"nas": {"server": "nas", "options": "soft", "shares": {"family": {"export": "/export/family"}, "backups": {"export": "/export/backups"}}},
 		"backup": {"restic": {"repository": {"nfs": {"share": "backups", "path": "services"}}, "password": {"op": "op://v/i/p"}}},
 		"containers": {"app": {"image": "x.io/a", "relabel": true, "volumes": {
 			"/data": {"nfs": {"share": "family", "path": "Media", "ro": true}},
@@ -573,14 +572,8 @@ func TestNASShares(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mounts *nfs.NFS
-	for _, m := range s.Needs().Modules {
-		if m.Name == "nas" {
-			mounts = m.Module.(*nfs.NFS)
-		}
-	}
-	if mounts == nil || len(mounts.Mounts) != 2 || mounts.Mounts["/mnt/nas/family"].Export != "/export/family" || mounts.Mounts["/mnt/nas/backups"].Export != "/export/backups" {
-		t.Errorf("nas = %+v", mounts)
+	if got := s.Needs().Shares; !slices.Equal(got, []string{"family", "backups"}) {
+		t.Errorf("shares = %v, want family and backups", got)
 	}
 
 	b := &bundle.Bundle{}
@@ -602,10 +595,5 @@ func TestNASShares(t *testing.T) {
 	}
 	if !strings.Contains(env, "RESTIC_REPOSITORY=/mnt/nas/backups/services/svc\n") {
 		t.Errorf("repository isn't on the share:\n%s", env)
-	}
-
-	s.NAS = nil
-	if err := renderService(t, &s); err == nil || !strings.Contains(err.Error(), "the lab sets no nas") {
-		t.Errorf("err = %v, want shares refused without a nas", err)
 	}
 }
