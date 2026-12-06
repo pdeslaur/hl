@@ -22,6 +22,11 @@ import (
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
+// #FacetFields are the fields of #Service that facets and extensions add,
+// which hl.#Lab looks into for what they export (schema.#Exports). A test
+// keeps it in step with the facets hl registers.
+#FacetFields: ["apparmor", "backup", "credentials", "edge", "https", "matrix", "mesh", "mtls", "oidc", "smtp", "workloadidentity"]
+
 // #Service is a service: service.#Service, its pod; a field for each facet
 // hl's modules register, its options; and the fields extensions add.
 #Service: {

@@ -62,15 +62,15 @@ import (
 		}
 
 		mtls?: callers?: [C=string]: X={
-			if X.host == _|_ if _hosts[C] == _|_ {id: *"spiffe://\(_identity.trustDomain)/svc/\(C)" | _}
-			if X.host != _|_ {id: *"spiffe://\(_identity.trustDomain)/host/\(X.host.name)/\(X.host.unit)" | _}
+			if X.host == _|_ if _hosts[C] == _|_ {id: *(spire.#ServiceID & {trustDomain: _identity.trustDomain, service: C}).id | _}
+			if X.host != _|_ {id: *(spire.#HostID & {trustDomain: _identity.trustDomain, host: X.host.name, workload: X.host.unit}).id | _}
 		}
 		mtls?: calls?: [Callee=string]: {
 			let e = _mtlsEnds[Callee]
 			let c = e.callers[Name]
 			localPort: *[if c.target != _|_ {c.target}, if c.socket == _|_ {e.target}][0] | _
-			address:  *"\(e.at):\([if c.port != _|_ {c.port}, e.port][0])" | _
-			spiffeID: *"spiffe://\(_identity.trustDomain)/svc/\(Callee)" | _
+			address: *"\(e.at):\([if c.port != _|_ {c.port}, e.port][0])" | _
+			spiffeID: *(spire.#ServiceID & {trustDomain: _identity.trustDomain, service: Callee}).id | _
 		}
 	})
 	let _sidecars = sidecars
@@ -167,7 +167,7 @@ import (
 				// The server has one, which its own entries can't ask it for: the
 				// condition above would be caught in a cycle.
 				if n == identity.server.service {workloadidentity: {}}
-				if s.backup.restic.offsite != _|_ {offsite: {}}
+				if len(_serviceUnits[n]) > 0 {units: _serviceUnits[n]}
 			}}}
 		}
 		services: (identity.server.service): (spire.#Server & {
@@ -217,8 +217,22 @@ import (
 	_mtlsHostUnits: {for n, s in services if s.mtls.callers != _|_ for c, v in s.mtls.callers if v.host != _|_ {"\(c)->\(n)": _hostWorkloads[v.host.name][v.host.unit]}}
 
 	// Each host's units with SPIFFE IDs of their own, by workload name: those
-	// of host modules registering one.
-	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules if m.module == "logs.journal" {(m.name): m.unit}}}}
+	// its modules export (schema.#Exports.spiffe.workloads). A default, not
+	// a condition: these feed the entries, and a condition caught in a cycle
+	// through them silently skips a host's modules, as it did the test lab's
+	// pi01 and pi02.
+	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules for k, u in *m.#exports.spiffe.workloads | {} {(k): u}}}}
+
+	// Each service's units with SPIFFE IDs of their own, by name: those its
+	// facets and extensions, or their implementations, export
+	// (schema.#Exports.spiffe.units), found without naming any. Only their
+	// fields: the SPIRE server's core fields hold these entries.
+	_serviceUnits: {for n, s in services {(n): {
+		for f in #FacetFields if s[f] != _|_ {
+			for k, u in *s[f].#exports.spiffe.units | {} {(k): u}
+			for _, i in *(s[f] & {}) | {} for k, u in *i.#exports.spiffe.units | {} {(k): u}
+		}
+	}}}
 
 	// The tunnels of forwarders, hosts' edge.wireguard.forwarder modules, and
 	// the services whose ports they forward: each service's addresses from

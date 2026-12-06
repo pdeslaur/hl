@@ -11,18 +11,22 @@ import "github.com/pdeslaur/hl/schema"
 	// Directory the service's user creates its repository in: a path, or a
 	// directory of one of the lab's NAS shares, which the host mounts.
 	repository: =~"^/" | {nfs: schema.#NFSPath}
-	password:   schema.#Secret
+	password: schema.#Secret
 	// Copies the repository daily to the managed folder <name>/ of bucket,
 	// with the same password, authenticating to Cloud Storage as
 	// spiffe://<trust domain>/backup/<name> through workload identity
-	// federation: spire.#Entries renders its registration entry. Forgets
-	// old snapshots on every run, and prunes on Sundays.
+	// federation: it exports its unit for spire.#Entries to register.
+	// Forgets old snapshots on every run, and prunes on Sundays.
 	offsite?: {
 		bucket: =~"^[a-z0-9][a-z0-9_.-]+$"
 		// The workload identity provider, as credential configurations
 		// name it: //iam.googleapis.com/projects/<number>/locations/...
 		audience: =~"^//iam\\.googleapis\\.com/"
 	}
+	if offsite != _|_ {
+		#exports: schema.#Exports & {spiffe: units: offsite: {path: "backup", unit: "offsite.service"}}
+	}
+
 	// Gatus receiving each backup's result as the external endpoint
 	// backups_<name>. Every service on a host that sets it must agree: the
 	// host's report units are shared.
