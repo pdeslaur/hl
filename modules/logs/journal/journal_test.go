@@ -6,6 +6,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/moduletest"
 )
 
 // With SELinux, the server's port is relabeled, so it must be named and
@@ -31,4 +32,11 @@ func TestSELinuxPort(t *testing.T) {
 	if err := u.Render(host, b); err != nil {
 		t.Fatalf("port 9504: %v", err)
 	}
+}
+
+// TestNeedsWhatItExports checks that the uploader asks for the SPIRE agent,
+// and exports the workload it gets an SVID for.
+func TestNeedsWhatItExports(t *testing.T) {
+	def := moduletest.Definition(t, ".", "#Upload")
+	moduletest.CheckSPIFFE(t, def, `{"url": "https://logs.example.com:9504/insert/journald"}`, new(Upload))
 }

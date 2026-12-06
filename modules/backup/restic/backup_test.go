@@ -8,6 +8,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
+	"github.com/pdeslaur/hl/modules/moduletest"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -100,5 +101,17 @@ func TestDecode(t *testing.T) {
 	err := json.Unmarshal([]byte(`{"restic": {"repository": "/srv", "pasword": {"op": "op://v/i/f"}}}`), &b)
 	if err == nil || !strings.Contains(err.Error(), "pasword") {
 		t.Errorf("err = %v, want the unknown field named", err)
+	}
+}
+
+// TestNeedsWhatItExports checks that restic asks for the SPIRE agent
+// exactly when its offsite copy exports a unit for it.
+func TestNeedsWhatItExports(t *testing.T) {
+	def := moduletest.Definition(t, ".", "#Restic")
+	for _, options := range []string{
+		`{"repository": "/srv", "password": {"env": "P"}, "offsite": {"bucket": "lab-backups", "audience": "//iam.googleapis.com/x"}}`,
+		`{"repository": "/srv", "password": {"env": "P"}}`,
+	} {
+		moduletest.CheckSPIFFE(t, def, options, new(Backup))
 	}
 }
