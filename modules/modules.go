@@ -232,6 +232,19 @@ type Needs struct {
 	Modules []HostModule
 }
 
+// With returns everything n and o ask for. It doesn't check that they
+// agree: hl does, merging every request on a host and naming the
+// requesters of any two that contradict each other.
+func (n Needs) With(o Needs) Needs {
+	return Needs{
+		Podman:  n.Podman || o.Podman,
+		Macvlan: n.Macvlan || o.Macvlan,
+		VLANs:   append(slices.Clip(n.VLANs), o.VLANs...),
+		SPIFFE:  n.SPIFFE || o.SPIFFE,
+		Modules: append(slices.Clip(n.Modules), o.Modules...),
+	}
+}
+
 // VLAN is a tagged interface on the host's link, named <link>.<id>, without
 // an address of its own.
 type VLAN struct {

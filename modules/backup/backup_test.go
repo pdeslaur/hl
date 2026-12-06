@@ -76,7 +76,7 @@ func TestDeclined(t *testing.T) {
 	if err := finish(t, &b, "data"); err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Needs().Modules) != 0 {
+	if len(modules.NeedsOf([]modules.Facet{&b}).Modules) != 0 {
 		t.Error("declined backup asks for host modules")
 	}
 	if got := b.Unbacked([]string{"data"}); len(got) != 1 {

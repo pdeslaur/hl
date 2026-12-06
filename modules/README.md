@@ -283,7 +283,9 @@ Go interface, such as `https.Proxy`.
 ## Host needs
 
 A module that needs something from its host implements `Requester`, and
-returns a `modules.Needs`:
+returns a `modules.Needs`. A facet's implementation may implement it too:
+hl asks both, as `modules.Find` looks into both, so a concept never
+forwards its implementation's needs.
 
 - `Podman` and `Macvlan` ask for what every service runs on, which the
   `service` module asks for.

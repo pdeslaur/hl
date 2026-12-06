@@ -61,42 +61,27 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 		}
 		reqs = append(reqs, request{"hosts." + host + ".vlans", modules.Needs{VLANs: []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}}})
 	}
+	return provide(reqs, h, s.Identity)
+}
+
+// provide merges requests and returns the host modules providing them on h:
+// VLANs through its platform's netconfig, SPIFFE IDs through its SPIRE
+// agent, from lab, nil for a lab without identity, and NAS shares mounted
+// as h says. Two requests contradicting each other fail, naming both
+// requesters.
+func provide(reqs []request, h spec.Host, lab *spire.Lab) ([]instance, error) {
 	// A shim is on the link, which carries every untagged network.
 	var shims []string
 	if len(h.Shims) > 0 {
 		shims = []string{h.Link}
 	}
-	// The host's SPIRE agent, from the lab's identity.
 	var agent *spire.Agent
-	if s.Identity != nil {
-		agent = &spire.Agent{Lab: *s.Identity, DevID: h.Identity.DevID}
+	if lab != nil {
+		agent = &spire.Agent{Lab: *lab, DevID: h.Identity.DevID}
 		if x := h.Identity.X509Pop; x != nil {
 			agent.X509Pop = x.Certificate
 		}
 	}
-	out, err := provide(reqs, shims, h.Platform.NetConfig, agent)
-	if err != nil {
-		return nil, err
-	}
-	// The NAS's shares, mounted as the host says.
-	for i, in := range out {
-		if n, ok := in.module.(*nfs.NFS); ok {
-			mounts := *n
-			if h.NAS.Options != "" {
-				mounts.Options = h.NAS.Options
-			}
-			mounts.Tmpfs = h.NAS.Tmpfs
-			out[i].module = &mounts
-		}
-	}
-	return out, nil
-}
-
-// provide merges requests and returns the host modules providing them, VLANs
-// through netconfig's implementation, and SPIFFE IDs through agent, nil
-// for a lab without identity. Two requests contradicting each other fail,
-// naming both requesters.
-func provide(reqs []request, shims []string, netconfig string, agent *spire.Agent) ([]instance, error) {
 	var pods, macvlan bool
 	// The modules requested by name, and who first asked for each.
 	asked := map[string]modules.Module{}
@@ -149,7 +134,7 @@ func provide(reqs []request, shims []string, netconfig string, agent *spire.Agen
 		for _, id := range slices.Sorted(maps.Keys(vlans)) {
 			vs = append(vs, vlans[id])
 		}
-		switch netconfig {
+		switch h.Platform.NetConfig {
 		case "netplan":
 			out = append(out, instance{"vlans", &netplan.Netplan{VLANs: vs}})
 		case "networkmanager":
@@ -160,7 +145,17 @@ func provide(reqs []request, shims []string, netconfig string, agent *spire.Agen
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(asked)) {
-		out = append(out, instance{name, asked[name]})
+		m := asked[name]
+		// The NAS's shares, mounted as the host says.
+		if n, ok := m.(*nfs.NFS); ok {
+			mounts := *n
+			if h.NAS.Options != "" {
+				mounts.Options = h.NAS.Options
+			}
+			mounts.Tmpfs = h.NAS.Tmpfs
+			m = &mounts
+		}
+		out = append(out, instance{name, m})
 	}
 	return out, nil
 }

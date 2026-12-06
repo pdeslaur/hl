@@ -94,7 +94,7 @@ func TestDecode(t *testing.T) {
 	if r, ok := b.Impl.(*Backup); !ok || r.Repository.Dir != "/srv" || len(b.Exclude) != 1 {
 		t.Errorf("decoded %+v, %+v", b, b.Impl)
 	}
-	if m := b.Needs().Modules; len(m) != 1 || m[0].Name != "restic" {
+	if m := modules.NeedsOf([]modules.Facet{&b}).Modules; len(m) != 1 || m[0].Name != "restic" {
 		t.Error("backup doesn't ask for restic")
 	}
 	err := json.Unmarshal([]byte(`{"restic": {"repository": "/srv", "pasword": {"op": "op://v/i/f"}}}`), &b)
