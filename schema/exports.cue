@@ -1,0 +1,23 @@
+package schema
+
+// #Exports is what a module publishes to the rest of the lab, in its CUE
+// definition's #exports, which hl.#Lab collects without naming the module:
+// a module from another Go module publishes the same way as hl's own. A
+// definition, it is never among the module's options, which Go decodes.
+#Exports: {
+	// SPIFFE IDs of the module's own units, which spire.#Entries registers.
+	// A module whose units use one also asks for the host's SPIRE agent
+	// (modules.Needs.SPIFFE).
+	spiffe?: {
+		// A host module's workloads by name, each the unit it selects:
+		// spiffe://<trust domain>/host/<host>/<name>.
+		workloads?: [string]: string
+		// A service facet's units of the service's own by name, each
+		// spiffe://<trust domain>/<path>/<service>, selecting the system unit
+		// <service>-<unit>.
+		units?: [string]: {
+			path: =~"^[a-z0-9-]+$"
+			unit: =~"^[a-z0-9-]+\\.service$"
+		}
+	}
+}

@@ -6,7 +6,7 @@ package schema
 // #Platform is what the agent needs to know about a host.
 #Platform: {
 	arch:     "arm" | "arm64" | "amd64" // GOARCH of the agent; arm is armv7
-	stateDir: =~"^/"          // agent binary, lock and manifest
+	stateDir: =~"^/"                    // agent binary, lock and manifest
 	init:     "initd" | "systemd"
 	// Run the agent through sudo, for hosts reached as a regular user.
 	sudo: *false | bool
@@ -89,6 +89,8 @@ package schema
 
 #Module: {
 	module: string
+	// What the module publishes to the rest of the lab.
+	#exports?: #Exports
 	...
 }
 

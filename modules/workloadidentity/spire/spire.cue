@@ -19,11 +19,11 @@ import (
 // host the service runs on, so only that host's agent can obtain it, and
 // selects the processes of the service's user: rootless podman puts them all
 // under its user@<uid>.service, with the service's
-// workloadidentity.dnsNames, if any, as its X.509-SVIDs' DNS SANs. A service
-// copying its backups offsite also gets spiffe://<trust
-// domain>/backup/<name>, selecting its offsite unit: a system unit, so the
-// service's own processes can't obtain it. Sorted by service, so a move
-// changes only its entries.
+// workloadidentity.dnsNames, if any, as its X.509-SVIDs' DNS SANs. A
+// service's units its facets export (schema.#Exports.spiffe.units), such as
+// restic's offsite copy, each get an ID of their own, #UnitID, selecting
+// the unit: a system unit, so the service's own processes can't obtain it.
+// Sorted by service, so a move changes only its entries.
 //
 // A host's agent may hold one of several IDs, as while it moves to another
 // node attestor: each entry is then repeated for each ID. The first keeps the
@@ -34,8 +34,13 @@ import (
 	// A host's workloads are units of its own with SVIDs of their own, by
 	// name: spiffe://<trust domain>/host/<host>/<name>, selecting the unit.
 	hosts: [string]: workloads: [string]: string
-	// Where services run, and their uids.
-	services: [string]: {host: string, uid: int, workloadidentity?: {dnsNames?: [...string], spire?: {}}, offsite?: {}}
+	// Where services run, their uids, and the units their facets export.
+	services: [string]: {
+		host: string
+		uid:  int
+		workloadidentity?: {dnsNames?: [...string], spire?: {}}
+		units?: [string]: {path: string, unit: string}
+	}
 	// The IDs each host's agent may hold, by host: none for a host without
 	// an agent, whose services hl check refuses SPIFFE IDs.
 	agents: [string]: [...string]
@@ -51,28 +56,55 @@ import (
 		for i, parent in agents[_placement[s]] if services[s].workloadidentity != _|_ {
 			if i == 0 {id: "\(prefix)svc-\(s)"}
 			if i > 0 {id: "\(prefix)svc-\(s)-\(i)"}
-			spiffeID: "spiffe://\(trustDomain)/svc/\(s)"
+			spiffeID: (#ServiceID & {"trustDomain": trustDomain, service: s}).id
 			parentID: parent
 			selectors: ["systemd:id:user@\(services[s].uid).service"]
 			if services[s].workloadidentity.dnsNames != _|_ {dnsNames: services[s].workloadidentity.dnsNames}
 		},
-		for i, parent in agents[_placement[s]] if services[s].offsite != _|_ {
-			if i == 0 {id: "\(prefix)backup-\(s)"}
-			if i > 0 {id: "\(prefix)backup-\(s)-\(i)"}
-			spiffeID: "spiffe://\(trustDomain)/backup/\(s)"
+		if services[s].units != _|_ for n in list.SortStrings([for n, _ in services[s].units {n}]) for i, parent in agents[_placement[s]] {
+			let u = services[s].units[n]
+			if i == 0 {id: "\(prefix)\(u.path)-\(s)"}
+			if i > 0 {id: "\(prefix)\(u.path)-\(s)-\(i)"}
+			spiffeID: (#UnitID & {"trustDomain": trustDomain, path: u.path, service: s}).id
 			parentID: parent
-			selectors: ["systemd:id:\(s)-offsite.service"]
+			selectors: ["systemd:id:\(s)-\(u.unit)"]
 		},
 	]}], 1)
 	_hosts: list.FlattenN([for h in list.SortStrings([for h, _ in hosts {h}]) for n in list.SortStrings([for n, _ in hosts[h].workloads {n}]) {[
 		for i, parent in agents[h] {
 			if i == 0 {id: "\(prefix)host-\(h)-\(n)"}
 			if i > 0 {id: "\(prefix)host-\(h)-\(n)-\(i)"}
-			spiffeID: "spiffe://\(trustDomain)/host/\(h)/\(n)"
+			spiffeID: (#HostID & {"trustDomain": trustDomain, host: h, workload: n}).id
 			parentID: parent
 			selectors: ["systemd:id:\(hosts[h].workloads[n])"]
 		},
 	]}], 1)
+}
+
+// #ServiceID is a service's SPIFFE ID, which its workloadidentity gives it:
+// Lab.ServiceID in Go.
+#ServiceID: {
+	trustDomain: string
+	service:     string
+	id:          "spiffe://\(trustDomain)/svc/\(service)"
+}
+
+// #HostID is the SPIFFE ID of a host's workload, a unit of the host's own a
+// host module exports.
+#HostID: {
+	trustDomain: string
+	host:        string
+	workload:    string
+	id:          "spiffe://\(trustDomain)/host/\(host)/\(workload)"
+}
+
+// #UnitID is the SPIFFE ID of a service's unit a facet exports, under a
+// path of the facet's own, such as restic's offsite copy's /backup/<name>.
+#UnitID: {
+	trustDomain: string
+	path:        string
+	service:     string
+	id:          "spiffe://\(trustDomain)/\(path)/\(service)"
 }
 
 // #AgentID is the ID of an agent attesting with a certificate, a DevID's

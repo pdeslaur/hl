@@ -5,8 +5,8 @@ package journal
 // unit fetches it from the host's SPIRE agent into a directory only its
 // dynamic user reads, and a timer restarts it every 12 hours, well before
 // the SVID expires; it resumes from its saved cursor. The SVID is
-// spiffe://<trust domain>/host/<host>/<name>, selecting unit, an entry
-// spire.#Entries renders from these fields. Needs the spire.agent module.
+// spiffe://<trust domain>/host/<host>/<name>, selecting unit, which it
+// exports for spire.#Entries to register.
 //
 // On a host enforcing SELinux, whose policy confines journal-upload to
 // journal-remote's port, a policy module, hl-journal-upload, labels url's
@@ -21,4 +21,5 @@ package journal
 	// The SVID's name, under the host's, and the unit it selects.
 	name: "journal-upload"
 	unit: "systemd-journal-upload.service"
+	#exports: spiffe: workloads: (name): unit
 }

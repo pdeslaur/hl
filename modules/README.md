@@ -305,6 +305,48 @@ requests for the same name must be equal, or the module implements
 `modules.Merger` to merge them. Two requests that contradict each other
 fail `hl check`, naming both services.
 
+## Exports
+
+What a module publishes to the rest of the lab, beyond its host, it
+declares in its CUE definition's `#exports` (`schema.#Exports`). A
+definition, it is never one of the options Go decodes, so the Go struct
+doesn't mirror it. `hl.#Lab` collects exports from every host's modules and
+every service's facets, extensions and their implementations, without
+naming the module, so a module from another Go module exports as hl's own
+do.
+
+`spiffe` asks for SPIFFE IDs for units of the module's own, which the SPIRE
+server registers. A module exporting them also asks for the host's SPIRE
+agent (`Needs.SPIFFE`), and the reverse: `modules/standard` checks the two
+agree.
+
+- A host module exports `spiffe: workloads: <name>: <unit>`, getting
+  `spiffe://<trust domain>/host/<host>/<name>`, as `logs.journal` does:
+
+  ```cue
+  #Upload: {
+  	module: "logs.journal"
+  	name:   "journal-upload"
+  	unit:   "systemd-journal-upload.service"
+  	#exports: spiffe: workloads: (name): unit
+  }
+  ```
+
+- A facet exports `spiffe: units: <name>: {path, unit}` for a system unit
+  of the service's own, `<service>-<unit>`, getting `spiffe://<trust
+  domain>/<path>/<service>`, as restic's offsite copy does:
+
+  ```cue
+  if offsite != _|_ {
+  	#exports: schema.#Exports & {spiffe: units: offsite: {path: "backup", unit: "offsite.service"}}
+  }
+  ```
+
+A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`
+and `#UnitID` do, and Go's `spire.Lab.ServiceID`. A facet's field must be
+in `hl.#FacetFields` for its exports to be found, which a test keeps in step
+with the registered facets.
+
 ## Warnings
 
 A host module that implements `modules.Warner` (`Warnings() []string`)
