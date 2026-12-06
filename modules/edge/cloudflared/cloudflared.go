@@ -11,7 +11,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/https"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -75,7 +75,11 @@ func (t *Cloudflared) Extend(s modules.Service, e *edge.Edge, p *pod.Pod, b *mod
 	config := f.Path
 	// The credentials live on a tmpfs of the container's own, owned by its
 	// user.
-	spec := spire.BrokerSidecar(s.Name, "cloudflared", t.Image, sts.URL, sts.SPIFFEID+":tunnel")
+	wi, ok := workloadidentity.Of(s.Facets)
+	if !ok {
+		return fmt.Errorf("sets no workloadidentity, which its edge.cloudflared acts through cloudflare-sts with")
+	}
+	spec := workloadidentity.BrokerSidecar(wi, s.Name, "cloudflared", t.Image, sts.URL, sts.SPIFFEID+":tunnel")
 	spec.Environment = append(spec.Environment,
 		"CREDENTIALS_FILE=/run/cloudflared/credentials.json",
 		"CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml")

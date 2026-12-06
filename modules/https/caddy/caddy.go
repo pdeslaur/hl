@@ -16,7 +16,7 @@ import (
 	"github.com/pdeslaur/hl/modules/certs"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mtls"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -84,11 +84,12 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 		s.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
 		s.Name + "-caddy.volume:/data:z",
 	}
-	if s.Spiffe {
+	if wi, ok := workloadidentity.Of(s.Facets); ok {
 		// The Workload API, as a container's workloadAPI gives it, for
 		// cloudflare-sts and a client assertion.
-		env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
-		vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
+		api := wi.WorkloadAPI()
+		env = append(env, api.Env())
+		vols = append(vols, api.Volume)
 	}
 	secret := func(name string, sec modules.Secret) {
 		b.Secret(s.PodmanSecret(name, bundle.Part{Secret: sec.Bundle()}))

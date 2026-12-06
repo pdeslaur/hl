@@ -8,6 +8,8 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/edge"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -22,9 +24,12 @@ func service(facets ...modules.Facet) modules.Service {
 	return modules.Service{
 		Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service",
 		Spiffe: true, CloudflareSTS: &modules.CloudflareSTS{URL: "https://sts.example", SPIFFEID: "spiffe://td/svc/svc"},
-		Facets: facets,
+		Facets: append(facets, identity),
 	}
 }
+
+// identity gives the service its SPIFFE ID through spire.
+var identity = &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}}
 
 func extend(t *testing.T, e *edge.Edge, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
 	t.Helper()

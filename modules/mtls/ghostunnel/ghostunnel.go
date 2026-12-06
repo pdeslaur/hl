@@ -11,7 +11,7 @@ import (
 
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/mtls"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -32,8 +32,13 @@ type Ghostunnel struct {
 // mounts; and a client,
 // mtls-<callee>, listening on 127.0.0.1 for each service it calls.
 func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modules.Builder) error {
+	wi, ok := workloadidentity.Of(s.Facets)
+	if !ok {
+		return fmt.Errorf("mtls.ghostunnel needs workloadidentity, which proves the service's SPIFFE ID")
+	}
+	api := wi.WorkloadAPI()
 	add := func(name string, args []string) error {
-		c := g.sidecar(s.Name, name, args)
+		c := g.sidecar(s.Name, name, args, api)
 		if p.Container(c.Name) != nil {
 			return fmt.Errorf("container %s has the name of a ghostunnel sidecar", name)
 		}
@@ -59,7 +64,7 @@ func (g *Ghostunnel) Extend(s modules.Service, m *mtls.MTLS, p *pod.Pod, b *modu
 			"--listen", fmt.Sprintf("0.0.0.0:%d", l.Port),
 			"--target", "unix:" + path.Join(socketDir, l.Socket.Path),
 			"--allow-uri", l.ID}
-		c := g.sidecar(s.Name, "mtls-"+l.Caller, args)
+		c := g.sidecar(s.Name, "mtls-"+l.Caller, args, api)
 		if p.Container(c.Name) != nil {
 			return fmt.Errorf("container mtls-%s has the name of a ghostunnel sidecar", l.Caller)
 		}
@@ -96,11 +101,9 @@ func serverArgs(port, target int, allow []string) []string {
 }
 
 // sidecar returns a ghostunnel sidecar of service running args. It obtains
-// the service's SVID from the host's SPIRE agent, through the socket's
-// directory mounted read-only and not relabeled: the agent's, not the
-// service's.
-func (g *Ghostunnel) sidecar(service, name string, args []string) *pod.Container {
-	args = append(args, "--use-workload-api-addr", "unix://"+spire.Socket)
+// the service's SVID through api, the Workload API.
+func (g *Ghostunnel) sidecar(service, name string, args []string, api workloadidentity.Endpoint) *pod.Container {
+	args = append(args, "--use-workload-api-addr", api.Address)
 	return &pod.Container{
 		Image:           g.Image,
 		AutoUpdate:      "registry",
@@ -110,6 +113,6 @@ func (g *Ghostunnel) sidecar(service, name string, args []string) *pod.Container
 		Group:           "10001",
 		NoNewPrivileges: true,
 		User:            "10001",
-		Volume:          []string{spire.SocketDir + ":" + spire.SocketDir + ":ro"},
+		Volume:          []string{api.Volume},
 	}
 }

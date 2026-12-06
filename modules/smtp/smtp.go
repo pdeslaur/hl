@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -26,7 +26,11 @@ func (m *SMTP) Extend(s modules.Service, p *pod.Pod, _ *modules.Builder) error {
 	if err != nil {
 		return err
 	}
-	c := spire.BrokerSidecar(s.Name, "smtp", m.Image, sts.URL, sts.SPIFFEID+":email")
+	wi, ok := workloadidentity.Of(s.Facets)
+	if !ok {
+		return fmt.Errorf("sets no workloadidentity, which its smtp acts through cloudflare-sts with")
+	}
+	c := workloadidentity.BrokerSidecar(wi, s.Name, "smtp", m.Image, sts.URL, sts.SPIFFEID+":email")
 	if p.Container(c.Name) != nil {
 		return fmt.Errorf("container smtp has the name of the SMTP relay")
 	}

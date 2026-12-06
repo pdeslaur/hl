@@ -615,6 +615,9 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		pd.Unit = append(pd.Unit, pod.Line{Key: "Requires", Value: fetch}, pod.Line{Key: "After", Value: fetch})
 	}
 
+	// What serves the Workload API, for the containers checkContainer lets
+	// reach it.
+	wi, _ := workloadidentity.Of(s.Facets)
 	for _, n := range names {
 		c := s.Containers[n]
 		var vols []string
@@ -637,11 +640,10 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		for _, e := range c.Env {
 			env = append(env, pod.QuoteEnv(e.Key+"="+e.Value))
 		}
-		// The agent's directory, like the ghostunnel sidecars': not
-		// relabeled.
 		if c.WorkloadAPI {
-			vols = append(vols, spire.SocketDir+":"+spire.SocketDir+":ro")
-			env = append(env, "SPIFFE_ENDPOINT_SOCKET=unix://"+spire.SocketDir+"/api.sock")
+			api := wi.WorkloadAPI()
+			vols = append(vols, api.Volume)
+			env = append(env, api.Env())
 		}
 		// Written by ExecStartPre=, before podman creates the container, so
 		// the mount's source exists, and fresh each start.
@@ -675,7 +677,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 			Volume:          vols,
 		}
 		if c.JWTSVID != nil {
-			spec.Service = append(spec.Service, pod.Line{Key: "ExecStartPre", Value: spire.JWTSVID + " " + c.JWTSVID.Audience + " " + svid})
+			spec.Service = append(spec.Service, pod.Line{Key: "ExecStartPre", Value: wi.JWTSVID(c.JWTSVID.Audience, svid)})
 		}
 		units := func(key string, containers []string) {
 			for _, d := range containers {
@@ -793,9 +795,11 @@ func derivedEnvFile(line string) (fetchFile, error) {
 // service's uid, it writes files the service's containers read. It's part of
 // the pod: restarting the pod fetches them again.
 func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFile) error {
-	if !s.spiffe() {
+	wi, ok := workloadidentity.Of(s.Facets)
+	if !ok {
 		return fmt.Errorf("%s: derived secrets need workloadidentity", s.Name)
 	}
+	api := wi.WorkloadAPI()
 	list := slices.SortedFunc(maps.Values(files), func(a, b fetchFile) int {
 		return strings.Compare(a.Name, b.Name)
 	})
@@ -807,7 +811,7 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 	// an Environment= line.
 	settings := r.p.Config + "/keybroker.env"
 	r.file(settings, r.owner, strings.Join([]string{
-		"SPIFFE_ENDPOINT_SOCKET=unix://" + spire.SocketDir + "/api.sock",
+		api.Env(),
 		"BROKER_URL=" + s.Identity.KeybrokerURL(),
 		"BROKER_ID=" + s.Identity.ServiceID(s.Identity.Server.Service),
 		"DIR=/secrets",
@@ -832,7 +836,7 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 		Oneshot:         true,
 		User:            "0",
 		Volume: []string{
-			spire.SocketDir + ":" + spire.SocketDir + ":ro",
+			api.Volume,
 			s.secretsDir() + ":/secrets",
 		},
 		Unit: []pod.Line{{Key: "PartOf", Value: r.p.Pod}},

@@ -122,7 +122,13 @@ Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
   pod restarts on, `s.RequireNamespace` refuses a service without a
   namespace of its own, which only a macvlan network gives it, and
   `s.Broker` refuses one without cloudflare-sts or a SPIFFE ID. A sidecar
-  mounts a named volume by `pod.VolumeUnit`.
+  mounts a named volume by `pod.VolumeUnit`. A sidecar proving the
+  service's SPIFFE ID reaches the Workload API through
+  `workloadidentity.Of(s.Facets)`, never through its implementation:
+  `WorkloadAPI()` gives the volume to mount and the address
+  (`Endpoint.Env()` for SPIFFE's libraries), `JWTSVID` the command writing
+  a JWT-SVID, and `workloadidentity.BrokerSidecar` a sidecar acting through
+  cloudflare-sts.
 - `p` is the service's pod. `p.Add` adds a container (`*pod.Container`, the
   quadlet keys hl sets), `p.Volume` adds a named volume, and `p.Container`
   finds a container by name. hl renders the pod into quadlet units after

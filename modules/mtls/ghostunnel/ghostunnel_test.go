@@ -8,6 +8,8 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/mtls"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -28,7 +30,7 @@ func TestExtend(t *testing.T) {
 	}
 	p := &pod.Pod{Name: "svc"}
 	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
-	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc"}, m, p, b); err != nil {
+	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc", Facets: identity}, m, p, b); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
@@ -55,7 +57,7 @@ func TestExtendRefusesAClash(t *testing.T) {
 	p := &pod.Pod{Name: "svc"}
 	p.Add(&pod.Container{Name: "svc-mtls-b", Image: "x.io/a"})
 	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
-	err := (&Ghostunnel{}).Extend(modules.Service{Name: "svc"}, m, p, b)
+	err := (&Ghostunnel{}).Extend(modules.Service{Name: "svc", Facets: identity}, m, p, b)
 	if err == nil || !strings.Contains(err.Error(), "container mtls-b has the name of a ghostunnel sidecar") {
 		t.Errorf("err = %v", err)
 	}
@@ -69,7 +71,7 @@ func TestExtendSocket(t *testing.T) {
 	}}
 	p := &pod.Pod{Name: "svc"}
 	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
-	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc", Volumes: []string{"run"}}, m, p, b); err != nil {
+	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc", Volumes: []string{"run"}, Facets: identity}, m, p, b); err != nil {
 		t.Fatal(err)
 	}
 	c := p.Container("svc-mtls-k")
@@ -86,3 +88,7 @@ func TestExtendSocket(t *testing.T) {
 		t.Error("a server for callers allowed everything, with none")
 	}
 }
+
+// identity gives the service its SPIFFE ID through spire, which mTLS
+// implies.
+var identity = []modules.Facet{&workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}}}
