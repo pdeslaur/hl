@@ -20,4 +20,8 @@ package schema
 			unit: =~"^[a-z0-9-]+\\.service$"
 		}
 	}
+	// The lab's NAS shares a facet uses beyond the service's volumes, each by
+	// its use, such as restic's repository, which hl.#Lab checks the lab's
+	// nas declares.
+	nas?: shares?: [string]: string
 }
