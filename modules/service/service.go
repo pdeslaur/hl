@@ -80,24 +80,48 @@ func (s *Service) spiffe() bool {
 
 // Unbacked returns the named volumes no backup holds, which moving the
 // service to another host would leave behind: all of them without a facet
-// backing it up.
-func (s *Service) Unbacked() []string {
-	if b, ok := modules.Find[modules.Backer](s.Facets); ok {
-		return b.Unbacked(s.namedVolumes())
+// backing it up. They are the finished pod's, which a backup holds.
+func (s *Service) Unbacked(h modules.Host) ([]string, error) {
+	volumes, err := s.finishedVolumes(h)
+	if err != nil {
+		return nil, err
 	}
-	return s.namedVolumes()
+	if b, ok := modules.Find[modules.Backer](s.Facets); ok {
+		return b.Unbacked(volumes), nil
+	}
+	return volumes, nil
 }
 
 // Warnings warns of named volumes when the service decides nothing about
 // backups: neither sets backup nor declines them with backup: false.
-func (s *Service) Warnings() []string {
+func (s *Service) Warnings(h modules.Host) ([]string, error) {
 	if _, ok := modules.Find[modules.Backer](s.Facets); ok {
-		return nil
+		return nil, nil
 	}
-	if v := s.namedVolumes(); len(v) > 0 {
-		return []string{fmt.Sprintf("service %s: no backup holds volumes %v; set backup, or backup: false", s.Name, v)}
+	volumes, err := s.finishedVolumes(h)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	if len(volumes) > 0 {
+		return []string{fmt.Sprintf("service %s: no backup holds volumes %v; set backup, or backup: false", s.Name, volumes)}, nil
+	}
+	return nil, nil
+}
+
+// finishedVolumes returns the named volumes of the service's pod on h once
+// every facet has extended and finished it: its containers', and those
+// facets add, such as a proxy's certificates. It builds the pod as Render
+// does, into a bundle of its own.
+func (s *Service) finishedVolumes(h modules.Host) ([]string, error) {
+	r := renderer{b: modules.NewBuilder(&bundle.Bundle{}, s.Name, map[string]string{}), h: h, p: s.paths(h), owner: s.Name + ":" + s.Name}
+	pd := &pod.Pod{Name: s.Name, TimeZone: s.TimeZone}
+	if err := s.buildPod(&r, pd); err != nil {
+		return nil, err
+	}
+	if r.err != nil {
+		return nil, r.err
+	}
+	return pd.Volumes(), nil
 }
 
 // CloudflareSTS mirrors #Service.cloudflareSTS.

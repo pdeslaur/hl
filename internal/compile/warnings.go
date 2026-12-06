@@ -11,31 +11,43 @@ import (
 func Warnings(s *spec.Spec, services []string) ([]string, error) {
 	var out []string
 	for _, name := range services {
-		m, err := modules.Decode(s.Services[name])
+		m, h, err := service(s, name)
+		if err != nil {
+			return nil, err
+		}
+		w, ok := m.(modules.Warner)
+		if !ok {
+			continue
+		}
+		warnings, err := w.Warnings(h)
 		if err != nil {
 			return nil, fmt.Errorf("service %s: %w", name, err)
 		}
-		if w, ok := m.(modules.Warner); ok {
-			out = append(out, w.Warnings()...)
-		}
+		out = append(out, warnings...)
 	}
 	return out, nil
 }
 
+// unbacker is a service whose named volumes a backup may not hold.
+type unbacker interface {
+	Unbacked(h modules.Host) ([]string, error)
+}
+
 // Unbacked returns the service's named volumes that no backup holds, which
-// moving it to another host would leave behind.
+// moving it to another host would leave behind: its containers', and those
+// its facets add.
 func Unbacked(s *spec.Spec, name string) ([]string, error) {
-	raw, ok := s.Services[name]
-	if !ok {
-		return nil, fmt.Errorf("no service %q in the spec", name)
-	}
-	m, err := modules.Decode(raw)
+	m, h, err := service(s, name)
 	if err != nil {
-		return nil, fmt.Errorf("service %s: %w", name, err)
+		return nil, err
 	}
-	u, ok := m.(interface{ Unbacked() []string })
+	u, ok := m.(unbacker)
 	if !ok {
 		return nil, nil
 	}
-	return u.Unbacked(), nil
+	volumes, err := u.Unbacked(h)
+	if err != nil {
+		return nil, fmt.Errorf("service %s: %w", name, err)
+	}
+	return volumes, nil
 }
