@@ -352,6 +352,16 @@ if repository.nfs != _|_ {
 }
 ```
 
+`wireguard` makes a host module a forwarder of the lab's WireGuard
+tunnels: it exports the TCP ports it forwards, each to a service by name,
+and `hl.#Lab` wires both ends, reading the module's `endpoint` and
+`listenPort` and setting its `address`, `peers` and `publicKey`, as
+`edge.wireguard.forwarder` does:
+
+```cue
+#exports: wireguard: forwards: tcp: ports.tcp
+```
+
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`
 and `#UnitID` do, and Go's `spire.Lab.ServiceID`. A facet's field must be
 in `hl.#FacetFields` for its exports to be found, which a test keeps in step

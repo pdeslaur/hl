@@ -43,6 +43,9 @@ import "github.com/pdeslaur/hl/schema"
 	// A port's peer must be declared: one that isn't is incomplete.
 	for _, p in ports.tcp {peers: (p): _}
 
+	// hl.#Lab wires the services it forwards to.
+	#exports: wireguard: forwards: tcp: ports.tcp
+
 	// Forwards ports only from the addresses the regional internet registries
 	// delegate to these countries, by ISO 3166 code, e.g. "ca": a timer
 	// downloads ipverse/country-ip-blocks' lists daily, and every apply too.
