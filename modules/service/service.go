@@ -16,7 +16,6 @@ import (
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -38,7 +37,6 @@ type Service struct {
 	UID           int                     `json:"uid"`
 	Network       string                  `json:"network"`
 	Net           Network                 `json:"net"`
-	Identity      *spire.Lab              `json:"identity,omitempty"`
 	Ports         []int                   `json:"ports"`
 	Files         map[string]File         `json:"files"`
 	Secrets       map[string]PodmanSecret `json:"secrets"`
@@ -128,12 +126,18 @@ type CloudflareSTS struct {
 }
 
 // broker returns the cloudflare-sts broker the service's sidecars act
-// through as its SPIFFE ID, nil if it sets none or the lab has no identity.
+// through as its SPIFFE ID, nil if it sets none; without a SPIFFE ID, which
+// modules.Service.Broker refuses, it has no ID. The service's identity
+// passed Check.
 func (s *Service) broker() *modules.CloudflareSTS {
-	if s.CloudflareSTS == nil || s.Identity == nil {
+	if s.CloudflareSTS == nil {
 		return nil
 	}
-	return &modules.CloudflareSTS{URL: s.CloudflareSTS.URL, SPIFFEID: s.Identity.ServiceID(s.Name)}
+	sts := &modules.CloudflareSTS{URL: s.CloudflareSTS.URL}
+	if wi, ok := workloadidentity.Of(s.Facets); ok {
+		sts.SPIFFEID = wi.ServiceID(s.Name)
+	}
+	return sts
 }
 
 // PodmanSecret mirrors #PodmanSecret: a secret, parts joining secrets and
@@ -426,9 +430,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if err := s.checkNetwork(); err != nil {
 		return err
 	}
-	if s.spiffe() && s.Identity == nil {
-		return fmt.Errorf("%s uses a SPIFFE ID, but the lab sets no identity", s.Name)
-	}
 	macvlan := s.Net.Macvlan != nil
 	p := s.paths(h)
 	r := renderer{b: b, h: h, p: p, owner: s.Name + ":" + s.Name}
@@ -547,6 +548,11 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 // buildPod adds the service's containers and volumes to pd, its sidecars and
 // its facets', and the files they read.
 func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
+	if wi, ok := workloadidentity.Of(s.Facets); ok {
+		if err := wi.Check(); err != nil {
+			return fmt.Errorf("%s uses a SPIFFE ID, but %w", s.Name, err)
+		}
+	}
 	p := r.p
 
 	names := s.containerNames()
@@ -796,6 +802,7 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 		return fmt.Errorf("%s: derived secrets need workloadidentity", s.Name)
 	}
 	api := wi.WorkloadAPI()
+	brokerURL, brokerID := wi.Keybroker()
 	list := slices.SortedFunc(maps.Values(files), func(a, b fetchFile) int {
 		return strings.Compare(a.Name, b.Name)
 	})
@@ -808,8 +815,8 @@ func (s *Service) renderFetch(r *renderer, pd *pod.Pod, files map[string]fetchFi
 	settings := r.p.Config + "/keybroker.env"
 	r.file(settings, r.owner, strings.Join([]string{
 		api.Env(),
-		"BROKER_URL=" + s.Identity.KeybrokerURL(),
-		"BROKER_ID=" + s.Identity.ServiceID(s.Identity.Server.Service),
+		"BROKER_URL=" + brokerURL,
+		"BROKER_ID=" + brokerID,
 		"DIR=/secrets",
 		"FILES=" + string(js),
 	}, "\n")+"\n", r.p.Pod, nil)

@@ -46,13 +46,14 @@ var lab = func() *spire.Lab {
 	return l
 }()
 
-// identity gives s a workload identity, unless it has one, in a lab with
+// identity gives s a workload identity, or the one it has, in a lab with
 // identity.
 func identity(s *Service) {
-	s.Identity = lab
-	if !s.spiffe() {
-		s.Facets = append(s.Facets, &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}})
+	if w, ok := modules.Find[*workloadidentity.WorkloadIdentity](s.Facets); ok {
+		w.Impl = &spire.Identity{Lab: lab}
+		return
 	}
+	s.Facets = append(s.Facets, &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{Lab: lab}})
 }
 
 // noIdentity takes s's workload identity away.
@@ -205,7 +206,10 @@ func TestReferencesAreChecked(t *testing.T) {
 		name: "derived secret in a lab without identity",
 		edit: func(s *Service) {
 			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
-			s.Identity = nil
+			// Its implementation without the lab's identity, as hl.#Lab
+			// leaves it in a lab without one.
+			w, _ := modules.Find[*workloadidentity.WorkloadIdentity](s.Facets)
+			w.Impl = &spire.Identity{}
 			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env"}}
 		},
 		want: "svc uses a SPIFFE ID, but the lab sets no identity",

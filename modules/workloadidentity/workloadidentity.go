@@ -31,6 +31,15 @@ type Implementation interface {
 	// JWTSVID returns the command writing a JWT-SVID of the service for
 	// audience to path, which a container's unit runs before it starts.
 	JWTSVID(audience, path string) string
+	// ServiceID returns the SPIFFE ID of the named service.
+	ServiceID(service string) string
+	// Keybroker returns the URL of the key broker deriving the service's
+	// secrets for its SPIFFE ID, and the broker's own SPIFFE ID.
+	Keybroker() (url, id string)
+	// Check returns an error if the implementation can't give the service a
+	// SPIFFE ID, as without the lab's identity plane. The other methods
+	// need it to pass.
+	Check() error
 }
 
 // Endpoint is how a container reaches the Workload API.

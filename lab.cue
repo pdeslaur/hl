@@ -54,7 +54,9 @@ import (
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}
-		if _identity != _|_ {identity: _identity}
+
+		// SPIRE, giving the service its SPIFFE ID, is the lab's identity.
+		if _identity != _|_ {workloadidentity?: spire?: identity: _identity}
 		if _sso != _|_ {
 			https?: auth?: issuer: *_sso.issuer | _
 			if _sso.kind != "pocketid" {https?: auth?: clientAssertion?: error("a JWT-SVID as the client's credential needs sso.kind: \"pocketid\"")}
@@ -162,7 +164,8 @@ import (
 			"services": {for n, s in services {(n): {
 				host: s.host
 				uid:  s.uid
-				if s.workloadidentity != _|_ {workloadidentity: s.workloadidentity}
+				// Its DNS names only: the implementation holds the lab's identity.
+				if s.workloadidentity != _|_ {workloadidentity: {if s.workloadidentity.dnsNames != _|_ {dnsNames: s.workloadidentity.dnsNames}}}
 
 				// The server has one, which its own entries can't ask it for: the
 				// condition above would be caught in a cycle.

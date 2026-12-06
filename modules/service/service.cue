@@ -22,8 +22,6 @@ import "github.com/pdeslaur/hl/schema"
 	// https, mtls, wireguard and credentials need a macvlan network.
 	network?: string
 	net?:     schema.#Network
-	// The lab's identity plane, which gives the service its SPIFFE ID.
-	identity?: schema.#SPIRE
 	// Ports published on the host's address, on podman's default network:
 	// the same port in the pod. Rootless podman can't publish ports below
 	// 1024.
