@@ -5,12 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup/restic"
 	"github.com/pdeslaur/hl/modules/network/netplan"
 	"github.com/pdeslaur/hl/modules/network/networkmanager"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
@@ -25,25 +28,33 @@ func TestProvide(t *testing.T) {
 	backup := func(r *restic.Report) []modules.HostModule {
 		return []modules.HostModule{{Name: "restic", Module: &restic.Restic{Report: r}}}
 	}
-	agent := &spire.Agent{Lab: spire.Lab{TrustDomain: "example.com"}}
+	lab := &spire.Lab{TrustDomain: "example.com"}
+	agent := &spire.Agent{Lab: *lab}
+	x509pop := spec.Host{}
+	x509pop.Identity.X509Pop = &struct {
+		Certificate string `json:"certificate"`
+	}{"CERT"}
 	asking := func(option string) []modules.HostModule {
 		return []modules.HostModule{{Name: "plain", Module: &plain{option}}}
 	}
+	netconfig := func(n string) spec.Host {
+		return spec.Host{Platform: bundle.Platform{NetConfig: n}}
+	}
+	shares := &nfs.NFS{Server: "nas", Options: "soft"}
 
 	for _, tc := range []struct {
-		name      string
-		reqs      []request
-		shims     []string
-		netconfig string
-		agent     *spire.Agent
-		want      []instance
-		wantErr   string
+		name    string
+		reqs    []request
+		host    spec.Host
+		lab     *spire.Lab
+		want    []instance
+		wantErr string
 	}{{
 		name: "nothing asked",
 	}, {
-		name:  "a shim alone",
-		shims: []string{"eth0"},
-		want:  []instance{{"netns", &netns.Netns{Shims: []string{"eth0"}}}},
+		name: "a shim alone",
+		host: spec.Host{Link: "eth0", Shims: []string{"lan"}},
+		want: []instance{{"netns", &netns.Netns{Shims: []string{"eth0"}}}},
 	}, {
 		name: "podman, macvlans and backups merge",
 		reqs: []request{
@@ -91,21 +102,21 @@ func TestProvide(t *testing.T) {
 			{"b", modules.Needs{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}}}},
 			{"hosts.h.vlans", modules.Needs{VLANs: []modules.VLAN{{ID: 60}}}},
 		},
-		netconfig: "netplan",
-		want:      []instance{{"vlans", &netplan.Netplan{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}, {ID: 60}}}}},
+		host: netconfig("netplan"),
+		want: []instance{{"vlans", &netplan.Netplan{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}, {ID: 60}}}}},
 	}, {
-		name:      "VLANs through NetworkManager",
-		reqs:      []request{{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}}},
-		netconfig: "networkmanager",
-		want:      []instance{{"vlans", &networkmanager.NetworkManager{VLANs: []modules.VLAN{{ID: 10}}}}},
+		name: "VLANs through NetworkManager",
+		reqs: []request{{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}}},
+		host: netconfig("networkmanager"),
+		want: []instance{{"vlans", &networkmanager.NetworkManager{VLANs: []modules.VLAN{{ID: 10}}}}},
 	}, {
 		name: "VLANs disagree",
 		reqs: []request{
 			{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}},
 			{"b", modules.Needs{VLANs: []modules.VLAN{{ID: 10, MTU: 9000}}}},
 		},
-		netconfig: "netplan",
-		wantErr:   "a and b ask for different VLAN 10 interfaces: MTU 0 and 9000",
+		host:    netconfig("netplan"),
+		wantErr: "a and b ask for different VLAN 10 interfaces: MTU 0 and 9000",
 	}, {
 		name:    "a VLAN on a platform leaving the network alone",
 		reqs:    []request{{"a", modules.Needs{VLANs: []modules.VLAN{{ID: 10}}}}},
@@ -116,15 +127,30 @@ func TestProvide(t *testing.T) {
 			{"a", modules.Needs{SPIFFE: true, Modules: backup(nil)}},
 			{"hosts.h.modules.journal", modules.Needs{SPIFFE: true}},
 		},
-		agent: agent,
-		want:  []instance{{"restic", &restic.Restic{}}, {"spire", agent}},
+		lab:  lab,
+		want: []instance{{"restic", &restic.Restic{}}, {"spire", agent}},
 	}, {
 		name:    "a SPIFFE ID in a lab without identity",
 		reqs:    []request{{"a", modules.Needs{}}, {"b", modules.Needs{SPIFFE: true}}},
 		wantErr: "b uses a SPIFFE ID, but the lab sets no identity",
+	}, {
+		name: "the agent of a host attesting with x509pop",
+		reqs: []request{{"a", modules.Needs{SPIFFE: true}}},
+		host: x509pop,
+		lab:  lab,
+		want: []instance{{"spire", &spire.Agent{Lab: *lab, X509Pop: "CERT"}}},
+	}, {
+		name: "NAS shares mounted as the host says",
+		reqs: []request{{"a", modules.Needs{Modules: []modules.HostModule{{Name: "nas", Module: shares}}}}},
+		host: spec.Host{NAS: spec.HostNAS{Options: "hard", Tmpfs: "/mnt"}},
+		want: []instance{{"nas", &nfs.NFS{Server: "nas", Options: "hard", Tmpfs: "/mnt"}}},
+	}, {
+		name: "NAS shares mounted with the lab's options",
+		reqs: []request{{"a", modules.Needs{Modules: []modules.HostModule{{Name: "nas", Module: shares}}}}},
+		want: []instance{{"nas", shares}},
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := provide(tc.reqs, tc.shims, tc.netconfig, tc.agent)
+			got, err := provide(tc.reqs, tc.host, tc.lab)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tc.wantErr)

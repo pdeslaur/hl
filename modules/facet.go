@@ -85,6 +85,23 @@ func Find[T any](facets []Facet) (T, bool) {
 	return zero, false
 }
 
+// NeedsOf returns what facets ask of their host: each facet's request, and
+// that of the implementation carrying it out, as Find looks into both.
+func NeedsOf(facets []Facet) Needs {
+	var n Needs
+	for _, f := range facets {
+		if r, ok := f.(Requester); ok {
+			n = n.With(r.Needs())
+		}
+		if c, ok := f.(Concept); ok {
+			if r, ok := c.Implementation().(Requester); ok {
+				n = n.With(r.Needs())
+			}
+		}
+	}
+	return n
+}
+
 // Broker returns the cloudflare-sts broker the service's sidecars act
 // through, which needs workloadidentity.
 func (s Service) Broker() (*CloudflareSTS, error) {

@@ -383,18 +383,7 @@ func (s *Service) Needs() modules.Needs {
 	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
 		n.VLANs = []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}
 	}
-	for _, f := range s.Facets {
-		r, ok := f.(modules.Requester)
-		if !ok {
-			continue
-		}
-		fn := r.Needs()
-		n.Podman = n.Podman || fn.Podman
-		n.Macvlan = n.Macvlan || fn.Macvlan
-		n.VLANs = append(n.VLANs, fn.VLANs...)
-		n.SPIFFE = n.SPIFFE || fn.SPIFFE
-		n.Modules = append(n.Modules, fn.Modules...)
-	}
+	n = n.With(modules.NeedsOf(s.Facets))
 	if refs := s.shares(); len(refs) > 0 && s.NAS != nil {
 		n.Modules = append(n.Modules, modules.HostModule{Name: "nas", Module: s.NAS.Mounts(refs)})
 	}

@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -64,5 +65,50 @@ func TestDecodeConceptNamesOne(t *testing.T) {
 	}
 	if impl, err := DecodeConcept("testconcept", []byte(`{"a": {}}`), &opts); err != nil || impl == nil {
 		t.Errorf("impl, err = %v, %v", impl, err)
+	}
+}
+
+// TestWithKeepsEveryField checks that With keeps everything either side
+// asks for, so a field added to Needs can't be dropped on its way to the
+// host.
+func TestWithKeepsEveryField(t *testing.T) {
+	var full Needs
+	v := reflect.ValueOf(&full).Elem()
+	for i := range v.NumField() {
+		f := v.Field(i)
+		switch f.Kind() {
+		case reflect.Bool:
+			f.SetBool(true)
+		case reflect.Slice:
+			f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+		default:
+			t.Fatalf("Needs.%s: With's test doesn't know a %s", v.Type().Field(i).Name, f.Kind())
+		}
+	}
+	if got := (Needs{}).With(full); !reflect.DeepEqual(got, full) {
+		t.Errorf("Needs{}.With(full) = %+v, want %+v", got, full)
+	}
+	if got := full.With(Needs{}); !reflect.DeepEqual(got, full) {
+		t.Errorf("full.With(Needs{}) = %+v, want %+v", got, full)
+	}
+}
+
+// asking is a facet asking its host for podman.
+type asking struct{}
+
+func (asking) Extend(Service, *pod.Pod, *Builder) error { return nil }
+func (asking) Needs() Needs                             { return Needs{Podman: true} }
+
+// spiffe is an implementation asking its host for the SPIRE agent.
+type spiffe struct{}
+
+func (spiffe) Needs() Needs { return Needs{SPIFFE: true} }
+
+// TestNeedsOfLooksIntoImplementations checks that NeedsOf asks facets and
+// the implementations carrying them out alike.
+func TestNeedsOfLooksIntoImplementations(t *testing.T) {
+	got := NeedsOf([]Facet{asking{}, concept{spiffe{}}, concept{}})
+	if want := (Needs{Podman: true, SPIFFE: true}); !reflect.DeepEqual(got, want) {
+		t.Errorf("NeedsOf = %+v, want %+v", got, want)
 	}
 }

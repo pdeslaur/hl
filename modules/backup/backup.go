@@ -84,14 +84,6 @@ func (b *Backup) Unbacked(volumes []string) []string {
 	return nil
 }
 
-// Needs asks for what the implementation needs of its host.
-func (b *Backup) Needs() modules.Needs {
-	if r, ok := b.Impl.(modules.Requester); ok && !b.Declined {
-		return r.Needs()
-	}
-	return modules.Needs{}
-}
-
 // Extend adds nothing: backups read the finished pod.
 func (b *Backup) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }
 
