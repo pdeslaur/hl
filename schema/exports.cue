@@ -24,4 +24,10 @@ package schema
 	// its use, such as restic's repository, which hl.#Lab checks the lab's
 	// nas declares.
 	nas?: shares?: [string]: string
+	// A host module forwarding ports to services over the lab's WireGuard
+	// tunnels (hl.#Lab's wireguard): each TCP port to a service, by name.
+	// hl.#Lab reads its endpoint and listenPort for the services' peer, and
+	// sets its address, its peers and, once the host reports it, its
+	// publicKey, so it has those options.
+	wireguard?: forwards?: tcp?: [=~"^[0-9]+$"]: string
 }

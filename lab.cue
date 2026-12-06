@@ -240,11 +240,12 @@ import (
 		for f in #FacetFields if s[f] != _|_ for _, i in *(s[f] & {}) | {} {*i.#exports | {}},
 	]}}
 
-	// The tunnels of forwarders, hosts' edge.wireguard.forwarder modules, and
-	// the services whose ports they forward: each service's addresses from
-	// its uid, a forwarder's the prefixes' first, and both ends' keys from
-	// wireguard.keys. A service forwarded by two forwarders conflicts here.
-	_forwarderOf: {for h, host in hosts for mn, m in host.modules if m.module == "edge.wireguard.forwarder" for _, svc in m.ports.tcp {
+	// The tunnels of forwarders, hosts' modules exporting what they forward
+	// (schema.#Exports.wireguard), and the services whose ports they forward:
+	// each service's addresses from its uid, a forwarder's the prefixes'
+	// first, and both ends' keys from wireguard.keys. A service forwarded by
+	// two forwarders conflicts here.
+	_forwarderOf: {for h, host in hosts for mn, m in host.modules for _, svc in *m.#exports.wireguard.forwards.tcp | {} {
 		(svc): {host: h, module: mn}
 	}}
 	if wireguard != _|_ {
@@ -259,7 +260,7 @@ import (
 		for svc, f in _forwarderOf {
 			let fw = hosts[f.host].modules[f.module]
 			services: (svc): edge: {
-				ports: [for port, s in fw.ports.tcp if s == svc {strconv.Atoi(port)}]
+				ports: [for port, s in fw.#exports.wireguard.forwards.tcp if s == svc {strconv.Atoi(port)}]
 				wireguard: {
 					address: _wgPeer[svc]
 					peer: endpoint: "\(fw.endpoint):\(fw.listenPort)"
