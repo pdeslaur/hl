@@ -34,8 +34,8 @@ type Spec struct {
 	// NAS is the lab's NFS server and its shares, nil without one, which
 	// hosts mount for their services.
 	NAS *nfs.NAS `json:"nas,omitempty"`
-	// Identity is the lab's SPIRE, nil without one. Services read it from
-	// their own options too.
+	// Identity is the lab's SPIRE, nil without one. A service's
+	// workloadidentity.spire reads it from its own options too.
 	Identity *spire.Lab `json:"identity,omitempty"`
 	// SSO is the lab's single sign-on, which hl.#Lab passes to services'
 	// https.auth.
