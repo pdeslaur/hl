@@ -15,7 +15,6 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
-	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
@@ -39,7 +38,6 @@ type Service struct {
 	UID           int                     `json:"uid"`
 	Network       string                  `json:"network"`
 	Net           Network                 `json:"net"`
-	NAS           *nfs.NAS                `json:"nas,omitempty"`
 	Identity      *spire.Lab              `json:"identity,omitempty"`
 	Ports         []int                   `json:"ports"`
 	Files         map[string]File         `json:"files"`
@@ -399,16 +397,17 @@ func (s *Service) paths(h modules.Host) paths {
 	return p
 }
 
-// Needs asks for podman, a macvlan on a macvlan network, and what its
-// facets ask for, such as what its backup runs.
+// Needs asks for podman, a macvlan on a macvlan network, the NAS shares its
+// volumes and facets use, and what its facets ask for, such as what its
+// backup runs.
 func (s *Service) Needs() modules.Needs {
 	n := modules.Needs{Podman: true, Macvlan: s.Net.Macvlan != nil}
 	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
 		n.VLANs = []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}
 	}
 	n = n.With(modules.NeedsOf(s.Facets))
-	if refs := s.shares(); len(refs) > 0 && s.NAS != nil {
-		n.Modules = append(n.Modules, modules.HostModule{Name: "nas", Module: s.NAS.Mounts(refs)})
+	for _, r := range s.shares() {
+		n.Shares = append(n.Shares, r.Share)
 	}
 	return n
 }
@@ -425,9 +424,6 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
 	}
 	if err := s.checkNetwork(); err != nil {
-		return err
-	}
-	if err := s.NAS.Check(s.shares()); err != nil {
 		return err
 	}
 	if s.spiffe() && s.Identity == nil {

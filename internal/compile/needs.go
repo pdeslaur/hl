@@ -61,15 +61,15 @@ func providers(s *spec.Spec, host string) ([]instance, error) {
 		}
 		reqs = append(reqs, request{"hosts." + host + ".vlans", modules.Needs{VLANs: []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}}})
 	}
-	return provide(reqs, h, s.Identity)
+	return provide(reqs, h, s.Identity, s.NAS)
 }
 
 // provide merges requests and returns the host modules providing them on h:
 // VLANs through its platform's netconfig, SPIFFE IDs through its SPIRE
-// agent, from lab, nil for a lab without identity, and NAS shares mounted
-// as h says. Two requests contradicting each other fail, naming both
-// requesters.
-func provide(reqs []request, h spec.Host, lab *spire.Lab) ([]instance, error) {
+// agent, from lab, nil for a lab without identity, and shares of nas, nil
+// for a lab without one, mounted as h says. Two requests contradicting each
+// other fail, naming both requesters.
+func provide(reqs []request, h spec.Host, lab *spire.Lab, nas *nfs.NAS) ([]instance, error) {
 	// A shim is on the link, which carries every untagged network.
 	var shims []string
 	if len(h.Shims) > 0 {
@@ -89,6 +89,8 @@ func provide(reqs []request, h spec.Host, lab *spire.Lab) ([]instance, error) {
 	// The VLANs by id, and who first asked for each.
 	vlans := map[int]modules.VLAN{}
 	vlanFrom := map[int]string{}
+	// The NAS's shares, by name.
+	shares := map[string]bool{}
 	for _, r := range reqs {
 		pods = pods || r.needs.Podman
 		macvlan = macvlan || r.needs.Macvlan
@@ -107,6 +109,15 @@ func provide(reqs []request, h spec.Host, lab *spire.Lab) ([]instance, error) {
 				return nil, fmt.Errorf("%s uses a SPIFFE ID, but the lab sets no identity", r.from)
 			}
 			asked["spire"], from["spire"] = agent, r.from
+		}
+		for _, share := range r.needs.Shares {
+			if nas == nil {
+				return nil, fmt.Errorf("%s uses NAS share %s, but the lab sets no nas", r.from, share)
+			}
+			if _, ok := nas.Shares[share]; !ok {
+				return nil, fmt.Errorf("%s uses NAS share %s, which the lab's nas doesn't export", r.from, share)
+			}
+			shares[share] = true
 		}
 		for _, req := range r.needs.Modules {
 			prev, ok := asked[req.Name]
@@ -144,18 +155,11 @@ func provide(reqs []request, h spec.Host, lab *spire.Lab) ([]instance, error) {
 			return nil, fmt.Errorf("%s asks for VLAN %d, but the platform sets no netconfig to add it with", vlanFrom[id], id)
 		}
 	}
+	if len(shares) > 0 {
+		asked["nas"] = nas.Mounts(slices.Sorted(maps.Keys(shares)), h.NAS)
+	}
 	for _, name := range slices.Sorted(maps.Keys(asked)) {
-		m := asked[name]
-		// The NAS's shares, mounted as the host says.
-		if n, ok := m.(*nfs.NFS); ok {
-			mounts := *n
-			if h.NAS.Options != "" {
-				mounts.Options = h.NAS.Options
-			}
-			mounts.Tmpfs = h.NAS.Tmpfs
-			m = &mounts
-		}
-		out = append(out, instance{name, m})
+		out = append(out, instance{name, asked[name]})
 	}
 	return out, nil
 }

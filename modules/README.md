@@ -301,6 +301,9 @@ forwards its implementation's needs.
 
 - `Podman` and `Macvlan` ask for what every service runs on, which the
   `service` module asks for.
+- `Shares` asks for the lab's NAS shares, by name, which the host mounts
+  under `/mnt/nas` with its own options; a facet implementing `nfs.Sharer`,
+  as restic's repository on a share does, asks through the service.
 - `Modules` asks for host modules of the facet's own, each by the name it
   renders as: restic's backups ask for `restic`, which installs restic and
   the units reporting each backup's result.

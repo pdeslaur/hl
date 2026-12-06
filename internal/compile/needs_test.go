@@ -40,13 +40,22 @@ func TestProvide(t *testing.T) {
 	netconfig := func(n string) spec.Host {
 		return spec.Host{Platform: bundle.Platform{NetConfig: n}}
 	}
-	shares := &nfs.NFS{Server: "nas", Options: "soft"}
+	nas := &nfs.NAS{Server: "nas", Options: "soft", Shares: map[string]nfs.Share{
+		"backups": {Export: "/export/backups"},
+		"media":   {Export: "/export/media", Options: "hard"},
+	}}
+	mounts := map[string]nfs.Mount{
+		"/mnt/nas/backups": {Description: "NAS backups share", Export: "/export/backups"},
+		"/mnt/nas/media":   {Description: "NAS media share", Export: "/export/media", Options: "hard"},
+	}
+	sharing := func(shares ...string) modules.Needs { return modules.Needs{Shares: shares} }
 
 	for _, tc := range []struct {
 		name    string
 		reqs    []request
 		host    spec.Host
 		lab     *spire.Lab
+		nas     *nfs.NAS
 		want    []instance
 		wantErr string
 	}{{
@@ -140,17 +149,28 @@ func TestProvide(t *testing.T) {
 		lab:  lab,
 		want: []instance{{"spire", &spire.Agent{Lab: *lab, X509Pop: "CERT"}}},
 	}, {
-		name: "NAS shares mounted as the host says",
-		reqs: []request{{"a", modules.Needs{Modules: []modules.HostModule{{Name: "nas", Module: shares}}}}},
-		host: spec.Host{NAS: spec.HostNAS{Options: "hard", Tmpfs: "/mnt"}},
-		want: []instance{{"nas", &nfs.NFS{Server: "nas", Options: "hard", Tmpfs: "/mnt"}}},
+		name: "NAS shares merge, mounted with the lab's options",
+		reqs: []request{{"a", sharing("media", "backups")}, {"b", sharing("media")}},
+		nas:  nas,
+		want: []instance{{"nas", &nfs.NFS{Server: "nas", Options: "soft", Mounts: mounts}}},
 	}, {
-		name: "NAS shares mounted with the lab's options",
-		reqs: []request{{"a", modules.Needs{Modules: []modules.HostModule{{Name: "nas", Module: shares}}}}},
-		want: []instance{{"nas", shares}},
+		name: "NAS shares mounted as the host says",
+		reqs: []request{{"a", sharing("media", "backups")}},
+		host: spec.Host{NAS: nfs.Host{Options: "soft,nolock", Tmpfs: "/mnt"}},
+		nas:  nas,
+		want: []instance{{"nas", &nfs.NFS{Server: "nas", Options: "soft,nolock", Tmpfs: "/mnt", Mounts: mounts}}},
+	}, {
+		name:    "a share the NAS doesn't export",
+		reqs:    []request{{"a", sharing("backups")}, {"b", sharing("logs")}},
+		nas:     nas,
+		wantErr: "b uses NAS share logs, which the lab's nas doesn't export",
+	}, {
+		name:    "a share in a lab without a NAS",
+		reqs:    []request{{"a", sharing("backups")}},
+		wantErr: "a uses NAS share backups, but the lab sets no nas",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := provide(tc.reqs, tc.host, tc.lab)
+			got, err := provide(tc.reqs, tc.host, tc.lab, tc.nas)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tc.wantErr)

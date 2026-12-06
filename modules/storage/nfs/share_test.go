@@ -3,7 +3,6 @@ package nfs
 import (
 	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -36,39 +35,20 @@ func TestMounts(t *testing.T) {
 		"backups": {Export: "/export/backups"},
 		"logs":    {Export: "/export/logs", Options: "hard"},
 	}}
-	refs := []Ref{{Share: "backups", Path: "services"}, {Share: "logs", Path: "a"}, {Share: "logs", Path: "b"}}
-	if err := nas.Check(refs); err != nil {
-		t.Fatal(err)
-	}
-	want := &NFS{Server: "nas", Options: "soft", Mounts: map[string]Mount{
+	mounts := map[string]Mount{
 		"/mnt/nas/backups": {Description: "NAS backups share", Export: "/export/backups"},
 		"/mnt/nas/logs":    {Description: "NAS logs share", Export: "/export/logs", Options: "hard"},
-	}}
-	a, b := nas.Mounts(refs[:1]), nas.Mounts(refs[1:])
-	got, err := a.Merge(b)
-	if err != nil {
-		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("merged = %+v, want %+v", got, want)
-	}
-	if len(a.Mounts) != 1 {
-		t.Errorf("merging changed a request: %+v", a)
-	}
-
-	other := *b
-	other.Server = "nas2"
-	if _, err := a.Merge(&other); err == nil || !strings.Contains(err.Error(), "different NAS servers") {
-		t.Errorf("merging another server = %v", err)
-	}
-	moved := &NFS{Server: "nas", Options: "soft", Mounts: map[string]Mount{"/mnt/nas/logs": {Export: "/export/other"}}}
-	if _, err := b.Merge(moved); err == nil || !strings.Contains(err.Error(), "different shares at /mnt/nas/logs") {
-		t.Errorf("merging another export = %v", err)
-	}
-
-	for refs, want := range map[*NAS]string{nas: "nas has no share media", nil: "share media: the lab sets no nas"} {
-		if err := refs.Check([]Ref{{Share: "media"}}); err == nil || err.Error() != want {
-			t.Errorf("Check = %v, want %q", err, want)
+	for _, tc := range []struct {
+		name string
+		host Host
+		want *NFS
+	}{
+		{"the lab's options", Host{}, &NFS{Server: "nas", Options: "soft", Mounts: mounts}},
+		{"the host's options", Host{Options: "soft,nolock", Tmpfs: "/mnt"}, &NFS{Server: "nas", Options: "soft,nolock", Tmpfs: "/mnt", Mounts: mounts}},
+	} {
+		if got := nas.Mounts([]string{"backups", "logs"}, tc.host); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: mounts = %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 }

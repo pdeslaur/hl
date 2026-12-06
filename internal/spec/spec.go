@@ -20,6 +20,7 @@ import (
 
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
@@ -30,9 +31,9 @@ type Spec struct {
 	// Sidecars are the images services take for the containers hl adds,
 	// by sidecar. Services read them from their own options.
 	Sidecars map[string]string `json:"sidecars"`
-	// NAS is the lab's NFS server and its shares. Services read it from
-	// their own options.
-	NAS json.RawMessage `json:"nas,omitempty"`
+	// NAS is the lab's NFS server and its shares, nil without one, which
+	// hosts mount for their services.
+	NAS *nfs.NAS `json:"nas,omitempty"`
 	// Identity is the lab's SPIRE, nil without one. Services read it from
 	// their own options too.
 	Identity *spire.Lab `json:"identity,omitempty"`
@@ -58,22 +59,13 @@ type Host struct {
 	VLANs []string `json:"vlans"`
 
 	// NAS holds the host's own options for the NAS shares its services use.
-	NAS HostNAS `json:"nas"`
+	NAS nfs.Host `json:"nas"`
 	// Identity is how the host's SPIRE agent attests.
 	Identity HostIdentity `json:"identity"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.
 	Modules map[string]json.RawMessage `json:"modules"`
-}
-
-// HostNAS mirrors #Host.nas.
-type HostNAS struct {
-	// Options replaces the lab's mount options, for shares without their
-	// own.
-	Options string `json:"options,omitempty"`
-	// Tmpfs is a directory of a read-only root to mount a tmpfs on first.
-	Tmpfs string `json:"tmpfs,omitempty"`
 }
 
 // HostIdentity mirrors #Host.identity.

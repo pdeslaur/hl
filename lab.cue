@@ -54,7 +54,6 @@ import (
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}
-		if _nas != _|_ {nas: _nas}
 		if _identity != _|_ {identity: _identity}
 		if _sso != _|_ {
 			https?: auth?: issuer: *_sso.issuer | _
@@ -76,8 +75,6 @@ import (
 	let _sidecars = sidecars
 
 	let _networks = networks
-
-	let _nas = nas
 
 	let _identity = identity
 
