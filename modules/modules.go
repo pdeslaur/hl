@@ -274,9 +274,9 @@ type Requester interface {
 
 // Warner is a module whose options are valid but likely a mistake, such as
 // a service whose volumes no backup holds. hl check and hl plan print its
-// warnings.
+// warnings, for the host it renders for.
 type Warner interface {
-	Warnings() []string
+	Warnings(h Host) ([]string, error)
 }
 
 // PublicKey declares a private key the host generates and keeps, whose

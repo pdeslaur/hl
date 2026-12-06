@@ -369,9 +369,10 @@ with the registered facets.
 
 ## Warnings
 
-A host module that implements `modules.Warner` (`Warnings() []string`)
-reports options that are valid but likely a mistake. `hl check` and `hl
-plan` print them.
+A service's module that implements `modules.Warner` (`Warnings(h
+modules.Host) ([]string, error)`) reports options that are valid but likely
+a mistake, for the host it runs on, as the service warns of the volumes of
+its finished pod no backup holds. `hl check` and `hl plan` print them.
 
 ## Testing
 

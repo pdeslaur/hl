@@ -15,6 +15,8 @@ import (
 	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/https/caddy"
+	"github.com/pdeslaur/hl/modules/mesh"
+	"github.com/pdeslaur/hl/modules/mesh/tailscale"
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/mtls/ghostunnel"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
@@ -495,18 +497,18 @@ func TestBackupDecision(t *testing.T) {
 	if slices.Contains(b.Packages, "restic") || len(s.Needs().Modules) != 0 {
 		t.Error("restic without a backup")
 	}
-	if got := s.Unbacked(); strings.Join(got, ",") != "data,cache" {
+	if got := unbacked(t, s, h); strings.Join(got, ",") != "data,cache" {
 		t.Errorf("unbacked = %v, want data, cache", got)
 	}
-	if w := s.Warnings(); len(w) != 1 || !strings.Contains(w[0], "[data cache]") {
+	if w := warnings(t, s, h); len(w) != 1 || !strings.Contains(w[0], "[data cache]") {
 		t.Errorf("warnings = %v, want one naming data and cache", w)
 	}
 
 	s = svc(&backup.Backup{Declined: true})
-	if w := s.Warnings(); len(w) != 0 {
+	if w := warnings(t, s, h); len(w) != 0 {
 		t.Errorf("backup: false: warnings = %v, want none", w)
 	}
-	if got := s.Unbacked(); len(got) != 2 {
+	if got := unbacked(t, s, h); len(got) != 2 {
 		t.Errorf("backup: false: unbacked = %v, want both volumes", got)
 	}
 	if len(s.Needs().Modules) != 0 {
@@ -514,9 +516,44 @@ func TestBackupDecision(t *testing.T) {
 	}
 
 	s = svc(&backup.Backup{Impl: &restic.Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/f"}}})
-	if len(s.Needs().Modules) != 1 || len(s.Unbacked()) != 0 || len(s.Warnings()) != 0 {
-		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), s.Unbacked(), s.Warnings())
+	if u, w := unbacked(t, s, h), warnings(t, s, h); len(s.Needs().Modules) != 1 || len(u) != 0 || len(w) != 0 {
+		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), u, w)
 	}
+}
+
+// TestFacetVolumesAreUnbacked checks that the volumes a facet adds, such as
+// tailscale's node state, count as the service's: a backup holds them, so a
+// move without one must not leave them behind unremarked.
+func TestFacetVolumesAreUnbacked(t *testing.T) {
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	svc := func(facets ...modules.Facet) *Service {
+		ts := &mesh.Mesh{Port: 8080, Impl: &tailscale.Tailscale{AuthKey: modules.Secret{Op: "op://v/i/k"}, Image: "x.io/tailscale"}}
+		return &Service{Name: "svc", UID: 2099, Facets: append(facets, ts), Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+	}
+	if w := warnings(t, svc(), h); len(w) != 1 || !strings.Contains(w[0], "[tailscale]") {
+		t.Errorf("warnings = %v, want one naming tailscale", w)
+	}
+	if got := unbacked(t, svc(&backup.Backup{Declined: true}), h); !slices.Equal(got, []string{"tailscale"}) {
+		t.Errorf("backup: false: unbacked = %v, want tailscale", got)
+	}
+}
+
+func unbacked(t *testing.T, s *Service, h modules.Host) []string {
+	t.Helper()
+	v, err := s.Unbacked(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func warnings(t *testing.T, s *Service, h modules.Host) []string {
+	t.Helper()
+	w, err := s.Warnings(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 // TestNASShares checks volumes and a repository on the lab's NAS: the host
