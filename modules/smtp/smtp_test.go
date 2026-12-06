@@ -7,6 +7,8 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
+	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -20,6 +22,7 @@ func service() modules.Service {
 	return modules.Service{
 		Name: "svc", Spiffe: true,
 		CloudflareSTS: &modules.CloudflareSTS{URL: "https://sts.example", SPIFFEID: "spiffe://td/svc/svc"},
+		Facets:        []modules.Facet{&workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}}},
 	}
 }
 
