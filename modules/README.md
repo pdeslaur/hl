@@ -372,3 +372,11 @@ plan` print them.
   under `internal/compile/testdata`. When a module's output changes, run
   `go test ./internal/compile -update`, then check that the diff is only
   what you meant.
+- A module exporting SPIFFE IDs checks them against its `Needs` with
+  `moduletest.CheckSPIFFE`, for each shape of its options, as restic's
+  tests do with and without an offsite copy:
+
+  ```go
+  def := moduletest.Definition(t, ".", "#Restic")
+  moduletest.CheckSPIFFE(t, def, `{"repository": "/srv", "password": {"env": "P"}}`, new(Backup))
+  ```

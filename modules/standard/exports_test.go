@@ -1,7 +1,6 @@
 package standard
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 
@@ -10,7 +9,6 @@ import (
 	"cuelang.org/go/cue/load"
 
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/backup/restic"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
@@ -42,15 +40,11 @@ func TestFacetFieldsMatch(t *testing.T) {
 	}
 }
 
-// exportsSPIFFE reports whether a module's CUE value exports units or
-// workloads with SPIFFE IDs.
-func exportsSPIFFE(v cue.Value) bool {
-	return v.LookupPath(cue.ParsePath("#exports.spiffe")).Exists()
-}
-
 // TestHostModulesExportWhatTheyNeed checks that a host module asking its
 // host for the SPIRE agent exports the workloads it wants IDs for, and the
-// reverse: either alone gets a unit no SVID, or an agent nothing uses.
+// reverse: every host module hl registers, without options, its zero value
+// against its bare definition. moduletest.CheckSPIFFE checks a module with
+// options, as restic's offsite copy needs.
 func TestHostModulesExportWhatTheyNeed(t *testing.T) {
 	defs := definitions(t)
 	for _, id := range modules.Modules() {
@@ -61,38 +55,9 @@ func TestHostModulesExportWhatTheyNeed(t *testing.T) {
 		m, _ := modules.NewModule(id)
 		r, ok := m.(modules.Requester)
 		needs := ok && r.Needs().SPIFFE
-		if exports := exportsSPIFFE(def); needs != exports {
+		if exports := def.LookupPath(cue.ParsePath("#exports.spiffe")).Exists(); needs != exports {
 			t.Errorf("%s: asks for SPIFFE %v, but exports SPIFFE workloads %v", id, needs, exports)
 		}
-	}
-}
-
-// TestResticExportsWhatItNeeds checks restic's offsite copy, which both
-// asks for the SPIRE agent and exports its unit, and only then.
-func TestResticExportsWhatItNeeds(t *testing.T) {
-	insts := load.Instances([]string{"."}, &load.Config{Dir: "../backup/restic"})
-	if err := insts[0].Err; err != nil {
-		t.Fatal(err)
-	}
-	ctx := cuecontext.New()
-	def := ctx.BuildInstance(insts[0]).LookupPath(cue.ParsePath("#Restic"))
-	for name, options := range map[string]string{
-		"offsite":    `{"repository": "/srv", "password": {"env": "P"}, "offsite": {"bucket": "lab-backups", "audience": "//iam.googleapis.com/x"}}`,
-		"no offsite": `{"repository": "/srv", "password": {"env": "P"}}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			var b restic.Backup
-			if err := json.Unmarshal([]byte(options), &b); err != nil {
-				t.Fatal(err)
-			}
-			v := def.Unify(ctx.CompileString(options))
-			if err := v.Validate(); err != nil {
-				t.Fatal(err)
-			}
-			if needs, exports := b.Needs().SPIFFE, exportsSPIFFE(v); needs != exports {
-				t.Errorf("asks for SPIFFE %v, but exports SPIFFE units %v", needs, exports)
-			}
-		})
 	}
 }
 
