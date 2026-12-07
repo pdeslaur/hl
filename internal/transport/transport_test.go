@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -77,7 +78,7 @@ func TestReadKnownHostsSkipsUnknownKeyTypes(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "known_hosts")
 	content := "# a comment\n" +
-		"10.0.1.10 ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA6T+5\n" +
+		"10.0.1.10 ssh-unknown-type AAAAEHNzaC11bmtub3duLXR5cGU=\n" +
 		knownhosts.Line([]string{"10.0.1.10:22"}, key) + "\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -88,5 +89,30 @@ func TestReadKnownHostsSkipsUnknownKeyTypes(t *testing.T) {
 	}
 	if err := kh.HostKeyCallback()("10.0.1.10:22", &net.TCPAddr{IP: net.ParseIP("10.0.1.10"), Port: 22}, key); err != nil {
 		t.Errorf("the ed25519 key isn't trusted: %v", err)
+	}
+}
+
+func TestReadKnownHostsTrustsMLDSAHybridKeys(t *testing.T) {
+	priv, err := ssh.GenerateCompositeKey(ssh.KeyAlgoMLDSA44Ed25519)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(priv.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(path, []byte(knownhosts.Line([]string{"10.0.1.10:22"}, key)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kh, err := readKnownHosts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kh.HostKeyCallback()("10.0.1.10:22", &net.TCPAddr{IP: net.ParseIP("10.0.1.10"), Port: 22}, key); err != nil {
+		t.Errorf("the ML-DSA hybrid key isn't trusted: %v", err)
+	}
+	if got := kh.HostKeyAlgorithms("10.0.1.10:22"); !slices.Equal(got, []string{ssh.KeyAlgoMLDSA44Ed25519}) {
+		t.Errorf("HostKeyAlgorithms = %v, want [%s]", got, ssh.KeyAlgoMLDSA44Ed25519)
 	}
 }
