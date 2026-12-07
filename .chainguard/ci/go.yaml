@@ -4,15 +4,15 @@ version: 1
 # pull requests start from stays filled. The module proxy redirects large
 # modules' downloads to storage.googleapis.com.
 #
-# Four checks run at a time, started in the order listed here, so the longest
-# come first and the short ones fill the gaps: listed last, test waited about
-# 45 seconds for a slot.
+# Four checks run at a time, started in the order of their names, not the order
+# listed here. The tests, the longest, are named go-test so they start first:
+# named test, they waited about 40 seconds for a slot.
 checks:
   # hl embeds the agent's builds, which aren't committed. The gobuild cache adds
   # -count=1 to GOFLAGS, which turns off Go's test cache; without it, a package
   # whose code and inputs haven't changed reuses its last result. The tests
   # are hermetic: no network, a fake 1Password, a local transport.
-  test:
+  go-test:
     steps:
       - name: generate
         cmd: go generate ./internal/agentbin
