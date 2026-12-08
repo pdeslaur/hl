@@ -51,7 +51,7 @@ import "github.com/pdeslaur/hl/schema"
 	// Headers set on authenticated requests before they reach the service.
 	setHeaders: [string]: schema.#Secret
 	// The only paths needing auth, e.g. "/login/*", besides the OIDC
-	// callback, /auth/callback: every other path reaches the service without
+	// callback at callbackPath: every other path reaches the service without
 	// it, for an app whose clients can't sign in through a browser. Not with
 	// the bypasses or touchIcon, which assume the opposite.
 	paths: *[] | [...=~"^/"]
@@ -67,6 +67,10 @@ import "github.com/pdeslaur/hl/schema"
 	// copy of the header is removed from every request, authenticated or
 	// not, so the service can trust it wherever it reads it.
 	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
+	// Where the issuer returns the browser after signing in, when the
+	// service serves the default, /auth/callback, itself: the client's
+	// callback URL.
+	callbackPath?: =~"^/"
 	// A path signing the user out, here and of the issuer, e.g. "/logout":
 	// the issuer then returns the browser to the site's root, which has to
 	// be among the client's logout callback URLs, or it asks the user
