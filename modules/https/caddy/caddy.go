@@ -3,6 +3,7 @@
 package caddy
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
 	"maps"
@@ -189,12 +190,15 @@ type caddyAuth struct {
 	Paths string
 	// Claims are forward_claim's arguments, the claim then the header.
 	Claims []caddyHeader
+	// CallbackPath takes the issuer's redirect, when not the default.
+	CallbackPath string
 	// LogoutPath signs the user out, when set.
 	LogoutPath string
 }
 
-// callbackPath is where caddy-pocketid takes PocketID's redirect.
-const callbackPath = "/auth/callback"
+// defaultCallbackPath is where caddy-pocketid takes the issuer's redirect
+// unless told otherwise.
+const defaultCallbackPath = "/auth/callback"
 
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
@@ -222,6 +226,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 			ClientID:        a.ClientID,
 			ClientAssertion: a.ClientAssertion,
 			CookieDomain:    a.CookieDomain,
+			CallbackPath:    a.CallbackPath,
 			LogoutPath:      a.LogoutPath,
 			Refresh:         a.Refresh,
 			TouchIcon:       a.TouchIcon,
@@ -236,7 +241,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		}
 		auth.BypassQuery = strings.Join(query, " ")
 		if len(a.Paths) > 0 {
-			paths := append(slices.Clone(a.Paths), callbackPath)
+			paths := append(slices.Clone(a.Paths), cmp.Or(a.CallbackPath, defaultCallbackPath))
 			if a.LogoutPath != "" {
 				paths = append(paths, a.LogoutPath)
 			}

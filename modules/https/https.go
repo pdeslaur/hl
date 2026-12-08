@@ -56,6 +56,7 @@ type Auth struct {
 	SetHeaders      map[string]modules.Secret `json:"setHeaders"`
 	Paths           []string                  `json:"paths"`
 	ForwardClaims   map[string]string         `json:"forwardClaims"`
+	CallbackPath    string                    `json:"callbackPath,omitempty"`
 	LogoutPath      string                    `json:"logoutPath,omitempty"`
 	CookieDomain    string                    `json:"cookieDomain,omitempty"`
 	Refresh         bool                      `json:"refresh"`

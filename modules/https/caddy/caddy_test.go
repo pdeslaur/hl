@@ -166,3 +166,39 @@ func TestGenericDNS(t *testing.T) {
 		}
 	}
 }
+
+// TestCallbackPath checks the issuer's redirect: caddy-pocketid's default
+// unless the service serves it itself, and among the paths needing auth
+// either way.
+func TestCallbackPath(t *testing.T) {
+	for _, tc := range []struct {
+		name, callbackPath string
+		want, unwanted     []string
+	}{
+		{"default", "", []string{"path /account/* /auth/callback\n"}, []string{"callback_path"}},
+		{"own", "/sso/callback", []string{"path /account/* /sso/callback\n", "callback_path /sso/callback\n"}, []string{"/auth/callback"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &https.HTTPS{
+				Port: 8080, Domains: []string{"svc.example"},
+				Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", Paths: []string{"/account/*"}, CallbackPath: tc.callbackPath},
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+			}
+			b, _, err := extend(t, h, service())
+			if err != nil {
+				t.Fatal(err)
+			}
+			caddyfile := b.Files[0].Parts[0].Text
+			for _, want := range tc.want {
+				if !strings.Contains(caddyfile, want) {
+					t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
+				}
+			}
+			for _, unwanted := range tc.unwanted {
+				if strings.Contains(caddyfile, unwanted) {
+					t.Errorf("Caddyfile has %q:\n%s", unwanted, caddyfile)
+				}
+			}
+		})
+	}
+}

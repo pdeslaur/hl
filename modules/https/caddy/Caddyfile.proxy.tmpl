@@ -68,6 +68,8 @@
 {{- end}}
 {{- if .Auth.CookieDomain}}
             cookie_domain {{.Auth.CookieDomain}}
+{{- end}}{{if .Auth.CallbackPath}}
+            callback_path {{.Auth.CallbackPath}}
 {{- end}}{{if .Auth.LogoutPath}}
             logout_path {{.Auth.LogoutPath}}
 {{- end}}{{if .Auth.Refresh}}
@@ -97,6 +99,8 @@
 {{- end}}
 {{- if .Auth.CookieDomain}}
         cookie_domain {{.Auth.CookieDomain}}
+{{- end}}{{if .Auth.CallbackPath}}
+        callback_path {{.Auth.CallbackPath}}
 {{- end}}{{if .Auth.LogoutPath}}
         logout_path {{.Auth.LogoutPath}}
 {{- end}}{{if .Auth.Refresh}}
