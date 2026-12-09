@@ -8,6 +8,7 @@ import (
 	// Host modules.
 	_ "github.com/pdeslaur/hl/modules/certs/lego"
 	_ "github.com/pdeslaur/hl/modules/devices/jetkvm"
+	_ "github.com/pdeslaur/hl/modules/gpu/udev"
 	_ "github.com/pdeslaur/hl/modules/logs/journal"
 	_ "github.com/pdeslaur/hl/modules/service"
 	_ "github.com/pdeslaur/hl/modules/ssh/sshd"
