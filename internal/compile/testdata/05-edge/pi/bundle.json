@@ -117,29 +117,29 @@
       "contents": "files/etc/systemd/system/mnt-nas-backups.mount"
     },
     {
-      "path": "/usr/local/libexec/nfs/nfs-stale-check",
+      "path": "/usr/local/libexec/nfs/nfs-heal",
       "owner": "root:root",
       "mode": "0755",
-      "contents": "files/usr/local/libexec/nfs/nfs-stale-check"
+      "contents": "files/usr/local/libexec/nfs/nfs-heal"
     },
     {
-      "path": "/etc/systemd/system/nfs-stale-check.service",
+      "path": "/etc/systemd/system/nfs-heal.service",
       "owner": "root:root",
       "mode": "0644",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/nfs-stale-check.service"
+      "contents": "files/etc/systemd/system/nfs-heal.service"
     },
     {
-      "path": "/etc/systemd/system/nfs-stale-check.timer",
+      "path": "/etc/systemd/system/nfs-heal.timer",
       "owner": "root:root",
       "mode": "0644",
-      "unit": "nfs-stale-check.timer",
+      "unit": "nfs-heal.timer",
       "reloads": {
         "init": "systemd"
       },
-      "contents": "files/etc/systemd/system/nfs-stale-check.timer"
+      "contents": "files/etc/systemd/system/nfs-heal.timer"
     },
     {
       "path": "/etc/systemd/system/restic-succeeded@.service",
@@ -249,7 +249,7 @@
       "manager": {
         "init": "systemd"
       },
-      "name": "nfs-stale-check.timer",
+      "name": "nfs-heal.timer",
       "onChange": "start",
       "enable": true
     },

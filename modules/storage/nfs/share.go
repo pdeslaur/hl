@@ -57,15 +57,15 @@ type Host struct {
 }
 
 // Mounts returns the host module mounting shares, the NAS's by name, under
-// Root, as h says.
-func (n *NAS) Mounts(shares []string, h Host) *NFS {
+// Root, as h says. pods names, by share, the services whose pods mount it.
+func (n *NAS) Mounts(shares []string, pods map[string][]string, h Host) *NFS {
 	m := &NFS{Server: n.Server, Options: n.Options, Tmpfs: h.Tmpfs, Mounts: map[string]Mount{}}
 	if h.Options != "" {
 		m.Options = h.Options
 	}
 	for _, name := range shares {
 		s := n.Shares[name]
-		m.Mounts[Root+"/"+name] = Mount{Description: "NAS " + name + " share", Export: s.Export, Options: s.Options}
+		m.Mounts[Root+"/"+name] = Mount{Description: "NAS " + name + " share", Export: s.Export, Options: s.Options, Pods: pods[name]}
 	}
 	return m
 }

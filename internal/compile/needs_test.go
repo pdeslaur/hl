@@ -160,6 +160,17 @@ func TestProvide(t *testing.T) {
 		nas:  nas,
 		want: []instance{{"nas", &nfs.NFS{Server: "nas", Options: "soft,nolock", Tmpfs: "/mnt", Mounts: mounts}}},
 	}, {
+		name: "each share names the pods mounting it, once each, sorted",
+		reqs: []request{
+			{"b", modules.Needs{Shares: []string{"media", "backups"}, Pods: []modules.SharePod{{Share: "media", Service: "b"}}}},
+			{"a", modules.Needs{Shares: []string{"media"}, Pods: []modules.SharePod{{Share: "media", Service: "a"}, {Share: "media", Service: "a"}}}},
+		},
+		nas: nas,
+		want: []instance{{"nas", &nfs.NFS{Server: "nas", Options: "soft", Mounts: map[string]nfs.Mount{
+			"/mnt/nas/backups": mounts["/mnt/nas/backups"],
+			"/mnt/nas/media":   {Description: "NAS media share", Export: "/export/media", Options: "hard", Pods: []string{"a", "b"}},
+		}}}},
+	}, {
 		name:    "a share the NAS doesn't export",
 		reqs:    []request{{"a", sharing("backups")}, {"b", sharing("logs")}},
 		nas:     nas,

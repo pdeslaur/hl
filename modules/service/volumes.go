@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
@@ -45,6 +46,22 @@ func (vs *Volumes) UnmarshalJSON(b []byte) error {
 	}
 	_, err := dec.Token()
 	return err
+}
+
+// volumeShares returns the NAS shares the service's containers mount, by
+// name, each once, sorted. A facet's share, such as a backup repository's,
+// isn't one: the pod never mounts it.
+func (s *Service) volumeShares() []string {
+	var shares []string
+	for _, n := range s.containerNames() {
+		for _, v := range s.Containers[n].Volumes {
+			if v.NFS != nil {
+				shares = append(shares, v.NFS.Share)
+			}
+		}
+	}
+	slices.Sort(shares)
+	return slices.Compact(shares)
 }
 
 // shares returns the NAS shares the service's volumes and facets use.

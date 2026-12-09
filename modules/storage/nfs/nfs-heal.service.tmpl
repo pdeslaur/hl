@@ -1,0 +1,7 @@
+[Unit]
+Description=Mount unmounted NFS shares and remount stale ones
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{.Script}}{{range .Args}} {{.}}{{end}}

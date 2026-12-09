@@ -402,8 +402,8 @@ func (s *Service) paths(h modules.Host) paths {
 }
 
 // Needs asks for podman, a macvlan on a macvlan network, the NAS shares its
-// volumes and facets use, and what its facets ask for, such as what its
-// backup runs.
+// volumes and facets use, its pod's restart once a share its volumes use is
+// mounted again, and what its facets ask for, such as what its backup runs.
 func (s *Service) Needs() modules.Needs {
 	n := modules.Needs{Podman: true, Macvlan: s.Net.Macvlan != nil}
 	if m := s.Net.Macvlan; m != nil && m.VLAN != 0 {
@@ -412,6 +412,9 @@ func (s *Service) Needs() modules.Needs {
 	n = n.With(modules.NeedsOf(s.Facets))
 	for _, r := range s.shares() {
 		n.Shares = append(n.Shares, r.Share)
+	}
+	for _, share := range s.volumeShares() {
+		n.Pods = append(n.Pods, modules.SharePod{Share: share, Service: s.Name})
 	}
 	return n
 }
