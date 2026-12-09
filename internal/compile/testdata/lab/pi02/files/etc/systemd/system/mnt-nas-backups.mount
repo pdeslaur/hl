@@ -2,6 +2,8 @@
 Description=NAS backups share
 After=network-online.target
 Wants=network-online.target
+# Unmounts before statd stops: releasing NFSv3 locks waits on it.
+After=rpc-statd.service
 
 [Mount]
 What=nas.example.com:/export/backups
