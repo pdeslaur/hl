@@ -21,8 +21,10 @@ var files embed.FS
 var tmpl = modules.Templates(files)
 
 // NFS mounts shares of an NFS server at boot. systemd creates missing mount
-// points. A timer remounts, every 2 minutes, any share whose handle went
-// stale, as when the server recreated its export.
+// points. A timer heals the shares every 2 minutes: it mounts any share left
+// unmounted, as when the server was still booting, and remounts any whose
+// handle went stale, as when the server recreated its export, then restarts
+// the pods mounting it.
 type NFS struct {
 	Server  string           `json:"server"`
 	Options string           `json:"options"`
@@ -38,6 +40,9 @@ type Mount struct {
 	Export      string `json:"export"`
 	// Options replaces the module's Options when set.
 	Options string `json:"options,omitempty"`
+	// Pods are the services whose pods mount the share, restarted once it's
+	// mounted again: their containers hold the old mount.
+	Pods []string `json:"pods,omitempty"`
 }
 
 // Unit returns the name of the mount unit for a mount point without
@@ -75,36 +80,45 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 		b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Start, Enable: true})
 	}
 	if len(n.Mounts) > 0 {
-		return n.renderStaleCheck(b, system)
+		return n.renderHeal(b, system)
 	}
 	return nil
 }
 
-// StaleCheck remounts the shares it is given whose handles went stale.
-const StaleCheck = "/usr/local/libexec/nfs/nfs-stale-check"
+// Heal mounts the shares it is given that aren't mounted, remounts those
+// whose handles went stale, and restarts the pods mounting either.
+const Heal = "/usr/local/libexec/nfs/nfs-heal"
 
-// staleCheckUnit is the oneshot running StaleCheck on every share, and its
-// timer's name.
-const staleCheckUnit = "nfs-stale-check"
+// healUnit is the oneshot running Heal on every share, and its timer's name.
+const healUnit = "nfs-heal"
 
-// renderStaleCheck adds StaleCheck and a timer running it on every share
-// every 2 minutes. A changed oneshot is only reloaded: the timer runs it.
-func (n *NFS) renderStaleCheck(b *modules.Builder, system bundle.Manager) error {
-	b.Dir(bundle.Dir{Path: path.Dir(StaleCheck), Owner: modules.RootOwner, Mode: 0o755})
-	if err := b.Template(bundle.File{Path: StaleCheck, Owner: modules.RootOwner, Mode: 0o755}, tmpl, "nfs-stale-check.tmpl", nil); err != nil {
+// renderHeal adds Heal and a timer running it on every share every 2
+// minutes. A changed oneshot is only reloaded: the timer runs it.
+func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
+	b.Dir(bundle.Dir{Path: path.Dir(Heal), Owner: modules.RootOwner, Mode: 0o755})
+	if err := b.Template(bundle.File{Path: Heal, Owner: modules.RootOwner, Mode: 0o755}, tmpl, "nfs-heal.tmpl", nil); err != nil {
 		return err
 	}
-	data := map[string]any{"Script": StaleCheck, "Mounts": slices.Sorted(maps.Keys(n.Mounts))}
+	// Each share's mount point, then the services whose pods mount it.
+	var args []string
+	for _, where := range slices.Sorted(maps.Keys(n.Mounts)) {
+		arg := where
+		if pods := n.Mounts[where].Pods; len(pods) > 0 {
+			arg += "=" + strings.Join(pods, ",")
+		}
+		args = append(args, arg)
+	}
+	data := map[string]any{"Script": Heal, "Args": args}
 	for _, f := range []bundle.File{
-		{Path: "/etc/systemd/system/" + staleCheckUnit + ".service"},
-		{Path: "/etc/systemd/system/" + staleCheckUnit + ".timer", Unit: staleCheckUnit + ".timer"},
+		{Path: "/etc/systemd/system/" + healUnit + ".service"},
+		{Path: "/etc/systemd/system/" + healUnit + ".timer", Unit: healUnit + ".timer"},
 	} {
 		f.Owner, f.Mode, f.Reloads = modules.RootOwner, 0o644, &system
 		if err := b.Template(f, tmpl, path.Base(f.Path)+".tmpl", data); err != nil {
 			return err
 		}
 	}
-	b.Unit(bundle.Unit{Manager: system, Name: staleCheckUnit + ".timer", OnChange: bundle.Start, Enable: true})
+	b.Unit(bundle.Unit{Manager: system, Name: healUnit + ".timer", OnChange: bundle.Start, Enable: true})
 	return nil
 }
 

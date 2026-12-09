@@ -1,0 +1,48 @@
+#!/bin/sh
+# Mounts shares left unmounted, as after the server rebooted, and remounts
+# shares failing with ESTALE, as after it recreated an export. Each argument
+# is a mount point, then, after "=", the services whose pods mount the share,
+# comma-separated: their containers hold the old mount, so they restart.
+set -u
+status=0
+
+# restart_pods restarts the running pods of the comma-separated services.
+restart_pods() {
+	for svc in $(echo "$1" | tr , ' '); do
+		if ! systemctl --user -M "$svc@" try-restart "$svc-pod.service"; then
+			echo "<3>nfs-heal: restarting $svc's pod failed"
+			status=1
+		fi
+	done
+}
+
+for arg in "$@"; do
+	where=${arg%%=*}
+	pods=
+	case "$arg" in *=*) pods=${arg#*=} ;; esac
+	unit=$(systemd-escape -p --suffix=mount "$where")
+	if ! systemctl is-active --quiet "$unit"; then
+		if systemctl start "$unit"; then
+			echo "<4>nfs-heal: mounted $where"
+			restart_pods "$pods"
+		else
+			echo "<3>nfs-heal: mounting $where failed"
+			status=1
+		fi
+		continue
+	fi
+	out=$(timeout -s KILL 10 stat -f -c %n "$where" 2>&1) && continue
+	case "$out" in
+	*"Stale file handle"*)
+		umount -l "$where"
+		if systemctl restart "$unit"; then
+			echo "<4>nfs-heal: remounted $where"
+			restart_pods "$pods"
+		else
+			echo "<3>nfs-heal: remounting $where failed"
+			status=1
+		fi
+		;;
+	esac
+done
+exit $status

@@ -91,6 +91,8 @@ func provide(reqs []request, h spec.Host, lab *spire.Lab, nas *nfs.NAS) ([]insta
 	vlanFrom := map[int]string{}
 	// The NAS's shares, by name.
 	shares := map[string]bool{}
+	// The services whose pods mount each share, by its name, sorted.
+	sharePods := map[string][]string{}
 	for _, r := range reqs {
 		pods = pods || r.needs.Podman
 		macvlan = macvlan || r.needs.Macvlan
@@ -118,6 +120,12 @@ func provide(reqs []request, h spec.Host, lab *spire.Lab, nas *nfs.NAS) ([]insta
 				return nil, fmt.Errorf("%s uses NAS share %s, which the lab's nas doesn't export", r.from, share)
 			}
 			shares[share] = true
+		}
+		for _, p := range r.needs.Pods {
+			if !slices.Contains(sharePods[p.Share], p.Service) {
+				sharePods[p.Share] = append(sharePods[p.Share], p.Service)
+				slices.Sort(sharePods[p.Share])
+			}
 		}
 		for _, req := range r.needs.Modules {
 			prev, ok := asked[req.Name]
@@ -156,7 +164,7 @@ func provide(reqs []request, h spec.Host, lab *spire.Lab, nas *nfs.NAS) ([]insta
 		}
 	}
 	if len(shares) > 0 {
-		asked["nas"] = nas.Mounts(slices.Sorted(maps.Keys(shares)), h.NAS)
+		asked["nas"] = nas.Mounts(slices.Sorted(maps.Keys(shares)), sharePods, h.NAS)
 	}
 	for _, name := range slices.Sorted(maps.Keys(asked)) {
 		out = append(out, instance{name, asked[name]})

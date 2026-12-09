@@ -230,6 +230,9 @@ type Needs struct {
 	// Shares asks for the lab's NAS shares, by name, mounted as the host
 	// says, for volumes and backups on them.
 	Shares []string
+	// Pods asks for service pods to restart once the host mounts again a
+	// share their containers mount, as their containers hold the old mount.
+	Pods []SharePod
 	// Modules asks for host modules of a facet's own, such as the one
 	// installing what a backup runs.
 	Modules []HostModule
@@ -245,8 +248,15 @@ func (n Needs) With(o Needs) Needs {
 		VLANs:   append(slices.Clip(n.VLANs), o.VLANs...),
 		SPIFFE:  n.SPIFFE || o.SPIFFE,
 		Shares:  append(slices.Clip(n.Shares), o.Shares...),
+		Pods:    append(slices.Clip(n.Pods), o.Pods...),
 		Modules: append(slices.Clip(n.Modules), o.Modules...),
 	}
+}
+
+// SharePod is a service whose pod mounts a share of the lab's NAS, by name.
+type SharePod struct {
+	Share   string
+	Service string
 }
 
 // VLAN is a tagged interface on the host's link, named <link>.<id>, without

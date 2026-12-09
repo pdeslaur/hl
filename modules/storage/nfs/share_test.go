@@ -29,7 +29,8 @@ func TestPath(t *testing.T) {
 }
 
 // A host mounts each share once, with the share's options or the NAS's;
-// services asking for shares merge, unless they disagree.
+// services asking for shares merge, unless they disagree. A share names the
+// services whose pods mount it.
 func TestMounts(t *testing.T) {
 	nas := &NAS{Server: "nas", Options: "soft", Shares: map[string]Share{
 		"backups": {Export: "/export/backups"},
@@ -37,7 +38,7 @@ func TestMounts(t *testing.T) {
 	}}
 	mounts := map[string]Mount{
 		"/mnt/nas/backups": {Description: "NAS backups share", Export: "/export/backups"},
-		"/mnt/nas/logs":    {Description: "NAS logs share", Export: "/export/logs", Options: "hard"},
+		"/mnt/nas/logs":    {Description: "NAS logs share", Export: "/export/logs", Options: "hard", Pods: []string{"victorialogs"}},
 	}
 	for _, tc := range []struct {
 		name string
@@ -47,7 +48,7 @@ func TestMounts(t *testing.T) {
 		{"the lab's options", Host{}, &NFS{Server: "nas", Options: "soft", Mounts: mounts}},
 		{"the host's options", Host{Options: "soft,nolock", Tmpfs: "/mnt"}, &NFS{Server: "nas", Options: "soft,nolock", Tmpfs: "/mnt", Mounts: mounts}},
 	} {
-		if got := nas.Mounts([]string{"backups", "logs"}, tc.host); !reflect.DeepEqual(got, tc.want) {
+		if got := nas.Mounts([]string{"backups", "logs"}, map[string][]string{"logs": {"victorialogs"}}, tc.host); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: mounts = %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
