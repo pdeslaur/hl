@@ -549,7 +549,7 @@ hl stop    <svc...>          stop the pod until restart, an apply restarting it,
 hl backup  <svc...>          back up its volumes now, with the pod stopped
 hl restore <svc> [snapshot]  apply it, then replace its volumes with a backup snapshot
 hl move    <svc>             move it, with its data, to the host the spec now places it on
-hl remove  <svc>             stop it and delete its files wherever the spec doesn't place it
+hl remove  <svc>             stop it and delete its files wherever the spec doesn't place it; --from names the hosts
 
 hl host plan   [host...]     the same as plan, for hosts' own layers
 hl host add    <host>        first apply of a host's layer

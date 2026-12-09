@@ -82,7 +82,11 @@ a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) })
 			d := deployer(cfg)
 			if !oldHostGone {
-				hosts, err := moveCandidates(s, name, from)
+				var fromHosts []string
+				if from != "" {
+					fromHosts = []string{from}
+				}
+				hosts, err := candidateHosts(s, name, fromHosts)
 				if err != nil {
 					return err
 				}
@@ -116,34 +120,6 @@ a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 	cmd.Flags().StringVar(&from, "from", "", "the host the service runs on, sparing asking the others")
 	cmd.MarkFlagsMutuallyExclusive("from", "old-host-gone")
 	return cmd
-}
-
-// moveCandidates returns the hosts hl move asks whether they run the
-// service: from alone when given, else every host but the service's new one
-// whose platform runs systemd, which services need: a JetKVM never runs one.
-// A host the spec gives no services is asked too: the move may be taking its
-// last one away.
-func moveCandidates(s *spec.Spec, name, from string) ([]string, error) {
-	hosts, err := removalHosts(s, name)
-	if err != nil {
-		return nil, err
-	}
-	if from != "" {
-		if _, ok := s.Hosts[from]; !ok {
-			return nil, fmt.Errorf("--from: no host %q (hosts: %v)", from, s.HostNames())
-		}
-		if !slices.Contains(hosts, from) {
-			return nil, fmt.Errorf("--from %s is the host the spec moves %s to", from, name)
-		}
-		return []string{from}, nil
-	}
-	var candidates []string
-	for _, h := range hosts {
-		if s.Hosts[h].Platform.Init == bundle.Systemd {
-			candidates = append(candidates, h)
-		}
-	}
-	return candidates, nil
 }
 
 // oldHost is the host a service runs on before it moves, with the session

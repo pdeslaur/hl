@@ -36,7 +36,7 @@ func TestOtherServiceHosts(t *testing.T) {
 	}
 }
 
-func TestMoveCandidates(t *testing.T) {
+func TestCandidateHosts(t *testing.T) {
 	s := &spec.Spec{
 		Hosts: map[string]spec.Host{
 			"pi01": {Platform: bundle.Platform{Init: bundle.Systemd}, Services: []string{"media"}},
@@ -47,16 +47,16 @@ func TestMoveCandidates(t *testing.T) {
 	}
 	// A host the spec gives no services may still run the service: the move
 	// takes its last one. A JetKVM can't run one.
-	got, err := moveCandidates(s, "media", "")
+	got, err := candidateHosts(s, "media", nil)
 	if err != nil || !slices.Equal(got, []string{"pi02"}) {
-		t.Errorf("moveCandidates = %v, %v; want [pi02]", got, err)
+		t.Errorf("candidateHosts = %v, %v; want [pi02]", got, err)
 	}
-	got, err = moveCandidates(s, "media", "pi02")
+	got, err = candidateHosts(s, "media", []string{"pi02"})
 	if err != nil || !slices.Equal(got, []string{"pi02"}) {
 		t.Errorf("--from pi02 = %v, %v; want [pi02]", got, err)
 	}
-	for from, want := range map[string]string{"pi01": "is the host the spec moves", "nope": "no host"} {
-		if _, err := moveCandidates(s, "media", from); err == nil || !strings.Contains(err.Error(), want) {
+	for from, want := range map[string]string{"pi01": "is the host the spec places", "nope": "no host"} {
+		if _, err := candidateHosts(s, "media", []string{from}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("--from %s: err = %v, want %q", from, err, want)
 		}
 	}
