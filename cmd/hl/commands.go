@@ -146,7 +146,7 @@ host's networking.`,
 				}
 				reps, err := sess.Apply(ctx, ms, obs)
 				printReports(out, ms, reps)
-				return errors.Join(err, savePublicKeys(cfg.Spec, out, reps))
+				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, reps))
 			})
 		},
 	}
@@ -260,7 +260,7 @@ func applyHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spe
 	h := s.Hosts[name]
 	for {
 		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
-			return applyHostLayer(ctx, cfg, sess, ms, name, add)
+			return applyHostLayer(ctx, cfg, s, sess, ms, name, add)
 		})
 		if !errors.Is(err, deploy.ErrReboot) {
 			return err
@@ -280,7 +280,7 @@ func applyHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spe
 
 // applyHostLayer applies the host's layer, once add or apply agrees with
 // whether it was applied before.
-func applyHostLayer(ctx context.Context, cfg *config, sess *deploy.Session, ms []*deploy.Materialized, name string, add bool) error {
+func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, name string, add bool) error {
 	obs, err := sess.Observe(ctx, ms)
 	if err != nil {
 		return err
@@ -297,7 +297,7 @@ func applyHostLayer(ctx context.Context, cfg *config, sess *deploy.Session, ms [
 	}
 	reps, err := sess.Apply(ctx, ms, obs)
 	printReports(os.Stdout, ms, reps)
-	return errors.Join(err, savePublicKeys(cfg.Spec, os.Stdout, reps))
+	return errors.Join(err, savePublicKeys(cfg.Spec, s, os.Stdout, reps))
 }
 
 // resolve compiles the services named by args, grouped by host.
@@ -388,17 +388,29 @@ func eachHost(ctx context.Context, hosts []string, f func(host string, out io.Wr
 // withSession connects to host, installs the agent, and calls f.
 func withSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, host string,
 	f func(*deploy.Session) error) error {
+	sess, closeSess, err := openSession(ctx, cfg, d, s, host)
+	if err != nil {
+		return err
+	}
+	defer closeSess()
+	return f(sess)
+}
+
+// openSession connects to host and installs the agent, as withSession does,
+// for a caller keeping the session across steps: each connection signs once,
+// which a security key asks a touch for. closeSess closes it.
+func openSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, host string) (sess *deploy.Session, closeSess func(), err error) {
 	h := s.Hosts[host]
 	conn, err := dialHost(ctx, cfg, h, host)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	defer conn.Close()
-	sess, err := d.Connect(ctx, conn, host, h.Platform)
+	sess, err = d.Connect(ctx, conn, host, h.Platform)
 	if err != nil {
-		return err
+		conn.Close()
+		return nil, nil, err
 	}
-	return f(sess)
+	return sess, func() { conn.Close() }, nil
 }
 
 // dialHost connects to the host name over SSH, through its bastion if it has
