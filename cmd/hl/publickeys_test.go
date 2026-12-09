@@ -16,7 +16,7 @@ func TestSavePublicKeys(t *testing.T) {
 	reps := []*wire.Report{nil, {Scope: "host", PublicKeys: map[string]string{"wireguard/relay.pub": key}}}
 
 	var out bytes.Buffer
-	if err := savePublicKeys(dir, &out, reps); err != nil {
+	if err := savePublicKeys(dir, nil, &out, reps); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "wireguard", "relay.pub"))
@@ -29,7 +29,7 @@ func TestSavePublicKeys(t *testing.T) {
 
 	// The same key again changes nothing and says nothing.
 	out.Reset()
-	if err := savePublicKeys(dir, &out, reps); err != nil {
+	if err := savePublicKeys(dir, nil, &out, reps); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() != 0 {
@@ -37,7 +37,7 @@ func TestSavePublicKeys(t *testing.T) {
 	}
 
 	outside := []*wire.Report{{PublicKeys: map[string]string{"../escape.pub": key}}}
-	if err := savePublicKeys(dir, &out, outside); err == nil {
+	if err := savePublicKeys(dir, nil, &out, outside); err == nil {
 		t.Error("a key outside the spec was written")
 	}
 }

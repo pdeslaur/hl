@@ -607,13 +607,15 @@ Not restored: `backup.exclude` volumes; `~/.config`, which hl writes on every ap
 
 ### Move
 
-Change the host a service is listed under, apply the new host's layer if the service needs something there it lacks, such as its VLAN interface or a NAS mount (`hl host plan` shows it), then run `hl move <svc>`. It finds the one other host the service is on, as `hl remove` does, and runs, in order:
+Change the host a service is listed under, apply the new host's layer if the service needs something there it lacks, such as its VLAN interface or a NAS mount (`hl host plan` shows it), then run `hl move <svc>`. It finds the one other host the service is on by asking each host whose platform runs systemd, which services need, or only the host `--from` names, and keeps that session for steps 1 and 2, so each host asks for a security key once. In order:
 
 1. **Old host**: `hl-agent run-stopped` with `<svc>-backup.service` and `KeepStopped`: the pod stops, the backup runs, and the pod stays stopped, so databases are consistent and nothing writes after the snapshot.
 2. **Old host**: the empty bundle, as `hl remove` sends, which deletes the macvlan before the same MAC appears elsewhere. The user, home and volumes stay, until `hl remove --purge`.
 3. **New host**: the service's bundle with `HoldMain`, so the pod doesn't start on empty volumes, then `hl-agent run-stopped` with the restore unit and `latest`, the snapshot from step 1. The pod starts once the restore succeeds.
 
 A service whose volumes backups don't hold skips the backup and the restore. One with named volumes and no backup is refused, as moving would leave them behind; `--discard-data` moves it without them. `--dry-run` plans steps 2 and 3. A failed backup leaves the pod stopped on the old host, and `hl restart` starts it again; a failed restore leaves it stopped on the new host, and `hl restore` retries. The MAC comes from the uid, so the service keeps its DHCP reservation, IP and DNS records; its Caddy volume is restored too, so certificates aren't re-issued.
+
+Once moved, it names what else needs applying. A service with a SPIFFE ID needs the SPIRE server applied: its entries are parented on its host's agent, so the new host's agent has none for it until then. A public key the new host reported in place of another, such as `edge.wireguard`'s, which each host generates, names the hosts whose modules hold the old one, such as a forwarder, which `hl host apply` gives the new one; `hl apply` names them too.
 
 If the old host is unreachable, `--old-host-gone` skips steps 1 and 2 and restores the latest snapshot, at most about 6 hours old: the disaster-recovery path. Once the old host is back, `hl remove` cleans it up.
 

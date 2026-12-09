@@ -17,16 +17,22 @@ import (
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/wire"
+	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
 )
 
 func moveCmd(cfg *config) *cobra.Command {
 	var dryRun, oldHostGone, discardData bool
+	var from string
 	cmd := &cobra.Command{
 		Use:   "move <service>",
 		Short: "Move a service, with its data, to the host the spec places it on",
 		Long: `Move a service, with its data, to the host the spec places it on,
 from the one it runs on. Change its host in the spec first.
+
+hl finds the old host by asking each host that can run services, unless
+--from names it. Its session there carries the whole move, as does the new
+host's, so each host asks for a security key once.
 
 On the old host, the service's pod is stopped and its backup run, so the
 snapshot is consistent; then the service is removed, as hl remove
@@ -44,7 +50,11 @@ the latest snapshot, at most about 6 hours old. Once the old host is back,
 hl remove cleans it up.
 
 A service with volumes no backup holds, one without a backup, is refused:
---discard-data moves it without them, leaving them on the old host.`,
+--discard-data moves it without them, leaving them on the old host.
+
+Once moved, hl names what else to apply: the SPIRE server, whose entries
+for a service with a SPIFFE ID name its host's agent, and the hosts holding
+a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -72,85 +82,171 @@ A service with volumes no backup holds, one without a backup, is refused:
 			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) })
 			d := deployer(cfg)
 			if !oldHostGone {
-				from, err := runningHost(ctx, cfg, d, s, name, to)
+				hosts, err := moveCandidates(s, name, from)
 				if err != nil {
 					return err
 				}
-				if err := leave(ctx, cfg, d, s, from, name, withData, dryRun); err != nil {
+				old, err := runningHost(ctx, cfg, d, s, name, to, hosts)
+				if err != nil {
+					return err
+				}
+				defer old.close()
+				if err := leave(ctx, cfg, d, s, old, name, withData, dryRun); err != nil {
 					return err
 				}
 			}
-			return arrive(ctx, cfg, d, s, b, withData, dryRun)
+			if err := arrive(ctx, cfg, d, s, b, withData, dryRun); err != nil {
+				return err
+			}
+			if !dryRun {
+				followUps, err := moveFollowUps(s, name)
+				if err != nil {
+					return err
+				}
+				for _, f := range followUps {
+					fmt.Println(f)
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what moving would change, without changing anything")
 	cmd.Flags().BoolVar(&oldHostGone, "old-host-gone", false, "skip the old host and restore the latest snapshot")
 	cmd.Flags().BoolVar(&discardData, "discard-data", false, "move a service whose volumes no backup holds, leaving them behind")
+	cmd.Flags().StringVar(&from, "from", "", "the host the service runs on, sparing asking the others")
+	cmd.MarkFlagsMutuallyExclusive("from", "old-host-gone")
 	return cmd
 }
 
-// runningHost returns the one host other than to that the service is on.
-func runningHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name, to string) (string, error) {
+// moveCandidates returns the hosts hl move asks whether they run the
+// service: from alone when given, else every host but the service's new one
+// whose platform runs systemd, which services need: a JetKVM never runs one.
+// A host the spec gives no services is asked too: the move may be taking its
+// last one away.
+func moveCandidates(s *spec.Spec, name, from string) ([]string, error) {
 	hosts, err := removalHosts(s, name)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	if from != "" {
+		if _, ok := s.Hosts[from]; !ok {
+			return nil, fmt.Errorf("--from: no host %q (hosts: %v)", from, s.HostNames())
+		}
+		if !slices.Contains(hosts, from) {
+			return nil, fmt.Errorf("--from %s is the host the spec moves %s to", from, name)
+		}
+		return []string{from}, nil
+	}
+	var candidates []string
+	for _, h := range hosts {
+		if s.Hosts[h].Platform.Init == bundle.Systemd {
+			candidates = append(candidates, h)
+		}
+	}
+	return candidates, nil
+}
+
+// oldHost is the host a service runs on before it moves, with the session
+// that found it there, which the move goes on with.
+type oldHost struct {
+	name  string
+	sess  *deploy.Session
+	close func()
+}
+
+// runningHost returns the one host of hosts the service is on, keeping its
+// session open and closing the others'.
+func runningHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name, to string, hosts []string) (*oldHost, error) {
 	var mu sync.Mutex
-	var found []string
-	err = eachHost(ctx, hosts, func(h string, _ io.Writer) error {
-		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-			ms, err := removal(ctx, d, s, h, name, false)
-			if err != nil {
-				return err
-			}
-			reps, err := sess.Plan(ctx, ms)
-			if err != nil {
-				return err
-			}
-			if changes(reps[0]) {
-				mu.Lock()
-				found = append(found, h)
-				mu.Unlock()
-			}
-			return nil
-		})
+	var found []*oldHost
+	err := eachHost(ctx, hosts, func(h string, _ io.Writer) error {
+		sess, closeSess, err := openSession(ctx, cfg, d, s, h)
+		if err != nil {
+			return err
+		}
+		on, err := runsService(ctx, d, s, sess, h, name)
+		if err != nil || !on {
+			closeSess()
+			return err
+		}
+		mu.Lock()
+		found = append(found, &oldHost{name: h, sess: sess, close: closeSess})
+		mu.Unlock()
+		return nil
 	})
-	if err != nil {
-		return "", err
-	}
-	switch len(found) {
-	case 0:
-		return "", fmt.Errorf("%s is on no host but %s: nothing to move; --old-host-gone restores it from backups", name, to)
-	case 1:
+	if err == nil && len(found) == 1 {
 		return found[0], nil
+	}
+	var names []string
+	for _, o := range found {
+		o.close()
+		names = append(names, o.name)
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case len(found) == 0:
+		return nil, fmt.Errorf("%s is on no host but %s: nothing to move; --old-host-gone restores it from backups", name, to)
 	default:
-		slices.Sort(found)
-		return "", fmt.Errorf("%s is on %s: hl remove it from all but one", name, strings.Join(found, ", "))
+		slices.Sort(names)
+		return nil, fmt.Errorf("%s is on %s: hl remove it from all but one", name, strings.Join(names, ", "))
 	}
 }
 
+// runsService reports whether removing the service from host h would change
+// anything there: whether it runs there.
+func runsService(ctx context.Context, d *deploy.Deployer, s *spec.Spec, sess *deploy.Session, h, name string) (bool, error) {
+	ms, err := removal(ctx, d, s, h, name, false)
+	if err != nil {
+		return false, err
+	}
+	reps, err := sess.Plan(ctx, ms)
+	if err != nil {
+		return false, err
+	}
+	return changes(reps[0]), nil
+}
+
 // leave stops the service on the old host, backs it up, and removes it.
-func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, from, name string, withData, dryRun bool) error {
-	return eachHost(ctx, []string{from}, func(h string, out io.Writer) error {
-		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-			if withData {
-				if dryRun {
-					fmt.Fprintf(out, "%s on %s: would stop and back up\n", name, h)
-				} else {
-					r := wire.StoppedRun{Scope: name, Unit: backup.BackupUnit(name), KeepStopped: true}
-					if err := sess.RunStopped(ctx, r); err != nil {
-						return err
-					}
-					fmt.Fprintf(out, "%s on %s: stopped and backed up\n", name, h)
+func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, old *oldHost, name string, withData, dryRun bool) error {
+	return eachHost(ctx, []string{old.name}, func(h string, out io.Writer) error {
+		sess := old.sess
+		if withData {
+			if dryRun {
+				fmt.Fprintf(out, "%s on %s: would stop and back up\n", name, h)
+			} else {
+				r := wire.StoppedRun{Scope: name, Unit: backup.BackupUnit(name), KeepStopped: true}
+				if err := sess.RunStopped(ctx, r); err != nil {
+					return err
 				}
+				fmt.Fprintf(out, "%s on %s: stopped and backed up\n", name, h)
 			}
-			ms, err := removal(ctx, d, s, h, name, false)
-			if err != nil {
-				return err
-			}
-			return planOrApply(ctx, cfg, sess, ms, out, dryRun)
-		})
+		}
+		ms, err := removal(ctx, d, s, h, name, false)
+		if err != nil {
+			return err
+		}
+		return planOrApply(ctx, cfg, s, sess, ms, out, dryRun)
 	})
+}
+
+// moveFollowUps returns what else a moved service needs applied: the SPIRE
+// server, whose entries for a service with a SPIFFE ID name its host's
+// agent, so the new host's agent has none for it until then.
+func moveFollowUps(s *spec.Spec, name string) ([]string, error) {
+	if s.Identity == nil || s.Identity.Server.Service == "" || s.Identity.Server.Service == name {
+		return nil, nil
+	}
+	m, err := modules.Decode(s.Services[name])
+	if err != nil {
+		return nil, fmt.Errorf("service %s: %w", name, err)
+	}
+	r, ok := m.(modules.Requester)
+	if !ok || !r.Needs().SPIFFE {
+		return nil, nil
+	}
+	server := s.Identity.Server.Service
+	return []string{fmt.Sprintf("%s's SPIFFE entries name its old host's agent until the server's are applied: hl apply %s", name, server)}, nil
 }
 
 // arrive applies the service on its new host and restores its data before
@@ -164,7 +260,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 		}
 		ms[0].Resolved.HoldMain = withData
 		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-			if err := planOrApply(ctx, cfg, sess, ms, out, dryRun); err != nil || !withData {
+			if err := planOrApply(ctx, cfg, s, sess, ms, out, dryRun); err != nil || !withData {
 				return err
 			}
 			if dryRun {
@@ -182,7 +278,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 }
 
 // planOrApply plans the bundles when dryRun, and applies them otherwise.
-func planOrApply(ctx context.Context, cfg *config, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer, dryRun bool) error {
+func planOrApply(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer, dryRun bool) error {
 	if dryRun {
 		reps, err := sess.Plan(ctx, ms)
 		printReports(out, ms, reps)
@@ -194,7 +290,7 @@ func planOrApply(ctx context.Context, cfg *config, sess *deploy.Session, ms []*d
 	}
 	reps, err := sess.Apply(ctx, ms, obs)
 	printReports(out, ms, reps)
-	return errors.Join(err, savePublicKeys(cfg.Spec, out, reps))
+	return errors.Join(err, savePublicKeys(cfg.Spec, s, out, reps))
 }
 
 // checkNotElsewhere fails if a service never applied on host is applied on

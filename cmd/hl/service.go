@@ -231,7 +231,7 @@ the last two on every apply.`,
 					if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {
 						return err
 					}
-					if err := planOrApply(ctx, cfg, sess, ms, out, false); err != nil {
+					if err := planOrApply(ctx, cfg, s, sess, ms, out, false); err != nil {
 						return err
 					}
 					r := wire.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, snapshot)}
