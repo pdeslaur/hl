@@ -24,6 +24,7 @@ import (
 
 func removeCmd(cfg *config) *cobra.Command {
 	var dryRun, purge bool
+	var from []string
 	cmd := &cobra.Command{
 		Use:   "remove <service>",
 		Short: "Stop a service and remove what hl installed for it, except where the spec places it",
@@ -35,7 +36,10 @@ host.
 The service's units are stopped and disabled, and its files deleted. Its
 user, home and volumes stay unless --purge, which deletes the user hl
 created for the service, with its home: its podman volumes and images go
-too. Backups and NAS-backed paths stay.`,
+too. Backups and NAS-backed paths stay.
+
+hl asks each host that can run services whether it has the service, unless
+--from names the hosts to remove it from.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -44,7 +48,7 @@ too. Backups and NAS-backed paths stay.`,
 				return err
 			}
 			name := args[0]
-			hosts, err := removalHosts(s, name)
+			hosts, err := candidateHosts(s, name, from)
 			if err != nil {
 				return err
 			}
@@ -96,6 +100,7 @@ too. Backups and NAS-backed paths stay.`,
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what removing would change, without changing anything")
 	cmd.Flags().BoolVar(&purge, "purge", false, "also delete the service's user, home and volumes")
+	cmd.Flags().StringSliceVar(&from, "from", nil, "the hosts to remove it from, sparing asking the others")
 	return cmd
 }
 
@@ -133,6 +138,36 @@ func removalHosts(s *spec.Spec, name string) ([]string, error) {
 		}
 	}
 	return hosts, nil
+}
+
+// candidateHosts returns the hosts asked whether they run the service, to
+// move or remove it: from alone when given, else removalHosts' whose
+// platform runs systemd, which services need: a JetKVM never runs one. A
+// host the spec gives no services is asked too: the service may have been
+// its last.
+func candidateHosts(s *spec.Spec, name string, from []string) ([]string, error) {
+	hosts, err := removalHosts(s, name)
+	if err != nil {
+		return nil, err
+	}
+	if len(from) > 0 {
+		for _, h := range from {
+			if _, ok := s.Hosts[h]; !ok {
+				return nil, fmt.Errorf("--from: no host %q (hosts: %v)", h, s.HostNames())
+			}
+			if !slices.Contains(hosts, h) {
+				return nil, fmt.Errorf("--from %s is the host the spec places %s on", h, name)
+			}
+		}
+		return from, nil
+	}
+	var candidates []string
+	for _, h := range hosts {
+		if s.Hosts[h].Platform.Init == bundle.Systemd {
+			candidates = append(candidates, h)
+		}
+	}
+	return candidates, nil
 }
 
 func backupCmd(cfg *config) *cobra.Command {
