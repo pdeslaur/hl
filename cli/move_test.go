@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -63,7 +63,7 @@ func TestCandidateHosts(t *testing.T) {
 }
 
 func TestMoveFollowUps(t *testing.T) {
-	s, err := spec.Load(context.Background(), filepath.Join("..", "..", "examples", "05-edge"), t.TempDir())
+	s, err := spec.Load(context.Background(), filepath.Join("..", "examples", "05-edge"), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestMoveFollowUps(t *testing.T) {
 }
 
 func TestHostsHolding(t *testing.T) {
-	dir := filepath.Join("..", "..", "examples", "05-edge")
+	dir := filepath.Join("..", "examples", "05-edge")
 	s, err := spec.Load(context.Background(), dir, t.TempDir())
 	if err != nil {
 		t.Fatal(err)

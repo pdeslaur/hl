@@ -9,6 +9,8 @@
 package hl
 
 import (
+	"list"
+
 	wg "github.com/pdeslaur/hl/modules/edge/wireguard"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mtls"
@@ -21,6 +23,12 @@ import (
 // services, each placed on a host, with hl's fleet-wide checks. Any other
 // top-level field of a spec is hidden: hl rejects the rest.
 #Lab: {
+	// Third-party service extensions may be embedded into every service by
+	// unifying #Extensions in a spec (e.g. hl.#Lab & {#Extensions: hangar.#Extensions}).
+	#Extensions: {}
+	// Extra facet field names added by #Extensions that emit schema.#Exports.
+	#ExtraFacetFields: *[] | [...string]
+
 	mtls.#LabWiring
 	wg.#LabWiring
 
@@ -50,7 +58,11 @@ import (
 	// Its https.auth signs users in with the lab's sso issuer, unless it
 	// names its own, and authenticates its client with a SPIFFE ID only with
 	// an issuer accepting it.
-	services: [Name=string]: S=(#Service & {
+	#ServiceDef: {
+		#Service
+		#Extensions
+	}
+	services: [Name=string]: S=(#ServiceDef & {
 		name:     Name
 		sidecars: _sidecars
 		if S.network != _|_ {net: _networks[S.network]}
@@ -190,8 +202,9 @@ import (
 	// What each service's facets and extensions, or their implementations,
 	// export (schema.#Exports), found without naming any. Only their fields:
 	// the SPIRE server's core fields hold its entries, which read these.
+	_allFacetFields: list.Concat([#FacetFields, #ExtraFacetFields])
 	_serviceExports: {for n, s in services {(n): [
-		for f in #FacetFields if s[f] != _|_ {*s[f].#exports | {}},
-		for f in #FacetFields if s[f] != _|_ for _, i in *(s[f] & {}) | {} {*i.#exports | {}},
+		for f in _allFacetFields if s[f] != _|_ {*s[f].#exports | {}},
+		for f in _allFacetFields if s[f] != _|_ for _, i in *(s[f] & {}) | {} {*i.#exports | {}},
 	]}}
 }
