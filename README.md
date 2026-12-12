@@ -132,3 +132,7 @@ See [docs/operations.md](docs/operations.md) for environment variables (`HL_SPEC
 - [**Operations & CLI**](docs/operations.md) — Environment variables, full CLI flags, SSH & OCI Bastions, restore/move procedures, and testing.
 - [**Writing a Module**](modules/README.md) — Authoring host modules, service facets, extensions, capabilities, and CUE exports.
 - [**Example Design Decisions**](examples/DECISIONS.md) — Rationale behind the progressive example labs.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
