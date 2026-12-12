@@ -23,13 +23,11 @@ unit: systemd media-netns-bind.service onChange=start enable=true ignoreFailure=
 unit: systemd(media) media-pod.service onChange=restart main=true
 unit: systemd(media) podman-auto-update.timer onChange=restart enable=true
 unit: systemd(media) media-app.service onChange=restart partOf=media-pod.service
-unit: systemd(media) media-relay.service onChange=restart partOf=media-pod.service
 unit: systemd(media) media-vpn.service onChange=restart partOf=media-pod.service
 unit: systemd(media) media-proxy.service onChange=restart partOf=media-pod.service
 unit: systemd(media) media-mtls-exitnode.service onChange=restart partOf=media-pod.service
 unit: systemd(media) media-mtls-library.service onChange=restart partOf=media-pod.service
 unit: systemd(media) media-mtls-site.service onChange=restart partOf=media-pod.service
-unit: systemd(media) media-smtp.service onChange=restart partOf=media-pod.service
 unit: systemd media-wireguard.service onChange=restart enable=true
 unit: systemd media-backup.timer onChange=start enable=true
 publicKey: wireguard/media.pub kind=wireguard path=/etc/wireguard/media.key
@@ -411,19 +409,12 @@ EnvironmentFile=/etc/restic-media.env
 Environment="XDG_CACHE_HOME=/tmp/media" "XDG_RUNTIME_DIR=/run/user/2002"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore media-config
-ExecStartPre=podman volume create --ignore media-relay
 ExecStartPre=podman volume create --ignore media-caddy
 # One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
 ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-config \
   --retry-lock 1h \
   --tag media \
   --target /home/media/.local/share/containers/storage/volumes/media-config \
-  --exclude-xattr security.selinux \
-  --delete
-ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-relay \
-  --retry-lock 1h \
-  --tag media \
-  --target /home/media/.local/share/containers/storage/volumes/media-relay \
   --exclude-xattr security.selinux \
   --delete
 ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-caddy \
@@ -475,13 +466,6 @@ VolumeName=media-inter
 [Install]
 WantedBy=default.target
 
--- /home/media/.config/containers/systemd/media-relay.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
-[Volume]
-VolumeName=media-relay
-
-[Install]
-WantedBy=default.target
-
 -- /home/media/.config/containers/systemd/media-vpn.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
 [Volume]
 VolumeName=media-vpn
@@ -518,35 +502,6 @@ Volume=media-inter.volume:/inter:z
 Volume=/home/media/.config/settings.json:/config/settings.json:z
 Volume=/home/media/.config/init:/custom-cont-init.d:ro,z
 ShmSize=256m
-
-[Service]
-Restart=always
-RestartSec=5s
-
-[Install]
-WantedBy=default.target
-
--- /home/media/.config/containers/systemd/media-relay.container (0644 media:media unit=media-relay.service reloads=systemd(media)) --
-[Container]
-Image=ghcr.io/pdeslaur/matrix-relay:latest
-AutoUpdate=registry
-ContainerName=media-relay
-DropCapability=ALL
-Environment=TZ=UTC
-Environment=HOMESERVER_URL=https://matrix.example.com
-Environment=INBOUND_URL=http://127.0.0.1:8000/matrix
-Environment=STS_AUDIENCE=site-sts
-Environment=ALLOWED_USERS=@admin:example.com
-Environment=STS_URL=http://site:9000/
-Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
-Group=10001
-NoNewPrivileges=true
-Notify=true
-Pod=media.pod
-Pull=newer
-User=10001
-Volume=media-relay.volume:/var/lib/matrix-relay:z
-Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always
@@ -671,30 +626,6 @@ ContainerName=media-mtls-site
 DropCapability=ALL
 Environment=TZ=UTC
 Exec=client --listen 127.0.0.1:9000 --target site.example.com:9444 --verify-uri spiffe://example.com/svc/site --use-workload-api-addr unix:///run/spire/agent/public/api.sock
-Group=10001
-NoNewPrivileges=true
-Pod=media.pod
-Pull=newer
-User=10001
-Volume=/run/spire/agent/public:/run/spire/agent/public:ro
-
-[Service]
-Restart=always
-RestartSec=5s
-
-[Install]
-WantedBy=default.target
-
--- /home/media/.config/containers/systemd/media-smtp.container (0644 media:media unit=media-smtp.service reloads=systemd(media)) --
-[Container]
-Image=ghcr.io/pdeslaur/smtp-relay:latest
-AutoUpdate=registry
-ContainerName=media-smtp
-DropCapability=ALL
-Environment=TZ=UTC
-Environment=BROKER_URL=https://cloudflare-sts.example.com
-Environment=PROFILE=spiffe://example.com/svc/media:email
-Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
 Group=10001
 NoNewPrivileges=true
 Pod=media.pod
