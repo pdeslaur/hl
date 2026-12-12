@@ -10,6 +10,9 @@ import (
 	"embed"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
+
+	"github.com/pdeslaur/hl"
 )
 
 //go:generate env CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-arm ../../cmd/hl-agent
@@ -27,7 +30,18 @@ type Binary struct {
 
 // For returns the agent built for GOARCH arch on linux.
 func For(arch string) (Binary, error) {
-	data, err := bins.ReadFile("bin/hl-agent-linux-" + arch)
+	name := "hl-agent-linux-" + arch
+	var data []byte
+	var err error
+	if custom := hl.AgentBins(); custom != nil {
+		data, err = fs.ReadFile(custom, "bin/"+name)
+		if err != nil {
+			data, err = fs.ReadFile(custom, name)
+		}
+	}
+	if len(data) == 0 {
+		data, err = bins.ReadFile("bin/" + name)
+	}
 	if err != nil {
 		return Binary{}, fmt.Errorf("no hl-agent for linux/%s in this hl build: run `go generate ./internal/agentbin` and reinstall hl", arch)
 	}
