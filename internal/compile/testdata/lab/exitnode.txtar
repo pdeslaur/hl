@@ -239,6 +239,7 @@ Pod=exitnode.pod
 Pull=newer
 Sysctl=net.ipv4.ip_forward=1
 Sysctl=net.ipv6.conf.all.forwarding=1
+Sysctl="net.ipv4.ping_group_range=0 2147483647"
 Volume=exitnode-state.volume:/var/lib/node:z
 Volume=/run/user/2003/svids/node.jwt:/run/node/id-token:ro
 
