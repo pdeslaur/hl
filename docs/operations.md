@@ -1,0 +1,154 @@
+# Operations & CLI Reference
+
+This document covers building `hl`, configuring its environment, day-to-day CLI commands, SSH bastions, restoring and moving services, and running the test suite.
+
+## Building & installing
+
+`hl` embeds `hl-agent` built for `linux/arm64`, `linux/amd64`, and `linux/arm/v7`, so generate the embedded binaries before installing:
+
+```bash
+go generate ./internal/agentbin && go install ./cmd/hl
+```
+
+`hl` uses the 1Password Go SDK through the desktop app, which requires cgo: build it natively rather than cross-compiling.
+
+## Environment variables
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `HL_SPEC` | `.` | Path to the spec directory (relative to working directory or absolute). |
+| `HL_CACHE` | User cache dir + `/hl` | Downloaded artifacts and extracted embedded CUE module packages. |
+| `OP_ACCOUNT` | | 1Password account UUID (`account_uuid` in `op account list --format=json`) or sidebar name. |
+| *any* | | Referenced by `{env: "NAME"}` secrets for labs exporting secrets from another manager. |
+| `SSH_AUTH_SOCK` | | SSH agent socket when `~/.ssh/config` sets no `IdentityAgent` (or sets `none`). |
+| `NO_COLOR` | | Disables ANSI colors in plans, applies, and console logs when set. |
+
+## CLI reference
+
+```
+hl check                     load and validate the spec, render every host, no network
+hl plan    [service...]      render services, dry-run on their hosts, print the diff; all by default
+hl apply   <service...>      render and apply services; never touches the host layer
+hl status  [service...]      units hl applied to services that aren't active; -a for all
+hl logs    <svc>             its journal, units and containers; -f follows, -c one container, --since, -n
+hl exec    <svc> -- <cmd>    run a command in its app container; -c picks another
+hl restart <svc...>          restart the pod; -c restarts specific containers
+hl stop    <svc...>          stop the pod until restart, an apply restarting it, or a reboot
+hl backup  <svc...>          back up its volumes now, with the pod stopped
+hl restore <svc> [snapshot]  apply it, then replace its volumes with a backup snapshot
+hl move    <svc>             move it, with its data, to the host the spec now places it on
+hl remove  <svc>             stop it and delete its files wherever the spec doesn't place it; --from names hosts
+
+hl host plan   [host...]     same as plan, for hosts' own layers
+hl host add    <host>        first apply of a host's layer
+hl host apply  <host...>     apply hosts' layers again
+hl host status [host...]     a host's layer and every service on it; -a for all
+hl host devid  <host>        make the key its SPIRE agent attests with (TPM or disk); writes cert under spec
+hl host ssh-proxy <host>     connect stdin/stdout to the host's SSH port (for ssh ProxyCommand)
+```
+
+### Design notes
+
+- **Services vs. hosts.** Top-level commands target services; host-layer operations live under `hl host`. Because host and service names are disjoint, passing a host name to a service command returns an error pointing to the `hl host` equivalent. Keeping host layers separate ensures `hl apply <svc>` can never trigger host-level changes like `netplan apply`.
+- **Deliberate bootstrapping.** `hl host add` refuses hosts whose layer was already applied, and `hl host apply` refuses hosts never applied before.
+- **Device identity (`hl host devid`).** Writes `<host>.pem`, `.pub`, and `.priv` under `identity.devidDir` (`spire/devid` by default, override with `--dir`), or `<host>.next.*` with `--next` for zero-downtime key rotation. Refuses to overwrite an existing key without `--replace`. On `x509pop` hosts (no TPM), generates an ECDSA P-256 key on disk at `/etc/spire-agent/x509pop/<fingerprint>.key` and writes `<host>.pem` locally.
+- **Cleanup (`hl remove`).** Plans and applies an empty bundle on every host where the service is no longer placed (or those named with `--from`). Pass `--purge` to also delete the service's Linux user, home directory, and volumes; `--dry-run` previews without changing anything.
+- **Inspection & control.** `logs` runs `journalctl _UID=<uid>` over SSH. `exec` runs `podman exec` through `systemd-run --user -M <svc>@` (non-interactive commands, not TTY shells). `restart -c` restarts individual container units directly.
+
+### SSH & logging
+
+`hl` connects using `golang.org/x/crypto/ssh`, honoring `IdentityAgent` and `User` from `~/.ssh/config` (falling back to `SSH_AUTH_SOCK` and the local user) and verifying host keys against `~/.ssh/known_hosts`. Before a FIDO/security key (`sk-*`) signs, `hl` prompts you to touch the key for that host (with an inline status indicator on terminals).
+
+Logs use `log/slog` via `clog` with aligned host columns and colorized levels (disabled when `NO_COLOR` is set or output is not a terminal).
+
+## Bastions
+
+Hosts without a public SSH endpoint set `ssh.bastion` to a registered provider in `bastions/<provider>/`, and `ssh.host` to the private address the bastion reaches. `transport.Dial` establishes SSH over the connection returned by:
+
+```go
+type Bastion interface {
+	Dial(ctx context.Context, addr string, auth SSH) (net.Conn, error)
+}
+```
+
+Both the bastion host key and the target host key are verified against `~/.ssh/known_hosts`.
+
+### OCI Bastion (`oci`)
+
+Configured with `oci.#Bastion & {id, region}` (and optional `profile`, defaulting to `DEFAULT` in `~/.oci/config`, using `oci session authenticate` session tokens—no API key required):
+
+- Reuses an active port-forwarding session named `hl` to port 22 with at least 30 minutes remaining, or creates a new 3-hour session and waits for it to become active.
+- Generates an ephemeral in-memory ed25519 key added to the SSH agent for the session's lifetime (since OCI Bastion does not accept FIDO security keys), while the target host still authenticates using your agent's keys.
+
+Use `hl host ssh-proxy <host>` as an SSH `ProxyCommand` for interactive `ssh` sessions:
+
+```sshconfig
+Host 10.20.0.10
+  ProxyCommand hl host ssh-proxy relay
+```
+
+If `~/.ssh/config` sets `IdentityAgent none`, pass `SSH_AUTH_SOCK` explicitly:
+
+```sshconfig
+ProxyCommand env SSH_AUTH_SOCK=$HOME/.ssh/agent.sock hl host ssh-proxy relay
+```
+
+## Restoring and moving services
+
+### Restore
+
+`hl restore <svc> [snapshot]` restores a service's backed-up volumes from `latest` (default) or a specific snapshot ID.
+
+1. Applies the service bundle so its units and volume definitions match the spec.
+2. Runs `hl-agent run-stopped` with `<svc>-restore@<snapshot>.service`, which creates missing podman volumes and restores each inside `podman unshare` with `--delete` (preserving subuid mapping and removing stale files like SQLite `-wal` files).
+3. Restarts the pod on success; if restore fails, the pod remains stopped so half-restored state isn't booted.
+
+Not restored: `backup.exclude` volumes, `~/.config` (rewritten by `hl apply`), secrets (resolved from 1Password / env / key broker), and shared NAS mounts.
+
+### Move
+
+To move a service from one host to another:
+
+1. Update `host` for the service in your CUE spec.
+2. If the destination host needs new host-layer prerequisites (such as a VLAN or NAS mount shown by `hl host plan`), run `hl host apply <new-host>`.
+3. Run `hl move <svc>` (optionally `--from <old-host>` or `--dry-run`).
+
+`hl move` executes in three steps:
+
+1. **Old host**: stops the pod and runs `<svc>-backup.service` (`KeepStopped`) so databases flush cleanly with no writes after the snapshot.
+2. **Old host**: applies an empty bundle (like `hl remove`), deleting the macvlan before the same UID-derived MAC appears on the new host. The user and local volumes stay on disk until you run `hl remove --purge <svc>`.
+3. **New host**: applies the service with `HoldMain`, runs `<svc>-restore@latest.service`, and starts the pod once restored.
+
+Because MAC addresses derive from UID and Caddy's volume is restored, the service keeps its DHCP reservation, IP, DNS records, and TLS certificates. After moving, `hl move` reports any follow-up applies needed (such as re-applying `spire-server` to update SPIFFE parent entries, or re-applying a WireGuard forwarder if the new host generated a new key).
+
+- **Disaster recovery (`--old-host-gone`)**: skips steps 1–2 when the old host is dead and restores the latest backup snapshot (at most ~6 hours old) onto the new host. Clean up the old host with `hl remove` if it returns.
+- **Unbacked volumes (`--discard-data`)**: moving a service with named volumes and no backup is refused by default unless `--discard-data` is passed.
+- **Safety guard**: `hl apply` and `hl restore` refuse to deploy a service onto a new host if it is still applied on another host, pointing you to `hl move`.
+
+## Testing
+
+The entire test suite runs locally with no remote hosts or 1Password access:
+
+```bash
+go test ./...
+```
+
+What it covers:
+
+- **Spec (`internal/spec`)**: loads `testdata/lab/` and verifies negative fixtures in `internal/spec/testdata/` fail validation (services on initd hosts, duplicate UIDs, colliding host/service names, one-sided mTLS edges, host port conflicts, unknown fields).
+- **Modules & Bastions (`modules/standard`, `bastions`)**: verifies 1:1 Go struct ↔ CUE schema parity in both directions, facet registration, SPIFFE export/needs consistency, and service reference validation.
+- **Compiler (`internal/compile`)**: compares `testdata/lab/` against compact `.txtar` golden snapshots in `internal/compile/testdata/lab/` (one per host and service, with secrets as placeholders and verbatim static assets referenced by path) and compiles the example labs in `examples/`. Update snapshots with:
+  ```bash
+  go test ./internal/compile -update
+  ```
+- **Agent (`internal/agent`)**: tests reconciliation against temporary directories with mock init scripts (initial apply, idempotency, dry-run, adoption, drift/restore, scoped removals, corrupt blobs, locking).
+- **End-to-end (`internal/deploy`)**: builds a real `hl-agent` into a temp directory and drives it over a local transport with a fake 1Password provider and local artifact server.
+- **DevID (`internal/devid`)**: tests TPM DevID creation and certificate signing against `go-tpm-tools`'s TPM simulator (requires cgo).
+
+### Static analysis
+
+```bash
+go vet ./...
+go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@latest ./...
+```
