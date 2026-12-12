@@ -9,7 +9,12 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/network"
 )
+
+func init() {
+	network.Register("networkmanager", func(vs []modules.VLAN) modules.Module { return &NetworkManager{VLANs: vs} })
+}
 
 //go:embed *.tmpl
 var files embed.FS

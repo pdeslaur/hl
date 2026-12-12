@@ -18,7 +18,7 @@ func init() {
 	modules.Register("certs.lego", func() any { return new(Lego) })
 }
 
-//go:embed *.tmpl isrg-roots.pem
+//go:embed templates/*.tmpl isrg-roots.pem
 var files embed.FS
 
 var tmpl = modules.Templates(files)

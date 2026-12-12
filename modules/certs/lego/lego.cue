@@ -1,6 +1,9 @@
 package lego
 
-import "github.com/pdeslaur/hl/schema"
+import (
+	"github.com/pdeslaur/hl/modules/certs"
+	"github.com/pdeslaur/hl/schema"
+)
 
 // #Lego obtains a certificate from Let's Encrypt with a DNS-01 challenge
 // solved through dns, and renews it daily, from a BusyBox init script or a
@@ -22,10 +25,23 @@ import "github.com/pdeslaur/hl/schema"
 	// hl check refuses cloudflareSTS, which lego can't act through yet,
 	// propagationTimeout, and generic.options: lego configures a provider
 	// by its environment alone.
-	dns: schema.#ACMEDNS
+	dns: certs.#ACMEDNS
 
 	// The lego release for the host's architecture.
 	release: schema.#Artifact
 	// Script lego runs after issuing a certificate.
 	deployHook?: =~"^/"
+}
+
+// #Instances lists the hosts' lego instances, for a lab building what they
+// reach from them, such as a DNS-01 proxy's accounts, each limited to its
+// instance's domains: (lego.#Instances & {"hosts": hosts}).out.
+#Instances: {
+	hosts: [string]: {modules: [string]: {...}, ...}
+	out: [for h, host in hosts for n, m in host.modules if m.module == "certs.lego" {
+		host:    h
+		name:    n
+		domains: m.domains
+		dns:     m.dns
+	}]
 }

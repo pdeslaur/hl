@@ -11,14 +11,14 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 )
 
 func init() {
 	modules.Register("logs.journal", func() any { return new(Upload) })
 }
 
-//go:embed *.tmpl
+//go:embed templates/*.tmpl
 var files embed.FS
 
 var tmpl = modules.Templates(files)
@@ -62,9 +62,20 @@ func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
 		}
 	}
 
+	agent, err := workloadidentity.Host()
+	if err != nil {
+		return err
+	}
 	dropIn := "/etc/systemd/system/" + u.Unit + ".d/hl.conf"
 	b.Dir(bundle.Dir{Path: "/etc/systemd/system/" + u.Unit + ".d", Owner: modules.RootOwner, Mode: 0o755})
-	data := map[string]string{"Agent": spire.Bin, "Socket": spire.Socket, "URL": u.URL, "Unit": u.Unit, "Dir": svidDir, "RuntimeDirectory": path.Base(svidDir)}
+	data := map[string]string{
+		"AgentUnit":        agent.Unit(),
+		"FetchX509":        agent.FetchX509(svidDir),
+		"URL":              u.URL,
+		"Unit":             u.Unit,
+		"Dir":              svidDir,
+		"RuntimeDirectory": path.Base(svidDir),
+	}
 	if err := b.Template(bundle.File{Path: dropIn, Owner: modules.RootOwner, Mode: 0o644, Unit: u.Unit, Reloads: &system},
 		tmpl, "upload.conf.tmpl", data); err != nil {
 		return err

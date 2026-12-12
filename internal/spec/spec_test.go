@@ -143,14 +143,29 @@ func TestLoadDevIDs(t *testing.T) {
 		return string(b)
 	}
 
-	a := s.Hosts["a"].Identity
+	type hostIdentity struct {
+		DevID *struct {
+			Certificate string `json:"certificate"`
+			Public      []byte `json:"public"`
+			Private     []byte `json:"private"`
+		} `json:"devid"`
+		Next *struct {
+			Certificate string `json:"certificate"`
+		} `json:"next"`
+	}
+	var a, b hostIdentity
+	if err := json.Unmarshal(s.Hosts["a"].Identity, &a); err != nil {
+		t.Fatal(err)
+	}
 	if a.DevID == nil || a.DevID.Certificate != read("a.pem") || string(a.DevID.Public) != read("a.pub") || string(a.DevID.Private) != read("a.priv") {
 		t.Errorf("a's DevID = %+v, want the one in certs/a.*", a.DevID)
 	}
 	if a.Next == nil || a.Next.Certificate != read("a.next.pem") {
 		t.Errorf("a's next DevID = %+v, want certs/a.next.pem", a.Next)
 	}
-	b := s.Hosts["b"].Identity
+	if err := json.Unmarshal(s.Hosts["b"].Identity, &b); err != nil {
+		t.Fatal(err)
+	}
 	if b.DevID == nil || b.DevID.Certificate == read("b.pem") || string(b.DevID.Public) != "p" {
 		t.Errorf("b's DevID = %+v, want the spec's over certs/b.*", b.DevID)
 	}

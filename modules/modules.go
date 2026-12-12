@@ -185,9 +185,14 @@ func (b *Builder) Release() {
 // host itself rather than for a service's user.
 const RootOwner = "root:root"
 
-// Templates parses the *.tmpl files of fsys. Executing one fails on a
-// missing key.
+// Templates parses the *.tmpl files of fsys, at its root or in a templates
+// subdirectory. Executing one fails on a missing key.
 func Templates(fsys fs.FS) *template.Template {
+	if sub, err := fs.Sub(fsys, "templates"); err == nil {
+		if matches, _ := fs.Glob(sub, "*.tmpl"); len(matches) > 0 {
+			return template.Must(template.New("").Option("missingkey=error").ParseFS(sub, "*.tmpl"))
+		}
+	}
 	return template.Must(template.New("").Option("missingkey=error").ParseFS(fsys, "*.tmpl"))
 }
 

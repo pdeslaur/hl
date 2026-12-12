@@ -7,6 +7,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
@@ -20,9 +21,11 @@ func extend(t *testing.T, s modules.Service, p *pod.Pod) error {
 
 func service() modules.Service {
 	return modules.Service{
-		Name: "svc", Spiffe: true,
-		CloudflareSTS: &modules.CloudflareSTS{URL: "https://sts.example", SPIFFEID: "spiffe://td/svc/svc"},
-		Facets:        []modules.Facet{&workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}}},
+		Name: "svc",
+		Facets: []modules.Facet{
+			&cloudflarests.CloudflareSTS{URL: "https://sts.example"},
+			&workloadidentity.WorkloadIdentity{Impl: &spire.Identity{Lab: &spire.Lab{TrustDomain: "td"}}},
+		},
 	}
 }
 
@@ -47,11 +50,21 @@ func TestExtendRefuses(t *testing.T) {
 		want string
 	}{{
 		name: "without cloudflareSTS",
-		edit: func(s *modules.Service, _ *pod.Pod) { s.CloudflareSTS = nil },
+		edit: func(s *modules.Service, _ *pod.Pod) {
+			s.Facets = slices.DeleteFunc(s.Facets, func(f modules.Facet) bool {
+				_, ok := f.(*cloudflarests.CloudflareSTS)
+				return ok
+			})
+		},
 		want: "sets no cloudflareSTS",
 	}, {
 		name: "without workloadidentity",
-		edit: func(s *modules.Service, _ *pod.Pod) { s.Spiffe = false },
+		edit: func(s *modules.Service, _ *pod.Pod) {
+			s.Facets = slices.DeleteFunc(s.Facets, func(f modules.Facet) bool {
+				_, ok := f.(*workloadidentity.WorkloadIdentity)
+				return ok
+			})
+		},
 		want: "sets no workloadidentity",
 	}, {
 		name: "a container named smtp",

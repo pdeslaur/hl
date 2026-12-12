@@ -10,6 +10,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/modules/credentials"
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/edge/cloudflared"
@@ -74,7 +75,7 @@ func derive(s *Service, name string, secret PodmanSecret) {
 // s.
 func cloudflareSTS(s *Service) {
 	identity(s)
-	s.CloudflareSTS = &CloudflareSTS{URL: "https://cloudflare-sts.example"}
+	s.Facets = append(s.Facets, &cloudflarests.CloudflareSTS{URL: "https://cloudflare-sts.example"})
 }
 
 func TestReferencesAreChecked(t *testing.T) {
@@ -137,7 +138,10 @@ func TestReferencesAreChecked(t *testing.T) {
 	}, {
 		name: "https without cloudflareSTS",
 		edit: func(s *Service) {
-			s.CloudflareSTS = nil
+			s.Facets = slices.DeleteFunc(s.Facets, func(f modules.Facet) bool {
+				_, ok := f.(*cloudflarests.CloudflareSTS)
+				return ok
+			})
 			s.Facets = append(s.Facets, &https.HTTPS{Impl: &caddy.Caddy{ACME: stsACME}, Port: 80, Domains: []string{"svc.example"}})
 		},
 		want: "sets no cloudflareSTS, which its https",

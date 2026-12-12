@@ -17,8 +17,6 @@ import (
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/wire"
-	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/backup"
 )
 
 func moveCmd(cfg *config) *cobra.Command {
@@ -79,7 +77,7 @@ a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 				return fmt.Errorf("no backup holds %s's volumes %v, which moving would leave behind on the old host: back them up, or move it without them with --discard-data", name, unbacked)
 			}
 			// A service whose volumes backups don't hold has no data to move.
-			withData := slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) })
+			withData := compile.HasBackupData(b)
 			d := deployer(cfg)
 			if !oldHostGone {
 				var fromHosts []string
@@ -191,7 +189,7 @@ func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, o
 			if dryRun {
 				fmt.Fprintf(out, "%s on %s: would stop and back up\n", name, h)
 			} else {
-				r := wire.StoppedRun{Scope: name, Unit: backup.BackupUnit(name), KeepStopped: true}
+				r := wire.StoppedRun{Scope: name, Unit: compile.BackupUnit(name), KeepStopped: true}
 				if err := sess.RunStopped(ctx, r); err != nil {
 					return err
 				}
@@ -210,18 +208,17 @@ func leave(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, o
 // server, whose entries for a service with a SPIFFE ID name its host's
 // agent, so the new host's agent has none for it until then.
 func moveFollowUps(s *spec.Spec, name string) ([]string, error) {
-	if s.Identity == nil || s.Identity.Server.Service == "" || s.Identity.Server.Service == name {
+	server := s.IdentityServer()
+	if server == "" || server == name {
 		return nil, nil
 	}
-	m, err := modules.Decode(s.Services[name])
+	spiffe, err := compile.UsesSPIFFE(s, name)
 	if err != nil {
-		return nil, fmt.Errorf("service %s: %w", name, err)
+		return nil, err
 	}
-	r, ok := m.(modules.Requester)
-	if !ok || !r.Needs().SPIFFE {
+	if !spiffe {
 		return nil, nil
 	}
-	server := s.Identity.Server.Service
 	return []string{fmt.Sprintf("%s's SPIFFE entries name its old host's agent until the server's are applied: hl apply %s", name, server)}, nil
 }
 
@@ -243,7 +240,7 @@ func arrive(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, 
 				fmt.Fprintf(out, "%s on %s: would restore latest and start\n", name, h)
 				return nil
 			}
-			r := wire.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, "latest")}
+			r := wire.StoppedRun{Scope: name, Unit: compile.RestoreUnit(name, "latest")}
 			if err := sess.RunStopped(ctx, r); err != nil {
 				return err
 			}

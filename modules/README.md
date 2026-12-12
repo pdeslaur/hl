@@ -28,9 +28,10 @@ A module's package holds:
 - `<name>.go`: the options struct and its methods.
 - `<name>.cue`: the options' CUE definition, in a CUE package with the same
   name as the Go package.
-- `*.tmpl`: optional templates for the files it writes, embedded with
-  `//go:embed *.tmpl` and parsed with `modules.Templates`. A template that
-  uses a missing key fails.
+- `*.tmpl` (or `templates/*.tmpl` for modules with several): optional
+  templates for the files it writes, embedded with `//go:embed *.tmpl` or
+  `//go:embed templates/*.tmpl` and parsed with `modules.Templates`. A template
+  that uses a missing key fails.
 - `<name>_test.go`: its tests.
 
 A concept's directory, `modules/<concept>`, holds the concept's own package:
@@ -115,20 +116,17 @@ Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error
 ```
 
 - `s` is what the facet knows about its service: its name, UID, host, owner,
-  home and `~/.config`, its pod unit, its network namespace, whether it has a
-  SPIFFE ID (a workloadidentity), its cloudflare-sts broker, and its other facets.
-  Its methods hold the service's conventions, so a facet doesn't repeat
-  them: `s.PodmanSecret` and `s.ConfigFile` name a secret and a file the
-  pod restarts on, `s.RequireNamespace` refuses a service without a
-  namespace of its own, which only a macvlan network gives it, and
-  `s.Broker` refuses one without cloudflare-sts or a SPIFFE ID. A sidecar
+  home and `~/.config`, its pod unit, its network namespace, and its other
+  facets. Its methods hold the service's conventions, so a facet doesn't
+  repeat them: `s.PodmanSecret` and `s.ConfigFile` name a secret and a file
+  the pod restarts on, and `s.RequireNamespace` refuses a service without a
+  namespace of its own, which only a macvlan network gives it. A sidecar
   mounts a named volume by `pod.VolumeUnit`. A sidecar proving the
   service's SPIFFE ID reaches the Workload API through
   `workloadidentity.Of(s.Facets)`, never through its implementation:
   `WorkloadAPI()` gives the volume to mount and the address
-  (`Endpoint.Env()` for SPIFFE's libraries), `JWTSVID` the command writing
-  a JWT-SVID, and `workloadidentity.BrokerSidecar` a sidecar acting through
-  cloudflare-sts.
+  (`Endpoint.Env()` for SPIFFE's libraries) and `JWTSVID` the command writing
+  a JWT-SVID; a sidecar acting through cloudflare-sts uses `cloudflarests.For`.
 - `p` is the service's pod. `p.Add` adds a container (`*pod.Container`, the
   quadlet keys hl sets), `p.Volume` adds a named volume, and `p.Container`
   finds a container by name. hl renders the pod into quadlet units after
@@ -227,8 +225,9 @@ its key.
 An extension adds a field of its own to services, for a feature with a
 single way of doing it, such as a sidecar from elsewhere. It has no
 concept or implementation key: the field holds its options, image
-included. `modules/smtp`, `modules/matrix`, `modules/oidc`, `modules/credentials`
-and `modules/apparmor` are extensions, written the way a module from another Go module would be.
+included. `modules/smtp`, `modules/matrix`, `modules/oidc`, `modules/credentials`,
+`modules/cloudflarests` and `modules/apparmor` are extensions, written the way
+a module from another Go module would be.
 
 - Its package's CUE defines `#Extension`, which `facets.cue` embeds in
   `#Service`. It holds the field, optional, and may add to the service's
@@ -388,8 +387,9 @@ its finished pod no backup holds. `hl check` and `hl plan` print them.
 - Unit-test `Render` or `Extend` with `modules.NewBuilder` over an empty
   bundle, then check what it added.
 - The golden tests in `internal/compile` compile the test lab
-  (`testdata/lab`) and the examples, and compare every bundle with the files
-  under `internal/compile/testdata`. When a module's output changes, run
+  (`testdata/lab`) into one `.txtar` snapshot per host and service under
+  `internal/compile/testdata/lab/`, and compile-check every example in
+  `examples/`. When a module's output changes, run
   `go test ./internal/compile -update`, then check that the diff is only
   what you meant.
 - A module exporting SPIFFE IDs checks them against its `Needs` with

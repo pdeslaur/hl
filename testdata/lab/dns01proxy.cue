@@ -4,7 +4,7 @@ import (
 	"list"
 	"strings"
 
-	"github.com/pdeslaur/hl"
+	"github.com/pdeslaur/hl/modules/certs/lego"
 )
 
 // The ACME DNS-01 proxy: one account per host running lego,
@@ -43,7 +43,7 @@ services: dns01proxy: {
 
 // An account per lego reaching it, by its user, limited to its domains.
 _dns01proxyAccounts: {
-	for i in (hl.#LegoInstances & {"hosts": hosts}).out
+	for i in (lego.#Instances & {"hosts": hosts}).out
 	if i.dns.generic.env.HTTPREQ_USERNAME != _|_ {
 		(i.dns.generic.env.HTTPREQ_USERNAME.text): i.domains
 	}

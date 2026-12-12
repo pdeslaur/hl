@@ -1,4 +1,4 @@
-package schema
+package nfs
 
 // #NAS is the lab's NFS server and the shares it exports, by name. A host
 // mounts each share its services use at /mnt/nas/<share>, with the NAS's

@@ -7,6 +7,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/moduletest"
+	_ "github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
 // With SELinux, the server's port is relabeled, so it must be named and

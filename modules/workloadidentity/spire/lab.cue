@@ -1,4 +1,6 @@
-package schema
+package spire
+
+import "github.com/pdeslaur/hl/schema"
 
 // #SPIRE is the lab's identity plane: SPIRE gives workloads their SPIFFE
 // IDs, spiffe://<trustDomain>/svc/<service>, which they prove with SVIDs. hl
@@ -26,7 +28,7 @@ package schema
 	// sets the rest: its host, uid and network, and its backup.
 	server: {
 		service: *"spire-server" | string
-		image:   *"ghcr.io/spiffe/spire-server:\(version)" | #Image
+		image:   *"ghcr.io/spiffe/spire-server:\(version)" | schema.#Image
 		// The port agents attest and fetch SVIDs on.
 		port: *8081 | int & >0 & <65536
 		// The issuer of its JWT-SVIDs, for clouds trusting them through OIDC
@@ -46,8 +48,8 @@ package schema
 			// AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, which its other
 			// containers may list too. Write access to the bucket forges any
 			// identity.
-			accessKeyID:     #Secret
-			secretAccessKey: #Secret
+			accessKeyID:     schema.#Secret
+			secretAccessKey: schema.#Secret
 		}
 	}
 	agent: {

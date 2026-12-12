@@ -1,4 +1,6 @@
-package schema
+package certs
+
+import "github.com/pdeslaur/hl/schema"
 
 // #ACMEDNS answers ACME DNS-01 challenges through one provider, for a
 // service's https proxy and a host's lego alike:
@@ -13,7 +15,7 @@ package schema
 // behind the zone's needs more time.
 #ACMEDNS: {
 	{
-		cloudflare: {token: #Secret}
+		cloudflare: {token: schema.#Secret}
 		cloudflareSTS?: _|_
 		generic?:       _|_
 	} | {
@@ -49,7 +51,7 @@ package schema
 	op?:  _|_
 	env?: _|_
 } | {
-	#Secret
+	schema.#Secret
 	hmac?:   string
 	bcrypt?: true
 	text?:   _|_

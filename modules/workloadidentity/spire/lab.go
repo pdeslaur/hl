@@ -8,7 +8,7 @@ import (
 // KeybrokerPort is the port of the key broker in the server's pod.
 const KeybrokerPort = 8443
 
-// Lab mirrors schema.#SPIRE: the lab's SPIRE server, and what its agents
+// Lab mirrors #SPIRE: the lab's SPIRE server, and what its agents
 // share.
 type Lab struct {
 	TrustDomain string `json:"trustDomain"`

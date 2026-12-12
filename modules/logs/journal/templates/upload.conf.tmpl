@@ -1,5 +1,5 @@
 [Unit]
-After=spire-agent.service
+After={{.AgentUnit}}
 # The server may be unreachable for longer than any burst of restarts.
 StartLimitIntervalSec=0
 
@@ -7,7 +7,7 @@ StartLimitIntervalSec=0
 # The SVID, fetched as this unit, readable by its dynamic user alone.
 RuntimeDirectory={{.RuntimeDirectory}}
 RuntimeDirectoryMode=0700
-ExecStartPre={{.Agent}} api fetch x509 -socketPath {{.Socket}} -write {{.Dir}}
+ExecStartPre={{.FetchX509}}
 ExecStart=
 ExecStart=/usr/lib/systemd/systemd-journal-upload --save-state --url={{.URL}} --key={{.Dir}}/svid.0.key --cert={{.Dir}}/svid.0.pem --trust={{.Dir}}/bundle.0.pem
 Restart=always

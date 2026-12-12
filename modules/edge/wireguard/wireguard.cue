@@ -1,6 +1,7 @@
 package wireguard
 
-import "github.com/pdeslaur/hl/schema"
+// #WireGuardKey is a WireGuard public key: 32 bytes in base64.
+#WireGuardKey: =~"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"
 
 // #WireGuard receives edge.ports, which a forwarder forwards to the
 // service, through WireGuard: a root unit, <name>-wireguard.service, creates
@@ -16,7 +17,7 @@ import "github.com/pdeslaur/hl/schema"
 	// The service's public key, for the forwarder's peer, once its host
 	// generated it: the lab's wireguard.keys, from wireguard/<name>.pub,
 	// which hl writes once the host reports it.
-	publicKey?: schema.#WireGuardKey
+	publicKey?: #WireGuardKey
 	// The service's tunnel addresses.
 	address: {
 		ipv4: string
@@ -24,7 +25,7 @@ import "github.com/pdeslaur/hl/schema"
 	}
 	// The forwarder.
 	peer: {
-		publicKey: schema.#WireGuardKey
+		publicKey: #WireGuardKey
 		// Its public IPv4 and port: a name would be resolved once.
 		endpoint: =~"^[0-9.]+:[0-9]+$"
 	}

@@ -15,8 +15,8 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/certs"
+	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/modules/https"
-	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -69,10 +69,10 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 	if a := c.ACME; a.DNS == nil && a.Internal == nil {
 		return fmt.Errorf("https.caddy.acme sets neither dns nor internal")
 	}
-	var sts *modules.CloudflareSTS
+	var sts *cloudflarests.Broker
 	if d := c.ACME.DNS; d != nil && d.CloudflareSTS != nil {
 		var err error
-		if sts, err = s.Broker(); err != nil {
+		if sts, err = cloudflarests.For(s); err != nil {
 			return err
 		}
 	}
@@ -211,7 +211,7 @@ const defaultCallbackPath = "/auth/callback"
 type caddyHeader struct{ Name, Value string }
 
 // caddyfile adds the Caddy sidecar's Caddyfile.
-func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder, sts *modules.CloudflareSTS) error {
+func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder, sts *cloudflarests.Broker) error {
 	var sp secretParts
 	headers := func(m map[string]modules.Secret) []caddyHeader {
 		var hs []caddyHeader
@@ -300,9 +300,9 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		DropHeaders []string
 	}
 	var limits []limited
-	var callers []mtls.Limited
-	if m, ok := modules.Find[*mtls.MTLS](s.Facets); ok {
-		callers = m.Limited()
+	var callers []https.LimitedListener
+	if l, ok := modules.Find[https.Limiter](s.Facets); ok {
+		callers = l.LimitedListeners()
 	}
 	for _, c := range callers {
 		var allowed []string

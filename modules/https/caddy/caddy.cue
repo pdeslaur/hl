@@ -1,6 +1,9 @@
 package caddy
 
-import "github.com/pdeslaur/hl/schema"
+import (
+	"github.com/pdeslaur/hl/modules/certs"
+	"github.com/pdeslaur/hl/schema"
+)
 
 // #Caddy serves the service over HTTPS through a Caddy sidecar, its
 // certificates as acme says, kept in the sidecar's volume: a service's
@@ -23,7 +26,7 @@ import "github.com/pdeslaur/hl/schema"
 	{
 		// The ACME account's email, for Let's Encrypt's notices.
 		email?:    string
-		dns:       schema.#ACMEDNS
+		dns:       certs.#ACMEDNS
 		internal?: _|_
 	} | {
 		internal: {}

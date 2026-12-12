@@ -1,7 +1,5 @@
 package wireguard
 
-import "github.com/pdeslaur/hl/schema"
-
 // #Forwarder forwards public ports to peers over WireGuard, without
 // terminating them: nftables DNATs each port to its peer's tunnel address,
 // without masquerading, so peers see viewers' own addresses and reply through
@@ -20,7 +18,7 @@ import "github.com/pdeslaur/hl/schema"
 	// lab's wireguard.keys, from wireguard/<host>.pub, which hl writes once
 	// the host reports it. hl.#Lab sets it, its
 	// address and its peers.
-	publicKey?: schema.#WireGuardKey
+	publicKey?: #WireGuardKey
 	// The public IPv4 its peers dial, which hl.#Lab gives them.
 	endpoint?:  =~"^[0-9.]+$"
 	listenPort: *51820 | int & >0 & <65536
@@ -33,7 +31,7 @@ import "github.com/pdeslaur/hl/schema"
 	// its host generates on its first apply, is forwarded to but not in the
 	// tunnel.
 	peers: [string]: {
-		publicKey?: schema.#WireGuardKey
+		publicKey?: #WireGuardKey
 		ipv4:       string
 		ipv6:       string
 	}

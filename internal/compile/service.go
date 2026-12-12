@@ -2,9 +2,12 @@ package compile
 
 import (
 	"fmt"
+	"slices"
 
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/backup"
 )
 
 // Warnings returns the warnings of the services' modules, by service.
@@ -50,4 +53,33 @@ func Unbacked(s *spec.Spec, name string) ([]string, error) {
 		return nil, fmt.Errorf("service %s: %w", name, err)
 	}
 	return volumes, nil
+}
+
+// UsesSPIFFE reports whether the service asks its host for the SPIRE agent.
+func UsesSPIFFE(s *spec.Spec, name string) (bool, error) {
+	m, _, err := service(s, name)
+	if err != nil {
+		return false, err
+	}
+	r, ok := m.(modules.Requester)
+	return ok && r.Needs().SPIFFE, nil
+}
+
+// HasBackupData reports whether the compiled service bundle backs up volumes,
+// indicated by the presence of its restore unit template.
+func HasBackupData(b *bundle.Bundle) bool {
+	return slices.ContainsFunc(b.Files, func(f bundle.File) bool {
+		return f.Path == backup.RestoreUnitFile(b.Scope)
+	})
+}
+
+// BackupUnit returns the unit backing up the service's volumes and ~/.config.
+func BackupUnit(service string) bundle.Unit {
+	return backup.BackupUnit(service)
+}
+
+// RestoreUnit returns the unit restoring the service's backed-up volumes from
+// snapshot ("latest" or a snapshot ID).
+func RestoreUnit(service, snapshot string) bundle.Unit {
+	return backup.RestoreUnit(service, snapshot)
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
-//go:embed *.tmpl
+//go:embed templates/*.tmpl
 var files embed.FS
 
 var tmpl = modules.Templates(files)

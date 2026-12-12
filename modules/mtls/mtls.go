@@ -68,10 +68,7 @@ type SocketListener struct {
 }
 
 // Request mirrors #Request: a method and a path pattern.
-type Request struct {
-	Method string `json:"method"`
-	Path   string `json:"path"`
-}
+type Request = https.AllowedRequest
 
 // Call mirrors an entry of #MTLS.calls.
 type Call struct {
@@ -184,6 +181,25 @@ func (m *MTLS) Limited() []Limited {
 			Callers: []string{name}, IDs: []string{c.ID}, Port: c.Port, Listen: listenPort + len(out), Target: cmp.Or(c.Target, m.Target),
 			Get: c.Get, Requests: c.Requests, Query: c.Query, DropHeaders: c.DropHeaders,
 		})
+	}
+	return out
+}
+
+// LimitedListeners implements https.Limiter, returning the local listeners
+// the HTTPS proxy serves for limited callers.
+func (m *MTLS) LimitedListeners() []https.LimitedListener {
+	limited := m.Limited()
+	out := make([]https.LimitedListener, len(limited))
+	for i, l := range limited {
+		out[i] = https.LimitedListener{
+			Callers:     l.Callers,
+			Listen:      l.Listen,
+			Target:      l.Target,
+			Get:         l.Get,
+			Requests:    l.Requests,
+			Query:       l.Query,
+			DropHeaders: l.DropHeaders,
+		}
 	}
 	return out
 }
