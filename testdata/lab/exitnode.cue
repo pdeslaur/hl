@@ -29,6 +29,8 @@ services: exitnode: {
 		sysctls: [
 			"net.ipv4.ip_forward=1",
 			"net.ipv6.conf.all.forwarding=1",
+			// Quoted when rendered: quadlet splits Sysctl= on whitespace.
+			"net.ipv4.ping_group_range=0 2147483647",
 		]
 		volumes: "/var/lib/node": "state"
 	}

@@ -239,7 +239,9 @@ func (p *Pod) keys(c *Container) []Line {
 	if c.StopTimeout > 0 {
 		l.add("StopTimeout", strconv.Itoa(c.StopTimeout))
 	}
-	l.add("Sysctl", c.Sysctl...)
+	for _, s := range c.Sysctl {
+		l.add("Sysctl", quoteWord(s))
+	}
 	l.add("User", c.User)
 	l.add("Volume", c.Volume...)
 	return l
@@ -281,4 +283,14 @@ func (l *lines) add(key string, values ...string) {
 			*l = append(*l, Line{key, v})
 		}
 	}
+}
+
+// quoteWord quotes v for a quadlet key that splits its value into words, such
+// as Sysctl=, when v holds whitespace: net.ipv4.ping_group_range=0 0 would
+// otherwise be two. A value already in double quotes is left as it is.
+func quoteWord(v string) string {
+	if !strings.ContainsAny(v, " \t") || (len(v) >= 2 && strings.HasPrefix(v, `"`) && strings.HasSuffix(v, `"`)) {
+		return v
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
 }
