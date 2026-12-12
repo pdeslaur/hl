@@ -30,7 +30,6 @@ unit: systemd(site) site-secrets.service onChange=restart partOf=site-pod.servic
 unit: systemd(site) site-api.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-keys.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-migrate.service onChange=restart partOf=site-pod.service
-unit: systemd(site) site-oidc.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-tunnel.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-web.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-cloudflared.service onChange=restart partOf=site-pod.service
@@ -536,7 +535,6 @@ TimeoutStartSec=5min
 Requires=site-migrate.service
 After=site-migrate.service
 After=site-keys.service
-After=site-oidc.service
 
 [Container]
 Image=ghcr.io/example/api:1.2
@@ -607,29 +605,6 @@ Volume=/home/site/.config/api.env:/etc/api.env:ro,z
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-
-[Install]
-WantedBy=default.target
-
--- /home/site/.config/containers/systemd/site-oidc.container (0644 site:site unit=site-oidc.service reloads=systemd(site)) --
-[Container]
-Image=ghcr.io/pdeslaur/oidc-relay:latest
-AutoUpdate=registry
-ContainerName=site-oidc
-DropCapability=ALL
-Environment=ISSUER=https://id.example.com
-Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
-Group=10001
-NoNewPrivileges=true
-Notify=true
-Pod=site.pod
-Pull=newer
-User=10001
-Volume=/run/spire/agent/public:/run/spire/agent/public:ro
-
-[Service]
-Restart=always
-RestartSec=5s
 
 [Install]
 WantedBy=default.target

@@ -143,7 +143,7 @@ func (s *Spec) HostNames() []string {
 // cache. A spec in a CUE module of its own lists github.com/pdeslaur/hl@v0 in
 // its deps; hl supplies the module file of a spec with none.
 func Load(ctx context.Context, dir, cache string) (*Spec, error) {
-	reg, err := newRegistry(hl.CUE, cache)
+	reg, err := newRegistry(hl.CUEModules(), cache)
 	if err != nil {
 		return nil, err
 	}

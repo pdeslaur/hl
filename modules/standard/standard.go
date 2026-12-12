@@ -42,7 +42,4 @@ import (
 	_ "github.com/pdeslaur/hl/modules/apparmor"
 	_ "github.com/pdeslaur/hl/modules/cloudflarests"
 	_ "github.com/pdeslaur/hl/modules/credentials"
-	_ "github.com/pdeslaur/hl/modules/matrix"
-	_ "github.com/pdeslaur/hl/modules/oidc"
-	_ "github.com/pdeslaur/hl/modules/smtp"
 )

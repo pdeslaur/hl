@@ -19,7 +19,6 @@ services: site: {
 		bucket:   "example-backups"
 		audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire"
 	}
-	oidc: issuer: "https://id.example.com"
 	mtls: {
 		port:   9443
 		target: 9000
@@ -117,7 +116,7 @@ services: site: {
 			"/etc/keys":    "keys:ro"
 		}
 		requires: ["migrate"]
-		after: ["migrate", "keys", "oidc"]
+		after: ["migrate", "keys"]
 		reloadSignal: "SIGHUP"
 	}
 	// Writes the keys the API trusts, generated each time it starts and signed
