@@ -18,6 +18,7 @@ type HTTPS struct {
 	Domains  []string `json:"domains"`
 	Routes   []Route  `json:"routes"`
 	Auth     *Auth    `json:"auth,omitempty"`
+	Bearer   *Bearer  `json:"bearer,omitempty"`
 	HTTP3    bool     `json:"http3"`
 	Timeouts Timeouts `json:"timeouts"`
 	// Impl is the proxy, named by its key.
@@ -61,6 +62,14 @@ type Auth struct {
 	CookieDomain    string                    `json:"cookieDomain,omitempty"`
 	Refresh         bool                      `json:"refresh"`
 	TouchIcon       string                    `json:"touchIcon,omitempty"`
+}
+
+// Bearer mirrors #Bearer.
+type Bearer struct {
+	Issuer        string            `json:"issuer"`
+	Resource      string            `json:"resource"`
+	ClientIDs     []string          `json:"clientIDs"`
+	ForwardClaims map[string]string `json:"forwardClaims"`
 }
 
 // UnmarshalJSON decodes the shared options and the implementation's.

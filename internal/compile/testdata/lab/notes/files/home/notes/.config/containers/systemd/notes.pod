@@ -1,0 +1,11 @@
+[Unit]
+Requires=notes-network-ready.service
+After=notes-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/notes/net
+PodName=notes
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target

@@ -202,3 +202,53 @@ func TestCallbackPath(t *testing.T) {
 		})
 	}
 }
+
+// TestBearer checks the pocketid_bearer block, and refusals beside it.
+func TestBearer(t *testing.T) {
+	bearer := &https.Bearer{
+		Issuer: "https://id.example", Resource: "https://mcp.example",
+		ClientIDs:     []string{"client-a", "client-b"},
+		ForwardClaims: map[string]string{"sub": "X-User", "email": "X-Email"},
+	}
+	acme := ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}
+	h := &https.HTTPS{Port: 8081, Domains: []string{"mcp.example"}, Bearer: bearer, Impl: &Caddy{Image: "x.io/caddy", ACME: acme}}
+	b, _, err := extend(t, h, service())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caddyfile := b.Files[0].Parts[0].Text
+	want := `mcp.example {
+    pocketid_bearer {
+        issuer    https://id.example
+        resource  https://mcp.example
+        client_id client-a client-b
+        forward_claim email X-Email
+        forward_claim sub X-User
+    }
+    reverse_proxy localhost:8081
+    handle_errors {`
+	if !strings.Contains(caddyfile, want) {
+		t.Errorf("Caddyfile lacks:\n%s\n\ngot:\n%s", want, caddyfile)
+	}
+	if strings.Contains(caddyfile, "pocketid_auth") {
+		t.Errorf("Caddyfile has pocketid_auth:\n%s", caddyfile)
+	}
+
+	for _, tc := range []struct {
+		name string
+		h    *https.HTTPS
+		want string
+	}{
+		{"auth", &https.HTTPS{Port: 8081, Domains: []string{"mcp.example"}, Bearer: bearer,
+			Auth: &https.Auth{Issuer: "https://id.example", ClientID: "c", ClientAssertion: "spiffe"}, Impl: &Caddy{ACME: acme}}, "both auth and bearer"},
+		{"routes", &https.HTTPS{Port: 8081, Domains: []string{"mcp.example"}, Bearer: bearer,
+			Routes: []https.Route{{Port: 9000, Paths: []string{"/api/*"}}}, Impl: &Caddy{ACME: acme}}, "would bypass bearer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := extend(t, tc.h, service())
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

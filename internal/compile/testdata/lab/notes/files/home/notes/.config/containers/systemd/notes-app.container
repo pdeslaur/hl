@@ -1,0 +1,17 @@
+[Container]
+Image=ghcr.io/example/notes-mcp:latest
+AutoUpdate=registry
+ContainerName=notes-app
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=notes.pod
+Pull=newer
+User=10001
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

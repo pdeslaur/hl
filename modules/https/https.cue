@@ -9,7 +9,7 @@ import "github.com/pdeslaur/hl/schema"
 	port: int & >0 & <65536
 	domains: [string, ...string]
 	// Paths the proxy sends to other ports of the pod rather than port, in
-	// order. Not with auth, which they would bypass.
+	// order. Not with auth or bearer, which they would bypass.
 	routes: *[] | [...{
 		port: int & >0 & <65536
 		paths: [string, ...string]
@@ -23,7 +23,9 @@ import "github.com/pdeslaur/hl/schema"
 		// Caddy's write_idle. Without it, the proxy's default.
 		send?: =~"^[0-9]+[smh]$"
 	}
-	auth?: #Auth
+	auth?:   #Auth
+	bearer?: #Bearer
+	if bearer != _|_ {auth?: _|_}
 }
 
 // #Auth puts the service behind SSO through the lab's OIDC issuer. Each
@@ -88,4 +90,18 @@ import "github.com/pdeslaur/hl/schema"
 	// /apple-touch-icon.png, for apps whose pages don't name one: Safari asks
 	// there for its favorites' icons, and would get the issuer's.
 	touchIcon?: =~"^/"
+}
+
+// #Bearer accepts the issuer's access tokens for resource, from clients
+// that aren't browsers, such as MCP clients. In PocketID, resource is an API
+// the clients have user-delegated access to.
+#Bearer: {
+	// The lab's sso.issuer, unless set.
+	issuer: string
+	// The audience access tokens must name.
+	resource: =~"^https://[^#]+$"
+	// By the tokens' client_id claim.
+	clientIDs: [string, ...string]
+	// Token claims set as headers, e.g. sub: "X-User".
+	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
 }

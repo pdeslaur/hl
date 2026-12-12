@@ -1,0 +1,304 @@
+{
+  "host": "pi01",
+  "scope": "notes",
+  "platform": {
+    "arch": "arm64",
+    "stateDir": "/var/lib/hl",
+    "init": "systemd",
+    "sudo": true,
+    "packages": "apt",
+    "lsm": "apparmor",
+    "netconfig": "netplan"
+  },
+  "packages": [
+    "podman",
+    "isc-dhcp-client"
+  ],
+  "users": [
+    {
+      "name": "notes",
+      "uid": 2008,
+      "gid": 2008,
+      "home": "/home/notes",
+      "shell": "/bin/bash",
+      "linger": true
+    }
+  ],
+  "dirs": [
+    {
+      "path": "/home/notes",
+      "owner": "notes:notes",
+      "mode": "0700"
+    },
+    {
+      "path": "/home/notes/.config",
+      "owner": "notes:notes",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/notes/.config/systemd",
+      "owner": "notes:notes",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user",
+      "owner": "notes:notes",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/notes/.config/containers",
+      "owner": "notes:notes",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/notes/.config/containers/systemd",
+      "owner": "notes:notes",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user/podman-auto-update.timer.d",
+      "owner": "notes:notes",
+      "mode": "0755"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user/podman-auto-update.service.d",
+      "owner": "notes:notes",
+      "mode": "0755"
+    }
+  ],
+  "files": [
+    {
+      "path": "/home/notes/.config/systemd/user/netns-notes.service",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/systemd/user/netns-notes.service"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user/notes-network-ready.path",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/systemd/user/notes-network-ready.path"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user/notes-network-ready.service",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/systemd/user/notes-network-ready.service"
+    },
+    {
+      "path": "/etc/systemd/system/network-notes-lan.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "network-notes-lan.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/network-notes-lan.service"
+    },
+    {
+      "path": "/etc/systemd/system/dhcp-notes-lan.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "unit": "dhcp-notes-lan.service",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/dhcp-notes-lan.service"
+    },
+    {
+      "path": "/etc/systemd/system/notes-netns-bind.service",
+      "owner": "root:root",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd"
+      },
+      "contents": "files/etc/systemd/system/notes-netns-bind.service"
+    },
+    {
+      "path": "/home/notes/.config/Caddyfile.proxy",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "unit": "notes-proxy.service",
+      "contents": "files/home/notes/.config/Caddyfile.proxy"
+    },
+    {
+      "path": "/home/notes/.config/containers/systemd/notes.pod",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "unit": "notes-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/containers/systemd/notes.pod"
+    },
+    {
+      "path": "/home/notes/.config/containers/systemd/notes-app.container",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "unit": "notes-app.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/containers/systemd/notes-app.container"
+    },
+    {
+      "path": "/home/notes/.config/containers/systemd/notes-caddy.volume",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "unit": "notes-pod.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/containers/systemd/notes-caddy.volume"
+    },
+    {
+      "path": "/home/notes/.config/containers/systemd/notes-proxy.container",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "unit": "notes-proxy.service",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/containers/systemd/notes-proxy.container"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user/podman-auto-update.timer.d/schedule.conf",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "unit": "podman-auto-update.timer",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/systemd/user/podman-auto-update.timer.d/schedule.conf"
+    },
+    {
+      "path": "/home/notes/.config/systemd/user/podman-auto-update.service.d/retry.conf",
+      "owner": "notes:notes",
+      "mode": "0644",
+      "reloads": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "contents": "files/home/notes/.config/systemd/user/podman-auto-update.service.d/retry.conf"
+    }
+  ],
+  "secrets": [
+    {
+      "user": "notes",
+      "name": "notes-caddy-cloudflare",
+      "unit": "notes-pod.service",
+      "parts": [
+        {
+          "secret": {
+            "provider": "op",
+            "ref": "op://Lab/Secrets/CLOUDFLARE_DNS_TOKEN"
+          }
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "name": "netns-notes.service",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "name": "notes-network-ready.path",
+      "onChange": "start",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "network-notes-lan.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "dhcp-notes-lan.service",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd"
+      },
+      "name": "notes-netns-bind.service",
+      "onChange": "start",
+      "enable": true,
+      "ignoreFailure": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "name": "notes-pod.service",
+      "onChange": "restart",
+      "main": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "name": "podman-auto-update.timer",
+      "onChange": "restart",
+      "enable": true
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "name": "notes-app.service",
+      "onChange": "restart",
+      "partOf": "notes-pod.service"
+    },
+    {
+      "manager": {
+        "init": "systemd",
+        "user": "notes"
+      },
+      "name": "notes-proxy.service",
+      "onChange": "restart",
+      "partOf": "notes-pod.service"
+    }
+  ],
+  "requires": [
+    {
+      "program": "podman",
+      "minVersion": "5.7.0"
+    }
+  ]
+}
