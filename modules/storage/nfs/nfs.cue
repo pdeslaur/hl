@@ -6,7 +6,7 @@ package nfs
 #NAS: {
 	server: string
 	// Mount options of every share without options of its own.
-	options: *"soft,timeo=30,_netdev" | string
+	options: *"soft,timeo=30,_netdev,nosuid,nodev" | string
 	// Shares by name, which names their mount point and its unit.
 	shares: [=~"^[a-z0-9_]+$"]: {
 		// Exported path on the server.

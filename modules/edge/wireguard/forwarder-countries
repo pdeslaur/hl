@@ -13,9 +13,19 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for family in 4 6; do
+	if [ "$family" = 4 ]; then
+		cidr='^[0-9]{1,3}(\.[0-9]{1,3}){3}/([0-9]|[12][0-9]|3[0-2])$'
+	else
+		cidr='^[0-9a-fA-F]*:[0-9a-fA-F:]*/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$'
+	fi
 	for cc in "$@"; do
 		curl -fsS --retry 3 "$url/$cc/ipv$family-aggregated.txt" >"$tmp/$cc"
-		grep -v '^#' "$tmp/$cc" || true
+		grep -vE '^(#|[[:space:]]*$)' "$tmp/$cc" >"$tmp/$cc.clean" || true
+		if grep -qEv "$cidr" "$tmp/$cc.clean"; then
+			echo "unexpected line in $cc IPv$family list" >&2
+			exit 1
+		fi
+		cat "$tmp/$cc.clean"
 	done >"$tmp/ipv$family"
 	if [ ! -s "$tmp/ipv$family" ]; then
 		[ "$family" = 6 ] && continue

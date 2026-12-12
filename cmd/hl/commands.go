@@ -148,7 +148,7 @@ host's networking.`,
 				}
 				reps, err := sess.Apply(ctx, ms, obs)
 				printReports(out, ms, reps)
-				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, reps))
+				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
 			})
 		},
 	}
@@ -299,7 +299,7 @@ func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy
 	}
 	reps, err := sess.Apply(ctx, ms, obs)
 	printReports(os.Stdout, ms, reps)
-	return errors.Join(err, savePublicKeys(cfg.Spec, s, os.Stdout, reps))
+	return errors.Join(err, savePublicKeys(cfg.Spec, s, os.Stdout, ms, reps))
 }
 
 // resolve compiles the services named by args, grouped by host.
