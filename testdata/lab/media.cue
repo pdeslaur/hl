@@ -11,6 +11,8 @@ services: media: {
 	edge: wireguard: {}
 	network:  "vpn"
 	timeZone: "UTC"
+	// The VPN network's own resolver first, then its gateway.
+	dns: ["10.0.20.53", "10.0.20.1"]
 	// It checks the site's API. The exit node may only GET its ping path. No
 	// caller has full access, so it sets no port.
 	mtls: {

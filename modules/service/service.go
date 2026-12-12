@@ -41,6 +41,7 @@ type Service struct {
 	Files      map[string]File         `json:"files"`
 	Secrets    map[string]PodmanSecret `json:"secrets"`
 	TimeZone   string                  `json:"timeZone,omitempty"`
+	DNS        []string                `json:"dns,omitempty"`
 	Containers map[string]Container    `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
 	// mesh, by field name.
