@@ -1,0 +1,22 @@
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=notes-proxy
+DropCapability=ALL
+Environment=XDG_DATA_HOME=/data
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=notes.pod
+Pull=newer
+Secret=notes-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
+User=10001
+Volume=/home/notes/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=notes-caddy.volume:/data:z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

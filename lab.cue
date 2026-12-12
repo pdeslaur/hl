@@ -58,8 +58,10 @@ import (
 		// SPIRE, giving the service its SPIFFE ID, is the lab's identity.
 		if _identity != _|_ {workloadidentity?: spire?: identity: _identity}
 		if _sso != _|_ {
-			https?: auth?: issuer: *_sso.issuer | _
+			https?: auth?: issuer:   *_sso.issuer | _
+			https?: bearer?: issuer: *_sso.issuer | _
 			if _sso.kind != "pocketid" {https?: auth?: clientAssertion?: error("a JWT-SVID as the client's credential needs sso.kind: \"pocketid\"")}
+			if _sso.kind != "pocketid" {https?: bearer?: error("checking access tokens needs sso.kind: \"pocketid\"")}
 		}
 
 		mtls?: callers?: [C=string]: X={

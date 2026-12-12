@@ -1,0 +1,18 @@
+[Unit]
+Description=notes netns ready
+After=network-notes-lan.service
+After=dhcp-notes-lan.service
+BindsTo=network-notes-lan.service
+Wants=dhcp-notes-lan.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/notes/net; \
+  touch /run/hl/notes/ready; \
+'
+ExecStop=-rm -f /run/hl/notes/ready
+
+[Install]
+WantedBy=multi-user.target

@@ -9,7 +9,7 @@ import "github.com/pdeslaur/hl/schema"
 	port: int & >0 & <65536
 	domains: [string, ...string]
 	// Paths the proxy sends to other ports of the pod rather than port, in
-	// order. Not with auth, which they would bypass.
+	// order. Not with auth or bearer, which they would bypass.
 	routes: *[] | [...{
 		port: int & >0 & <65536
 		paths: [string, ...string]
@@ -23,7 +23,9 @@ import "github.com/pdeslaur/hl/schema"
 		// Caddy's write_idle. Without it, the proxy's default.
 		send?: =~"^[0-9]+[smh]$"
 	}
-	auth?: #Auth
+	auth?:   #Auth
+	bearer?: #Bearer
+	if bearer != _|_ {auth?: _|_}
 }
 
 // #Auth puts the service behind SSO through the lab's OIDC issuer. Each
@@ -88,4 +90,27 @@ import "github.com/pdeslaur/hl/schema"
 	// /apple-touch-icon.png, for apps whose pages don't name one: Safari asks
 	// there for its favorites' icons, and would get the issuer's.
 	touchIcon?: =~"^/"
+}
+
+// #Bearer puts the service behind the lab's OIDC issuer for clients that
+// aren't browsers, such as MCP clients: they sign in with the issuer
+// themselves, as clientIDs, and send an access token, which the proxy checks
+// against the issuer's keys. The proxy serves the resource's metadata (RFC
+// 9728), which names the issuer for clients to find where to sign in. The
+// issuer has to issue JWT access tokens for resource: in PocketID, an API
+// whose resource URI is resource, the clients given user-delegated access to
+// it. Not with auth.
+#Bearer: {
+	// The lab's sso.issuer, unless set.
+	issuer: string
+	// The resource identifier, which access tokens must have in their
+	// audience, e.g. "https://mcp.example.com".
+	resource: =~"^https://[^#]+$"
+	// The clients whose access tokens are accepted, by their client_id
+	// claim.
+	clientIDs: [string, ...string]
+	// Claims of the access token set as headers on the requests it
+	// authenticates, by claim, e.g. sub: "X-User". A client's own copy of the
+	// header is removed.
+	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
 }

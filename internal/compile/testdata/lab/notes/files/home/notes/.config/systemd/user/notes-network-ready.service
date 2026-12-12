@@ -1,0 +1,7 @@
+[Unit]
+Description=notes network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/notes/ready ]; do sleep 0.5; done'

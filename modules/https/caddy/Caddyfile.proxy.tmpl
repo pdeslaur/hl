@@ -112,7 +112,17 @@
 {{- end}}
     }
     reverse_proxy localhost:{{.Port}}
-{{- end}}{{else if .Routes}}{{range .Routes}}
+{{- end}}{{else if .Bearer}}
+    pocketid_bearer {
+        issuer    {{.Bearer.Issuer}}
+        resource  {{.Bearer.Resource}}
+        client_id {{.Bearer.ClientIDs}}
+{{- range .Bearer.Claims}}
+        forward_claim {{.Name}} {{.Value}}
+{{- end}}
+    }
+    reverse_proxy localhost:{{.Port}}
+{{- else if .Routes}}{{range .Routes}}
     @route{{.Port}} path {{.Paths}}
     handle @route{{.Port}} {
         reverse_proxy localhost:{{.Port}}

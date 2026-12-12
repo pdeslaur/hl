@@ -196,6 +196,15 @@ type caddyAuth struct {
 	LogoutPath string
 }
 
+// caddyBearer is #Bearer as the Caddyfile writes it.
+type caddyBearer struct {
+	Issuer, Resource string
+	// ClientIDs are client_id's arguments.
+	ClientIDs string
+	// Claims are forward_claim's arguments, the claim then the header.
+	Claims []caddyHeader
+}
+
 // defaultCallbackPath is where caddy-pocketid takes the issuer's redirect
 // unless told otherwise.
 const defaultCallbackPath = "/auth/callback"
@@ -255,6 +264,23 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 	if auth != nil && len(h.Routes) > 0 {
 		return fmt.Errorf("https.routes would bypass auth")
 	}
+	var bearer *caddyBearer
+	if bt := h.Bearer; bt != nil {
+		if auth != nil {
+			return fmt.Errorf("https sets both auth and bearer")
+		}
+		if len(h.Routes) > 0 {
+			return fmt.Errorf("https.routes would bypass bearer")
+		}
+		bearer = &caddyBearer{
+			Issuer:    bt.Issuer,
+			Resource:  bt.Resource,
+			ClientIDs: strings.Join(bt.ClientIDs, " "),
+		}
+		for _, claim := range slices.Sorted(maps.Keys(bt.ForwardClaims)) {
+			bearer.Claims = append(bearer.Claims, caddyHeader{claim, bt.ForwardClaims[claim]})
+		}
+	}
 	type route struct {
 		Port  int
 		Paths string
@@ -293,6 +319,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":           auth,
+		"Bearer":         bearer,
 		"HTTP3":          h.HTTP3,
 		"SendTimeout":    h.Timeouts.Send,
 		"ClientIPHeader": clientIPHeader(s),
