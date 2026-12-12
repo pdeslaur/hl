@@ -32,16 +32,16 @@ var tmpl = modules.Templates(files)
 type Service struct {
 	Name string `json:"name"`
 	// Host renders nothing here: hl.#Lab places the service by it.
-	Host          string                  `json:"host"`
-	Sidecars      Sidecars                `json:"sidecars"`
-	UID           int                     `json:"uid"`
-	Network       string                  `json:"network"`
-	Net           Network                 `json:"net"`
-	Ports         []int                   `json:"ports"`
-	Files         map[string]File         `json:"files"`
-	Secrets       map[string]PodmanSecret `json:"secrets"`
-	TimeZone   string               `json:"timeZone,omitempty"`
-	Containers map[string]Container `json:"containers"`
+	Host       string                  `json:"host"`
+	Sidecars   Sidecars                `json:"sidecars"`
+	UID        int                     `json:"uid"`
+	Network    string                  `json:"network"`
+	Net        Network                 `json:"net"`
+	Ports      []int                   `json:"ports"`
+	Files      map[string]File         `json:"files"`
+	Secrets    map[string]PodmanSecret `json:"secrets"`
+	TimeZone   string                  `json:"timeZone,omitempty"`
+	Containers map[string]Container    `json:"containers"`
 	// Facets are the features set by fields of registered facets, such as
 	// mesh, by field name.
 	Facets []modules.Facet `json:"-"`

@@ -46,7 +46,7 @@ func providers(s *spec.Spec, host string, hostModules []instance) ([]instance, e
 		})
 	}
 	hs := modules.HostSpec{
-		Host:  modules.Host{Name: host, Platform: h.Platform, Link: h.Link},
+		Name: host, Platform: h.Platform, Link: h.Link,
 		Shims: h.Shims,
 		Lab: map[string]json.RawMessage{
 			"nas":      s.NAS,

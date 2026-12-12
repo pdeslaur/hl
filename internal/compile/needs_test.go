@@ -199,7 +199,7 @@ func TestProvide(t *testing.T) {
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			hs := modules.HostSpec{
-				Host:  modules.Host{Platform: tc.host.Platform, Link: tc.host.Link},
+				Platform: tc.host.Platform, Link: tc.host.Link,
 				Shims: tc.host.Shims,
 				Lab: map[string]json.RawMessage{
 					"nas":      rawJSON(t, tc.nas),
