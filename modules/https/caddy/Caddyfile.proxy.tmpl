@@ -1,6 +1,21 @@
 {
     # No admin API: the pod shares localhost.
     admin off
+    # Redact query-string and header API keys from error logs.
+    log default {
+        format filter {
+            fields {
+                request>uri query {
+                    replace ApiKey REDACTED
+                    replace api_key REDACTED
+                    replace apikey REDACTED
+                }
+                request>headers>X-Api-Key delete
+                request>headers>X-Emby-Token delete
+                request>headers>X-MediaBrowser-Token delete
+            }
+        }
+    }
 {{- if .ClientIPHeader}}
 
     # Client address from localhost, in {{.ClientIPHeader}}.

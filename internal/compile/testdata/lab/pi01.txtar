@@ -198,7 +198,7 @@ After=rpc-statd.service
 What=nas.example.com:/export/backups
 Where=/mnt/nas/backups
 Type=nfs
-Options=soft,timeo=30,_netdev
+Options=soft,timeo=30,_netdev,nosuid,nodev
 
 [Install]
 WantedBy=multi-user.target
