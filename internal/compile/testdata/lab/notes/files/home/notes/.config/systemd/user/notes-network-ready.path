@@ -1,8 +1,0 @@
-[Unit]
-Description=notes network namespace ready
-
-[Path]
-PathExists=/run/hl/notes/ready
-
-[Install]
-WantedBy=default.target

@@ -1,6 +1,0 @@
-[Unit]
-Description=Restart journal-upload, fetching a fresh SVID
-
-[Service]
-Type=oneshot
-ExecStart=systemctl try-restart systemd-journal-upload.service

@@ -1,0 +1,309 @@
+host: pi02  scope: exitnode
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=transactional lsm=selinux netconfig=networkmanager
+packages: podman dhcp-client restic
+require: podman>=5.7.0
+user: exitnode uid=2003 gid=2003 home=/home/exitnode shell=/bin/bash linger=true
+dir: 0700 exitnode:exitnode /home/exitnode
+dir: 0755 exitnode:exitnode /home/exitnode/.config
+dir: 0755 exitnode:exitnode /home/exitnode/.config/systemd
+dir: 0755 exitnode:exitnode /home/exitnode/.config/systemd/user
+dir: 0755 exitnode:exitnode /home/exitnode/.config/containers
+dir: 0755 exitnode:exitnode /home/exitnode/.config/containers/systemd
+dir: 0755 exitnode:exitnode /home/exitnode/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 exitnode:exitnode /home/exitnode/.config/systemd/user/podman-auto-update.service.d
+unit: systemd(exitnode) netns-exitnode.service onChange=start enable=true
+unit: systemd(exitnode) exitnode-network-ready.path onChange=start enable=true
+unit: systemd network-exitnode-dmz.service onChange=restart enable=true
+unit: systemd dhcp-exitnode-dmz.service onChange=restart enable=true
+unit: systemd exitnode-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(exitnode) exitnode-pod.service onChange=restart main=true
+unit: systemd(exitnode) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(exitnode) exitnode-node.service onChange=restart partOf=exitnode-pod.service
+unit: systemd(exitnode) exitnode-mtls-media.service onChange=restart partOf=exitnode-pod.service
+unit: systemd(exitnode) exitnode-mtls-site.service onChange=restart partOf=exitnode-pod.service
+unit: systemd exitnode-backup.timer onChange=start enable=true
+
+-- /home/exitnode/.config/systemd/user/netns-exitnode.service (0644 exitnode:exitnode reloads=systemd(exitnode)) --
+[Unit]
+Description=exitnode exitnode network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2003/netns-exitnode.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/systemd/user/exitnode-network-ready.path (0644 exitnode:exitnode reloads=systemd(exitnode)) --
+[Unit]
+Description=exitnode network namespace ready
+
+[Path]
+PathExists=/run/hl/exitnode/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/systemd/user/exitnode-network-ready.service (0644 exitnode:exitnode reloads=systemd(exitnode)) --
+[Unit]
+Description=exitnode network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/exitnode/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-exitnode-dmz.service (0644 root:root unit=network-exitnode-dmz.service reloads=systemd) --
+[Unit]
+Description=Configure exitnode exitnode dmz
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2003/netns-exitnode.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2003 /run/user/2003/netns-exitnode.pid /run/hl/exitnode; \
+  nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link del eth10 2>/dev/null || true; \
+  ip link add eth10 link end0.10 netns /run/hl/exitnode/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link set eth10 address b2:3f:d8:00:20:03; \
+  nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- hostname exitnode; \
+  nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link set eth10 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- ip link del eth10 2>/dev/null; \
+  umount /run/hl/exitnode/net /run/hl/exitnode/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-exitnode-dmz.service (0644 root:root unit=dhcp-exitnode-dmz.service reloads=systemd) --
+[Unit]
+Description=DHCP client for exitnode exitnode dmz
+After=network-exitnode-dmz.service
+BindsTo=network-exitnode-dmz.service
+PartOf=network-exitnode-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-exitnode.pid -lf /var/lib/dhcp/dhclient-exitnode.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/exitnode/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/exitnode-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=exitnode netns ready
+After=network-exitnode-dmz.service
+After=dhcp-exitnode-dmz.service
+BindsTo=network-exitnode-dmz.service
+Wants=dhcp-exitnode-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/exitnode/net; \
+  touch /run/hl/exitnode/ready; \
+'
+ExecStop=-rm -f /run/hl/exitnode/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/restic-exitnode.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/exitnode
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:exitnode»
+
+-- /etc/systemd/system/exitnode-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for exitnode
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@exitnode.service
+OnFailure=restic-failed@exitnode.service
+
+[Service]
+Type=oneshot
+User=exitnode
+EnvironmentFile=/etc/restic-exitnode.env
+Environment="XDG_CACHE_HOME=/tmp/exitnode"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/exitnode/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi02 \
+  --tag exitnode \
+  --exclude-if-present .nobackup \
+  /home/exitnode/.local/share/containers/storage/volumes/ \
+  /home/exitnode/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag exitnode \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=exitnode-backup
+
+-- /etc/systemd/system/exitnode-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for exitnode
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/exitnode-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore exitnode's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=exitnode
+EnvironmentFile=/etc/restic-exitnode.env
+Environment="XDG_CACHE_HOME=/tmp/exitnode" "XDG_RUNTIME_DIR=/run/user/2003"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore exitnode-state
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/exitnode/.local/share/containers/storage/volumes/exitnode-state \
+  --retry-lock 1h \
+  --tag exitnode \
+  --target /home/exitnode/.local/share/containers/storage/volumes/exitnode-state \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=exitnode-restore
+
+-- /home/exitnode/.config/containers/systemd/exitnode.pod (0644 exitnode:exitnode unit=exitnode-pod.service reloads=systemd(exitnode)) --
+[Unit]
+Requires=exitnode-network-ready.service
+After=exitnode-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/exitnode/net
+PodName=exitnode
+PodmanArgs=--exit-policy=continue
+AddHost=media:127.0.0.1
+AddHost=site:127.0.0.1
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/containers/systemd/exitnode-state.volume (0644 exitnode:exitnode unit=exitnode-pod.service reloads=systemd(exitnode)) --
+[Volume]
+VolumeName=exitnode-state
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/containers/systemd/exitnode-node.container (0644 exitnode:exitnode unit=exitnode-node.service reloads=systemd(exitnode)) --
+[Container]
+Image=docker.io/example/exitnode:latest
+AddCapability=NET_ADMIN
+AddCapability=NET_RAW
+AddDevice=/dev/net/tun
+AutoUpdate=registry
+ContainerName=exitnode-node
+Environment=NODE_ID_TOKEN=file:/run/node/id-token
+NoNewPrivileges=true
+Pod=exitnode.pod
+Pull=newer
+Sysctl=net.ipv4.ip_forward=1
+Sysctl=net.ipv6.conf.all.forwarding=1
+Volume=exitnode-state.volume:/var/lib/node:z
+Volume=/run/user/2003/svids/node.jwt:/run/node/id-token:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+ExecStartPre=/usr/local/libexec/spire/jwt-svid vpn.example /run/user/2003/svids/node.jwt
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/containers/systemd/exitnode-mtls-media.container (0644 exitnode:exitnode unit=exitnode-mtls-media.service reloads=systemd(exitnode)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=exitnode-mtls-media
+DropCapability=ALL
+Exec=client --listen 127.0.0.1:8000 --target media.example.com:9444 --verify-uri spiffe://example.com/svc/media --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=exitnode.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/containers/systemd/exitnode-mtls-site.container (0644 exitnode:exitnode unit=exitnode-mtls-site.service reloads=systemd(exitnode)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=exitnode-mtls-site
+DropCapability=ALL
+Exec=client --listen 127.0.0.1:9000 --target site.example.com:9443 --verify-uri spiffe://example.com/svc/site --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=exitnode.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/exitnode/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 exitnode:exitnode unit=podman-auto-update.timer reloads=systemd(exitnode)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/exitnode/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 exitnode:exitnode reloads=systemd(exitnode)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

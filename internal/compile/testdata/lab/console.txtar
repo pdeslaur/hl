@@ -1,0 +1,106 @@
+host: console  scope: host
+platform: arch=arm stateDir=/userdata/hl init=initd lsm=none
+dir: 0700 root:root /userdata/lego/bin
+unit: initd S15block-http onChange=start
+unit: initd S99lego-renew onChange=restart
+
+-- /etc/init.d/S15block-http (0755 root:root unit=S15block-http) --
+#!/bin/sh
+# Block jetkvm_app's plain-HTTP UI from the network; recreating the table replaces the rules.
+
+# nf_tables ships as modules, some only in /oem/usr/ko, outside modprobe's path.
+load() {
+    [ -d /sys/module/$1 ] || modprobe $1 2>/dev/null || insmod /oem/usr/ko/$1.ko
+}
+
+case "$1" in
+start)
+    for m in nfnetlink nf_tables nf_reject_ipv4 nf_reject_ipv6 nft_reject nft_reject_inet; do
+        load $m || exit 1
+    done
+    nft -f - <<EOF
+table inet block_http
+delete table inet block_http
+table inet block_http {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname != "lo" tcp dport 80 reject with tcp reset
+    }
+}
+EOF
+    ;;
+status)
+    nft list table inet block_http > /dev/null 2>&1
+    ;;
+esac
+
+-- /userdata/lego/bin/lego (0755 root:root unit=S99lego-renew artifact=https://example.com/lego_linux_armv7.tar.gz sha256=1111111111111111111111111111111111111111111111111111111111111111 extract=lego) --
+
+-- /userdata/lego/isrg-roots.pem (0644 root:root unit=S99lego-renew static=modules/certs/lego/isrg-roots.pem) --
+
+-- /userdata/lego/dns.env (0600 root:root unit=S99lego-renew) --
+HTTPREQ_ENDPOINT=https://dns01proxy.example.com
+HTTPREQ_PASSWORD=«op op://Lab/Secrets/DNS01_PROXY_KEY hmac:console»
+HTTPREQ_USERNAME=console
+
+-- /userdata/lego/renew (0755 root:root unit=S99lego-renew) --
+#!/bin/sh
+# Obtain or renew; lego runs install-cert only on a new certificate.
+export SSL_CERT_FILE=/userdata/lego/isrg-roots.pem
+exec /userdata/lego/bin/lego run \
+    --path /userdata/lego/data \
+    --env-file /userdata/lego/dns.env \
+    --email admin@example.com \
+    --accept-tos \
+    --dns httpreq \
+    --dns.resolvers 1.1.1.1:53 \
+    --domains console.example.com \
+    --deploy-hook /userdata/lego/install-cert
+
+-- /userdata/lego/renew-loop (0755 root:root unit=S99lego-renew) --
+#!/bin/sh
+echo $$ > /var/run/lego-renew.pid
+while true; do
+    /userdata/lego/renew > /userdata/lego/renew.log 2>&1
+    sleep 86400
+done
+
+-- /etc/init.d/S99lego-renew (0755 root:root unit=S99lego-renew) --
+#!/bin/sh
+# Daily certificate renewal, see /userdata/lego.
+PIDFILE=/var/run/lego-renew.pid
+
+running() {
+    [ -f $PIDFILE ] && kill -0 "$(cat $PIDFILE)" 2>/dev/null
+}
+
+case "$1" in
+start)
+    if ! running; then
+        nohup /userdata/lego/renew-loop > /dev/null 2>&1 < /dev/null &
+    fi
+    ;;
+stop)
+    if running; then
+        kill "$(cat $PIDFILE)"
+    fi
+    rm -f $PIDFILE
+    ;;
+restart)
+    "$0" stop
+    "$0" start
+    ;;
+status)
+    running
+    ;;
+esac
+
+-- /userdata/lego/install-cert (0755 root:root) --
+#!/bin/sh
+# lego deploy hook: jetkvm_app reads the certificate only at startup, so reboot.
+set -e
+mkdir -p /userdata/jetkvm/tls
+cp "$LEGO_HOOK_CERT_PATH" /userdata/jetkvm/tls/user-defined.crt
+cp "$LEGO_HOOK_CERT_KEY_PATH" /userdata/jetkvm/tls/user-defined.key
+sed -i 's/"tls_mode": *"[^"]*"/"tls_mode": "custom"/' /userdata/kvm_config.json
+reboot

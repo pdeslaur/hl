@@ -1,2 +1,0 @@
-RESTIC_REPORT_URL=https://status.example.com
-RESTIC_REPORT_TOKEN=«op op://Lab/Secrets/Status/BACKUP_TOKEN»

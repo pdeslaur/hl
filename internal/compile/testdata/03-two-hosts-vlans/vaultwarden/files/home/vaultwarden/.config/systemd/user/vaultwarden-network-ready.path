@@ -1,8 +1,0 @@
-[Unit]
-Description=vaultwarden network namespace ready
-
-[Path]
-PathExists=/run/hl/vaultwarden/ready
-
-[Install]
-WantedBy=default.target

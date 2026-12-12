@@ -1,0 +1,145 @@
+host: pi02  scope: tailnet
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=transactional lsm=selinux netconfig=networkmanager
+packages: podman restic
+require: podman>=5.7.0
+user: tailnet uid=2007 gid=2007 home=/home/tailnet shell=/bin/bash linger=true
+dir: 0700 tailnet:tailnet /home/tailnet
+dir: 0755 tailnet:tailnet /home/tailnet/.config
+dir: 0755 tailnet:tailnet /home/tailnet/.config/systemd
+dir: 0755 tailnet:tailnet /home/tailnet/.config/systemd/user
+dir: 0755 tailnet:tailnet /home/tailnet/.config/containers
+dir: 0755 tailnet:tailnet /home/tailnet/.config/containers/systemd
+dir: 0755 tailnet:tailnet /home/tailnet/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 tailnet:tailnet /home/tailnet/.config/systemd/user/podman-auto-update.service.d
+unit: systemd(tailnet) tailnet-pod.service onChange=restart main=true
+unit: systemd(tailnet) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(tailnet) tailnet-app.service onChange=restart partOf=tailnet-pod.service
+unit: systemd tailnet-backup.timer onChange=start enable=true
+
+-- /etc/restic-tailnet.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/tailnet
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:tailnet»
+
+-- /etc/systemd/system/tailnet-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for tailnet
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@tailnet.service
+OnFailure=restic-failed@tailnet.service
+
+[Service]
+Type=oneshot
+User=tailnet
+EnvironmentFile=/etc/restic-tailnet.env
+Environment="XDG_CACHE_HOME=/tmp/tailnet"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/tailnet/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi02 \
+  --tag tailnet \
+  --exclude-if-present .nobackup \
+  /home/tailnet/.local/share/containers/storage/volumes/ \
+  /home/tailnet/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag tailnet \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=tailnet-backup
+
+-- /etc/systemd/system/tailnet-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for tailnet
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/tailnet-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore tailnet's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=tailnet
+EnvironmentFile=/etc/restic-tailnet.env
+Environment="XDG_CACHE_HOME=/tmp/tailnet" "XDG_RUNTIME_DIR=/run/user/2007"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore tailnet-state
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/tailnet/.local/share/containers/storage/volumes/tailnet-state \
+  --retry-lock 1h \
+  --tag tailnet \
+  --target /home/tailnet/.local/share/containers/storage/volumes/tailnet-state \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=tailnet-restore
+
+-- /home/tailnet/.config/containers/systemd/tailnet.pod (0644 tailnet:tailnet unit=tailnet-pod.service reloads=systemd(tailnet)) --
+[Pod]
+Network=host
+PodName=tailnet
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/tailnet/.config/containers/systemd/tailnet-state.volume (0644 tailnet:tailnet unit=tailnet-pod.service reloads=systemd(tailnet)) --
+[Volume]
+VolumeName=tailnet-state
+
+[Install]
+WantedBy=default.target
+
+-- /home/tailnet/.config/containers/systemd/tailnet-app.container (0644 tailnet:tailnet unit=tailnet-app.service reloads=systemd(tailnet)) --
+[Container]
+Image=docker.io/tailscale/tailscale:stable
+AutoUpdate=registry
+ContainerName=tailnet-app
+DropCapability=ALL
+Environment=TS_STATE_DIR=/var/lib/tailscale
+Group=10001
+NoNewPrivileges=true
+Pod=tailnet.pod
+Pull=newer
+User=10001
+Volume=tailnet-state.volume:/var/lib/tailscale:z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/tailnet/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 tailnet:tailnet unit=podman-auto-update.timer reloads=systemd(tailnet)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/tailnet/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 tailnet:tailnet reloads=systemd(tailnet)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

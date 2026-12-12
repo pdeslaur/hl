@@ -1,8 +1,0 @@
-[Unit]
-Description=media network namespace ready
-
-[Path]
-PathExists=/run/hl/media/ready
-
-[Install]
-WantedBy=default.target

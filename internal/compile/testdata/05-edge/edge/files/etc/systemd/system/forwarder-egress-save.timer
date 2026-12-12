@@ -1,8 +1,0 @@
-[Unit]
-Description=Save the forwarder's egress quota's count, for a crash to lose little
-
-[Timer]
-OnCalendar=*:0/10
-
-[Install]
-WantedBy=timers.target

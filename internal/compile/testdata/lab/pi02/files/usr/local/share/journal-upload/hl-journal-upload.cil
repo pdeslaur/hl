@@ -1,9 +1,0 @@
-; journal-upload under openSUSE's policy: journal-remote's port and its own state only.
-
-; The server's port, labeled as journal-remote's.
-(portcon tcp 9446 (system_u object_r journal_remote_port_t ((s0) (s0))))
-; Its SVID directory, labeled as its state.
-(filecon "/run/journal-upload(/.*)?" any (system_u object_r systemd_journal_upload_var_lib_t ((s0) (s0))))
-; systemd removing that directory, and the SVID in it, when the unit stops.
-(allow init_t systemd_journal_upload_var_lib_t (dir (remove_name rmdir)))
-(allow init_t systemd_journal_upload_var_lib_t (file (unlink)))

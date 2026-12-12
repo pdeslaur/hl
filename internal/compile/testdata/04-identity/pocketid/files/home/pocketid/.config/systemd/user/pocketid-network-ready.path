@@ -1,8 +1,0 @@
-[Unit]
-Description=pocketid network namespace ready
-
-[Path]
-PathExists=/run/hl/pocketid/ready
-
-[Install]
-WantedBy=default.target

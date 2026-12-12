@@ -1,0 +1,497 @@
+host: pi02  scope: library
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=transactional lsm=selinux netconfig=networkmanager
+packages: podman dhcp-client restic
+require: podman>=5.7.0
+user: library uid=2005 gid=2005 home=/home/library shell=/bin/bash linger=true
+dir: 0700 library:library /home/library
+dir: 0755 library:library /home/library/.config
+dir: 0755 library:library /home/library/.config/systemd
+dir: 0755 library:library /home/library/.config/systemd/user
+dir: 0755 library:library /home/library/.config/containers
+dir: 0755 library:library /home/library/.config/containers/systemd
+dir: 0755 library:library /home/library/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 library:library /home/library/.config/systemd/user/podman-auto-update.service.d
+dir: 0700 library:library /home/library/.local/share/containers/storage/volumes/library-internal
+unit: systemd(library) netns-library.service onChange=start enable=true
+unit: systemd(library) library-network-ready.path onChange=start enable=true
+unit: systemd network-library-dmz.service onChange=restart enable=true
+unit: systemd dhcp-library-dmz.service onChange=restart enable=true
+unit: systemd library-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(library) library-pod.service onChange=restart main=true
+unit: systemd(library) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(library) library-accounts.service onChange=restart partOf=library-pod.service
+unit: systemd(library) library-app.service onChange=restart partOf=library-pod.service
+unit: systemd(library) library-cloudflared.service onChange=restart partOf=library-pod.service
+unit: systemd(library) library-proxy.service onChange=restart partOf=library-pod.service
+unit: systemd(library) library-mtls-media.service onChange=restart partOf=library-pod.service
+unit: systemd library-backup.timer onChange=start enable=true
+
+-- /home/library/.config/systemd/user/netns-library.service (0644 library:library reloads=systemd(library)) --
+[Unit]
+Description=library library network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2005/netns-library.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/systemd/user/library-network-ready.path (0644 library:library reloads=systemd(library)) --
+[Unit]
+Description=library network namespace ready
+
+[Path]
+PathExists=/run/hl/library/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/systemd/user/library-network-ready.service (0644 library:library reloads=systemd(library)) --
+[Unit]
+Description=library network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/library/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-library-dmz.service (0644 root:root unit=network-library-dmz.service reloads=systemd) --
+[Unit]
+Description=Configure library library dmz
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2005/netns-library.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2005 /run/user/2005/netns-library.pid /run/hl/library; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link del eth10 2>/dev/null || true; \
+  ip link add eth10 link end0.10 netns /run/hl/library/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link set eth10 address b2:3f:d8:00:20:05; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- hostname library; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link set eth10 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- ip link del eth10 2>/dev/null; \
+  umount /run/hl/library/net /run/hl/library/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-library-dmz.service (0644 root:root unit=dhcp-library-dmz.service reloads=systemd) --
+[Unit]
+Description=DHCP client for library library dmz
+After=network-library-dmz.service
+BindsTo=network-library-dmz.service
+PartOf=network-library-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-library.pid -lf /var/lib/dhcp/dhclient-library.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/library/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/library-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=library netns ready
+After=network-library-dmz.service
+After=dhcp-library-dmz.service
+BindsTo=network-library-dmz.service
+Wants=dhcp-library-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/library/net; \
+  touch /run/hl/library/ready; \
+'
+ExecStop=-rm -f /run/hl/library/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /home/library/.config/cloudflared.yml (0644 library:library unit=library-cloudflared.service) --
+{
+  "ingress": [
+    {
+      "hostname": "library.example.com",
+      "service": "https://localhost:443",
+      "originRequest": {
+        "originServerName": "library.example.com"
+      }
+    },
+    {
+      "service": "http_status:404"
+    }
+  ]
+}
+
+-- /home/library/.config/Caddyfile.proxy (0644 library:library unit=library-proxy.service) --
+{
+    # No admin API: the pod shares localhost.
+    admin off
+
+    # Client address from localhost, in Cf-Connecting-Ip.
+    servers :443 {
+        trusted_proxies static 127.0.0.1/32 ::1/128
+        client_ip_headers Cf-Connecting-Ip
+        timeouts {
+            write_idle 5m
+        }
+    }
+}
+
+library.example.com {
+    # Pass the client's address.
+    request_header X-Forwarded-For {client_ip}
+    request_header -X-Library-User
+    @protected {
+        path /account/* /auth/callback /account/logout
+    }
+    handle @protected {
+        pocketid_auth {
+            issuer        https://id.example.com
+            client_id     00000000-0000-0000-0000-000000000005
+            client_assertion spiffe
+            logout_path /account/logout
+            refresh
+            forward_claim preferred_username X-Library-User
+        }
+        reverse_proxy localhost:8097
+    }
+    handle {
+        reverse_proxy localhost:8097
+    }
+    handle_errors {
+        header Content-Type "text/html; charset=utf-8"
+        respond `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{http.error.status_code} {http.error.status_text}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 4rem;
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 25px 50px rgba(0,0,0,.5);
+    }
+    .code {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #f87171;
+      margin: 0 0 .5rem;
+    }
+    .text {
+      font-size: 1.25rem;
+      color: #94a3b8;
+      margin: 0 0 1.5rem;
+    }
+    .detail {
+      font-size: .875rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="code">{http.error.status_code}</div>
+    <div class="text">{http.error.status_text}</div>
+    <div class="detail">The service is temporarily unavailable.</div>
+  </div>
+</body>
+</html>` {http.error.status_code}
+    }
+    tls internal
+}
+
+-- /etc/restic-library.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/library
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:library»
+
+-- /etc/systemd/system/library-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for library
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@library.service
+OnFailure=restic-failed@library.service
+
+[Service]
+Type=oneshot
+User=library
+EnvironmentFile=/etc/restic-library.env
+Environment="XDG_CACHE_HOME=/tmp/library"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/library/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi02 \
+  --tag library \
+  --exclude-if-present .nobackup \
+  /home/library/.local/share/containers/storage/volumes/ \
+  /home/library/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag library \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=library-backup
+
+-- /etc/systemd/system/library-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for library
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/library-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore library's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=library
+EnvironmentFile=/etc/restic-library.env
+Environment="XDG_CACHE_HOME=/tmp/library" "XDG_RUNTIME_DIR=/run/user/2005"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore library-config
+ExecStartPre=podman volume create --ignore library-caddy
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/library/.local/share/containers/storage/volumes/library-config \
+  --retry-lock 1h \
+  --tag library \
+  --target /home/library/.local/share/containers/storage/volumes/library-config \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/library/.local/share/containers/storage/volumes/library-caddy \
+  --retry-lock 1h \
+  --tag library \
+  --target /home/library/.local/share/containers/storage/volumes/library-caddy \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=library-restore
+
+-- /home/library/.local/share/containers/storage/volumes/library-internal/.nobackup (0644 library:library) --
+
+-- /home/library/.config/containers/systemd/library.pod (0644 library:library unit=library-pod.service reloads=systemd(library)) --
+[Unit]
+Requires=library-network-ready.service
+After=library-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/library/net
+PodName=library
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-config.volume (0644 library:library unit=library-pod.service reloads=systemd(library)) --
+[Volume]
+VolumeName=library-config
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-internal.volume (0644 library:library unit=library-pod.service reloads=systemd(library)) --
+[Volume]
+VolumeName=library-internal
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-accounts.container (0644 library:library unit=library-accounts.service reloads=systemd(library)) --
+[Unit]
+Requires=library-app.service
+After=library-app.service
+
+[Container]
+Image=ghcr.io/example/library-accounts:latest
+AutoUpdate=registry
+ContainerName=library-accounts
+DropCapability=ALL
+Environment=LIBRARY_DB=/config/library.db
+Environment=INTERNAL_ADDR=unix:/run/internal/accounts.sock
+Group=10001
+NoNewPrivileges=true
+Pod=library.pod
+Pull=newer
+User=10001
+Volume=library-config.volume:/config:z
+Volume=library-internal.volume:/run/internal:z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-app.container (0644 library:library unit=library-app.service reloads=systemd(library)) --
+[Container]
+Image=ghcr.io/example/library:latest
+AutoUpdate=registry
+ContainerName=library-app
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=library.pod
+Pull=newer
+User=10001
+Volume=library-config.volume:/config:z
+Volume=/mnt/nas/media/books:/books:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-cloudflared.container (0644 library:library unit=library-cloudflared.service reloads=systemd(library)) --
+[Container]
+Image=ghcr.io/pdeslaur/cloudflared-svid:latest
+AutoUpdate=registry
+ContainerName=library-cloudflared
+DropCapability=ALL
+Environment=BROKER_URL=https://cloudflare-sts.example.com
+Environment=PROFILE=spiffe://example.com/svc/library:tunnel
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Environment=CREDENTIALS_FILE=/run/cloudflared/credentials.json
+Environment=CLOUDFLARED_CONFIG=/etc/cloudflared/config.yml
+Group=10001
+Mount=type=tmpfs,destination=/run/cloudflared,tmpfs-mode=0700,U=true
+NoNewPrivileges=true
+Pod=library.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+Volume=/home/library/.config/cloudflared.yml:/etc/cloudflared/config.yml:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-caddy.volume (0644 library:library unit=library-pod.service reloads=systemd(library)) --
+[Volume]
+VolumeName=library-caddy
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-proxy.container (0644 library:library unit=library-proxy.service reloads=systemd(library)) --
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=library-proxy
+DropCapability=ALL
+Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=library.pod
+Pull=newer
+User=10001
+Volume=/home/library/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=library-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/containers/systemd/library-mtls-media.container (0644 library:library unit=library-mtls-media.service reloads=systemd(library)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=library-mtls-media
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9446 --target unix:/run/mtls/accounts.sock --allow-uri spiffe://example.com/svc/media --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=library.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+Volume=library-internal.volume:/run/mtls
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/library/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 library:library unit=podman-auto-update.timer reloads=systemd(library)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/library/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 library:library reloads=systemd(library)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

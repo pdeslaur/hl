@@ -1,8 +1,0 @@
-[Unit]
-Description=exitnode network namespace ready
-
-[Path]
-PathExists=/run/hl/exitnode/ready
-
-[Install]
-WantedBy=default.target

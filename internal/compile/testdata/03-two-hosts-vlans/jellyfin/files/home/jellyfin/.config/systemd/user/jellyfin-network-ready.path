@@ -1,8 +1,0 @@
-[Unit]
-Description=jellyfin network namespace ready
-
-[Path]
-PathExists=/run/hl/jellyfin/ready
-
-[Install]
-WantedBy=default.target

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=paperless-media
-
-[Install]
-WantedBy=default.target

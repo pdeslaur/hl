@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=vaultwarden-data
-
-[Install]
-WantedBy=default.target

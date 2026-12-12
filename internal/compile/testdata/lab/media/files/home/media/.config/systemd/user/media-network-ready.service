@@ -1,7 +1,0 @@
-[Unit]
-Description=media network namespace ready
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/bin/bash -c 'until [ -f /run/hl/media/ready ]; do sleep 0.5; done'

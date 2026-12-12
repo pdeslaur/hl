@@ -1,0 +1,711 @@
+host: pi01  scope: media
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: podman isc-dhcp-client wireguard-tools nftables restic
+require: podman>=5.7.0
+user: media uid=2002 gid=2002 home=/home/media shell=/bin/bash linger=true
+dir: 0700 media:media /home/media
+dir: 0755 media:media /home/media/.config
+dir: 0755 media:media /home/media/.config/systemd
+dir: 0755 media:media /home/media/.config/systemd/user
+dir: 0755 media:media /home/media/.config/containers
+dir: 0755 media:media /home/media/.config/containers/systemd
+dir: 0755 media:media /home/media/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 media:media /home/media/.config/systemd/user/podman-auto-update.service.d
+dir: 0700 media:media /home/media/.local/share/containers/storage/volumes/media-inter
+dir: 0700 media:media /home/media/.local/share/containers/storage/volumes/media-vpn
+dir: 0755 media:media /home/media/.config/init
+secret: media/WIREGUARD_KEY unit=media-pod.service value=«op op://Lab/Secrets/Media/WIREGUARD_KEY»
+unit: systemd(media) netns-media.service onChange=start enable=true
+unit: systemd(media) media-network-ready.path onChange=start enable=true
+unit: systemd network-media-vpn.service onChange=restart enable=true
+unit: systemd dhcp-media-vpn.service onChange=restart enable=true
+unit: systemd media-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(media) media-pod.service onChange=restart main=true
+unit: systemd(media) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(media) media-app.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-relay.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-vpn.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-proxy.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-mtls-exitnode.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-mtls-library.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-mtls-site.service onChange=restart partOf=media-pod.service
+unit: systemd(media) media-smtp.service onChange=restart partOf=media-pod.service
+unit: systemd media-wireguard.service onChange=restart enable=true
+unit: systemd media-backup.timer onChange=start enable=true
+publicKey: wireguard/media.pub kind=wireguard path=/etc/wireguard/media.key
+
+-- /home/media/.config/systemd/user/netns-media.service (0644 media:media reloads=systemd(media)) --
+[Unit]
+Description=media media network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2002/netns-media.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/systemd/user/media-network-ready.path (0644 media:media reloads=systemd(media)) --
+[Unit]
+Description=media network namespace ready
+
+[Path]
+PathExists=/run/hl/media/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/systemd/user/media-network-ready.service (0644 media:media reloads=systemd(media)) --
+[Unit]
+Description=media network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/media/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-media-vpn.service (0644 root:root unit=network-media-vpn.service reloads=systemd) --
+[Unit]
+Description=Configure media media vpn
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2002/netns-media.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2002 /run/user/2002/netns-media.pid /run/hl/media; \
+  nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- ip link del eth20 2>/dev/null || true; \
+  ip link add eth20 link eth0.20 netns /run/hl/media/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- ip link set eth20 address b2:3f:d8:00:20:02; \
+  nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- hostname media; \
+  nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- ip link set eth20 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- ip link del eth20 2>/dev/null; \
+  umount /run/hl/media/net /run/hl/media/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-media-vpn.service (0644 root:root unit=dhcp-media-vpn.service reloads=systemd) --
+[Unit]
+Description=DHCP client for media media vpn
+After=network-media-vpn.service
+BindsTo=network-media-vpn.service
+PartOf=network-media-vpn.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/media/net --uts=/run/hl/media/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-media.pid -lf /var/lib/dhcp/dhclient-media.leases eth20; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/media/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/media-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=media netns ready
+After=network-media-vpn.service
+After=dhcp-media-vpn.service
+BindsTo=network-media-vpn.service
+Wants=dhcp-media-vpn.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/media/net; \
+  touch /run/hl/media/ready; \
+'
+ExecStop=-rm -f /run/hl/media/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/apparmor.d/local/media (0644 root:root unit=media-pod.service trigger=apparmor_parser -r /etc/apparmor.d/media) --
+/config/ rw,
+/config/** rwk,
+
+-- /etc/wireguard/media.conf (0600 root:root unit=media-wireguard.service) --
+# media's forwarder peer: any source, keepalive holding the NAT open.
+[Interface]
+
+[Peer]
+PublicKey = WIAVJVKsQ2xTzD4BA0K1GtBOFMGkdktNDCVfRHh4mx0=
+Endpoint = 203.0.113.10:51820
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25
+
+-- /etc/wireguard/media.nft (0600 root:root unit=media-wireguard.service) --
+# On wg0, only the ports the forwarder forwards to media.
+table inet wireguard
+delete table inet wireguard
+
+table inet wireguard {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifname != "wg0" accept
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		tcp dport { 443 } accept
+		drop
+	}
+}
+
+-- /etc/systemd/system/media-wireguard.service (0644 root:root unit=media-wireguard.service reloads=systemd) --
+[Unit]
+Description=WireGuard tunnel of media to its forwarder
+After=network-media-vpn.service
+BindsTo=network-media-vpn.service
+PartOf=network-media-vpn.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The key is the host's: generated once, it never leaves.
+ExecStartPre=/bin/sh -c 'umask 077; [ -s /etc/wireguard/media.key ] || wg genkey >/etc/wireguard/media.key'
+ExecStartPre=/sbin/modprobe tcp_bbr
+# Firewall first, then wg0 in the namespace; only tunnel replies route back through it.
+ExecStart=/bin/bash -ec '\
+  nsenter --net=/run/hl/media/net -- nft -f /etc/wireguard/media.nft; \
+  nsenter --net=/run/hl/media/net -- ip link del wg0 2>/dev/null || true; \
+  nsenter --net=/run/hl/media/net -- ip rule del priority 100 2>/dev/null || true; \
+  nsenter --net=/run/hl/media/net -- ip -6 rule del priority 100 2>/dev/null || true; \
+  nsenter --net=/run/hl/media/net -- ip link add wg0 type wireguard; \
+  nsenter --net=/run/hl/media/net -- wg setconf wg0 /etc/wireguard/media.conf; \
+  nsenter --net=/run/hl/media/net -- wg set wg0 private-key /etc/wireguard/media.key; \
+  nsenter --net=/run/hl/media/net -- ip address add 10.99.7.210/32 dev wg0; \
+  nsenter --net=/run/hl/media/net -- ip address add fd00:99::7d2/128 dev wg0; \
+  nsenter --net=/run/hl/media/net -- ip link set wg0 mtu 1420 up; \
+  nsenter --net=/run/hl/media/net -- ip route replace default dev wg0 table 100; \
+  nsenter --net=/run/hl/media/net -- ip -6 route replace default dev wg0 table 100; \
+  nsenter --net=/run/hl/media/net -- ip rule add from 10.99.7.210 table 100 priority 100; \
+  nsenter --net=/run/hl/media/net -- ip -6 rule add from fd00:99::7d2 table 100 priority 100; \
+  nsenter --net=/run/hl/media/net -- sysctl -qw net.ipv4.tcp_congestion_control=bbr; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/media/net -- ip link del wg0; \
+  nsenter --net=/run/hl/media/net -- ip rule del priority 100; \
+  nsenter --net=/run/hl/media/net -- ip -6 rule del priority 100; \
+  nsenter --net=/run/hl/media/net -- nft delete table inet wireguard; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /home/media/.config/Caddyfile.proxy (0644 media:media unit=media-proxy.service) --
+{
+    # No admin API: the pod shares localhost.
+    admin off
+
+    servers {
+        protocols h1 h2
+        timeouts {
+            write_idle 10m
+        }
+    }
+}
+
+media.example.com {
+    @touchIcon path /apple-touch-icon.png /apple-touch-icon-precomposed.png
+    @protected {
+        not path /ping /api/* /apple-touch-icon.png /apple-touch-icon-precomposed.png
+        not query apikey=0123456789abcdef
+        not {
+            header X-Api-Key "«op op://Lab/Secrets/Media/API_KEY»"
+            header X-Client-Token "«op op://Lab/Secrets/Media/CLIENT_TOKEN»"
+        }
+    }
+    handle @protected {
+        pocketid_auth {
+            issuer        https://id.example.com
+            client_id     00000000-0000-0000-0000-000000000001
+            client_assertion spiffe
+            cookie_domain media.example.com
+            refresh
+            set_header Authorization "«op op://Lab/Secrets/Media/AUTHORIZATION»"
+        }
+        reverse_proxy localhost:8000
+    }
+    handle {
+        rewrite @touchIcon /img/icon.png
+        reverse_proxy localhost:8000
+    }
+    handle_errors {
+        header Content-Type "text/html; charset=utf-8"
+        respond `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{http.error.status_code} {http.error.status_text}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 4rem;
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 25px 50px rgba(0,0,0,.5);
+    }
+    .code {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #f87171;
+      margin: 0 0 .5rem;
+    }
+    .text {
+      font-size: 1.25rem;
+      color: #94a3b8;
+      margin: 0 0 1.5rem;
+    }
+    .detail {
+      font-size: .875rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="code">{http.error.status_code}</div>
+    <div class="text">{http.error.status_text}</div>
+    <div class="detail">The service is temporarily unavailable.</div>
+  </div>
+</body>
+</html>` {http.error.status_code}
+    }
+    tls {
+        dns cloudflare_sts {
+            url https://cloudflare-sts.example.com
+            profile spiffe://example.com/svc/media:acme
+        }
+        resolvers 1.1.1.1
+        propagation_delay 2m
+        propagation_timeout 60m
+    }
+}
+
+# exitnode: bodiless GETs of these paths only.
+http://:2020 {
+    bind 127.0.0.1
+    @get0 {
+        method GET
+        path /ping
+        header !Content-Length
+        header !Transfer-Encoding
+    }
+    handle @get0 {
+        rewrite * /ping?
+        reverse_proxy localhost:8000
+    }
+    handle {
+        respond 403
+    }
+}
+
+-- /etc/restic-media.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/media
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:media»
+
+-- /etc/systemd/system/media-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for media
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@media.service
+OnFailure=restic-failed@media.service
+
+[Service]
+Type=oneshot
+User=media
+EnvironmentFile=/etc/restic-media.env
+Environment="XDG_CACHE_HOME=/tmp/media"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/media/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag media \
+  --exclude-if-present .nobackup \
+  /home/media/.local/share/containers/storage/volumes/ \
+  /home/media/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag media \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=media-backup
+
+-- /etc/systemd/system/media-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for media
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/media-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore media's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=media
+EnvironmentFile=/etc/restic-media.env
+Environment="XDG_CACHE_HOME=/tmp/media" "XDG_RUNTIME_DIR=/run/user/2002"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore media-config
+ExecStartPre=podman volume create --ignore media-relay
+ExecStartPre=podman volume create --ignore media-caddy
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-config \
+  --retry-lock 1h \
+  --tag media \
+  --target /home/media/.local/share/containers/storage/volumes/media-config \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-relay \
+  --retry-lock 1h \
+  --tag media \
+  --target /home/media/.local/share/containers/storage/volumes/media-relay \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/storage/volumes/media-caddy \
+  --retry-lock 1h \
+  --tag media \
+  --target /home/media/.local/share/containers/storage/volumes/media-caddy \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=media-restore
+
+-- /home/media/.local/share/containers/storage/volumes/media-inter/.nobackup (0644 media:media) --
+
+-- /home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup (0644 media:media) --
+
+-- /home/media/.config/init/downloads.sh (0755 media:media unit=media-pod.service) --
+#!/bin/sh
+mkdir -p /data/downloads
+
+-- /home/media/.config/settings.json (0644 media:media unit=media-pod.service) --
+{"download-dir": "/data/downloads"}
+
+-- /home/media/.config/containers/systemd/media.pod (0644 media:media unit=media-pod.service reloads=systemd(media)) --
+[Unit]
+Requires=media-network-ready.service
+After=media-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/media/net
+PodName=media
+PodmanArgs=--exit-policy=continue
+AddHost=library:127.0.0.1
+AddHost=site:127.0.0.1
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-config.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
+[Volume]
+VolumeName=media-config
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-inter.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
+[Volume]
+VolumeName=media-inter
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-relay.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
+[Volume]
+VolumeName=media-relay
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-vpn.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
+[Volume]
+VolumeName=media-vpn
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-app.container (0644 media:media unit=media-app.service reloads=systemd(media)) --
+[Unit]
+Requires=media-vpn.service
+BindsTo=media-vpn.service
+After=media-vpn.service
+
+[Container]
+Image=ghcr.io/example/media:latest
+AddCapability=SETUID
+AddCapability=SETGID
+AutoUpdate=registry
+ContainerName=media-app
+DropCapability=ALL
+Entrypoint=/usr/bin/media
+Environment=TZ=UTC
+Exec=--config /config
+Group=10001
+Mount=type=tmpfs,destination=/run,chown=true
+NoNewPrivileges=true
+Pod=media.pod
+Pull=newer
+StopTimeout=20
+User=10001
+Volume=media-config.volume:/config:z
+Volume=/mnt/nas/media:/data:z
+Volume=media-inter.volume:/inter:z
+Volume=/home/media/.config/settings.json:/config/settings.json:z
+Volume=/home/media/.config/init:/custom-cont-init.d:ro,z
+ShmSize=256m
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-relay.container (0644 media:media unit=media-relay.service reloads=systemd(media)) --
+[Container]
+Image=ghcr.io/pdeslaur/matrix-relay:latest
+AutoUpdate=registry
+ContainerName=media-relay
+DropCapability=ALL
+Environment=TZ=UTC
+Environment=HOMESERVER_URL=https://matrix.example.com
+Environment=INBOUND_URL=http://127.0.0.1:8000/matrix
+Environment=STS_AUDIENCE=site-sts
+Environment=ALLOWED_USERS=@admin:example.com
+Environment=STS_URL=http://site:9000/
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Notify=true
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=media-relay.volume:/var/lib/matrix-relay:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-vpn.container (0644 media:media unit=media-vpn.service reloads=systemd(media)) --
+[Unit]
+Upholds=media-app.service
+
+[Container]
+Image=ghcr.io/example/vpn:latest
+AddCapability=NET_ADMIN
+AddCapability=NET_RAW
+AddDevice=/dev/net/tun
+AutoUpdate=registry
+ContainerName=media-vpn
+Environment=TZ=UTC
+HealthCmd=/healthcheck
+HealthInterval=5s
+HealthRetries=3
+HealthStartPeriod=10s
+HealthTimeout=5s
+Notify=healthy
+Pod=media.pod
+Pull=newer
+Secret=WIREGUARD_KEY,type=env
+Volume=media-vpn.volume:/state
+
+[Service]
+Restart=always
+RestartSec=5s
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-caddy.volume (0644 media:media unit=media-pod.service reloads=systemd(media)) --
+[Volume]
+VolumeName=media-caddy
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-proxy.container (0644 media:media unit=media-proxy.service reloads=systemd(media)) --
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=media-proxy
+DropCapability=ALL
+Environment=TZ=UTC
+Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=/home/media/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=media-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-mtls-exitnode.container (0644 media:media unit=media-mtls-exitnode.service reloads=systemd(media)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=media-mtls-exitnode
+DropCapability=ALL
+Environment=TZ=UTC
+Exec=server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://example.com/svc/exitnode --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-mtls-library.container (0644 media:media unit=media-mtls-library.service reloads=systemd(media)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=media-mtls-library
+DropCapability=ALL
+Environment=TZ=UTC
+Exec=client --listen 127.0.0.1:8098 --target library.example.com:9446 --verify-uri spiffe://example.com/svc/library --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-mtls-site.container (0644 media:media unit=media-mtls-site.service reloads=systemd(media)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=media-mtls-site
+DropCapability=ALL
+Environment=TZ=UTC
+Exec=client --listen 127.0.0.1:9000 --target site.example.com:9444 --verify-uri spiffe://example.com/svc/site --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/containers/systemd/media-smtp.container (0644 media:media unit=media-smtp.service reloads=systemd(media)) --
+[Container]
+Image=ghcr.io/pdeslaur/smtp-relay:latest
+AutoUpdate=registry
+ContainerName=media-smtp
+DropCapability=ALL
+Environment=TZ=UTC
+Environment=BROKER_URL=https://cloudflare-sts.example.com
+Environment=PROFILE=spiffe://example.com/svc/media:email
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=media.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/media/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 media:media unit=podman-auto-update.timer reloads=systemd(media)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/media/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 media:media reloads=systemd(media)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

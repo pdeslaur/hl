@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=pocketid-data
-
-[Install]
-WantedBy=default.target

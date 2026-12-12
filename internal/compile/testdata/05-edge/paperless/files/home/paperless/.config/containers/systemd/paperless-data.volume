@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=paperless-data
-
-[Install]
-WantedBy=default.target

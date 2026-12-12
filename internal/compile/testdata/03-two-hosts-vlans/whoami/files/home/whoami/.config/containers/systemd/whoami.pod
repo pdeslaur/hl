@@ -1,6 +1,0 @@
-[Pod]
-PodName=whoami
-PodmanArgs=--exit-policy=continue
-
-[Install]
-WantedBy=default.target

@@ -1,8 +1,0 @@
-[Unit]
-Description=dns01proxy network namespace ready
-
-[Path]
-PathExists=/run/hl/dns01proxy/ready
-
-[Install]
-WantedBy=default.target

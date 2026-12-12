@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=media-caddy
-
-[Install]
-WantedBy=default.target

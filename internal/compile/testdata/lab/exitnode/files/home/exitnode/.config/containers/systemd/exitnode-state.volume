@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=exitnode-state
-
-[Install]
-WantedBy=default.target

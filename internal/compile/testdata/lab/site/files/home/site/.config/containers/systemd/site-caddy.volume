@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=site-caddy
-
-[Install]
-WantedBy=default.target

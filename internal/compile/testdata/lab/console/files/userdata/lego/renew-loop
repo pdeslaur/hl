@@ -1,6 +1,0 @@
-#!/bin/sh
-echo $$ > /var/run/lego-renew.pid
-while true; do
-    /userdata/lego/renew > /userdata/lego/renew.log 2>&1
-    sleep 86400
-done
