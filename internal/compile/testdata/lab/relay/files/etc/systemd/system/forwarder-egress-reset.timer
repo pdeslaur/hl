@@ -1,9 +1,0 @@
-[Unit]
-Description=Reset the forwarder's egress quota on the 1st, as the provider's billing month starts
-
-[Timer]
-OnCalendar=*-*-01 00:00:00 UTC
-Persistent=true
-
-[Install]
-WantedBy=timers.target

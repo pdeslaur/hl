@@ -1,8 +1,0 @@
-[Unit]
-Description=Update the countries the forwarder forwards ports from
-After=network-online.target forwarder-firewall.service
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/forwarder-countries ca us

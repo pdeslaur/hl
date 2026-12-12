@@ -1,6 +1,9 @@
 package restic
 
-import "github.com/pdeslaur/hl/schema"
+import (
+	"github.com/pdeslaur/hl/modules/storage/nfs"
+	"github.com/pdeslaur/hl/schema"
+)
 
 // #Restic backs the service up with restic every 6 hours into its own
 // repository, <repository>/<name>, with its own password,
@@ -10,7 +13,7 @@ import "github.com/pdeslaur/hl/schema"
 #Restic: {
 	// Directory the service's user creates its repository in: a path, or a
 	// directory of one of the lab's NAS shares, which the host mounts.
-	repository: =~"^/" | {nfs: schema.#NFSPath}
+	repository: =~"^/" | {"nfs": nfs.#NFSPath}
 	password: schema.#Secret
 	// Copies the repository daily to the managed folder <name>/ of bucket,
 	// with the same password, authenticating to Cloud Storage as

@@ -106,6 +106,31 @@ type Front interface {
 	ClientIPHeader() string
 }
 
+// Limiter is a facet asking the HTTPS proxy to serve local listeners that
+// forward only allowed requests to a target port, such as limited mTLS
+// callers.
+type Limiter interface {
+	LimitedListeners() []LimitedListener
+}
+
+// LimitedListener is a local HTTP listener the proxy serves for callers
+// allowed only specific requests.
+type LimitedListener struct {
+	Callers     []string
+	Listen      int
+	Target      int
+	Get         []string
+	Requests    []AllowedRequest
+	Query       map[string]string
+	DropHeaders []string
+}
+
+// AllowedRequest is a method and path pattern a LimitedListener permits.
+type AllowedRequest struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
+
 // Hostnames returns the domains the proxy serves.
 func (h *HTTPS) Hostnames() []string { return h.Domains }
 

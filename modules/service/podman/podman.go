@@ -7,6 +7,19 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.RegisterProvider("podman", -30, modules.ProviderFunc(provide))
+}
+
+func provide(_ modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.HostModule, error) {
+	for _, r := range reqs {
+		if r.Needs.Podman {
+			return []modules.HostModule{{Name: "podman", Module: &Podman{}}}, nil
+		}
+	}
+	return nil, nil
+}
+
 // MinVersion is the oldest podman hl renders quadlets for: what the hosts'
 // distributions ship, raised deliberately when they ship newer.
 const MinVersion = "5.7.0"

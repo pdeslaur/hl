@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=media-inter
-
-[Install]
-WantedBy=default.target

@@ -8,8 +8,8 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/certs"
+	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/modules/https"
-	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -18,6 +18,12 @@ type front struct{}
 
 func (front) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }
 func (front) ClientIPHeader() string                                   { return "X-Client" }
+
+// limiter is a facet asking the proxy for limited-caller listeners.
+type limiter []https.LimitedListener
+
+func (limiter) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }
+func (l limiter) LimitedListeners() []https.LimitedListener              { return l }
 
 func service() modules.Service {
 	return modules.Service{Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service", Namespace: &modules.Namespace{Path: "/run/user/2099/netns/svc"}}
@@ -44,10 +50,11 @@ func TestExtend(t *testing.T) {
 		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 	}
 	s := service()
-	s.Facets = []modules.Facet{front{}, &mtls.MTLS{Target: 8080, Callers: map[string]mtls.Caller{
-		"web": {ID: "spiffe://td/svc/web", Port: 9444, Requests: []mtls.Request{{Method: "POST", Path: "/hook"}}},
-		// Shares web's listener.
-		"api": {ID: "spiffe://td/svc/api", Port: 9444, Requests: []mtls.Request{{Method: "POST", Path: "/hook"}}},
+	s.Facets = []modules.Facet{front{}, limiter{{
+		Callers:  []string{"api", "web"},
+		Listen:   2020,
+		Target:   8080,
+		Requests: []https.AllowedRequest{{Method: "POST", Path: "/hook"}},
 	}}}
 	b, p, err := extend(t, h, s)
 	if err != nil {
@@ -96,7 +103,7 @@ func TestExtendRefuses(t *testing.T) {
 		{"no broker", service, "sets no cloudflareSTS"},
 		{"no workloadidentity", func() modules.Service {
 			s := service()
-			s.CloudflareSTS = &modules.CloudflareSTS{URL: "https://sts", SPIFFEID: "spiffe://td/svc/sts"}
+			s.Facets = []modules.Facet{&cloudflarests.CloudflareSTS{URL: "https://sts"}}
 			return s
 		}, "sets no workloadidentity"},
 	} {

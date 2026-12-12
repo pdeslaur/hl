@@ -16,7 +16,9 @@ import (
 	"github.com/chainguard-dev/clog"
 	"github.com/spf13/cobra"
 
-	bastionRegistry "github.com/pdeslaur/hl/bastions/registry"
+	"github.com/pdeslaur/hl/bastions"
+	// The bastion providers hl ships, which register themselves.
+	_ "github.com/pdeslaur/hl/bastions/oci"
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
 	"github.com/pdeslaur/hl/internal/compile"
@@ -39,7 +41,7 @@ func checkCmd(cfg *config) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			for _, name := range s.HostNames() {
-				if _, err := bastionRegistry.Bastions.Decode(s.Hosts[name].SSH.Bastion); err != nil {
+				if _, err := bastions.Decode(s.Hosts[name].SSH.Bastion); err != nil {
 					return fmt.Errorf("%s: %w", name, err)
 				}
 				b, err := compile.Host(s, name)
@@ -417,7 +419,7 @@ func openSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 // one. What the connection logs, such as asking to touch a security key,
 // names the host.
 func dialHost(ctx context.Context, cfg *config, h spec.Host, name string) (*transport.SSH, error) {
-	b, err := bastionRegistry.Bastions.Decode(h.SSH.Bastion)
+	b, err := bastions.Decode(h.SSH.Bastion)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +447,7 @@ one, for ssh to speak over. In ~/.ssh/config:
 			if !ok {
 				return fmt.Errorf("no host %q (hosts: %v)", args[0], s.HostNames())
 			}
-			b, err := bastionRegistry.Bastions.Decode(h.SSH.Bastion)
+			b, err := bastions.Decode(h.SSH.Bastion)
 			if err != nil {
 				return err
 			}

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=spire-server-keys
-
-[Install]
-WantedBy=default.target

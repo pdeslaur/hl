@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"list"
 	"strings"
-
-	"github.com/pdeslaur/hl/schema"
 )
 
 // #Identity gives a service its SPIFFE ID through its host's SPIRE agent,
@@ -17,7 +15,7 @@ import (
 	// The lab's identity plane, which hl.#Lab sets: its trust domain is the
 	// service's SPIFFE ID's, and its server's pod runs the key broker deriving
 	// the service's secrets.
-	identity?: schema.#SPIRE
+	identity?: #SPIRE
 }
 
 // #Entries renders the registration entries of the services that set

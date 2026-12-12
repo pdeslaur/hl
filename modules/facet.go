@@ -45,11 +45,6 @@ type Service struct {
 	// Namespace is the service's own network namespace, on a macvlan
 	// network; nil on another. A facet needing one asks RequireNamespace.
 	Namespace *Namespace
-	// Spiffe reports whether the service has a SPIFFE ID, which its
-	// workloadidentity gives it.
-	Spiffe bool
-	// CloudflareSTS is the broker its sidecars act through, if it sets one.
-	CloudflareSTS *CloudflareSTS
 	// Facets are the service's facets, which a facet finds others among
 	// with Find.
 	Facets []Facet
@@ -93,12 +88,6 @@ func (s Service) ConfigFile(name, unit string, parts ...bundle.Part) bundle.File
 	return bundle.File{Path: s.Config + "/" + name, Owner: s.Owner, Mode: 0o644, Unit: unit, Parts: parts}
 }
 
-// CloudflareSTS is a cloudflare-sts broker: its URL and its SPIFFE ID.
-type CloudflareSTS struct {
-	URL      string `json:"url"`
-	SPIFFEID string `json:"spiffeID"`
-}
-
 // Find returns the first of facets implementing T, or whose implementation
 // does: how facets and the service find one another, by what they do
 // rather than by name.
@@ -132,18 +121,6 @@ func NeedsOf(facets []Facet) Needs {
 		}
 	}
 	return n
-}
-
-// Broker returns the cloudflare-sts broker the service's sidecars act
-// through, which needs workloadidentity.
-func (s Service) Broker() (*CloudflareSTS, error) {
-	if s.CloudflareSTS == nil {
-		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, edge or smtp acts through")
-	}
-	if !s.Spiffe {
-		return nil, fmt.Errorf("sets no workloadidentity, which its https, edge or smtp acts through cloudflare-sts with")
-	}
-	return s.CloudflareSTS, nil
 }
 
 // Facets returns the service fields of the registered facets, sorted.

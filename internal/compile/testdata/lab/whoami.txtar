@@ -1,0 +1,113 @@
+host: pi01  scope: whoami
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: podman
+require: podman>=5.7.0
+user: whoami uid=2006 gid=2006 home=/home/whoami shell=/bin/bash linger=true
+dir: 0700 whoami:whoami /home/whoami
+dir: 0755 whoami:whoami /home/whoami/.config
+dir: 0755 whoami:whoami /home/whoami/.config/systemd
+dir: 0755 whoami:whoami /home/whoami/.config/systemd/user
+dir: 0755 whoami:whoami /home/whoami/.config/containers
+dir: 0755 whoami:whoami /home/whoami/.config/containers/systemd
+dir: 0755 whoami:whoami /home/whoami/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 whoami:whoami /home/whoami/.config/systemd/user/podman-auto-update.service.d
+secret: whoami/whoami-tailscale-authkey unit=whoami-pod.service value=«op op://Lab/Secrets/TAILSCALE_AUTHKEY»
+unit: systemd(whoami) whoami-pod.service onChange=restart main=true
+unit: systemd(whoami) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(whoami) whoami-app.service onChange=restart partOf=whoami-pod.service
+unit: systemd(whoami) whoami-tailscale.service onChange=restart partOf=whoami-pod.service
+
+-- /home/whoami/.config/tailscale-serve.json (0644 whoami:whoami unit=whoami-tailscale.service) --
+{
+  "TCP": {
+    "443": {
+      "HTTPS": true
+    }
+  },
+  "Web": {
+    "${TS_CERT_DOMAIN}:443": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://127.0.0.1:8080"
+        }
+      }
+    }
+  }
+}
+
+-- /home/whoami/.config/containers/systemd/whoami.pod (0644 whoami:whoami unit=whoami-pod.service reloads=systemd(whoami)) --
+[Pod]
+PodName=whoami
+PodmanArgs=--exit-policy=continue
+PublishPort=8080:8080
+
+[Install]
+WantedBy=default.target
+
+-- /home/whoami/.config/containers/systemd/whoami-app.container (0644 whoami:whoami unit=whoami-app.service reloads=systemd(whoami)) --
+[Container]
+Image=docker.io/traefik/whoami:v1
+AutoUpdate=registry
+ContainerName=whoami-app
+DropCapability=ALL
+Exec=--port 8080
+Group=10001
+NoNewPrivileges=true
+Pod=whoami.pod
+Pull=newer
+User=10001
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/whoami/.config/containers/systemd/whoami-tailscale.volume (0644 whoami:whoami unit=whoami-pod.service reloads=systemd(whoami)) --
+[Volume]
+VolumeName=whoami-tailscale
+
+[Install]
+WantedBy=default.target
+
+-- /home/whoami/.config/containers/systemd/whoami-tailscale.container (0644 whoami:whoami unit=whoami-tailscale.service reloads=systemd(whoami)) --
+[Container]
+Image=docker.io/tailscale/tailscale:stable
+AutoUpdate=registry
+ContainerName=whoami-tailscale
+DropCapability=ALL
+Environment=TS_HOSTNAME=whoami
+Environment=TS_STATE_DIR=/var/lib/tailscale
+Environment=TS_USERSPACE=true
+Environment=TS_AUTH_ONCE=true
+Environment=TS_SERVE_CONFIG=/config/serve.json
+NoNewPrivileges=true
+Pod=whoami.pod
+Pull=newer
+Secret=whoami-tailscale-authkey,type=env,target=TS_AUTHKEY
+Volume=whoami-tailscale.volume:/var/lib/tailscale:z
+Volume=/home/whoami/.config/tailscale-serve.json:/config/serve.json:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/whoami/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 whoami:whoami unit=podman-auto-update.timer reloads=systemd(whoami)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/whoami/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 whoami:whoami reloads=systemd(whoami)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

@@ -11,6 +11,25 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
+func init() {
+	modules.RegisterProvider("netns", -20, modules.ProviderFunc(provide))
+}
+
+func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.HostModule, error) {
+	var shims []string
+	if len(h.Shims) > 0 {
+		shims = []string{h.Link}
+	}
+	var macvlan bool
+	for _, r := range reqs {
+		macvlan = macvlan || r.Needs.Macvlan
+	}
+	if !macvlan && len(shims) == 0 {
+		return nil, nil
+	}
+	return []modules.HostModule{{Name: "netns", Module: &Netns{Shims: shims}}}, nil
+}
+
 // DHCPScript is the dhclient-script of the services' DHCP units. nsenter
 // keeps the host's mount namespace, so the stock script's hooks would rewrite
 // the host's DNS and NTP configuration. This one only sets the address and
@@ -41,7 +60,7 @@ var (
 	pinScript string
 	//go:embed hl-netns.cil
 	selinuxModule string
-	//go:embed *.tmpl
+	//go:embed templates/*.tmpl
 	files embed.FS
 )
 

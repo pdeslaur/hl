@@ -4,7 +4,6 @@ import (
 	"list"
 	"strings"
 
-	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/schema"
 	"github.com/pdeslaur/hl/modules/devices/jetkvm"
 	"github.com/pdeslaur/hl/modules/certs/lego"
@@ -46,7 +45,7 @@ _dns01Key: op: "op://Lab/DNS01Proxy/key"
 // The DNS-01 proxy holds the zone's token, so hosts without an identity don't:
 // an account per host whose lego uses it, limited to that host's domains.
 _dns01Accounts: {
-	for i in (hl.#LegoInstances & {"hosts": hosts}).out
+	for i in (lego.#Instances & {"hosts": hosts}).out
 	if i.dns.generic.env.HTTPREQ_USERNAME != _|_ {
 		(i.dns.generic.env.HTTPREQ_USERNAME.text): i.domains
 	}

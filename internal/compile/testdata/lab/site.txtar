@@ -1,0 +1,837 @@
+host: pi01  scope: site
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: podman isc-dhcp-client restic
+require: podman>=5.7.0
+user: site uid=2001 gid=2001 home=/home/site shell=/bin/bash linger=true
+dir: 0700 site:site /home/site
+dir: 0755 site:site /home/site/.config
+dir: 0755 site:site /home/site/.config/systemd
+dir: 0755 site:site /home/site/.config/systemd/user
+dir: 0755 site:site /home/site/.config/containers
+dir: 0755 site:site /home/site/.config/containers/systemd
+dir: 0755 site:site /home/site/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 site:site /home/site/.config/systemd/user/podman-auto-update.service.d
+dir: 0700 site:site /home/site/.local/share/containers/storage/volumes/site-keys
+dir: 0755 site:site /home/site/.config/www
+secret: site/site-tunnel-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN»
+secret: site/site-caddy-dns-cf-dns-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN»
+secret: site/site-caddy-dns-cf-zone-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_ZONE_TOKEN»
+secret: site/TUNNEL_CREDENTIALS unit=site-pod.service value=«op op://Lab/Secrets/Site/TUNNEL_ID»:«op op://Lab/Secrets/Site/TUNNEL_SECRET»
+secret: site/TUNNEL_ID unit=site-pod.service value=«op op://Lab/Secrets/Site/TUNNEL_ID»
+secret: site/TUNNEL_SECRET unit=site-pod.service value=«op op://Lab/Secrets/Site/TUNNEL_SECRET»
+unit: systemd(site) netns-site.service onChange=start enable=true
+unit: systemd(site) site-network-ready.path onChange=start enable=true
+unit: systemd network-site-lan.service onChange=restart enable=true
+unit: systemd dhcp-site-lan.service onChange=restart enable=true
+unit: systemd site-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(site) site-pod.service onChange=restart main=true
+unit: systemd(site) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(site) site-secrets.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-api.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-keys.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-migrate.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-oidc.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-tunnel.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-web.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-cloudflared.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-proxy.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-mtls.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-mtls-media.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-mtls-pi01.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-mtls-pi02.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-mtls-relay-journal.service onChange=restart partOf=site-pod.service
+unit: systemd site-backup.timer onChange=start enable=true
+unit: systemd site-offsite.timer onChange=start enable=true
+
+-- /home/site/.config/systemd/user/netns-site.service (0644 site:site reloads=systemd(site)) --
+[Unit]
+Description=site site network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2001/netns-site.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/systemd/user/site-network-ready.path (0644 site:site reloads=systemd(site)) --
+[Unit]
+Description=site network namespace ready
+
+[Path]
+PathExists=/run/hl/site/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/systemd/user/site-network-ready.service (0644 site:site reloads=systemd(site)) --
+[Unit]
+Description=site network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/site/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-site-lan.service (0644 root:root unit=network-site-lan.service reloads=systemd) --
+[Unit]
+Description=Configure site site lan
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2001/netns-site.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2001 /run/user/2001/netns-site.pid /run/hl/site; \
+  nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- ip link del eth0 2>/dev/null || true; \
+  ip link add eth0 link eth0 netns /run/hl/site/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- ip link set eth0 address b2:3f:d8:00:20:01; \
+  nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- hostname site; \
+  nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- ip link set eth0 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- ip link del eth0 2>/dev/null; \
+  umount /run/hl/site/net /run/hl/site/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-site-lan.service (0644 root:root unit=dhcp-site-lan.service reloads=systemd) --
+[Unit]
+Description=DHCP client for site site lan
+After=network-site-lan.service
+BindsTo=network-site-lan.service
+PartOf=network-site-lan.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/site/net --uts=/run/hl/site/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-site.pid -lf /var/lib/dhcp/dhclient-site.leases eth0; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/site/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/site-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=site netns ready
+After=network-site-lan.service
+After=dhcp-site-lan.service
+BindsTo=network-site-lan.service
+Wants=dhcp-site-lan.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/site/net; \
+  touch /run/hl/site/ready; \
+'
+ExecStop=-rm -f /run/hl/site/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /home/site/.config/keybroker.env (0644 site:site unit=site-pod.service) --
+SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+BROKER_URL=https://spire-server.example.com:8443
+BROKER_ID=spiffe://example.com/svc/spire-server
+DIR=/secrets
+FILES=[{"name":"DATABASE_URL.env","variable":"DATABASE_URL","parts":[{"text":"postgres://site:"},{"derive":{"name":"DB_PASSWORD","version":1,"bytes":24,"encoding":"base64"}},{"text":"@127.0.0.1:5432/site"}]},{"name":"PEPPER-API_PEPPER.env","variable":"API_PEPPER","parts":[{"derive":{"name":"OLD_PEPPER","version":1,"bytes":32,"encoding":"hex"}}]},{"name":"SESSION_KEY.env","variable":"SESSION_KEY","parts":[{"derive":{"name":"SESSION_KEY","version":1,"bytes":32,"encoding":"hex"}}]}]
+
+-- /home/site/.config/Caddyfile.proxy (0644 site:site unit=site-proxy.service) --
+{
+    # No admin API: the pod shares localhost.
+    admin off
+
+    # Client address from localhost, in Cf-Connecting-Ip.
+    servers :443 {
+        trusted_proxies static 127.0.0.1/32 ::1/128
+        client_ip_headers Cf-Connecting-Ip
+    }
+}
+
+www.example.org, example.org {
+    # Pass the client's address.
+    request_header X-Forwarded-For {client_ip}
+    @route9000 path /api/* /healthz
+    handle @route9000 {
+        reverse_proxy localhost:9000
+    }
+    handle {
+        reverse_proxy localhost:8080
+    }
+    handle_errors {
+        header Content-Type "text/html; charset=utf-8"
+        respond `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{http.error.status_code} {http.error.status_text}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 4rem;
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 25px 50px rgba(0,0,0,.5);
+    }
+    .code {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #f87171;
+      margin: 0 0 .5rem;
+    }
+    .text {
+      font-size: 1.25rem;
+      color: #94a3b8;
+      margin: 0 0 1.5rem;
+    }
+    .detail {
+      font-size: .875rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="code">{http.error.status_code}</div>
+    <div class="text">{http.error.status_text}</div>
+    <div class="detail">The service is temporarily unavailable.</div>
+  </div>
+</body>
+</html>` {http.error.status_code}
+    }
+    tls admin@example.org {
+        dns cloudflare {
+            api_token {env.CF_DNS_TOKEN}
+            zone_token {env.CF_ZONE_TOKEN}
+        }
+    }
+}
+
+# media: bodiless GETs of these paths only.
+http://:2020 {
+    bind 127.0.0.1
+    @get0 {
+        method GET
+        path /healthz
+        header !Content-Length
+        header !Transfer-Encoding
+    }
+    handle @get0 {
+        rewrite * /healthz?
+        reverse_proxy localhost:9000
+    }
+    @get1 {
+        method GET
+        path /api/version
+        header !Content-Length
+        header !Transfer-Encoding
+    }
+    handle @get1 {
+        rewrite * /api/version?
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}
+
+# pi01: these requests only, query replaced, headers dropped.
+http://:2021 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        request_header -X-Source*
+        rewrite * {path}?source=pi01
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}
+
+# pi02: these requests only, query replaced.
+http://:2022 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        rewrite * {path}?source=pi02
+        reverse_proxy localhost:9001
+    }
+    handle {
+        respond 403
+    }
+}
+
+# relay-journal: these requests only, query replaced.
+http://:2023 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        rewrite * {path}?source=relay
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}
+
+-- /etc/restic-site.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/site
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:site»
+
+-- /etc/systemd/system/site-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for site
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@site.service
+OnFailure=restic-failed@site.service
+
+[Service]
+Type=oneshot
+User=site
+EnvironmentFile=/etc/restic-site.env
+Environment="XDG_CACHE_HOME=/tmp/site"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/site/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag site \
+  --exclude-if-present .nobackup \
+  /home/site/.local/share/containers/storage/volumes/ \
+  /home/site/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag site \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=site-backup
+
+-- /etc/systemd/system/site-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for site
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/site-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore site's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=site
+EnvironmentFile=/etc/restic-site.env
+Environment="XDG_CACHE_HOME=/tmp/site" "XDG_RUNTIME_DIR=/run/user/2001"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore site-caddy
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/site/.local/share/containers/storage/volumes/site-caddy \
+  --retry-lock 1h \
+  --tag site \
+  --target /home/site/.local/share/containers/storage/volumes/site-caddy \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=site-restore
+
+-- /etc/restic-site-offsite.env (0600 root:root) --
+RESTIC_REPOSITORY=gs:example-backups:/site
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:site»
+RESTIC_FROM_REPOSITORY=/mnt/nas/backups/services/site
+RESTIC_FROM_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:site»
+GOOGLE_APPLICATION_CREDENTIALS=/etc/restic-site-gcp.json
+GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES=1
+
+-- /etc/restic-site-gcp.json (0644 root:root) --
+{
+  "audience": "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire",
+  "credential_source": {
+    "executable": {
+      "command": "/usr/local/libexec/spire/gcp-svid https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/home/providers/spire",
+      "timeout_millis": 30000
+    }
+  },
+  "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+  "token_url": "https://sts.googleapis.com/v1/token",
+  "type": "external_account"
+}
+
+-- /etc/systemd/system/site-offsite.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Offsite copy of site's restic repository
+After=network-online.target mnt-nas-backups.mount
+Wants=network-online.target
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@site-offsite.service
+OnFailure=restic-failed@site-offsite.service
+
+[Service]
+Type=oneshot
+User=site
+EnvironmentFile=/etc/restic-site-offsite.env
+Environment="XDG_CACHE_HOME=/tmp/site"
+# Created on first run with the source's chunker parameters, to deduplicate alike.
+ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-params'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=restic copy --retry-lock 1h --tag site
+# Dense for two months, monthly for two years, then yearly.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag site \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 8 \
+  --keep-monthly 24 \
+  --keep-yearly 10
+# Prune on Sundays only: Cloud Storage bills the egress.
+ExecStartPost=sh -c '[ "$$(date +%%u)" = 7 ] || exit 0; exec restic prune --retry-lock 1h'
+# The first copy uploads the whole repository.
+TimeoutStartSec=12h
+SyslogIdentifier=site-offsite
+
+-- /etc/systemd/system/site-offsite.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Offsite copy of site's restic repository
+
+[Timer]
+# Between the backups, which start up to an hour after 00:00 and 06:00.
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /home/site/.local/share/containers/storage/volumes/site-keys/.nobackup (0644 site:site) --
+
+-- /home/site/.config/Caddyfile (0644 site:site unit=site-pod.service) --
+:8080 {
+	root * /srv
+	file_server
+}
+
+-- /home/site/.config/api.env (0644 site:site unit=site-pod.service) --
+API_TOKEN=«env SITE_API_TOKEN»
+
+-- /home/site/.config/www/index.html (0644 site:site) --
+<!doctype html>
+<title>example.org</title>
+<p>Hello.</p>
+
+-- /home/site/.config/www/style.css (0644 site:site) --
+body { font-family: sans-serif; }
+
+-- /home/site/.config/containers/systemd/site.pod (0644 site:site unit=site-pod.service reloads=systemd(site)) --
+[Unit]
+Requires=site-network-ready.service
+After=site-network-ready.service
+Requires=site-secrets.service
+After=site-secrets.service
+
+[Pod]
+Network=ns:/run/hl/site/net
+PodName=site
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-keys.volume (0644 site:site unit=site-pod.service reloads=systemd(site)) --
+[Volume]
+VolumeName=site-keys
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-secrets.container (0644 site:site unit=site-secrets.service reloads=systemd(site)) --
+[Unit]
+PartOf=site-pod.service
+
+[Container]
+Image=ghcr.io/pdeslaur/keybroker:latest
+ContainerName=site-secrets
+DropCapability=ALL
+EnvironmentFile=/home/site/.config/keybroker.env
+Exec=fetch
+Group=0
+Network=host
+NoNewPrivileges=true
+Pull=newer
+User=0
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+Volume=/run/user/2001/secrets:/secrets
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/mkdir -p -m 0700 /run/user/2001/secrets
+TimeoutStartSec=5min
+
+-- /home/site/.config/containers/systemd/site-api.container (0644 site:site unit=site-api.service reloads=systemd(site)) --
+[Unit]
+Requires=site-migrate.service
+After=site-migrate.service
+After=site-keys.service
+After=site-oidc.service
+
+[Container]
+Image=ghcr.io/example/api:1.2
+ContainerName=site-api
+DropCapability=ALL
+Environment=LISTEN=127.0.0.1:9000
+Environment="BANNER=Welcome home"
+Environment=KEYS_FILE=/etc/keys/keys.json
+Environment=OIDC_DISCOVERY_URL=http://127.0.0.1:8095/.well-known/openid-configuration
+EnvironmentFile=/run/user/2001/secrets/SESSION_KEY.env
+EnvironmentFile=/run/user/2001/secrets/PEPPER-API_PEPPER.env
+EnvironmentFile=/run/user/2001/secrets/DATABASE_URL.env
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+User=10001
+Volume=/home/site/.config/api.env:/etc/api.env:ro,z
+Volume=site-keys.volume:/etc/keys:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+ExecReload=/usr/bin/podman kill --signal SIGHUP site-api
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-keys.container (0644 site:site unit=site-keys.service reloads=systemd(site)) --
+[Container]
+Image=ghcr.io/example/keys:1.0
+AutoUpdate=registry
+ContainerName=site-keys
+DropCapability=ALL
+Environment=KEYS_FILE=/run/keys/keys.json
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Notify=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=site-keys.volume:/run/keys:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+ExecStartPost=-/usr/bin/systemctl --user --no-block reload site-api.service
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-migrate.container (0644 site:site unit=site-migrate.service reloads=systemd(site)) --
+[Container]
+Image=ghcr.io/example/api:1.2
+AutoUpdate=registry
+ContainerName=site-migrate
+DropCapability=ALL
+EnvironmentFile=/run/user/2001/secrets/DATABASE_URL.env
+Exec=migrate --to=latest
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/home/site/.config/api.env:/etc/api.env:ro,z
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-oidc.container (0644 site:site unit=site-oidc.service reloads=systemd(site)) --
+[Container]
+Image=ghcr.io/pdeslaur/oidc-relay:latest
+AutoUpdate=registry
+ContainerName=site-oidc
+DropCapability=ALL
+Environment=ISSUER=https://id.example.com
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Notify=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-tunnel.container (0644 site:site unit=site-tunnel.service reloads=systemd(site)) --
+[Container]
+Image=localhost.example/tunnel:latest
+AutoUpdate=local
+ContainerName=site-tunnel
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Secret=TUNNEL_CREDENTIALS,type=env,target=CREDENTIALS
+User=10001
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-web.container (0644 site:site unit=site-web.service reloads=systemd(site)) --
+[Container]
+Image=docker.io/library/caddy:alpine
+AutoUpdate=registry
+ContainerName=site-web
+DropCapability=ALL
+Exec=caddy run --config /etc/caddy/Caddyfile
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/home/site/.config/Caddyfile:/etc/caddy/Caddyfile:ro,z
+Volume=/home/site/.config/www:/srv:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-cloudflared.container (0644 site:site unit=site-cloudflared.service reloads=systemd(site)) --
+[Container]
+Image=docker.io/cloudflare/cloudflared:latest
+AutoUpdate=registry
+ContainerName=site-cloudflared
+DropCapability=ALL
+Exec=tunnel --no-autoupdate run
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+Secret=site-tunnel-token,type=env,target=TUNNEL_TOKEN
+User=10001
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-caddy.volume (0644 site:site unit=site-pod.service reloads=systemd(site)) --
+[Volume]
+VolumeName=site-caddy
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-proxy.container (0644 site:site unit=site-proxy.service reloads=systemd(site)) --
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=site-proxy
+DropCapability=ALL
+Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=site.pod
+Pull=newer
+Secret=site-caddy-dns-cf-dns-token,type=env,target=CF_DNS_TOKEN
+Secret=site-caddy-dns-cf-zone-token,type=env,target=CF_ZONE_TOKEN
+User=10001
+Volume=/home/site/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=site-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-mtls.container (0644 site:site unit=site-mtls.service reloads=systemd(site)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9443 --target 127.0.0.1:9000 --allow-uri spiffe://example.com/svc/exitnode --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-mtls-media.container (0644 site:site unit=site-mtls-media.service reloads=systemd(site)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls-media
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://example.com/svc/media --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-mtls-pi01.container (0644 site:site unit=site-mtls-pi01.service reloads=systemd(site)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls-pi01
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9445 --target 127.0.0.1:2021 --allow-uri spiffe://example.com/host/pi01/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-mtls-pi02.container (0644 site:site unit=site-mtls-pi02.service reloads=systemd(site)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls-pi02
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9446 --target 127.0.0.1:2022 --allow-uri spiffe://example.com/host/pi02/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/containers/systemd/site-mtls-relay-journal.container (0644 site:site unit=site-mtls-relay-journal.service reloads=systemd(site)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls-relay-journal
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9447 --target 127.0.0.1:2023 --allow-uri spiffe://example.com/host/relay/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/site/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 site:site unit=podman-auto-update.timer reloads=systemd(site)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/site/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 site:site reloads=systemd(site)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

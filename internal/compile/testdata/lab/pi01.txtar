@@ -1,0 +1,450 @@
+host: pi01  scope: host
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: systemd-journal-remote chrony podman isc-dhcp-client nfs-common restic curl tpm-udev jq
+require: podman>=5.7.0
+user: spire-agent uid=1990 gid=1990 home=/var/lib/spire-agent shell=/usr/sbin/nologin
+dir: 0755 root:root /etc/systemd/system/systemd-journal-upload.service.d
+dir: 0700 root:root /var/lib/lego/bin
+dir: 0755 root:root /usr/local/libexec/nfs
+dir: 0755 root:root /etc/spire-agent
+dir: 0755 root:root /usr/local/libexec/spire
+unit: systemd systemd-journal-upload.service onChange=restart enable=true
+unit: systemd journal-upload-restart.timer onChange=start enable=true
+unit: systemd lego-renew.timer onChange=restart enable=true
+unit: systemd ssh.service onChange=restart
+unit: systemd chrony.service onChange=restart enable=true
+unit: systemd mnt-nas-backups.mount onChange=start enable=true
+unit: systemd mnt-nas-media.mount onChange=start enable=true
+unit: systemd nfs-heal.timer onChange=start enable=true
+unit: systemd spire-agent.service onChange=restart enable=true
+
+-- /etc/systemd/system/systemd-journal-upload.service.d/hl.conf (0644 root:root unit=systemd-journal-upload.service reloads=systemd) --
+[Unit]
+After=spire-agent.service
+# The server may be unreachable for longer than any burst of restarts.
+StartLimitIntervalSec=0
+
+[Service]
+# The SVID, fetched as this unit, readable by its dynamic user alone.
+RuntimeDirectory=journal-upload
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/local/bin/spire-agent api fetch x509 -socketPath /run/spire/agent/public/api.sock -write /run/journal-upload
+ExecStart=
+ExecStart=/usr/lib/systemd/systemd-journal-upload --save-state --url=https://www.example.org:9445/api/events --key=/run/journal-upload/svid.0.key --cert=/run/journal-upload/svid.0.pem --trust=/run/journal-upload/bundle.0.pem
+Restart=always
+RestartSec=30s
+
+-- /etc/systemd/system/journal-upload-restart.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restart journal-upload, fetching a fresh SVID
+
+[Service]
+Type=oneshot
+ExecStart=systemctl try-restart systemd-journal-upload.service
+
+-- /etc/systemd/system/journal-upload-restart.timer (0644 root:root unit=journal-upload-restart.timer reloads=systemd) --
+[Unit]
+Description=Restart journal-upload every 12 hours, fetching a fresh SVID
+
+[Timer]
+OnCalendar=00/12:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /var/lib/lego/bin/lego (0755 root:root unit=lego-renew.timer artifact=https://example.com/lego_linux_arm64.tar.gz sha256=2222222222222222222222222222222222222222222222222222222222222222 extract=lego) --
+
+-- /var/lib/lego/dns.env (0600 root:root unit=lego-renew.timer) --
+HTTPREQ_ENDPOINT=https://dns01proxy.example.com
+HTTPREQ_PASSWORD=«op op://Lab/Secrets/DNS01_PROXY_KEY hmac:pi01»
+HTTPREQ_USERNAME=pi01
+
+-- /var/lib/lego/renew (0755 root:root unit=lego-renew.timer) --
+#!/bin/sh
+# Obtain or renew; lego runs install-cert only on a new certificate.
+exec /var/lib/lego/bin/lego run \
+    --path /var/lib/lego/data \
+    --env-file /var/lib/lego/dns.env \
+    --email admin@example.com \
+    --accept-tos \
+    --dns httpreq \
+    --dns.resolvers 1.1.1.1:53 \
+    --domains pi01.example.com
+
+-- /etc/systemd/system/lego-renew.service (0644 root:root unit=lego-renew.timer reloads=systemd) --
+[Unit]
+Description=Obtain or renew the certificate of pi01.example.com
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/lego/renew
+
+-- /etc/systemd/system/lego-renew.timer (0644 root:root unit=lego-renew.timer reloads=systemd) --
+[Unit]
+Description=Renew the certificate of pi01.example.com daily
+
+# Runs a minute after starting, at boot or after a change, then daily.
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/ssh/sshd_config.d/00-hl.conf (0644 root:root unit=ssh.service static=modules/ssh/sshd/sshd.conf) --
+
+-- /etc/chrony/chrony.conf (0644 root:root unit=chrony.service) --
+# Time from these servers alone, each authenticated with NTS.
+server time.example.com iburst nts
+
+# Step the clock in the first updates after boot: a Pi has no clock battery.
+makestep 1 3
+
+# An unset clock can't check NTS certificates' dates: skip until the first update.
+nocerttimecheck 1
+
+driftfile /var/lib/chrony/drift
+ntsdumpdir /var/lib/chrony
+
+-- /etc/systemd/user/podman.socket (0644 root:root) --
+
+-- /etc/systemd/user/podman.service (0644 root:root) --
+
+-- /usr/local/sbin/netns-dhclient-script (0755 root:root static=modules/service/netns/netns-dhclient-script) --
+
+-- /usr/local/sbin/netns-pin (0755 root:root static=modules/service/netns/netns-pin) --
+
+-- /etc/apparmor.d/local/sbin.dhclient (0644 root:root trigger=apparmor_parser -r /etc/apparmor.d/sbin.dhclient) --
+/usr/local/sbin/netns-dhclient-script mrPUx,
+
+-- /etc/sysctl.d/60-shim-eth0.conf (0644 root:root) --
+# The shim answers ARP only for its own addresses, not eth0's.
+net.ipv4.conf.shim-eth0.arp_ignore = 1
+
+-- /etc/systemd/network/50-shim-eth0.netdev (0644 root:root trigger=networkctl reload) --
+# The host's shim on eth0, reaching its services' macvlans.
+[NetDev]
+Name=shim-eth0
+Kind=macvlan
+
+[MACVLAN]
+Mode=bridge
+
+-- /etc/systemd/network/50-shim-eth0.network (0644 root:root trigger=networkctl reload) --
+# Shim addresses for replies; no default route, subnet routes below eth0's.
+[Match]
+Name=shim-eth0
+
+[Network]
+DHCP=ipv4
+IPv6AcceptRA=yes
+LinkLocalAddressing=ipv6
+
+[DHCPv4]
+Hostname=pi01-shim
+UseGateway=no
+UseRoutes=no
+UseDNS=no
+UseNTP=no
+UseDomains=no
+UseHostname=no
+RouteMetric=2048
+
+[IPv6AcceptRA]
+UseGateway=no
+UseDNS=no
+UseDomains=no
+RouteMetric=2048
+
+-- /etc/systemd/network/10-netplan-eth0.network.d/50-shim-eth0.conf (0644 root:root trigger=networkctl reload) --
+# Attaches the host's shim to eth0.
+[Network]
+MACVLAN=shim-eth0
+
+-- /etc/netplan/60-vlans.yaml (0600 root:root trigger=netplan apply) --
+network:
+  version: 2
+  vlans:
+    eth0.10:
+      id: 10
+      link: eth0
+      accept-ra: false
+      link-local: []
+    eth0.20:
+      id: 20
+      link: eth0
+      mtu: 1384
+      accept-ra: false
+      link-local: []
+    eth0.30:
+      id: 30
+      link: eth0
+      accept-ra: false
+      link-local: []
+
+-- /etc/systemd/system/mnt-nas-backups.mount (0644 root:root unit=mnt-nas-backups.mount reloads=systemd) --
+[Unit]
+Description=NAS backups share
+After=network-online.target
+Wants=network-online.target
+# Unmounts before statd stops: releasing NFSv3 locks waits on it.
+After=rpc-statd.service
+
+[Mount]
+What=nas.example.com:/export/backups
+Where=/mnt/nas/backups
+Type=nfs
+Options=soft,timeo=30,_netdev
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/mnt-nas-media.mount (0644 root:root unit=mnt-nas-media.mount reloads=systemd) --
+[Unit]
+Description=NAS media share
+After=network-online.target
+Wants=network-online.target
+# Unmounts before statd stops: releasing NFSv3 locks waits on it.
+After=rpc-statd.service
+
+[Mount]
+What=nas.example.com:/export/media
+Where=/mnt/nas/media
+Type=nfs
+Options=hard,_netdev
+
+[Install]
+WantedBy=multi-user.target
+
+-- /usr/local/libexec/nfs/nfs-heal (0755 root:root) --
+#!/bin/sh
+# Mounts shares left unmounted, as after the server rebooted, and remounts
+# shares failing with ESTALE, as after it recreated an export. Each argument
+# is a mount point, then, after "=", the services whose pods mount the share,
+# comma-separated: their containers hold the old mount, so they restart.
+set -u
+status=0
+
+# restart_pods restarts the running pods of the comma-separated services.
+restart_pods() {
+	for svc in $(echo "$1" | tr , ' '); do
+		if ! systemctl --user -M "$svc@" try-restart "$svc-pod.service"; then
+			echo "<3>nfs-heal: restarting $svc's pod failed"
+			status=1
+		fi
+	done
+}
+
+for arg in "$@"; do
+	where=${arg%%=*}
+	pods=
+	case "$arg" in *=*) pods=${arg#*=} ;; esac
+	unit=$(systemd-escape -p --suffix=mount "$where")
+	if ! systemctl is-active --quiet "$unit"; then
+		if systemctl start "$unit"; then
+			echo "<4>nfs-heal: mounted $where"
+			restart_pods "$pods"
+		else
+			echo "<3>nfs-heal: mounting $where failed"
+			status=1
+		fi
+		continue
+	fi
+	out=$(timeout -s KILL 10 stat -f -c %n "$where" 2>&1) && continue
+	case "$out" in
+	*"Stale file handle"*)
+		umount -l "$where"
+		if systemctl restart "$unit"; then
+			echo "<4>nfs-heal: remounted $where"
+			restart_pods "$pods"
+		else
+			echo "<3>nfs-heal: remounting $where failed"
+			status=1
+		fi
+		;;
+	esac
+done
+exit $status
+
+-- /etc/systemd/system/nfs-heal.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Mount unmounted NFS shares and remount stale ones
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/nfs/nfs-heal /mnt/nas/backups /mnt/nas/media=media
+
+-- /etc/systemd/system/nfs-heal.timer (0644 root:root unit=nfs-heal.timer reloads=systemd) --
+[Unit]
+Description=Heal the NFS shares every 2 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/restic-report-env (0600 root:root) --
+RESTIC_REPORT_URL=https://status.example.com
+RESTIC_REPORT_TOKEN=«op op://Lab/Secrets/Status/BACKUP_TOKEN»
+
+-- /etc/systemd/system/restic-succeeded@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Report a successful restic run of %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/restic-report-env
+ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=true"
+
+-- /etc/systemd/system/restic-failed@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Report a failed restic run of %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/restic-report-env
+ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=false"
+
+-- /usr/local/bin/spire-agent (0755 root:root unit=spire-agent.service artifact=https://github.com/spiffe/spire/releases/download/v1.16.0/spire-1.16.0-linux-arm64-musl.tar.gz sha256=3333333333333333333333333333333333333333333333333333333333333333 extract=spire-1.16.0/bin/spire-agent) --
+
+-- /etc/spire-agent/devid.pem (0644 root:root unit=spire-agent.service) --
+-----BEGIN CERTIFICATE-----
+MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
+MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
+DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJolDYpf
+/KrF5dFqtRFNLHGpwfr7aWptSesRFg7fOpsFqfuJm/9luAdA1kUhAlDuz31lh4gr
+ESDEjx3JXEgR73ejMjAwMB0GA1UdDgQWBBSv7oF6gBEGgSW+kdLYZpRVzcN4sTAP
+BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIDjEHNiFUVV932zdJRy8
+sLOE/z+u9bH3kd0gLu82mIUoAiAso5plsBfmsc+OrQlB2equdaBXD5W6SoYAlQNG
+QOUGUQ==
+-----END CERTIFICATE-----
+
+-- /etc/spire-agent/devid.pub (0644 root:root unit=spire-agent.service) --
+ #   r
+
+-- /etc/spire-agent/devid.priv (0644 root:root unit=spire-agent.service encoding=base64) --
+ACDK/g==
+
+-- /etc/spire-agent/agent.conf (0644 root:root unit=spire-agent.service) --
+agent {
+    data_dir = "/var/lib/spire-agent"
+    log_level = "INFO"
+    server_address = "spire-server.example.com"
+    server_port = "8081"
+    socket_path = "/run/spire/agent/public/api.sock"
+    trust_domain = "example.com"
+    # Read only without a saved bundle; then the server keeps it current.
+    trust_bundle_url = "https://oidc.example.com/keys"
+    trust_bundle_format = "spiffe"
+    # Rebootstrap after 10 minutes of not trusting the server.
+    rebootstrap_mode = "auto"
+    availability_target = "24h"
+}
+
+plugins {
+    # The DevID key lives in the TPM; its blobs load only there.
+    NodeAttestor "tpm_devid" {
+        plugin_data {
+            tpm_device_path = "/dev/tpmrm0"
+            devid_cert_path = "/etc/spire-agent/devid.pem"
+            devid_pub_path = "/etc/spire-agent/devid.pub"
+            devid_priv_path = "/etc/spire-agent/devid.priv"
+        }
+    }
+
+    # Persist the SVID: a restart needs no internet or new attestation.
+    KeyManager "disk" {
+        plugin_data {
+            directory = "/var/lib/spire-agent"
+        }
+    }
+
+    # systemd:id:user@<uid>.service for a rootless service's containers.
+    WorkloadAttestor "systemd" {
+        plugin_data {}
+    }
+
+    WorkloadAttestor "unix" {
+        plugin_data {}
+    }
+}
+
+-- /etc/systemd/system/spire-agent.service (0644 root:root unit=spire-agent.service reloads=systemd) --
+[Unit]
+Description=SPIRE agent, serving SPIFFE identities to this host's services
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/spire-agent run -config /etc/spire-agent/agent.conf
+# Ready once the Workload API answers, after attestation.
+ExecStartPost=/bin/sh -c 'until /usr/local/bin/spire-agent healthcheck -socketPath /run/spire/agent/public/api.sock >/dev/null 2>&1; do sleep 1; done'
+TimeoutStartSec=5min
+Restart=always
+RestartSec=5
+
+User=spire-agent
+Group=spire-agent
+StateDirectory=spire-agent
+StateDirectoryMode=0700
+# Open to all sidecars; the directory outlives restarts for their bind mounts.
+RuntimeDirectory=spire/agent/public
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# tpm-udev gives /dev/tpmrm0 to tss.
+SupplementaryGroups=tss
+
+# Attestation needs /proc, the system bus and the TPM.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# PrivateDevices= would hide the TPM: the pseudo-devices and it alone.
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
+
+-- /usr/local/libexec/spire/gcp-svid (0755 root:root) --
+#!/bin/sh
+# Print a JWT-SVID for audience $1 as a Google executable-sourced credential.
+set -eu
+svid=$(/usr/local/bin/spire-agent api fetch jwt -audience "$1" -socketPath /run/spire/agent/public/api.sock -output json)
+printf '%s' "$svid" | jq -c '{
+  version: 1,
+  success: true,
+  token_type: "urn:ietf:params:oauth:token-type:jwt",
+  id_token: .[0].svids[0].svid
+}'
+
+-- /usr/local/libexec/spire/jwt-svid (0755 root:root) --
+#!/bin/sh
+# Write a JWT-SVID for audience $1 to $2; the caller's directory guards it.
+set -eu
+svid=$(/usr/local/bin/spire-agent api fetch jwt -audience "$1" -socketPath /run/spire/agent/public/api.sock -output json)
+mkdir -p -m 0700 "$(dirname "$2")"
+printf '%s' "$svid" | jq -j '.[0].svids[0].svid' >"$2.tmp"
+chmod 0644 "$2.tmp"
+mv "$2.tmp" "$2"

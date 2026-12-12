@@ -1,0 +1,623 @@
+host: pi02  scope: spire-server
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=transactional lsm=selinux netconfig=networkmanager
+packages: podman dhcp-client restic
+require: podman>=5.7.0
+user: spire-server uid=2004 gid=2004 home=/home/spire-server shell=/bin/bash linger=true
+dir: 0700 spire-server:spire-server /home/spire-server
+dir: 0755 spire-server:spire-server /home/spire-server/.config
+dir: 0755 spire-server:spire-server /home/spire-server/.config/systemd
+dir: 0755 spire-server:spire-server /home/spire-server/.config/systemd/user
+dir: 0755 spire-server:spire-server /home/spire-server/.config/containers
+dir: 0755 spire-server:spire-server /home/spire-server/.config/containers/systemd
+dir: 0755 spire-server:spire-server /home/spire-server/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 spire-server:spire-server /home/spire-server/.config/systemd/user/podman-auto-update.service.d
+dir: 0755 root:root /etc/systemd/system/spire-server-netns-bind.service.d
+dir: 0700 spire-server:spire-server /home/spire-server/.local/share/containers/storage/volumes/spire-server-keys
+secret: spire-server/AWS_ACCESS_KEY_ID unit=spire-server-pod.service value=«op op://Lab/Secrets/SPIRE/ACCESS_KEY_ID»
+secret: spire-server/AWS_SECRET_ACCESS_KEY unit=spire-server-pod.service value=«op op://Lab/Secrets/SPIRE/SECRET_ACCESS_KEY»
+unit: systemd(spire-server) netns-spire-server.service onChange=start enable=true
+unit: systemd(spire-server) spire-server-network-ready.path onChange=start enable=true
+unit: systemd network-spire-server-identity.service onChange=restart enable=true
+unit: systemd dhcp-spire-server-identity.service onChange=restart enable=true
+unit: systemd spire-server-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(spire-server) spire-server-pod.service onChange=restart main=true
+unit: systemd(spire-server) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(spire-server) spire-server-app.service onChange=restart partOf=spire-server-pod.service
+unit: systemd(spire-server) spire-server-entries.service onChange=restart partOf=spire-server-pod.service
+unit: systemd(spire-server) spire-server-keybroker.service onChange=restart partOf=spire-server-pod.service
+unit: systemd spire-server-credentials.service onChange=restart enable=true
+unit: systemd spire-server-backup.timer onChange=start enable=true
+
+-- /home/spire-server/.config/systemd/user/netns-spire-server.service (0644 spire-server:spire-server reloads=systemd(spire-server)) --
+[Unit]
+Description=spire-server spire-server network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2004/netns-spire-server.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/systemd/user/spire-server-network-ready.path (0644 spire-server:spire-server reloads=systemd(spire-server)) --
+[Unit]
+Description=spire-server network namespace ready
+
+[Path]
+PathExists=/run/hl/spire-server/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/systemd/user/spire-server-network-ready.service (0644 spire-server:spire-server reloads=systemd(spire-server)) --
+[Unit]
+Description=spire-server network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/spire-server/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-spire-server-identity.service (0644 root:root unit=network-spire-server-identity.service reloads=systemd) --
+[Unit]
+Description=Configure spire-server spire-server identity
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2004/netns-spire-server.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2004 /run/user/2004/netns-spire-server.pid /run/hl/spire-server; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link del eth30 2>/dev/null || true; \
+  ip link add eth30 link end0.30 netns /run/hl/spire-server/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set eth30 address b2:3f:d8:00:20:04; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- hostname spire-server; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link set eth30 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- ip link del eth30 2>/dev/null; \
+  umount /run/hl/spire-server/net /run/hl/spire-server/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-spire-server-identity.service (0644 root:root unit=dhcp-spire-server-identity.service reloads=systemd) --
+[Unit]
+Description=DHCP client for spire-server spire-server identity
+After=network-spire-server-identity.service
+BindsTo=network-spire-server-identity.service
+PartOf=network-spire-server-identity.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/spire-server/net --uts=/run/hl/spire-server/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-spire-server.pid -lf /var/lib/dhcp/dhclient-spire-server.leases eth30; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/spire-server/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/spire-server-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=spire-server netns ready
+After=network-spire-server-identity.service
+After=dhcp-spire-server-identity.service
+BindsTo=network-spire-server-identity.service
+Wants=dhcp-spire-server-identity.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/spire-server/net; \
+  touch /run/hl/spire-server/ready; \
+'
+ExecStop=-rm -f /run/hl/spire-server/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/spire-server-credentials.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=spire-server's credentials, decrypted from the TPM into memory
+Before=spire-server-netns-bind.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/hl-credentials spire-server /run/hl/spire-server/credentials 10001 10001 master
+ExecStop=-rm -rf /run/hl/spire-server/credentials
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/spire-server-netns-bind.service.d/credentials.conf (0644 root:root reloads=systemd) --
+[Unit]
+# The pod waits for the ready mark, so it never starts without them.
+After=spire-server-credentials.service
+Requires=spire-server-credentials.service
+
+-- /etc/restic-spire-server.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/spire-server
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:spire-server»
+
+-- /etc/systemd/system/spire-server-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for spire-server
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@spire-server.service
+OnFailure=restic-failed@spire-server.service
+
+[Service]
+Type=oneshot
+User=spire-server
+EnvironmentFile=/etc/restic-spire-server.env
+Environment="XDG_CACHE_HOME=/tmp/spire-server"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/spire-server/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi02 \
+  --tag spire-server \
+  --exclude-if-present .nobackup \
+  /home/spire-server/.local/share/containers/storage/volumes/ \
+  /home/spire-server/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag spire-server \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=spire-server-backup
+
+-- /etc/systemd/system/spire-server-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for spire-server
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/spire-server-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore spire-server's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=spire-server
+EnvironmentFile=/etc/restic-spire-server.env
+Environment="XDG_CACHE_HOME=/tmp/spire-server" "XDG_RUNTIME_DIR=/run/user/2004"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore spire-server-data
+ExecStartPre=podman volume create --ignore spire-server-admin
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/spire-server/.local/share/containers/storage/volumes/spire-server-data \
+  --retry-lock 1h \
+  --tag spire-server \
+  --target /home/spire-server/.local/share/containers/storage/volumes/spire-server-data \
+  --exclude-xattr security.selinux \
+  --delete
+ExecStart=podman unshare restic restore %i:/home/spire-server/.local/share/containers/storage/volumes/spire-server-admin \
+  --retry-lock 1h \
+  --tag spire-server \
+  --target /home/spire-server/.local/share/containers/storage/volumes/spire-server-admin \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=spire-server-restore
+
+-- /home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup (0644 spire-server:spire-server) --
+
+-- /home/spire-server/.config/devid.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
+-----BEGIN CERTIFICATE-----
+MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
+MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
+DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJolDYpf
+/KrF5dFqtRFNLHGpwfr7aWptSesRFg7fOpsFqfuJm/9luAdA1kUhAlDuz31lh4gr
+ESDEjx3JXEgR73ejMjAwMB0GA1UdDgQWBBSv7oF6gBEGgSW+kdLYZpRVzcN4sTAP
+BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIDjEHNiFUVV932zdJRy8
+sLOE/z+u9bH3kd0gLu82mIUoAiAso5plsBfmsc+OrQlB2equdaBXD5W6SoYAlQNG
+QOUGUQ==
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBUTCB+KADAgECAhRZSSsHA5J1N7h6YBvDdce5Dntz/jAKBggqhkjOPQQDAjAP
+MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxNDgwMloXDTI2MTExOTIxNDgwMlow
+DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDcu6gy2
+JPf3pevVBNYW9DSsG64ZLLRcp4F51tWAU1rA5t2GOZwyzJT5hTkUsG9yD9mMPi8S
+9/E4ll1VDc7jWh6jMjAwMB0GA1UdDgQWBBSU6dZKQOuGHCm2BYjbnFa8BA+gqTAP
+BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIQCR3v87FOx+uIWKmhMS
+HoxShJYs+T9i4F7tdL4bYksXCQIgK9fMVfl594u18TkOS3Ik/iUpdiCXnH3Kame9
+AdGKIGE=
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBUjCB+KADAgECAhR3sYuBTFXzAS3SGSo+BzrT9ipHejAKBggqhkjOPQQDAjAP
+MQ0wCwYDVQQDDARwaTAyMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
+DzENMAsGA1UEAwwEcGkwMjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABD48xiFE
+esoohK0fTlIwf+gLTM25PuqywiKPuqbCEzsOd7qTgjSEYM1qWROP75yIkP3IpyN6
+LRutlAiFfVs7kCSjMjAwMB0GA1UdDgQWBBSnOMIXbGUr/w3SsGm/CWBZRlrnZTAP
+BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQDF5m4z3LC6Bz7HT7To
+GyZ2wCx7zFl9UuzZ2Fu4OR1p7gIhAIuwexpmxW9bO7F0tvmPueT95bJ9td6RYkoD
+KglUMQw2
+-----END CERTIFICATE-----
+
+-- /home/spire-server/.config/ek.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
+-----BEGIN CERTIFICATE-----
+MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
+-----END CERTIFICATE-----
+
+-- /home/spire-server/.config/entries.json (0644 spire-server:spire-server unit=spire-server-pod.service) --
+[
+  {
+    "id": "hl-svc-dns01proxy",
+    "spiffeID": "spiffe://example.com/svc/dns01proxy",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2000.service"
+    ]
+  },
+  {
+    "id": "hl-svc-dns01proxy-1",
+    "spiffeID": "spiffe://example.com/svc/dns01proxy",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "selectors": [
+      "systemd:id:user@2000.service"
+    ]
+  },
+  {
+    "id": "hl-svc-exitnode",
+    "spiffeID": "spiffe://example.com/svc/exitnode",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "selectors": [
+      "systemd:id:user@2003.service"
+    ]
+  },
+  {
+    "id": "hl-svc-library",
+    "spiffeID": "spiffe://example.com/svc/library",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "selectors": [
+      "systemd:id:user@2005.service"
+    ]
+  },
+  {
+    "dnsNames": [
+      "media.example.com"
+    ],
+    "id": "hl-svc-media",
+    "spiffeID": "spiffe://example.com/svc/media",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2002.service"
+    ]
+  },
+  {
+    "dnsNames": [
+      "media.example.com"
+    ],
+    "id": "hl-svc-media-1",
+    "spiffeID": "spiffe://example.com/svc/media",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "selectors": [
+      "systemd:id:user@2002.service"
+    ]
+  },
+  {
+    "dnsNames": [
+      "www.example.org"
+    ],
+    "id": "hl-svc-site",
+    "spiffeID": "spiffe://example.com/svc/site",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2001.service"
+    ]
+  },
+  {
+    "dnsNames": [
+      "www.example.org"
+    ],
+    "id": "hl-svc-site-1",
+    "spiffeID": "spiffe://example.com/svc/site",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "selectors": [
+      "systemd:id:user@2001.service"
+    ]
+  },
+  {
+    "id": "hl-backup-site",
+    "spiffeID": "spiffe://example.com/backup/site",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:site-offsite.service"
+    ]
+  },
+  {
+    "id": "hl-backup-site-1",
+    "spiffeID": "spiffe://example.com/backup/site",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "selectors": [
+      "systemd:id:site-offsite.service"
+    ]
+  },
+  {
+    "id": "hl-svc-spire-server",
+    "spiffeID": "spiffe://example.com/svc/spire-server",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "selectors": [
+      "systemd:id:user@2004.service"
+    ]
+  },
+  {
+    "id": "hl-host-pi01-journal-upload",
+    "spiffeID": "spiffe://example.com/host/pi01/journal-upload",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:systemd-journal-upload.service"
+    ]
+  },
+  {
+    "id": "hl-host-pi01-journal-upload-1",
+    "spiffeID": "spiffe://example.com/host/pi01/journal-upload",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "selectors": [
+      "systemd:id:systemd-journal-upload.service"
+    ]
+  },
+  {
+    "id": "hl-host-pi02-journal-upload",
+    "spiffeID": "spiffe://example.com/host/pi02/journal-upload",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "selectors": [
+      "systemd:id:systemd-journal-upload.service"
+    ]
+  },
+  {
+    "id": "hl-host-relay-journal-upload",
+    "spiffeID": "spiffe://example.com/host/relay/journal-upload",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/80edbd08a5f707278a6100b9499693e49cd06a51",
+    "selectors": [
+      "systemd:id:systemd-journal-upload.service"
+    ]
+  }
+]
+
+-- /home/spire-server/.config/server.conf (0644 spire-server:spire-server unit=spire-server-pod.service) --
+server {
+    bind_address = "0.0.0.0"
+    bind_port = "8081"
+    trust_domain = "example.com"
+    data_dir = "/opt/spire/data"
+    # The image's default directory belongs to its uid 1000.
+    socket_path = "/opt/spire/admin/api.sock"
+    log_level = "INFO"
+    jwt_issuer = "https://oidc.example.com"
+    # Never ec-p384: GCP rejects it.
+    jwt_key_type = "ec-p256"
+    # Outlives a day of server downtime; CAs last six SVID lifetimes.
+    default_x509_svid_ttl = "36h"
+    ca_ttl = "216h"
+    default_jwt_svid_ttl = "5m"
+}
+
+plugins {
+    DataStore "sql" {
+        plugin_data {
+            database_type = "sqlite3"
+            connection_string = "/opt/spire/data/datastore.sqlite3"
+        }
+    }
+
+    KeyManager "disk" {
+        plugin_data {
+            keys_path = "/opt/spire/keys/keys.json"
+        }
+    }
+
+    NodeAttestor "tpm_devid" {
+        plugin_data {
+            devid_ca_path = "/opt/spire/conf/server/devid.pem"
+            endorsement_ca_path = "/opt/spire/conf/server/ek.pem"
+        }
+    }
+
+    NodeAttestor "x509pop" {
+        plugin_data {
+            ca_bundle_path = "/opt/spire/conf/server/x509pop.pem"
+        }
+    }
+
+    # The agents' bootstrap trust.
+    BundlePublisher "aws_s3" {
+        plugin_data {
+            endpoint = "https://objects.example.com"
+            region = "auto"
+            bucket = "oidc"
+            object_key = "bundle"
+            format = "spiffe"
+        }
+    }
+}
+
+health_checks {
+    listener_enabled = true
+    bind_address = "0.0.0.0"
+    bind_port = "8080"
+    live_path = "/live"
+    ready_path = "/ready"
+}
+
+-- /home/spire-server/.config/x509pop.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
+-----BEGIN CERTIFICATE-----
+MIIBZjCCAQygAwIBAgIUSPbhtR1Re1xlJizUQbc4FAqMhx0wCgYIKoZIzj0EAwIw
+EDEOMAwGA1UEAwwFcmVsYXkwIBcNMjYxMTMwMTkyNjAxWhgPMjEyNjExMDYxOTI2
+MDFaMBAxDjAMBgNVBAMMBXJlbGF5MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE
+cQvx1wdwKTjLHGZXO7Uk+ameYU/b/F9x3XR32yEWghCWE+RZSC/Ky6e4kH6HN3kN
+1KyS9lBPu4Y9DZai6aHD1qNCMEAwHQYDVR0OBBYEFGgZouluyrj7VxlwR8fAVRTY
+iFIFMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgeAMAoGCCqGSM49BAMC
+A0gAMEUCIEGCELgHxAK1UH6DqlXgyf0sjPQ6QM/+qS5gfvQ864T8AiEAyO9IkekK
+9m4XR9uN/eNHPLN8rGEftCC7XI56H0VnRrk=
+-----END CERTIFICATE-----
+
+-- /home/spire-server/.config/containers/systemd/spire-server.pod (0644 spire-server:spire-server unit=spire-server-pod.service reloads=systemd(spire-server)) --
+[Unit]
+Requires=spire-server-network-ready.service
+After=spire-server-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/spire-server/net
+PodName=spire-server
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/containers/systemd/spire-server-data.volume (0644 spire-server:spire-server unit=spire-server-pod.service reloads=systemd(spire-server)) --
+[Volume]
+VolumeName=spire-server-data
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/containers/systemd/spire-server-keys.volume (0644 spire-server:spire-server unit=spire-server-pod.service reloads=systemd(spire-server)) --
+[Volume]
+VolumeName=spire-server-keys
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/containers/systemd/spire-server-admin.volume (0644 spire-server:spire-server unit=spire-server-pod.service reloads=systemd(spire-server)) --
+[Volume]
+VolumeName=spire-server-admin
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/containers/systemd/spire-server-app.container (0644 spire-server:spire-server unit=spire-server-app.service reloads=systemd(spire-server)) --
+[Container]
+Image=ghcr.io/spiffe/spire-server:1.16.0
+AutoUpdate=registry
+ContainerName=spire-server-app
+DropCapability=ALL
+Exec=-config /opt/spire/conf/server/server.conf
+Group=10001
+HealthCmd=["/opt/spire/bin/spire-server", "healthcheck", "-socketPath", "/opt/spire/admin/api.sock"]
+NoNewPrivileges=true
+Notify=healthy
+Pod=spire-server.pod
+Pull=newer
+Secret=AWS_ACCESS_KEY_ID,type=env
+Secret=AWS_SECRET_ACCESS_KEY,type=env
+User=10001
+Volume=spire-server-data.volume:/opt/spire/data:z
+Volume=spire-server-keys.volume:/opt/spire/keys:z
+Volume=spire-server-admin.volume:/opt/spire/admin:z
+Volume=/home/spire-server/.config/server.conf:/opt/spire/conf/server/server.conf:ro,z
+Volume=/home/spire-server/.config/devid.pem:/opt/spire/conf/server/devid.pem:ro,z
+Volume=/home/spire-server/.config/ek.pem:/opt/spire/conf/server/ek.pem:ro,z
+Volume=/home/spire-server/.config/x509pop.pem:/opt/spire/conf/server/x509pop.pem:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/containers/systemd/spire-server-entries.container (0644 spire-server:spire-server unit=spire-server-entries.service reloads=systemd(spire-server)) --
+[Unit]
+Requires=spire-server-app.service
+After=spire-server-app.service
+
+[Container]
+Image=ghcr.io/pdeslaur/spire-entries:latest
+AutoUpdate=registry
+ContainerName=spire-server-entries
+DropCapability=ALL
+Environment=ENTRIES_FILE=/etc/spire/entries.json
+Environment=ID_PREFIX=hl-
+Environment=SOCKET_PATH=/opt/spire/admin/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=spire-server.pod
+Pull=newer
+User=10001
+Volume=spire-server-admin.volume:/opt/spire/admin:z
+Volume=/home/spire-server/.config/entries.json:/etc/spire/entries.json:ro,z
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/containers/systemd/spire-server-keybroker.container (0644 spire-server:spire-server unit=spire-server-keybroker.service reloads=systemd(spire-server)) --
+[Container]
+Image=ghcr.io/pdeslaur/keybroker:latest
+AutoUpdate=registry
+ContainerName=spire-server-keybroker
+DropCapability=ALL
+Environment=MASTER_FILE=/var/lib/keybroker/master
+Environment=MASTER_CREATE=false
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+Exec=serve
+Group=10001
+NoNewPrivileges=true
+Notify=true
+Pod=spire-server.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+Volume=/run/hl/spire-server/credentials/master:/var/lib/keybroker/master:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/spire-server/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 spire-server:spire-server unit=podman-auto-update.timer reloads=systemd(spire-server)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/spire-server/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 spire-server:spire-server reloads=systemd(spire-server)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

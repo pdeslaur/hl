@@ -1,8 +1,0 @@
-[Unit]
-Description=spire-server network namespace ready
-
-[Path]
-PathExists=/run/hl/spire-server/ready
-
-[Install]
-WantedBy=default.target

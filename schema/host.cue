@@ -1,6 +1,6 @@
 // Package schema defines what hl understands: hosts, the platforms they run
-// on, and the values modules share. Each module defines its own options next
-// to its Go code under modules/.
+// on, and the core types modules share. Each module defines its own options
+// next to its Go code under modules/.
 package schema
 
 // #Platform is what the agent needs to know about a host.
@@ -78,9 +78,9 @@ package schema
 		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
 	}
 
-	// How the host's SPIRE agent attests, for a host whose services or host
-	// modules use a SPIFFE ID (#SPIRE).
-	identity?: #HostIdentity
+	// How the host's workload-identity agent attests; hl.#Lab constrains this
+	// with spire.#HostIdentity.
+	identity?: {...}
 
 	// Module instances, by name. The instance's `module` field names the Go
 	// module that renders it.
@@ -101,21 +101,3 @@ package schema
 	provider: string
 	...
 }
-
-// #Secret is a secret hl resolves when it runs, from one of its providers: a
-// 1Password reference, op://vault/item/field or
-// op://vault/item/section/field, or an environment variable of hl's, for
-// a lab keeping its secrets elsewhere. Each kind excludes the other's field
-// itself: a field of hl.#Lab, which a spec embeds, doesn't close it.
-#Secret: {op: =~"^op://[^/]+/[^/]+/.+", env?: _|_} | {env: =~"^[A-Za-z_][A-Za-z0-9_]*$", op?: _|_}
-
-// #Artifact is a file downloaded when hl runs and checked against sha256.
-#Artifact: {
-	url:    string
-	sha256: =~"^[0-9a-f]{64}$"
-	// Path of the file inside a .tar.gz.
-	extract?: string
-}
-
-// #WireGuardKey is a WireGuard public key: 32 bytes in base64.
-#WireGuardKey: =~"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"

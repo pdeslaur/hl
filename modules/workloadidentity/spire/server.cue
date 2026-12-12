@@ -17,7 +17,7 @@ import (
 // the rest: host, uid, network, backup, and containers of its own, such as
 // one publishing the JWKS, which may list those secrets.
 #Server: {
-	identity: schema.#SPIRE
+	identity: #SPIRE
 	sidecars: schema.#Sidecars
 	// The registration entries, from #Entries.
 	entries: #Entries

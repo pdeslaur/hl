@@ -1,8 +1,0 @@
-[Unit]
-Description=site network namespace ready
-
-[Path]
-PathExists=/run/hl/site/ready
-
-[Install]
-WantedBy=default.target

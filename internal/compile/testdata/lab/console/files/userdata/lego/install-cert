@@ -1,8 +1,0 @@
-#!/bin/sh
-# lego deploy hook: jetkvm_app reads the certificate only at startup, so reboot.
-set -e
-mkdir -p /userdata/jetkvm/tls
-cp "$LEGO_HOOK_CERT_PATH" /userdata/jetkvm/tls/user-defined.crt
-cp "$LEGO_HOOK_CERT_KEY_PATH" /userdata/jetkvm/tls/user-defined.key
-sed -i 's/"tls_mode": *"[^"]*"/"tls_mode": "custom"/' /userdata/kvm_config.json
-reboot

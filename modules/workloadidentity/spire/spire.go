@@ -5,15 +5,63 @@
 package spire
 
 import (
+	"crypto/sha1"
 	"embed"
+	"encoding/pem"
 	"fmt"
 
 	"github.com/pdeslaur/hl/bundle"
-	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/modules"
 )
 
-//go:embed *.tmpl
+func init() {
+	modules.RegisterProvider("spire", 0, modules.ProviderFunc(provide))
+}
+
+type hostIdentity struct {
+	Attest  string `json:"attest"`
+	DevID   *DevID `json:"devid,omitempty"`
+	X509Pop *struct {
+		Certificate string `json:"certificate"`
+	} `json:"x509pop,omitempty"`
+	Next *struct {
+		Certificate string `json:"certificate"`
+	} `json:"next,omitempty"`
+}
+
+func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.HostModule, error) {
+	var requester string
+	for _, r := range reqs {
+		if r.Needs.SPIFFE {
+			requester = r.From
+			break
+		}
+	}
+	if requester == "" {
+		return nil, nil
+	}
+	rawLab := h.Lab["identity"]
+	if len(rawLab) == 0 || string(rawLab) == "null" {
+		return nil, fmt.Errorf("%s uses a SPIFFE ID, but the lab sets no identity", requester)
+	}
+	var lab Lab
+	if err := modules.Strict(rawLab, &lab); err != nil {
+		return nil, fmt.Errorf("identity: %w", err)
+	}
+	var hi hostIdentity
+	if rawHost := h.HostConfig["identity"]; len(rawHost) > 0 && string(rawHost) != "null" {
+		if err := modules.Strict(rawHost, &hi); err != nil {
+			return nil, fmt.Errorf("host identity: %w", err)
+		}
+	}
+	agent := &Agent{Lab: lab, DevID: hi.DevID}
+	if hi.X509Pop != nil {
+		agent.X509Pop = hi.X509Pop.Certificate
+	}
+	return []modules.HostModule{{Name: "spire", Module: agent}}, nil
+}
+
+//go:embed templates/*.tmpl
 var files embed.FS
 
 var tmpl = modules.Templates(files)
@@ -55,6 +103,20 @@ type DevID struct {
 	Certificate string `json:"certificate"`
 	Public      []byte `json:"public"`
 	Private     []byte `json:"private"`
+}
+
+// x509popDir holds the keys of a host's x509pop certificates, named by their
+// SHA-1 fingerprints, matching internal/devid.X509PopDir.
+const x509popDir = "/etc/spire-agent/x509pop"
+
+// x509popKey returns the path of the key of the PEM-encoded x509pop
+// certificate.
+func x509popKey(certPEM []byte) (string, error) {
+	b, _ := pem.Decode(certPEM)
+	if b == nil || b.Type != "CERTIFICATE" {
+		return "", fmt.Errorf("not a PEM certificate")
+	}
+	return fmt.Sprintf("%s/%x.key", x509popDir, sha1.Sum(b.Bytes)), nil
 }
 
 // x509popCredential is the name the agent's unit passes the x509pop key
@@ -126,11 +188,11 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 			file{"devid.priv", bundle.Bytes(a.DevID.Private)},
 		)
 	} else {
-		fp, err := devid.Fingerprint([]byte(a.X509Pop))
+		keyPath, err := x509popKey([]byte(a.X509Pop))
 		if err != nil {
 			return fmt.Errorf("%s's x509pop certificate: %w", h.Name, err)
 		}
-		c.X509PopKey = devid.X509PopKey(fp)
+		c.X509PopKey = keyPath
 		c.X509PopCredential = "/run/credentials/" + unit + "/" + x509popCredential
 		files = append(files, file{"x509pop.pem", bundle.Text(a.X509Pop)})
 	}

@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=jellyfin-cache
-
-[Install]
-WantedBy=default.target

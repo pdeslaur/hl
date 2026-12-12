@@ -1,7 +1,0 @@
-[Unit]
-Description=Mount unmounted NFS shares and remount stale ones
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/libexec/nfs/nfs-heal /mnt/nas/backups /mnt/nas/media=media

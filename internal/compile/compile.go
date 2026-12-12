@@ -33,7 +33,7 @@ func Host(s *spec.Spec, name string) (*bundle.Bundle, error) {
 		}
 		ms = append(ms, instance{inst, m})
 	}
-	ps, err := providers(s, name)
+	ps, err := providers(s, name, ms)
 	if err != nil {
 		return nil, fmt.Errorf("host %s: %w", name, err)
 	}

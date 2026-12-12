@@ -1,8 +1,0 @@
-[Unit]
-Description=paperless network namespace ready
-
-[Path]
-PathExists=/run/hl/paperless/ready
-
-[Install]
-WantedBy=default.target

@@ -10,6 +10,7 @@ import (
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/moduletest"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
+	_ "github.com/pdeslaur/hl/modules/workloadidentity/spire"
 	"github.com/pdeslaur/hl/pod"
 )
 

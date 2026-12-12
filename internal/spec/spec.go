@@ -20,8 +20,6 @@ import (
 
 	"github.com/pdeslaur/hl"
 	"github.com/pdeslaur/hl/bundle"
-	"github.com/pdeslaur/hl/modules/storage/nfs"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
 )
 
 // Spec is the fully-defaulted, validated spec.
@@ -31,12 +29,10 @@ type Spec struct {
 	// Sidecars are the images services take for the containers hl adds,
 	// by sidecar. Services read them from their own options.
 	Sidecars map[string]string `json:"sidecars"`
-	// NAS is the lab's NFS server and its shares, nil without one, which
-	// hosts mount for their services.
-	NAS *nfs.NAS `json:"nas,omitempty"`
-	// Identity is the lab's SPIRE, nil without one. A service's
-	// workloadidentity.spire reads it from its own options too.
-	Identity *spire.Lab `json:"identity,omitempty"`
+	// NAS is the lab's NFS server and its shares, decoded by the nas provider.
+	NAS json.RawMessage `json:"nas,omitempty"`
+	// Identity is the lab's SPIRE plane, decoded by the spire provider.
+	Identity json.RawMessage `json:"identity,omitempty"`
 	// SSO is the lab's single sign-on, which hl.#Lab passes to services'
 	// https.auth.
 	SSO json.RawMessage `json:"sso,omitempty"`
@@ -58,28 +54,57 @@ type Host struct {
 	// those its services ask for.
 	VLANs []string `json:"vlans"`
 
-	// NAS holds the host's own options for the NAS shares its services use.
-	NAS nfs.Host `json:"nas"`
-	// Identity is how the host's SPIRE agent attests.
-	Identity HostIdentity `json:"identity"`
+	// NAS holds the host's own options for the NAS shares its services use,
+	// decoded by the nas provider.
+	NAS json.RawMessage `json:"nas,omitempty"`
+	// Identity is how the host's SPIRE agent attests, decoded by the spire
+	// provider.
+	Identity json.RawMessage `json:"identity,omitempty"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.
 	Modules map[string]json.RawMessage `json:"modules"`
 }
 
-// HostIdentity mirrors #Host.identity.
-type HostIdentity struct {
-	Attest string       `json:"attest"`
-	DevID  *spire.DevID `json:"devid,omitempty"`
-	// X509Pop is the certificate of a host attesting with x509pop.
-	X509Pop *struct {
-		Certificate string `json:"certificate"`
-	} `json:"x509pop,omitempty"`
-	// Next is a DevID replacing DevID, which only the server reads.
-	Next *struct {
-		Certificate string `json:"certificate"`
-	} `json:"next,omitempty"`
+// IdentityServer returns the service name of the lab's SPIRE server, or ""
+// if the lab sets no identity.
+func (s *Spec) IdentityServer() string {
+	if len(s.Identity) == 0 {
+		return ""
+	}
+	var id struct {
+		Server struct {
+			Service string `json:"service"`
+		} `json:"server"`
+	}
+	_ = json.Unmarshal(s.Identity, &id)
+	return id.Server.Service
+}
+
+// DevIDDir returns the spec's DevID directory, defaulting to spire/devid.
+func (s *Spec) DevIDDir() string {
+	if len(s.Identity) > 0 {
+		var id struct {
+			DevIDDir string `json:"devidDir"`
+		}
+		if err := json.Unmarshal(s.Identity, &id); err == nil && id.DevIDDir != "" {
+			return id.DevIDDir
+		}
+	}
+	return defaultDevIDDir
+}
+
+// Attest returns the host's SPIRE node attestation method ("tpm_devid" or
+// "x509pop"), or "" if the host sets no identity.
+func (h Host) Attest() string {
+	if len(h.Identity) == 0 {
+		return ""
+	}
+	var id struct {
+		Attest string `json:"attest"`
+	}
+	_ = json.Unmarshal(h.Identity, &id)
+	return id.Attest
 }
 
 // SSH says how to reach a host.

@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/pdeslaur/hl/modules"
-	"github.com/pdeslaur/hl/modules/workloadidentity"
+	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -22,15 +22,11 @@ type SMTP struct {
 // Extend adds the relay, the container smtp, acting through the service's
 // cloudflare-sts as its <spiffeID>:email profile.
 func (m *SMTP) Extend(s modules.Service, p *pod.Pod, _ *modules.Builder) error {
-	sts, err := s.Broker()
+	sts, err := cloudflarests.For(s)
 	if err != nil {
 		return err
 	}
-	wi, ok := workloadidentity.Of(s.Facets)
-	if !ok {
-		return fmt.Errorf("sets no workloadidentity, which its smtp acts through cloudflare-sts with")
-	}
-	c := workloadidentity.BrokerSidecar(wi, s.Name, "smtp", m.Image, sts.URL, sts.SPIFFEID+":email")
+	c := sts.Sidecar(s.Name, "smtp", m.Image, "email")
 	if p.Container(c.Name) != nil {
 		return fmt.Errorf("container smtp has the name of the SMTP relay")
 	}

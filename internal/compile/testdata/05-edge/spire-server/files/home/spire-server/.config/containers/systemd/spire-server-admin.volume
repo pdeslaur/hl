@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=spire-server-admin
-
-[Install]
-WantedBy=default.target

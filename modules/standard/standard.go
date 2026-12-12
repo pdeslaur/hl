@@ -30,8 +30,17 @@ import (
 	_ "github.com/pdeslaur/hl/modules/workloadidentity"
 	_ "github.com/pdeslaur/hl/modules/workloadidentity/spire"
 
+	// Capability providers, answering host needs (modules.Needs).
+	_ "github.com/pdeslaur/hl/modules/network"
+	_ "github.com/pdeslaur/hl/modules/network/netplan"
+	_ "github.com/pdeslaur/hl/modules/network/networkmanager"
+	_ "github.com/pdeslaur/hl/modules/service/netns"
+	_ "github.com/pdeslaur/hl/modules/service/podman"
+	_ "github.com/pdeslaur/hl/modules/storage/nfs"
+
 	// Extensions, which add fields of their own to services.
 	_ "github.com/pdeslaur/hl/modules/apparmor"
+	_ "github.com/pdeslaur/hl/modules/cloudflarests"
 	_ "github.com/pdeslaur/hl/modules/credentials"
 	_ "github.com/pdeslaur/hl/modules/matrix"
 	_ "github.com/pdeslaur/hl/modules/oidc"

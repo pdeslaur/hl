@@ -5,6 +5,8 @@
 package workloadidentity
 
 import (
+	"errors"
+
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -42,6 +44,41 @@ type Implementation interface {
 	Check() error
 }
 
+// HostAgent is how a host's workload-identity agent serves host and system
+// units (modules asking for Needs.SPIFFE). Implementations providing a host
+// agent register one from their init with RegisterHostAgent.
+type HostAgent interface {
+	// Unit returns the host agent's systemd unit, which units fetching SVIDs
+	// order themselves after.
+	Unit() string
+	// FetchX509 returns the command writing a workload's X.509-SVID
+	// (svid.0.pem, svid.0.key) and trust bundle (bundle.0.pem) into dir.
+	FetchX509(dir string) string
+	// GCPSVID returns the command printing a JWT-SVID for audience in
+	// Google's executable-sourced credentials format.
+	GCPSVID(audience string) string
+}
+
+var hostAgent HostAgent
+
+// RegisterHostAgent registers the host workload-identity agent from an
+// implementation's init.
+func RegisterHostAgent(a HostAgent) {
+	if hostAgent != nil {
+		panic("workloadidentity: host agent is registered twice")
+	}
+	hostAgent = a
+}
+
+// Host returns the registered host workload-identity agent, or an error if
+// none is registered.
+func Host() (HostAgent, error) {
+	if hostAgent == nil {
+		return nil, errors.New("no host workload identity agent is registered")
+	}
+	return hostAgent, nil
+}
+
 // Endpoint is how a container reaches the Workload API.
 type Endpoint struct {
 	// Volume mounts it into the container, read-only and not relabeled: it
@@ -64,29 +101,6 @@ func Of(facets []modules.Facet) (Implementation, bool) {
 		return nil, false
 	}
 	return w.Impl, true
-}
-
-// BrokerSidecar returns a sidecar of service, named <service>-<name>,
-// running image, acting through the cloudflare-sts broker at brokerURL as
-// profile with the service's JWT-SVIDs, which it fetches through i's
-// Workload API.
-func BrokerSidecar(i Implementation, service, name, image, brokerURL, profile string) *pod.Container {
-	api := i.WorkloadAPI()
-	return &pod.Container{
-		Image:          image,
-		AutoUpdate:     "registry",
-		Name:           service + "-" + name,
-		DropCapability: []string{"ALL"},
-		Environment: []string{
-			"BROKER_URL=" + brokerURL,
-			pod.QuoteEnv("PROFILE=" + profile),
-			api.Env(),
-		},
-		Group:           "10001",
-		NoNewPrivileges: true,
-		User:            "10001",
-		Volume:          []string{api.Volume},
-	}
 }
 
 // UnmarshalJSON decodes the shared options and the implementation's.

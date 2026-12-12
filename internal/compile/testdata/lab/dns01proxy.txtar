@@ -1,0 +1,317 @@
+host: pi01  scope: dns01proxy
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: podman isc-dhcp-client restic
+require: podman>=5.7.0
+user: dns01proxy uid=2000 gid=2000 home=/home/dns01proxy shell=/bin/bash linger=true
+dir: 0700 dns01proxy:dns01proxy /home/dns01proxy
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config/systemd
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config/systemd/user
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config/containers
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config/containers/systemd
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 dns01proxy:dns01proxy /home/dns01proxy/.config/systemd/user/podman-auto-update.service.d
+secret: dns01proxy/API_TOKEN unit=dns01proxy-pod.service value=«env DNS_API_TOKEN»
+unit: systemd(dns01proxy) netns-dns01proxy.service onChange=start enable=true
+unit: systemd(dns01proxy) dns01proxy-network-ready.path onChange=start enable=true
+unit: systemd network-dns01proxy-dmz.service onChange=restart enable=true
+unit: systemd dhcp-dns01proxy-dmz.service onChange=restart enable=true
+unit: systemd dns01proxy-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(dns01proxy) dns01proxy-pod.service onChange=restart main=true
+unit: systemd(dns01proxy) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(dns01proxy) dns01proxy-secrets.service onChange=restart partOf=dns01proxy-pod.service
+unit: systemd(dns01proxy) dns01proxy-app.service onChange=restart partOf=dns01proxy-pod.service
+unit: systemd dns01proxy-backup.timer onChange=start enable=true
+
+-- /home/dns01proxy/.config/systemd/user/netns-dns01proxy.service (0644 dns01proxy:dns01proxy reloads=systemd(dns01proxy)) --
+[Unit]
+Description=dns01proxy dns01proxy network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2000/netns-dns01proxy.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.path (0644 dns01proxy:dns01proxy reloads=systemd(dns01proxy)) --
+[Unit]
+Description=dns01proxy network namespace ready
+
+[Path]
+PathExists=/run/hl/dns01proxy/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/dns01proxy/.config/systemd/user/dns01proxy-network-ready.service (0644 dns01proxy:dns01proxy reloads=systemd(dns01proxy)) --
+[Unit]
+Description=dns01proxy network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/dns01proxy/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-dns01proxy-dmz.service (0644 root:root unit=network-dns01proxy-dmz.service reloads=systemd) --
+[Unit]
+Description=Configure dns01proxy dns01proxy dmz
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2000/netns-dns01proxy.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2000 /run/user/2000/netns-dns01proxy.pid /run/hl/dns01proxy; \
+  nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- ip link del eth10 2>/dev/null || true; \
+  ip link add eth10 link eth0.10 netns /run/hl/dns01proxy/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- ip link set eth10 address b2:3f:d8:00:20:00; \
+  nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- hostname dns01proxy; \
+  nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- ip link set eth10 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- ip link del eth10 2>/dev/null; \
+  umount /run/hl/dns01proxy/net /run/hl/dns01proxy/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-dns01proxy-dmz.service (0644 root:root unit=dhcp-dns01proxy-dmz.service reloads=systemd) --
+[Unit]
+Description=DHCP client for dns01proxy dns01proxy dmz
+After=network-dns01proxy-dmz.service
+BindsTo=network-dns01proxy-dmz.service
+PartOf=network-dns01proxy-dmz.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/dns01proxy/net --uts=/run/hl/dns01proxy/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-dns01proxy.pid -lf /var/lib/dhcp/dhclient-dns01proxy.leases eth10; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/dns01proxy/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dns01proxy-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=dns01proxy netns ready
+After=network-dns01proxy-dmz.service
+After=dhcp-dns01proxy-dmz.service
+BindsTo=network-dns01proxy-dmz.service
+Wants=dhcp-dns01proxy-dmz.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/dns01proxy/net; \
+  touch /run/hl/dns01proxy/ready; \
+'
+ExecStop=-rm -f /run/hl/dns01proxy/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /home/dns01proxy/.config/keybroker.env (0644 dns01proxy:dns01proxy unit=dns01proxy-pod.service) --
+SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
+BROKER_URL=https://spire-server.example.com:8443
+BROKER_ID=spiffe://example.com/svc/spire-server
+DIR=/secrets
+FILES=[{"name":"CACHE_KEY.env","variable":"CACHE_KEY","parts":[{"derive":{"name":"CACHE_KEY","version":1,"bytes":32,"encoding":"hex"}}]}]
+
+-- /etc/restic-dns01proxy.env (0600 root:root) --
+RESTIC_REPOSITORY=/mnt/nas/backups/services/dns01proxy
+RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:dns01proxy»
+
+-- /etc/systemd/system/dns01proxy-backup.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for dns01proxy
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+OnSuccess=restic-succeeded@dns01proxy.service
+OnFailure=restic-failed@dns01proxy.service
+
+[Service]
+Type=oneshot
+User=dns01proxy
+EnvironmentFile=/etc/restic-dns01proxy.env
+Environment="XDG_CACHE_HOME=/tmp/dns01proxy"
+# Creates the service's repository on its first run.
+ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/dns01proxy/config ] || restic init'
+# Removes only locks no live restic holds, such as a killed run's.
+ExecStartPre=restic unlock
+ExecStart=podman unshare restic backup \
+  --retry-lock 1h \
+  --host pi01 \
+  --tag dns01proxy \
+  --exclude-if-present .nobackup \
+  /home/dns01proxy/.local/share/containers/storage/volumes/ \
+  /home/dns01proxy/.config
+# One repository per service, so its backup prunes it.
+ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag dns01proxy \
+  --group-by tags \
+  --keep-daily 7 \
+  --keep-weekly 4 \
+  --prune
+# Don't hold the repository's lock forever, as on a hung NFS mount.
+TimeoutStartSec=3h
+SyslogIdentifier=dns01proxy-backup
+
+-- /etc/systemd/system/dns01proxy-backup.timer (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restic backup for dns01proxy
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/dns01proxy-restore@.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restore dns01proxy's volumes from restic snapshot %i
+After=network-online.target mnt-nas-backups.mount
+Requires=mnt-nas-backups.mount
+
+[Service]
+Type=oneshot
+User=dns01proxy
+EnvironmentFile=/etc/restic-dns01proxy.env
+Environment="XDG_CACHE_HOME=/tmp/dns01proxy" "XDG_RUNTIME_DIR=/run/user/2000"
+# Podman creates the volumes before restic fills them.
+ExecStartPre=podman volume create --ignore dns01proxy-data
+# One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
+ExecStart=podman unshare restic restore %i:/home/dns01proxy/.local/share/containers/storage/volumes/dns01proxy-data \
+  --retry-lock 1h \
+  --tag dns01proxy \
+  --target /home/dns01proxy/.local/share/containers/storage/volumes/dns01proxy-data \
+  --exclude-xattr security.selinux \
+  --delete
+TimeoutStartSec=3h
+SyslogIdentifier=dns01proxy-restore
+
+-- /home/dns01proxy/.config/config.toml (0644 dns01proxy:dns01proxy unit=dns01proxy-pod.service) --
+hostnames = ["dns01proxy.example.com"]
+listen = [":443"]
+
+[[accounts]]
+user_id = "console"
+password = "«op op://Lab/Secrets/DNS01_PROXY_KEY hmac:console bcrypt»"
+allow_domains = ["console.example.com"]
+
+[[accounts]]
+user_id = "pi01"
+password = "«op op://Lab/Secrets/DNS01_PROXY_KEY hmac:pi01 bcrypt»"
+allow_domains = ["pi01.example.com"]
+
+[[accounts]]
+user_id = "pi02"
+password = "«op op://Lab/Secrets/DNS01_PROXY_KEY hmac:pi02 bcrypt»"
+allow_domains = ["pi02.example.com", "console.example.com"]
+
+-- /home/dns01proxy/.config/containers/systemd/dns01proxy.pod (0644 dns01proxy:dns01proxy unit=dns01proxy-pod.service reloads=systemd(dns01proxy)) --
+[Unit]
+Requires=dns01proxy-network-ready.service
+After=dns01proxy-network-ready.service
+Requires=dns01proxy-secrets.service
+After=dns01proxy-secrets.service
+
+[Pod]
+Network=ns:/run/hl/dns01proxy/net
+PodName=dns01proxy
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/dns01proxy/.config/containers/systemd/dns01proxy-data.volume (0644 dns01proxy:dns01proxy unit=dns01proxy-pod.service reloads=systemd(dns01proxy)) --
+[Volume]
+VolumeName=dns01proxy-data
+
+[Install]
+WantedBy=default.target
+
+-- /home/dns01proxy/.config/containers/systemd/dns01proxy-secrets.container (0644 dns01proxy:dns01proxy unit=dns01proxy-secrets.service reloads=systemd(dns01proxy)) --
+[Unit]
+PartOf=dns01proxy-pod.service
+
+[Container]
+Image=ghcr.io/pdeslaur/keybroker:latest
+ContainerName=dns01proxy-secrets
+DropCapability=ALL
+EnvironmentFile=/home/dns01proxy/.config/keybroker.env
+Exec=fetch
+Group=0
+Network=host
+NoNewPrivileges=true
+Pull=newer
+User=0
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+Volume=/run/user/2000/secrets:/secrets
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/mkdir -p -m 0700 /run/user/2000/secrets
+TimeoutStartSec=5min
+
+-- /home/dns01proxy/.config/containers/systemd/dns01proxy-app.container (0644 dns01proxy:dns01proxy unit=dns01proxy-app.service reloads=systemd(dns01proxy)) --
+[Container]
+Image=ghcr.io/example/dns01proxy:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=dns01proxy-app
+DropCapability=ALL
+EnvironmentFile=/run/user/2000/secrets/CACHE_KEY.env
+Exec=run --config /etc/dns01proxy/config.toml
+Group=10001
+NoNewPrivileges=true
+Pod=dns01proxy.pod
+Pull=newer
+Secret=API_TOKEN,type=env
+User=10001
+Volume=dns01proxy-data.volume:/data:z
+Volume=/home/dns01proxy/.config/config.toml:/etc/dns01proxy/config.toml:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/dns01proxy/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 dns01proxy:dns01proxy unit=podman-auto-update.timer reloads=systemd(dns01proxy)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/dns01proxy/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 dns01proxy:dns01proxy reloads=systemd(dns01proxy)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

@@ -53,10 +53,7 @@ it. Only <host>.pem is written, which the server trusts as its own CA.`,
 				return fmt.Errorf("no host %q (hosts: %v)", host, s.HostNames())
 			}
 			if dir == "" {
-				dir = "spire/devid"
-				if s.Identity != nil {
-					dir = s.Identity.DevIDDir
-				}
+				dir = s.DevIDDir()
 			}
 
 			name := host
@@ -74,7 +71,7 @@ it. Only <host>.pem is written, which the server trusts as its own CA.`,
 			}
 
 			// A host attesting with x509pop makes a key on its disk instead.
-			x509pop := s.Hosts[host].Identity.Attest == "x509pop"
+			x509pop := s.Hosts[host].Attest() == "x509pop"
 			var c *devid.Credential
 			err = withSession(ctx, cfg, deployer(cfg), s, host, func(sess *deploy.Session) error {
 				c, err = sess.DevID(ctx, devid.Request{CommonName: host, X509Pop: x509pop})

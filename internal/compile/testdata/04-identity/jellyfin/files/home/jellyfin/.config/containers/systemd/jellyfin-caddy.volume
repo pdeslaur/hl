@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=jellyfin-caddy
-
-[Install]
-WantedBy=default.target

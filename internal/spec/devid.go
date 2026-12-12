@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// defaultDevIDDir is schema.#SPIRE.devidDir's default.
+// defaultDevIDDir is spire.#SPIRE.devidDir's default.
 const defaultDevIDDir = "spire/devid"
 
 // devidSource returns a CUE file of package pkg supplying, as defaults, each

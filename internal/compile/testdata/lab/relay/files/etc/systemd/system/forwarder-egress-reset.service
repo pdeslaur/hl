@@ -1,7 +1,0 @@
-[Unit]
-Description=Reset the forwarder's egress quota for the new month
-After=forwarder-firewall.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/forwarder-firewall reset

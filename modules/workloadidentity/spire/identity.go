@@ -10,6 +10,19 @@ import (
 
 func init() {
 	modules.Register("workloadidentity.spire", func() any { return new(Identity) })
+	workloadidentity.RegisterHostAgent(hostAgent{})
+}
+
+type hostAgent struct{}
+
+func (hostAgent) Unit() string { return unit }
+
+func (hostAgent) FetchX509(dir string) string {
+	return Bin + " api fetch x509 -socketPath " + Socket + " -write " + dir
+}
+
+func (hostAgent) GCPSVID(audience string) string {
+	return GCPSVID + " " + audience
 }
 
 // Identity mirrors #Identity, a service's workloadidentity.spire.

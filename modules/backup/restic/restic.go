@@ -23,7 +23,7 @@ const (
 	Failed    = "restic-failed@"
 )
 
-//go:embed *.tmpl
+//go:embed templates/*.tmpl
 var files embed.FS
 
 var tmpl = modules.Templates(files)

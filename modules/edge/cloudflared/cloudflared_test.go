@@ -7,6 +7,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
@@ -23,13 +24,12 @@ func (proxy) Hostnames() []string                                      { return 
 func service(facets ...modules.Facet) modules.Service {
 	return modules.Service{
 		Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service",
-		Spiffe: true, CloudflareSTS: &modules.CloudflareSTS{URL: "https://sts.example", SPIFFEID: "spiffe://td/svc/svc"},
-		Facets: append(facets, identity),
+		Facets: append(facets, identity, &cloudflarests.CloudflareSTS{URL: "https://sts.example"}),
 	}
 }
 
 // identity gives the service its SPIFFE ID through spire.
-var identity = &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{}}
+var identity = &workloadidentity.WorkloadIdentity{Impl: &spire.Identity{Lab: &spire.Lab{TrustDomain: "td"}}}
 
 func extend(t *testing.T, e *edge.Edge, s modules.Service) (*bundle.Bundle, *pod.Pod, error) {
 	t.Helper()
@@ -98,7 +98,7 @@ func TestIngress(t *testing.T) {
 		{"port with a proxy", &edge.Edge{Impl: &Cloudflared{ID: "x", Port: 8080}}, service(proxy{}), "goes through https"},
 		{"ports", &edge.Edge{Ports: []int{443}, Impl: &Cloudflared{ID: "x"}}, service(proxy{}), "carries HTTP alone"},
 		{"domains with a token", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{Token: &modules.Secret{Env: "TUNNEL"}}}, service(), "configured in Cloudflare"},
-		{"no workloadidentity", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x", Port: 8080}}, modules.Service{Name: "svc", CloudflareSTS: &modules.CloudflareSTS{}}, "sets no workloadidentity"},
+		{"no workloadidentity", &edge.Edge{Domains: []string{"app.example"}, Impl: &Cloudflared{ID: "x", Port: 8080}}, modules.Service{Name: "svc", Facets: []modules.Facet{&cloudflarests.CloudflareSTS{URL: "https://sts.example"}}}, "sets no workloadidentity"},
 	} {
 		if _, _, err := extend(t, tc.e, tc.s); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)

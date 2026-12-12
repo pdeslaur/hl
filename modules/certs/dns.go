@@ -5,7 +5,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 )
 
-// ACMEDNS mirrors schema.#ACMEDNS: one DNS-01 provider, and how long to
+// ACMEDNS mirrors #ACMEDNS: one DNS-01 provider, and how long to
 // wait for a challenge's record to propagate.
 type ACMEDNS struct {
 	Cloudflare         *Cloudflare `json:"cloudflare,omitempty"`
@@ -16,12 +16,12 @@ type ACMEDNS struct {
 	PropagationTimeout string      `json:"propagationTimeout"`
 }
 
-// Cloudflare mirrors schema.#ACMEDNS.cloudflare.
+// Cloudflare mirrors #ACMEDNS.cloudflare.
 type Cloudflare struct {
 	Token modules.Secret `json:"token"`
 }
 
-// Generic mirrors schema.#DNSGeneric: a provider by its client's name for
+// Generic mirrors #DNSGeneric: a provider by its client's name for
 // it, its environment, and its block's lines.
 type Generic struct {
 	Provider string              `json:"provider"`
@@ -29,7 +29,7 @@ type Generic struct {
 	Options  map[string]string   `json:"options"`
 }
 
-// EnvValue mirrors schema.#EnvValue: text, or a secret, which HMAC and
+// EnvValue mirrors #EnvValue: text, or a secret, which HMAC and
 // Bcrypt derive another from.
 type EnvValue struct {
 	Text   string `json:"text,omitempty"`

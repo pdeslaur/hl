@@ -16,7 +16,7 @@ import (
 	"github.com/pdeslaur/hl/pod"
 )
 
-//go:embed *.tmpl forwarder-firewall forwarder-countries
+//go:embed templates/*.tmpl forwarder-firewall forwarder-countries
 var files embed.FS
 
 var tmpl = modules.Templates(files)

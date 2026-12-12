@@ -1,0 +1,280 @@
+host: pi01  scope: notes
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: podman isc-dhcp-client
+require: podman>=5.7.0
+user: notes uid=2008 gid=2008 home=/home/notes shell=/bin/bash linger=true
+dir: 0700 notes:notes /home/notes
+dir: 0755 notes:notes /home/notes/.config
+dir: 0755 notes:notes /home/notes/.config/systemd
+dir: 0755 notes:notes /home/notes/.config/systemd/user
+dir: 0755 notes:notes /home/notes/.config/containers
+dir: 0755 notes:notes /home/notes/.config/containers/systemd
+dir: 0755 notes:notes /home/notes/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 notes:notes /home/notes/.config/systemd/user/podman-auto-update.service.d
+secret: notes/notes-caddy-cloudflare unit=notes-pod.service value=«op op://Lab/Secrets/CLOUDFLARE_DNS_TOKEN»
+unit: systemd(notes) netns-notes.service onChange=start enable=true
+unit: systemd(notes) notes-network-ready.path onChange=start enable=true
+unit: systemd network-notes-lan.service onChange=restart enable=true
+unit: systemd dhcp-notes-lan.service onChange=restart enable=true
+unit: systemd notes-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(notes) notes-pod.service onChange=restart main=true
+unit: systemd(notes) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(notes) notes-app.service onChange=restart partOf=notes-pod.service
+unit: systemd(notes) notes-proxy.service onChange=restart partOf=notes-pod.service
+
+-- /home/notes/.config/systemd/user/netns-notes.service (0644 notes:notes reloads=systemd(notes)) --
+[Unit]
+Description=notes notes network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2008/netns-notes.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/systemd/user/notes-network-ready.path (0644 notes:notes reloads=systemd(notes)) --
+[Unit]
+Description=notes network namespace ready
+
+[Path]
+PathExists=/run/hl/notes/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/systemd/user/notes-network-ready.service (0644 notes:notes reloads=systemd(notes)) --
+[Unit]
+Description=notes network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/notes/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-notes-lan.service (0644 root:root unit=network-notes-lan.service reloads=systemd) --
+[Unit]
+Description=Configure notes notes lan
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2008/netns-notes.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2008 /run/user/2008/netns-notes.pid /run/hl/notes; \
+  nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- ip link del eth0 2>/dev/null || true; \
+  ip link add eth0 link eth0 netns /run/hl/notes/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- ip link set eth0 address b2:3f:d8:00:20:08; \
+  nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- hostname notes; \
+  nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- ip link set eth0 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- ip link del eth0 2>/dev/null; \
+  umount /run/hl/notes/net /run/hl/notes/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-notes-lan.service (0644 root:root unit=dhcp-notes-lan.service reloads=systemd) --
+[Unit]
+Description=DHCP client for notes notes lan
+After=network-notes-lan.service
+BindsTo=network-notes-lan.service
+PartOf=network-notes-lan.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-notes.pid -lf /var/lib/dhcp/dhclient-notes.leases eth0; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/notes/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/notes-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=notes netns ready
+After=network-notes-lan.service
+After=dhcp-notes-lan.service
+BindsTo=network-notes-lan.service
+Wants=dhcp-notes-lan.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/notes/net; \
+  touch /run/hl/notes/ready; \
+'
+ExecStop=-rm -f /run/hl/notes/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /home/notes/.config/Caddyfile.proxy (0644 notes:notes unit=notes-proxy.service) --
+{
+    # No admin API: the pod shares localhost.
+    admin off
+}
+
+notes-mcp.example.com {
+    pocketid_bearer {
+        issuer    https://id.example.com
+        resource  https://notes-mcp.example.com
+        client_id 00000000-0000-0000-0000-000000000008
+        forward_claim sub X-Notes-User
+    }
+    reverse_proxy localhost:8081
+    handle_errors {
+        header Content-Type "text/html; charset=utf-8"
+        respond `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{http.error.status_code} {http.error.status_text}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 4rem;
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 25px 50px rgba(0,0,0,.5);
+    }
+    .code {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #f87171;
+      margin: 0 0 .5rem;
+    }
+    .text {
+      font-size: 1.25rem;
+      color: #94a3b8;
+      margin: 0 0 1.5rem;
+    }
+    .detail {
+      font-size: .875rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="code">{http.error.status_code}</div>
+    <div class="text">{http.error.status_text}</div>
+    <div class="detail">The service is temporarily unavailable.</div>
+  </div>
+</body>
+</html>` {http.error.status_code}
+    }
+    tls {
+        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+    }
+}
+
+-- /home/notes/.config/containers/systemd/notes.pod (0644 notes:notes unit=notes-pod.service reloads=systemd(notes)) --
+[Unit]
+Requires=notes-network-ready.service
+After=notes-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/notes/net
+PodName=notes
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/containers/systemd/notes-app.container (0644 notes:notes unit=notes-app.service reloads=systemd(notes)) --
+[Container]
+Image=ghcr.io/example/notes-mcp:latest
+AutoUpdate=registry
+ContainerName=notes-app
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=notes.pod
+Pull=newer
+User=10001
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/containers/systemd/notes-caddy.volume (0644 notes:notes unit=notes-pod.service reloads=systemd(notes)) --
+[Volume]
+VolumeName=notes-caddy
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/containers/systemd/notes-proxy.container (0644 notes:notes unit=notes-proxy.service reloads=systemd(notes)) --
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=notes-proxy
+DropCapability=ALL
+Environment=XDG_DATA_HOME=/data
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=notes.pod
+Pull=newer
+Secret=notes-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
+User=10001
+Volume=/home/notes/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=notes-caddy.volume:/data:z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 notes:notes unit=podman-auto-update.timer reloads=systemd(notes)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/notes/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 notes:notes reloads=systemd(notes)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

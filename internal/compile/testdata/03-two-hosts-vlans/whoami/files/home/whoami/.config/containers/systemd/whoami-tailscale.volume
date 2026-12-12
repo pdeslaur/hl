@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=whoami-tailscale
-
-[Install]
-WantedBy=default.target

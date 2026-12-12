@@ -19,7 +19,6 @@ import (
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/transport"
 	"github.com/pdeslaur/hl/internal/wire"
-	"github.com/pdeslaur/hl/modules/backup"
 )
 
 func removeCmd(cfg *config) *cobra.Command {
@@ -196,7 +195,7 @@ reported as the scheduled backups' are.`,
 				if err != nil {
 					return err
 				}
-				if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) }) {
+				if !compile.HasBackupData(b) {
 					return fmt.Errorf("%s has no volumes that backups hold", name)
 				}
 			}
@@ -204,7 +203,7 @@ reported as the scheduled backups' are.`,
 			return eachHost(ctx, slices.Sorted(maps.Keys(targets)), func(h string, out io.Writer) error {
 				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
 					for _, name := range targets[h] {
-						r := wire.StoppedRun{Scope: name, Unit: backup.BackupUnit(name)}
+						r := wire.StoppedRun{Scope: name, Unit: compile.BackupUnit(name)}
 						if err := sess.RunStopped(ctx, r); err != nil {
 							return err
 						}
@@ -253,7 +252,7 @@ the last two on every apply.`,
 			if err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile(name) }) {
+			if !compile.HasBackupData(b) {
 				return fmt.Errorf("%s has no volumes that backups hold", name)
 			}
 			d := deployer(cfg)
@@ -269,7 +268,7 @@ the last two on every apply.`,
 					if err := planOrApply(ctx, cfg, s, sess, ms, out, false); err != nil {
 						return err
 					}
-					r := wire.StoppedRun{Scope: name, Unit: backup.RestoreUnit(name, snapshot)}
+					r := wire.StoppedRun{Scope: name, Unit: compile.RestoreUnit(name, snapshot)}
 					if err := sess.RunStopped(ctx, r); err != nil {
 						return err
 					}

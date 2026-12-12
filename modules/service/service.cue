@@ -1,6 +1,9 @@
 package service
 
-import "github.com/pdeslaur/hl/schema"
+import (
+	"github.com/pdeslaur/hl/modules/storage/nfs"
+	"github.com/pdeslaur/hl/schema"
+)
 
 // #Service runs containers in a pod as the service's own user. The pod lives
 // in a network namespace with its own macvlan interface on the service's
@@ -38,11 +41,6 @@ import "github.com/pdeslaur/hl/schema"
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
-	// cloudflare-sts, which https, a tunnel with an id and smtp act through
-	// with the service's JWT-SVIDs, for the broker's profiles named
-	// <spiffeID>:acme, <spiffeID>:tunnel and <spiffeID>:email, the service's
-	// SPIFFE ID from the lab's identity.
-	cloudflareSTS?: url: =~"^https://"
 
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".
 	// Containers don't set TZ themselves.
@@ -189,7 +187,7 @@ import "github.com/pdeslaur/hl/schema"
 	// Volume lines end in :z, asking podman to relabel them for SELinux; false
 	// leaves the option off.
 	relabel: *true | bool
-	volumes: [=~"^/"]: =~"^[a-z0-9-]+(:ro)?$" | =~"^/" | =~"^~/" | {nfs: schema.#NFSVolume}
+	volumes: [=~"^/"]: =~"^[a-z0-9-]+(:ro)?$" | =~"^/" | =~"^~/" | {"nfs": nfs.#NFSVolume}
 	// Quadlet keys hl doesn't type, by section of the container's unit,
 	// such as quadlet: Container: ShmSize: "1g", a list for a repeated key,
 	// added after hl's own: podman validates them at hl check. A [Container]

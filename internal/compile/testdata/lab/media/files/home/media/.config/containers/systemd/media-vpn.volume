@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=media-vpn
-
-[Install]
-WantedBy=default.target

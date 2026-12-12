@@ -7,7 +7,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
-	"github.com/pdeslaur/hl/modules/workloadidentity/spire"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 	"github.com/pdeslaur/hl/pod"
 )
 
@@ -140,6 +140,10 @@ func (b *Backup) offsite(s modules.Service, d data, mb *modules.Builder, unit fu
 		bundle.Text("\nGOOGLE_APPLICATION_CREDENTIALS=" + gcp +
 			"\nGOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES=1\n"),
 	}})
+	agent, err := workloadidentity.Host()
+	if err != nil {
+		return err
+	}
 	// The SVID's audience is the provider's default allowed audience: its
 	// name, as an https URL.
 	creds, err := json.MarshalIndent(map[string]any{
@@ -148,7 +152,7 @@ func (b *Backup) offsite(s modules.Service, d data, mb *modules.Builder, unit fu
 		"subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
 		"token_url":          "https://sts.googleapis.com/v1/token",
 		"credential_source": map[string]any{"executable": map[string]any{
-			"command":        spire.GCPSVID + " https:" + o.Audience,
+			"command":        agent.GCPSVID("https:" + o.Audience),
 			"timeout_millis": 30000,
 		}},
 	}, "", "  ")

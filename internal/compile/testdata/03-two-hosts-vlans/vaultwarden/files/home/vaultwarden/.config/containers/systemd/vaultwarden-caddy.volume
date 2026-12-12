@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=vaultwarden-caddy
-
-[Install]
-WantedBy=default.target
