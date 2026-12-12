@@ -446,6 +446,8 @@ After=media-network-ready.service
 Network=ns:/run/hl/media/net
 PodName=media
 PodmanArgs=--exit-policy=continue
+DNS=10.0.20.53
+DNS=10.0.20.1
 AddHost=library:127.0.0.1
 AddHost=site:127.0.0.1
 

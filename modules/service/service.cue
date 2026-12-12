@@ -1,6 +1,8 @@
 package service
 
 import (
+	ipnet "net"
+
 	"github.com/pdeslaur/hl/modules/storage/nfs"
 	"github.com/pdeslaur/hl/schema"
 )
@@ -41,6 +43,11 @@ import (
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
+
+	// The pod's DNS servers, in order, rather than the host's: for a network
+	// whose gateway answers DNS badly, such as one it routes through a VPN.
+	// The pod's containers all use them, sidecars included.
+	dns?: [...(string & ipnet.IP)] & [_, ...]
 
 	// Every container's TZ, sidecars included, e.g. "America/Los_Angeles".
 	// Containers don't set TZ themselves.

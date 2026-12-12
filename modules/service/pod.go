@@ -109,6 +109,9 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		pd.Network = "host"
 	}
 	pd.Keys = append(pd.Keys, pod.Line{Key: "PodmanArgs", Value: "--exit-policy=continue"})
+	for _, ip := range s.DNS {
+		pd.Keys = append(pd.Keys, pod.Line{Key: "DNS", Value: ip})
+	}
 	for _, port := range s.Ports {
 		pd.Keys = append(pd.Keys, pod.Line{Key: "PublishPort", Value: fmt.Sprintf("%d:%d", port, port)})
 	}
