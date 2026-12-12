@@ -103,7 +103,9 @@ func formatManager(m bundle.Manager) string {
 // snapshot renders a bundle as a single compact txtar-style text snapshot: a
 // concise manifest header followed by one section per rendered file, with
 // secrets shown as «PROVIDER REF ...» placeholders and verbatim embedded
-// assets referenced by their source path in modules/.
+// assets referenced by their source path in modules/ (edits to those static
+// assets won't show up in golden diffs, since the asset file itself is the
+// source of truth).
 func snapshot(b *bundle.Bundle) []byte {
 	var out bytes.Buffer
 
@@ -263,7 +265,7 @@ func TestGolden(t *testing.T) {
 				t.Fatalf("%v (run go test ./internal/compile -update to create the golden files)", err)
 			}
 			if !bytes.Equal(got, want) {
-				t.Errorf("%s differs from golden snapshot:\ngot:\n%s\nwant:\n%s", file, got, want)
+				t.Errorf("%s differs from golden snapshot (-want +got):\n%s", file, unifiedDiff(want, got))
 			}
 		})
 	}
@@ -333,5 +335,111 @@ func TestPackagesNeedPackageManager(t *testing.T) {
 		if err := checkPackages(b); err != nil {
 			t.Errorf("checkPackages with %s = %v", pm, err)
 		}
+	}
+}
+
+// unifiedDiff returns a line diff (-want/+got) with up to 3 lines of context
+// around each changed region.
+func unifiedDiff(want, got []byte) string {
+	a := strings.Split(strings.TrimSuffix(string(want), "\n"), "\n")
+	b := strings.Split(strings.TrimSuffix(string(got), "\n"), "\n")
+
+	// Trim matching prefix and suffix so small edits in large snapshots stay fast.
+	pre := 0
+	for pre < len(a) && pre < len(b) && a[pre] == b[pre] {
+		pre++
+	}
+	suf := 0
+	for suf < len(a)-pre && suf < len(b)-pre && a[len(a)-1-suf] == b[len(b)-1-suf] {
+		suf++
+	}
+	am, bm := a[pre:len(a)-suf], b[pre:len(b)-suf]
+
+	// LCS table over the differing middle slice.
+	dp := make([][]int, len(am)+1)
+	for i := range dp {
+		dp[i] = make([]int, len(bm)+1)
+	}
+	for i := range slices.Backward(am) {
+		for j := range slices.Backward(bm) {
+			if am[i] == bm[j] {
+				dp[i][j] = dp[i+1][j+1] + 1
+			} else {
+				dp[i][j] = max(dp[i+1][j], dp[i][j+1])
+			}
+		}
+	}
+
+	type op struct {
+		kind byte // ' ', '-', '+'
+		line string
+	}
+	var ops []op
+	for _, l := range a[:pre] {
+		ops = append(ops, op{' ', l})
+	}
+	for i, j := 0, 0; i < len(am) || j < len(bm); {
+		switch {
+		case i < len(am) && j < len(bm) && am[i] == bm[j]:
+			ops = append(ops, op{' ', am[i]})
+			i++
+			j++
+		case i < len(am) && (j == len(bm) || dp[i+1][j] >= dp[i][j+1]):
+			ops = append(ops, op{'-', am[i]})
+			i++
+		default:
+			ops = append(ops, op{'+', bm[j]})
+			j++
+		}
+	}
+	for _, l := range a[len(a)-suf:] {
+		ops = append(ops, op{' ', l})
+	}
+
+	const ctx = 3
+	var out strings.Builder
+	for i := 0; i < len(ops); {
+		if ops[i].kind == ' ' {
+			i++
+			continue
+		}
+		start := max(0, i-ctx)
+		end := i
+		for end < len(ops) {
+			if ops[end].kind != ' ' {
+				end++
+				continue
+			}
+			// Include matching lines between nearby changes.
+			next := end
+			for next < len(ops) && ops[next].kind == ' ' {
+				next++
+			}
+			if next < len(ops) && next-end <= 2*ctx {
+				end = next
+				continue
+			}
+			end = min(len(ops), end+ctx)
+			break
+		}
+		if out.Len() > 0 {
+			out.WriteString("...\n")
+		}
+		for _, o := range ops[start:end] {
+			out.WriteByte(o.kind)
+			out.WriteString(o.line)
+			out.WriteByte('\n')
+		}
+		i = end
+	}
+	return out.String()
+}
+
+func TestUnifiedDiff(t *testing.T) {
+	want := "a\nb\nc\nd\ne\nf\ng\n"
+	got := "a\nb\nc\nD\ne\nf\ng\n"
+	diff := unifiedDiff([]byte(want), []byte(got))
+	if !strings.Contains(diff, "-d\n+D\n") || !strings.Contains(diff, " c\n") || !strings.Contains(diff, " e\n") {
+		t.Errorf("unexpected diff:\n%s", diff)
 	}
 }
