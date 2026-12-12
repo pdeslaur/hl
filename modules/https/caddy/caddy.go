@@ -199,10 +199,8 @@ type caddyAuth struct {
 // caddyBearer is #Bearer as the Caddyfile writes it.
 type caddyBearer struct {
 	Issuer, Resource string
-	// ClientIDs are client_id's arguments.
-	ClientIDs string
-	// Claims are forward_claim's arguments, the claim then the header.
-	Claims []caddyHeader
+	ClientIDs        string
+	Claims           []caddyHeader
 }
 
 // defaultCallbackPath is where caddy-pocketid takes the issuer's redirect

@@ -92,25 +92,16 @@ import "github.com/pdeslaur/hl/schema"
 	touchIcon?: =~"^/"
 }
 
-// #Bearer puts the service behind the lab's OIDC issuer for clients that
-// aren't browsers, such as MCP clients: they sign in with the issuer
-// themselves, as clientIDs, and send an access token, which the proxy checks
-// against the issuer's keys. The proxy serves the resource's metadata (RFC
-// 9728), which names the issuer for clients to find where to sign in. The
-// issuer has to issue JWT access tokens for resource: in PocketID, an API
-// whose resource URI is resource, the clients given user-delegated access to
-// it. Not with auth.
+// #Bearer accepts the issuer's access tokens for resource, from clients
+// that aren't browsers, such as MCP clients. In PocketID, resource is an API
+// the clients have user-delegated access to.
 #Bearer: {
 	// The lab's sso.issuer, unless set.
 	issuer: string
-	// The resource identifier, which access tokens must have in their
-	// audience, e.g. "https://mcp.example.com".
+	// The audience access tokens must name.
 	resource: =~"^https://[^#]+$"
-	// The clients whose access tokens are accepted, by their client_id
-	// claim.
+	// By the tokens' client_id claim.
 	clientIDs: [string, ...string]
-	// Claims of the access token set as headers on the requests it
-	// authenticates, by claim, e.g. sub: "X-User". A client's own copy of the
-	// header is removed.
+	// Token claims set as headers, e.g. sub: "X-User".
 	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
 }

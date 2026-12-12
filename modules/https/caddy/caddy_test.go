@@ -203,9 +203,7 @@ func TestCallbackPath(t *testing.T) {
 	}
 }
 
-// TestBearer checks the access-token check in place of SSO: caddy-pocketid's
-// pocketid_bearer with every client and claim, in front of the service, and
-// what it refuses to share the proxy with.
+// TestBearer checks the pocketid_bearer block, and refusals beside it.
 func TestBearer(t *testing.T) {
 	bearer := &https.Bearer{
 		Issuer: "https://id.example", Resource: "https://mcp.example",

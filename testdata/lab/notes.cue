@@ -1,8 +1,6 @@
 package lab
 
-// A notes app's MCP server, for AI agents on laptops: they sign in with the
-// issuer themselves, as its agent client, and send an access token for the
-// server, which Caddy checks. The server trusts who signed in from a header.
+// An MCP server taking access tokens from an agent client.
 services: notes: {
 	host:    "pi01"
 	uid:     2008
