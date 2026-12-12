@@ -1,9 +1,7 @@
 // Package bastions is how hl reaches a host with no public SSH: through a
 // provider's managed access service, such as an OCI Bastion. A provider is a
-// Go package beside its CUE options; the spec sets a host's ssh.bastion, whose
-// `provider` field names it.
-//
-// bastions/registry lists every provider hl knows.
+// Go package beside its CUE options that registers itself from its init; the
+// spec sets a host's ssh.bastion, whose `provider` field names it.
 package bastions
 
 import (
@@ -42,18 +40,35 @@ type SSH struct {
 	Add func(agent.AddedKey) error
 }
 
-// Table maps the id a bastion names in its `provider` field to a
+// registered maps the id a bastion names in its `provider` field to a
 // constructor of the provider.
-type Table map[string]func() Bastion
+var registered = map[string]func() Bastion{}
 
-// IDs returns the table's provider ids, sorted.
-func (t Table) IDs() []string {
-	return slices.Sorted(maps.Keys(t))
+// Register registers a bastion provider under id, from a package's init.
+func Register(id string, new func() Bastion) {
+	if _, dup := registered[id]; dup {
+		panic(fmt.Sprintf("bastion provider %s is registered twice", id))
+	}
+	registered[id] = new
+}
+
+// IDs returns the registered provider ids, sorted.
+func IDs() []string {
+	return slices.Sorted(maps.Keys(registered))
+}
+
+// New returns the bastion provider registered under id, if any.
+func New(id string) (Bastion, bool) {
+	new, ok := registered[id]
+	if !ok {
+		return nil, false
+	}
+	return new(), true
 }
 
 // Decode returns the bastion raw describes, with its options set; nil when
 // raw is empty, for a host reached directly.
-func (t Table) Decode(raw json.RawMessage) (Bastion, error) {
+func Decode(raw json.RawMessage) (Bastion, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
@@ -65,9 +80,9 @@ func (t Table) Decode(raw json.RawMessage) (Bastion, error) {
 	if err := json.Unmarshal(fields["provider"], &id); err != nil {
 		return nil, fmt.Errorf("no bastion provider: %w", err)
 	}
-	new, ok := t[id]
+	b, ok := New(id)
 	if !ok {
-		return nil, fmt.Errorf("unknown bastion provider %q (known: %v)", id, t.IDs())
+		return nil, fmt.Errorf("unknown bastion provider %q (known: %v)", id, IDs())
 	}
 	delete(fields, "provider")
 	opts, err := json.Marshal(fields)
@@ -75,7 +90,6 @@ func (t Table) Decode(raw json.RawMessage) (Bastion, error) {
 		return nil, err
 	}
 
-	b := new()
 	dec := json.NewDecoder(bytes.NewReader(opts))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(b); err != nil {

@@ -27,6 +27,10 @@ import (
 	"github.com/pdeslaur/hl/bastions"
 )
 
+func init() {
+	bastions.Register("oci", func() bastions.Bastion { return new(Bastion) })
+}
+
 // Bastion is an OCI Bastion in a region, whose subnet reaches the host.
 type Bastion struct {
 	ID      string `json:"id"`

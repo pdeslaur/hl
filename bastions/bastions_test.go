@@ -1,4 +1,4 @@
-package registry
+package bastions_test
 
 import (
 	"os"
@@ -11,20 +11,24 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/load"
+
+	"github.com/pdeslaur/hl/bastions"
+	// The bastion providers hl ships, which register themselves.
+	_ "github.com/pdeslaur/hl/bastions/oci"
 )
 
 // definitions loads every CUE definition under bastions that names a
 // provider, keyed by that provider id.
 func definitions(t *testing.T) map[string]cue.Value {
 	t.Helper()
-	entries, err := os.ReadDir("..")
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := cuecontext.New()
 	defs := map[string]cue.Value{}
 	for _, e := range entries {
-		dir := filepath.Join("..", e.Name())
+		dir := filepath.Join(".", e.Name())
 		cueFiles, _ := filepath.Glob(filepath.Join(dir, "*.cue"))
 		if !e.IsDir() || len(cueFiles) == 0 {
 			continue
@@ -57,13 +61,13 @@ func definitions(t *testing.T) map[string]cue.Value {
 
 func TestEveryProviderHasADefinition(t *testing.T) {
 	defs := definitions(t)
-	for _, id := range Bastions.IDs() {
+	for _, id := range bastions.IDs() {
 		if _, ok := defs[id]; !ok {
 			t.Errorf("provider %q has no CUE definition with provider: %q", id, id)
 		}
 	}
 	for id := range defs {
-		if _, ok := Bastions[id]; !ok {
+		if _, ok := bastions.New(id); !ok {
 			t.Errorf("CUE defines provider %q, which is not in the registry", id)
 		}
 	}
@@ -74,7 +78,7 @@ func TestEveryProviderHasADefinition(t *testing.T) {
 // lacks, which would stay empty.
 func TestOptionsMatch(t *testing.T) {
 	defs := definitions(t)
-	for _, id := range Bastions.IDs() {
+	for _, id := range bastions.IDs() {
 		def, ok := defs[id]
 		if !ok {
 			continue
@@ -89,8 +93,9 @@ func TestOptionsMatch(t *testing.T) {
 				inCUE = append(inCUE, name)
 			}
 		}
+		b, _ := bastions.New(id)
 		var inGo []string
-		for f := range reflect.TypeOf(Bastions[id]()).Elem().Fields() {
+		for f := range reflect.TypeOf(b).Elem().Fields() {
 			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 			inGo = append(inGo, name)
 		}

@@ -188,8 +188,7 @@ func TestSessionNeedsAKey(t *testing.T) {
 
 func TestDecode(t *testing.T) {
 	raw := json.RawMessage(`{"provider":"oci","id":"ocid1.bastion.oc1.iad.x","region":"us-ashburn-1","profile":"DEFAULT"}`)
-	table := bastions.Table{"oci": func() bastions.Bastion { return new(Bastion) }}
-	b, err := table.Decode(raw)
+	b, err := bastions.Decode(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,13 +198,13 @@ func TestDecode(t *testing.T) {
 		t.Errorf("decoded %+v, want %+v", got, want)
 	}
 
-	if _, err := table.Decode(json.RawMessage(`{"provider":"oci","id":"x","zone":"a"}`)); err == nil {
+	if _, err := bastions.Decode(json.RawMessage(`{"provider":"oci","id":"x","zone":"a"}`)); err == nil {
 		t.Error("decoded an unknown option")
 	}
-	if _, err := table.Decode(json.RawMessage(`{"provider":"gcp"}`)); err == nil {
+	if _, err := bastions.Decode(json.RawMessage(`{"provider":"gcp"}`)); err == nil {
 		t.Error("decoded an unknown provider")
 	}
-	if b, err := table.Decode(nil); b != nil || err != nil {
+	if b, err := bastions.Decode(nil); b != nil || err != nil {
 		t.Errorf("decoded no bastion as %v, %v", b, err)
 	}
 }
