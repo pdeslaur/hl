@@ -24,12 +24,12 @@
 <thead><tr><th>name</th><th>image</th><th>version</th><th>digest</th><th>state</th><th>health</th><th>restarts</th></tr></thead>
 <tbody>
 {{range .Containers}}
-<tr{{if not (and .Expected .Found)}} class="warn"{{end}}>
+<tr{{if not (or (and .Expected .Found) (and .Expected .Oneshot))}} class="warn"{{end}}>
   <td>{{.Name}}{{if .Sidecar}} <span class="tag">sidecar</span>{{end}}</td>
   <td>{{.Image}}</td>
   <td>{{.Version}}</td>
   <td><code>{{shortDigest .Digest}}</code></td>
-  <td>{{if .Found}}{{.State}}{{else}}missing{{end}}{{if .OOMKilled}} <span class="warn">OOM</span>{{end}}</td>
+  <td>{{if .Found}}{{.State}}{{else if .Oneshot}}ran{{with .State}} ({{.}}){{end}}{{else}}missing{{end}}{{if .OOMKilled}} <span class="warn">OOM</span>{{end}}</td>
   <td>{{.Health}}</td>
   <td>{{.Restarts}}</td>
 </tr>

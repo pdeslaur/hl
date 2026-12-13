@@ -44,6 +44,10 @@ type UnitSnapshot struct {
 	// "success" or "exit-code", and ExecMainStatus.
 	Result     string `json:"result,omitempty"`
 	ExitStatus int    `json:"exitStatus"`
+	// Undeclared marks a failed unit the service doesn't declare, found in
+	// its user manager, such as a container unit quadlet generated for a
+	// container the spec no longer has.
+	Undeclared bool `json:"undeclared,omitempty"`
 }
 
 // ContainerSnapshot is a container as podman inspect reports it.
