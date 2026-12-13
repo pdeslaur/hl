@@ -30,7 +30,9 @@ After=network.target
 
 [Service]
 Type=exec
-ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2003/netns-exitnode.pid; exec sleep inf'
+# Joins podman's rootless user namespace without podman staying resident; every exec keeps the PID written.
+ExecStartPre=podman unshare true
+ExecStart=sh -c 'exec nsenter -U --preserve-credentials -t "$$(cat %t/libpod/tmp/pause.pid)" unshare -nu sh -c "echo $$$$ > /run/user/2003/netns-exitnode.pid; exec sleep inf"'
 
 [Install]
 WantedBy=default.target
