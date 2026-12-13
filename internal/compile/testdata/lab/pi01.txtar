@@ -6,6 +6,7 @@ user: hlet uid=1991 gid=1991 home=/var/lib/hlet shell=/usr/sbin/nologin
 user: spire-agent uid=1990 gid=1990 home=/var/lib/spire-agent shell=/usr/sbin/nologin
 dir: 0755 root:root /etc/systemd/system/systemd-journal-upload.service.d
 dir: 0700 root:root /var/lib/lego/bin
+dir: 0755 root:root /etc/systemd/system/user@.service.d
 dir: 0755 root:root /usr/local/libexec/nfs
 dir: 0755 root:root /etc/spire-agent
 dir: 0755 root:root /usr/local/libexec/spire
@@ -117,6 +118,11 @@ ntsdumpdir /var/lib/chrony
 -- /etc/systemd/user/podman.socket (0644 root:root) --
 
 -- /etc/systemd/user/podman.service (0644 root:root) --
+
+-- /etc/systemd/system/user@.service.d/80-hl-delegate.conf (0644 root:root reloads=systemd) --
+[Service]
+Delegate=pids memory cpu
+MemoryAccounting=yes
 
 -- /usr/local/sbin/netns-dhclient-script (0755 root:root static=modules/service/netns/netns-dhclient-script) --
 
