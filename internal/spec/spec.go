@@ -38,6 +38,9 @@ type Spec struct {
 	SSO json.RawMessage `json:"sso,omitempty"`
 	// WireGuard is the lab's forwarder tunnels, which hl.#Lab wires.
 	WireGuard json.RawMessage `json:"wireguard,omitempty"`
+	// HLet is the lab's dashboard and its read-only hosts, which hl.#Lab
+	// passes to the dashboard's service.
+	HLet json.RawMessage `json:"hlet,omitempty"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
 }

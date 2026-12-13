@@ -9,6 +9,7 @@ import (
 	"github.com/pdeslaur/hl/modules/edge"
 	"github.com/pdeslaur/hl/modules/edge/cloudflared"
 	"github.com/pdeslaur/hl/modules/edge/wireguard"
+	"github.com/pdeslaur/hl/modules/hlet"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/https/caddy"
 	"github.com/pdeslaur/hl/modules/mesh"
@@ -23,7 +24,7 @@ import (
 // #FacetFields are the fields of #Service that facets and extensions add,
 // which hl.#Lab looks into for what they export (schema.#Exports). A test
 // keeps it in step with the facets hl registers.
-#FacetFields: ["apparmor", "backup", "cloudflareSTS", "credentials", "edge", "https", "mesh", "mtls", "workloadidentity"]
+#FacetFields: ["apparmor", "backup", "cloudflareSTS", "credentials", "edge", "hlet", "https", "mesh", "mtls", "workloadidentity"]
 
 // #Service is a service: service.#Service, its pod; a field for each facet
 // hl's modules register, its options; and the fields extensions add.
@@ -32,6 +33,7 @@ import (
 	apparmor.#Extension
 	cloudflarests.#Extension
 	credentials.#Extension
+	hlet.#Extension
 	backup?:           #Backup
 	edge?:             #Edge
 	https?:            #HTTPS
