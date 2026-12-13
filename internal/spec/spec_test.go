@@ -121,6 +121,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-unknown-read-only", "_hletReadOnly.pi09"},
 		{"hlet-read-only-actions", `services."spire-server".hlet.actions`},
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
+		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())

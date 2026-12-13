@@ -240,7 +240,7 @@ dash.example.com {
       ],
       "containers": {
         "dashboard-app": {
-          "image": "ghcr.io/example/dashboard:latest",
+          "image": "ghcr.io/pdeslaur/hlet-dashboard:latest",
           "autoUpdate": "registry",
           "health": false,
           "oneshot": false,
@@ -697,16 +697,19 @@ WantedBy=default.target
 
 -- /home/dashboard/.config/containers/systemd/dashboard-app.container (0644 dashboard:dashboard unit=dashboard-app.service reloads=systemd(dashboard)) --
 [Container]
-Image=ghcr.io/example/dashboard:latest
+Image=ghcr.io/pdeslaur/hlet-dashboard:latest
 AutoUpdate=registry
 ContainerName=dashboard-app
 DropCapability=ALL
+Environment=DASHBOARD_LISTEN=127.0.0.1:8082
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
 Group=10001
 NoNewPrivileges=true
 Pod=dashboard.pod
 Pull=newer
 User=10001
 Volume=/home/dashboard/.config/spec.json:/etc/dashboard/spec.json:ro,z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always
@@ -730,6 +733,7 @@ AutoUpdate=registry
 ContainerName=dashboard-proxy
 DropCapability=ALL
 Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
 Exec=--config /etc/caddy/Caddyfile.proxy
 Group=10001
 Pod=dashboard.pod
@@ -738,6 +742,7 @@ Secret=dashboard-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
 User=10001
 Volume=/home/dashboard/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
 Volume=dashboard-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always

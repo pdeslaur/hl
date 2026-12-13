@@ -1,5 +1,7 @@
 package hlet
 
+import "github.com/pdeslaur/hl/schema"
+
 // #Lab is the lab's hlet: a dashboard with a card for each service, and on
 // each host with services hlet, an unprivileged agent the dashboard reads the
 // host through, over mTLS on port, as the system user uid. hl fills in
@@ -17,6 +19,9 @@ package hlet
 	// hlet's user and group: static, as the system bus refuses dynamic users.
 	// Below the services' uids.
 	uid: *1991 | int & >=1000 & <2000
+	// The dashboard's image, which hl runs as the service dashboard names:
+	// that service sets https, whose port it serves on behind Caddy.
+	image: *"ghcr.io/pdeslaur/hlet-dashboard:latest" | schema.#Image
 }
 
 // #Action is what the dashboard may do to a service, through hlet: restart
