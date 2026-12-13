@@ -1,0 +1,579 @@
+host: pi01  scope: dashboard
+platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
+packages: podman isc-dhcp-client
+require: podman>=5.7.0
+user: dashboard uid=2009 gid=2009 home=/home/dashboard shell=/bin/bash linger=true
+dir: 0700 dashboard:dashboard /home/dashboard
+dir: 0755 dashboard:dashboard /home/dashboard/.config
+dir: 0755 dashboard:dashboard /home/dashboard/.config/systemd
+dir: 0755 dashboard:dashboard /home/dashboard/.config/systemd/user
+dir: 0755 dashboard:dashboard /home/dashboard/.config/containers
+dir: 0755 dashboard:dashboard /home/dashboard/.config/containers/systemd
+dir: 0755 dashboard:dashboard /home/dashboard/.config/systemd/user/podman-auto-update.timer.d
+dir: 0755 dashboard:dashboard /home/dashboard/.config/systemd/user/podman-auto-update.service.d
+secret: dashboard/dashboard-caddy-cloudflare unit=dashboard-pod.service value=«op op://Lab/Secrets/CLOUDFLARE_DNS_TOKEN»
+unit: systemd(dashboard) netns-dashboard.service onChange=start enable=true
+unit: systemd(dashboard) dashboard-network-ready.path onChange=start enable=true
+unit: systemd network-dashboard-lan.service onChange=restart enable=true
+unit: systemd dhcp-dashboard-lan.service onChange=restart enable=true
+unit: systemd dashboard-netns-bind.service onChange=start enable=true ignoreFailure=true
+unit: systemd(dashboard) dashboard-pod.service onChange=restart main=true
+unit: systemd(dashboard) podman-auto-update.timer onChange=restart enable=true
+unit: systemd(dashboard) dashboard-app.service onChange=restart partOf=dashboard-pod.service
+unit: systemd(dashboard) dashboard-proxy.service onChange=restart partOf=dashboard-pod.service
+
+-- /home/dashboard/.config/systemd/user/netns-dashboard.service (0644 dashboard:dashboard reloads=systemd(dashboard)) --
+[Unit]
+Description=dashboard dashboard network namespace holder
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=podman unshare unshare -nu sh -c 'echo $$$$ > /run/user/2009/netns-dashboard.pid; exec sleep inf'
+
+[Install]
+WantedBy=default.target
+
+-- /home/dashboard/.config/systemd/user/dashboard-network-ready.path (0644 dashboard:dashboard reloads=systemd(dashboard)) --
+[Unit]
+Description=dashboard network namespace ready
+
+[Path]
+PathExists=/run/hl/dashboard/ready
+
+[Install]
+WantedBy=default.target
+
+-- /home/dashboard/.config/systemd/user/dashboard-network-ready.service (0644 dashboard:dashboard reloads=systemd(dashboard)) --
+[Unit]
+Description=dashboard network namespace ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until [ -f /run/hl/dashboard/ready ]; do sleep 0.5; done'
+
+-- /etc/systemd/system/network-dashboard-lan.service (0644 root:root unit=network-dashboard-lan.service reloads=systemd) --
+[Unit]
+Description=Configure dashboard dashboard lan
+After=network.target
+
+# The netns holder is a user unit, late on a slow boot: retry until it's there.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10s
+ExecStartPre=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "while [ ! -f /run/user/2009/netns-dashboard.pid ]; do sleep 1; done"; \
+'
+ExecStart=/bin/bash -ec '\
+  /usr/local/sbin/netns-pin 2009 /run/user/2009/netns-dashboard.pid /run/hl/dashboard; \
+  nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- ip link del eth0 2>/dev/null || true; \
+  ip link add eth0 link eth0 netns /run/hl/dashboard/net type macvlan mode bridge; \
+  nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- ip link set eth0 address b2:3f:d8:00:20:09; \
+  nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- hostname dashboard; \
+  nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- ip link set lo up; \
+  nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- ip link set eth0 up; \
+'
+ExecStop=-/bin/bash -c '\
+  nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- ip link del eth0 2>/dev/null; \
+  umount /run/hl/dashboard/net /run/hl/dashboard/uts 2>/dev/null; \
+'
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dhcp-dashboard-lan.service (0644 root:root unit=dhcp-dashboard-lan.service reloads=systemd) --
+[Unit]
+Description=DHCP client for dashboard dashboard lan
+After=network-dashboard-lan.service
+BindsTo=network-dashboard-lan.service
+PartOf=network-dashboard-lan.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -ec '\
+  exec nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-dashboard.pid -lf /var/lib/dhcp/dhclient-dashboard.leases eth0; \
+'
+ExecStartPost=/bin/bash -ec '\
+  timeout 30 bash -c \
+    "until nsenter --net=/run/hl/dashboard/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+-- /etc/systemd/system/dashboard-netns-bind.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=dashboard netns ready
+After=network-dashboard-lan.service
+After=dhcp-dashboard-lan.service
+BindsTo=network-dashboard-lan.service
+Wants=dhcp-dashboard-lan.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -ec '\
+  mountpoint -q /run/hl/dashboard/net; \
+  touch /run/hl/dashboard/ready; \
+'
+ExecStop=-rm -f /run/hl/dashboard/ready
+
+[Install]
+WantedBy=multi-user.target
+
+-- /home/dashboard/.config/Caddyfile.proxy (0644 dashboard:dashboard unit=dashboard-proxy.service) --
+{
+    # No admin API: the pod shares localhost.
+    admin off
+    # Redact query-string and header API keys from error logs.
+    log default {
+        format filter {
+            fields {
+                request>uri query {
+                    replace ApiKey REDACTED
+                    replace api_key REDACTED
+                    replace apikey REDACTED
+                }
+                request>headers>X-Api-Key delete
+                request>headers>X-Emby-Token delete
+                request>headers>X-MediaBrowser-Token delete
+            }
+        }
+    }
+}
+
+dash.example.com {
+    reverse_proxy localhost:8082
+    handle_errors {
+        header Content-Type "text/html; charset=utf-8"
+        respond `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{http.error.status_code} {http.error.status_text}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .card {
+      text-align: center;
+      padding: 3rem 4rem;
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 25px 50px rgba(0,0,0,.5);
+    }
+    .code {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: #f87171;
+      margin: 0 0 .5rem;
+    }
+    .text {
+      font-size: 1.25rem;
+      color: #94a3b8;
+      margin: 0 0 1.5rem;
+    }
+    .detail {
+      font-size: .875rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="code">{http.error.status_code}</div>
+    <div class="text">{http.error.status_text}</div>
+    <div class="detail">The service is temporarily unavailable.</div>
+  </div>
+</body>
+</html>` {http.error.status_code}
+    }
+    tls {
+        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+    }
+}
+
+-- /home/dashboard/.config/spec.json (0644 dashboard:dashboard unit=dashboard-pod.service) --
+{
+  "hosts": {
+    "console": {
+      "readOnly": false
+    },
+    "pi01": {
+      "readOnly": false
+    },
+    "pi02": {
+      "readOnly": true
+    },
+    "relay": {
+      "readOnly": false
+    }
+  },
+  "services": {
+    "dashboard": {
+      "host": "pi01",
+      "uid": 2009,
+      "network": "lan",
+      "domains": [
+        "dash.example.com"
+      ],
+      "containers": {
+        "app": {
+          "image": "ghcr.io/example/dashboard:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "actions": [
+        "restart"
+      ]
+    },
+    "whoami": {
+      "host": "pi01",
+      "uid": 2006,
+      "containers": {
+        "app": {
+          "image": "docker.io/traefik/whoami:v1",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "actions": [
+        "restart",
+        "stop"
+      ]
+    },
+    "dns01proxy": {
+      "host": "pi01",
+      "uid": 2000,
+      "network": "dmz",
+      "containers": {
+        "app": {
+          "image": "ghcr.io/example/dns01proxy:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "actions": [
+        "restart"
+      ],
+      "backup": {
+        "offsite": false
+      }
+    },
+    "exitnode": {
+      "host": "pi02",
+      "uid": 2003,
+      "network": "dmz",
+      "containers": {
+        "node": {
+          "image": "docker.io/example/exitnode:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "mtls": {
+        "calls": [
+          "media",
+          "site"
+        ],
+        "callers": []
+      },
+      "actions": [],
+      "backup": {
+        "offsite": false
+      }
+    },
+    "library": {
+      "host": "pi02",
+      "uid": 2005,
+      "network": "dmz",
+      "domains": [
+        "library.example.com"
+      ],
+      "containers": {
+        "app": {
+          "image": "ghcr.io/example/library:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        },
+        "accounts": {
+          "image": "ghcr.io/example/library-accounts:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "mtls": {
+        "calls": [],
+        "callers": [
+          "media"
+        ]
+      },
+      "actions": [],
+      "backup": {
+        "offsite": false
+      }
+    },
+    "media": {
+      "host": "pi01",
+      "uid": 2002,
+      "network": "vpn",
+      "domains": [
+        "media.example.com"
+      ],
+      "containers": {
+        "app": {
+          "image": "ghcr.io/example/media:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        },
+        "vpn": {
+          "image": "ghcr.io/example/vpn:latest",
+          "autoUpdate": "registry",
+          "health": true,
+          "oneshot": false
+        }
+      },
+      "mtls": {
+        "calls": [
+          "library",
+          "site"
+        ],
+        "callers": [
+          "exitnode"
+        ]
+      },
+      "actions": [
+        "restart"
+      ],
+      "backup": {
+        "offsite": false
+      }
+    },
+    "notes": {
+      "host": "pi01",
+      "uid": 2008,
+      "network": "lan",
+      "domains": [
+        "notes-mcp.example.com"
+      ],
+      "containers": {
+        "app": {
+          "image": "ghcr.io/example/notes-mcp:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "actions": [
+        "restart"
+      ]
+    },
+    "site": {
+      "host": "pi01",
+      "uid": 2001,
+      "network": "lan",
+      "domains": [
+        "www.example.org",
+        "example.org"
+      ],
+      "containers": {
+        "web": {
+          "image": "docker.io/library/caddy:alpine",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        },
+        "api": {
+          "image": "ghcr.io/example/api:1.2",
+          "autoUpdate": "off",
+          "health": false,
+          "oneshot": false
+        },
+        "keys": {
+          "image": "ghcr.io/example/keys:1.0",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        },
+        "migrate": {
+          "image": "ghcr.io/example/api:1.2",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": true
+        },
+        "tunnel": {
+          "image": "localhost.example/tunnel:latest",
+          "autoUpdate": "local",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "mtls": {
+        "calls": [],
+        "callers": [
+          "exitnode",
+          "media",
+          "pi01/journal-upload",
+          "pi02/journal-upload",
+          "relay/journal-upload"
+        ]
+      },
+      "actions": [
+        "restart"
+      ],
+      "backup": {
+        "offsite": true
+      }
+    },
+    "spire-server": {
+      "host": "pi02",
+      "uid": 2004,
+      "network": "identity",
+      "containers": {
+        "app": {
+          "image": "ghcr.io/spiffe/spire-server:1.16.0",
+          "autoUpdate": "registry",
+          "health": true,
+          "oneshot": false
+        },
+        "entries": {
+          "image": "ghcr.io/pdeslaur/spire-entries:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": true
+        },
+        "keybroker": {
+          "image": "ghcr.io/pdeslaur/keybroker:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "actions": [],
+      "backup": {
+        "offsite": false
+      }
+    },
+    "tailnet": {
+      "host": "pi02",
+      "uid": 2007,
+      "network": "hostnet",
+      "containers": {
+        "app": {
+          "image": "docker.io/tailscale/tailscale:stable",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false
+        }
+      },
+      "actions": [],
+      "backup": {
+        "offsite": false
+      }
+    }
+  }
+}
+
+-- /home/dashboard/.config/containers/systemd/dashboard.pod (0644 dashboard:dashboard unit=dashboard-pod.service reloads=systemd(dashboard)) --
+[Unit]
+Requires=dashboard-network-ready.service
+After=dashboard-network-ready.service
+
+[Pod]
+Network=ns:/run/hl/dashboard/net
+PodName=dashboard
+PodmanArgs=--exit-policy=continue
+
+[Install]
+WantedBy=default.target
+
+-- /home/dashboard/.config/containers/systemd/dashboard-app.container (0644 dashboard:dashboard unit=dashboard-app.service reloads=systemd(dashboard)) --
+[Container]
+Image=ghcr.io/example/dashboard:latest
+AutoUpdate=registry
+ContainerName=dashboard-app
+DropCapability=ALL
+Group=10001
+NoNewPrivileges=true
+Pod=dashboard.pod
+Pull=newer
+User=10001
+Volume=/home/dashboard/.config/spec.json:/etc/dashboard/spec.json:ro,z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/dashboard/.config/containers/systemd/dashboard-caddy.volume (0644 dashboard:dashboard unit=dashboard-pod.service reloads=systemd(dashboard)) --
+[Volume]
+VolumeName=dashboard-caddy
+
+[Install]
+WantedBy=default.target
+
+-- /home/dashboard/.config/containers/systemd/dashboard-proxy.container (0644 dashboard:dashboard unit=dashboard-proxy.service reloads=systemd(dashboard)) --
+[Container]
+Image=ghcr.io/pdeslaur/caddy-sso:latest
+AddCapability=NET_BIND_SERVICE
+AutoUpdate=registry
+ContainerName=dashboard-proxy
+DropCapability=ALL
+Environment=XDG_DATA_HOME=/data
+Exec=--config /etc/caddy/Caddyfile.proxy
+Group=10001
+Pod=dashboard.pod
+Pull=newer
+Secret=dashboard-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
+User=10001
+Volume=/home/dashboard/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
+Volume=dashboard-caddy.volume:/data:z
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/dashboard/.config/systemd/user/podman-auto-update.timer.d/schedule.conf (0644 dashboard:dashboard unit=podman-auto-update.timer reloads=systemd(dashboard)) --
+[Timer]
+OnCalendar=
+OnCalendar=00/4:00:00
+RandomizedDelaySec=30m
+
+-- /home/dashboard/.config/systemd/user/podman-auto-update.service.d/retry.conf (0644 dashboard:dashboard reloads=systemd(dashboard)) --
+# A refused image check fails the run: retry twice.
+[Unit]
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5min

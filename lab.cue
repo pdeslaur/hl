@@ -9,9 +9,11 @@
 package hl
 
 import (
+	"encoding/json"
 	"list"
 
 	wg "github.com/pdeslaur/hl/modules/edge/wireguard"
+	hletpkg "github.com/pdeslaur/hl/modules/hlet"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
@@ -46,6 +48,8 @@ import (
 	sso?: https.#SSO
 	// The tunnels of forwarders and the services they forward ports to.
 	wireguard?: wg.#Lab
+	// The dashboard, with a card for each service.
+	hlet?: hletpkg.#Lab
 	// The images of the containers hl adds to services' pods.
 	sidecars: schema.#Sidecars
 	// Services, named by their keys. Each runs on the host its host field names:
@@ -75,8 +79,19 @@ import (
 			if _sso.kind != "pocketid" {https?: auth?: clientAssertion?: error("a JWT-SVID as the client's credential needs sso.kind: \"pocketid\"")}
 			if _sso.kind != "pocketid" {https?: bearer?: error("checking access tokens needs sso.kind: \"pocketid\"")}
 		}
+
+		// What the dashboard may do to it: nothing on a read-only host, and
+		// never stopping the dashboard itself.
+		if _hlet != _|_ {
+			hlet: {}
+			if list.Contains(_hlet.readOnly, S.host) {hlet: actions: []}
+			if Name == _hlet.dashboard {hlet: actions: [...!="stop"]}
+		}
+		if _hlet == _|_ {hlet?: error("hlet.actions needs the lab's hlet")}
 	})
 	let _sidecars = sidecars
+
+	let _hlet = hlet
 
 	let _networks = networks
 
@@ -165,6 +180,45 @@ import (
 				AWS_SECRET_ACCESS_KEY: identity.server.bundlePublisher.s3.secretAccessKey
 			}
 		}
+	}
+
+	// hlet acts with SVIDs, so it needs the lab's identity. A hidden field, not
+	// hlet: a condition on what it sets is caught in a cycle and skipped.
+	_hletIdentity: {if hlet != _|_ if identity == _|_ {identity: error("hlet needs the lab's identity")}}
+
+	// The dashboard is one of the lab's services, which hl fills in with
+	// spec.json: every host, and every service as written.
+	if hlet != _|_ {
+		_hletReadOnly: {for h in hlet.readOnly {(h): hosts[h] & {}}}
+
+		let spec = hletpkg.#Spec & {
+			"hosts": {for h, _ in hosts {(h): readOnly: list.Contains(hlet.readOnly, h)}}
+			"services": {for n, s in services {(n): {
+				host: s.host
+				uid:  s.uid
+				if s.network != _|_ {network: s.network}
+				if s.https != _|_ {domains: s.https.domains}
+				containers: {for c, ct in s.containers {(c): {
+					image:      ct.image
+					autoUpdate: ct.autoUpdate
+					health:     ct.health != _|_
+					oneshot:    ct.oneshot
+				}}}
+				if s.mtls != _|_ {
+					let callers = *s.mtls.callers | {}
+					mtls: {
+						calls: list.SortStrings([for k, _ in *s.mtls.calls | {} {k}])
+						"callers": list.SortStrings(list.Concat([
+							[for k, c in callers if c.host == _|_ {k}],
+							[for _, c in callers if c.host != _|_ {"\(c.host.name)/\(c.host.unit)"}],
+						]))
+					}
+				}
+				actions: s.hlet.actions
+				if (s.backup & {}) != _|_ {backup: offsite: s.backup.restic.offsite != _|_}
+			}}}
+		}
+		services: (hlet.dashboard): files: "spec.json": json.Indent(json.Marshal(spec), "", "  ") + "\n"
 	}
 
 	// A host's shims are on the lab's untagged macvlan networks.

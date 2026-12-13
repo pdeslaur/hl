@@ -76,8 +76,8 @@ func TestLoadLab(t *testing.T) {
 	}
 
 	// A host runs the services that name it.
-	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dns01proxy,media,notes,site,whoami" {
-		t.Errorf("pi01's services = %s, want dns01proxy,media,notes,site,whoami", got)
+	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dashboard,dns01proxy,media,notes,site,whoami" {
+		t.Errorf("pi01's services = %s, want dashboard,dns01proxy,media,notes,site,whoami", got)
 	}
 
 	if got, want := s.Networks["vpn"].Macvlan, (Macvlan{VLAN: 20, MTU: 1384}); got == nil || *got != want {
@@ -116,6 +116,11 @@ func TestLoadRejects(t *testing.T) {
 		{"sso-assertion", `services.gatus.https.auth.clientAssertion: a JWT-SVID as the client's credential needs sso.kind: "pocketid"`},
 		{"sso-bearer", `services.gatus.https.bearer: checking access tokens needs sso.kind: "pocketid"`},
 		{"bearer-with-auth", "services.gatus.https.auth"},
+		{"hlet-without-lab", "services.gatus.hlet: hlet.actions needs the lab's hlet"},
+		{"hlet-without-identity", "hlet needs the lab's identity"},
+		{"hlet-unknown-read-only", "_hletReadOnly.pi09"},
+		{"hlet-read-only-actions", `services."spire-server".hlet.actions`},
+		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())

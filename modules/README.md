@@ -226,7 +226,7 @@ An extension adds a field of its own to services, for a feature with a
 single way of doing it, such as a sidecar from elsewhere. It has no
 concept or implementation key: the field holds its options, image
 included. `modules/smtp`, `modules/matrix`, `modules/oidc`, `modules/credentials`,
-`modules/cloudflarests` and `modules/apparmor` are extensions, written the way
+`modules/cloudflarests`, `modules/apparmor` and `modules/hlet` are extensions, written the way
 a module from another Go module would be.
 
 - Its package's CUE defines `#Extension`, which `facets.cue` embeds in
