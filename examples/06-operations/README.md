@@ -89,6 +89,6 @@ hl apply victorialogs dashboard
 The labs record their design choices in [DECISIONS.md](../DECISIONS.md).
 
 - `images`, the approver, its OpenTofu modules (decision 06.2).
-- `hlet`'s host end and the dashboard's image; hl fills in the dashboard's `spec.json`, and `hl-agent snapshot` reports units and containers (decision 06.3).
+- The dashboard's image, and hlet's actions: hlet runs read-only on every host with services (decision 06.3).
 - Limited mTLS callers sharing a listener (decision 06.4).
 - The platform's `lsm`, which journal's upload follows on MicroOS (decision 01.6).

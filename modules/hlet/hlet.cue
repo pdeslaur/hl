@@ -1,7 +1,8 @@
 package hlet
 
 // #Lab is the lab's hlet: a dashboard with a card for each service, and on
-// each host with services an unprivileged agent acting for it. hl fills in
+// each host with services hlet, an unprivileged agent the dashboard reads the
+// host through, over mTLS on port, as the system user uid. hl fills in
 // the service dashboard names with spec.json, #Spec: what should run, which
 // the dashboard shows whether it runs or not. The service sets the rest:
 // its host, uid, network, https and containers. Needs the lab's identity.
@@ -10,6 +11,12 @@ package hlet
 	// Hosts whose services the dashboard shows without acting on them, such
 	// as the identity host: their services' actions are [].
 	readOnly: *[] | [...string]
+	// The port hlet listens on, on every address of its host: the firewall
+	// lets the dashboard's address alone reach it.
+	port: *9450 | int & >=1024 & <65536
+	// hlet's user and group: static, as the system bus refuses dynamic users.
+	// Below the services' uids.
+	uid: *1991 | int & >=1000 & <2000
 }
 
 // #Action is what the dashboard may do to a service, through hlet: restart
@@ -21,7 +28,17 @@ package hlet
 	// What the dashboard may do to the service, restart alone by default.
 	// The lab's hlet sets it to [] on its readOnly hosts, and refuses stop
 	// for the dashboard itself.
-	hlet?: actions: *["restart"] | [...#Action]
+	hlet?: {
+		actions: *["restart"] | [...#Action]
+		// hlet on the service's host, as the lab's hlet sets it: the
+		// dashboard's SPIFFE ID, the only client it serves, its port and its
+		// uid.
+		host?: {
+			dashboard: =~"^spiffe://"
+			port:      int
+			uid:       int
+		}
+	}
 }
 
 // #Spec is the dashboard's spec.json: each host, and each service as the
