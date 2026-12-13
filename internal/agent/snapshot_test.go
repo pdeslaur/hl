@@ -97,10 +97,10 @@ func TestSnapshot(t *testing.T) {
 		AgentSHA256: "agent-sha",
 		Scopes:      map[string]time.Time{wire.ScopeHost: applied, "svc": applied, "broken": applied},
 		Units: []wire.ManifestUnit{
-			{Unit: bundle.Unit{Name: "chrony.service", Manager: system}, Scope: wire.ScopeHost},
-			{Unit: bundle.Unit{Name: "svc-pod.service", Manager: svcUser}, Scope: "svc"},
-			{Unit: bundle.Unit{Name: "svc-backup.timer", Manager: system}, Scope: "svc"},
-			{Unit: bundle.Unit{Name: "broken-pod.service", Manager: bundle.Manager{Init: bundle.Systemd, User: "fail"}}, Scope: "broken"},
+			{Name: "chrony.service", Manager: system, Scope: wire.ScopeHost},
+			{Name: "svc-pod.service", Manager: svcUser, Scope: "svc"},
+			{Name: "svc-backup.timer", Manager: system, Scope: "svc"},
+			{Name: "broken-pod.service", Manager: bundle.Manager{Init: bundle.Systemd, User: "fail"}, Scope: "broken"},
 		},
 		Users: map[string]string{"svc": "svc", "broken": "broken"},
 	}
