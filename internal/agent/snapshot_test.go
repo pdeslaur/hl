@@ -110,7 +110,7 @@ func TestSnapshot(t *testing.T) {
 	}
 	fx.write("/state/manifest.json", string(b), 0o600)
 
-	podman := "runuser -u svc -- env -C / XDG_RUNTIME_DIR=/run/user/2000 podman"
+	podman := "setpriv --reuid=2000 --regid=2000 --init-groups --reset-env -- env -C / XDG_RUNTIME_DIR=/run/user/2000 podman"
 	fx.agent.System = cannedSystem{
 		users: map[string]int{"svc": 2000},
 		out: map[string]string{
