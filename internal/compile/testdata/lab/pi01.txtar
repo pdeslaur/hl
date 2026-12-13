@@ -13,6 +13,7 @@ unit: systemd journal-upload-restart.timer onChange=start enable=true
 unit: systemd lego-renew.timer onChange=restart enable=true
 unit: systemd ssh.service onChange=restart
 unit: systemd chrony.service onChange=restart enable=true
+unit: systemd hl-snapshot.timer onChange=restart enable=true
 unit: systemd mnt-nas-backups.mount onChange=start enable=true
 unit: systemd mnt-nas-media.mount onChange=start enable=true
 unit: systemd nfs-heal.timer onChange=start enable=true
@@ -185,6 +186,29 @@ network:
       link: eth0
       accept-ra: false
       link-local: []
+
+-- /etc/systemd/system/hl-snapshot.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Snapshot of the host's services for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent snapshot --state /var/lib/hl --out /run/hlet/snapshot.json
+RuntimeDirectory=hlet
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+
+-- /etc/systemd/system/hl-snapshot.timer (0644 root:root unit=hl-snapshot.timer reloads=systemd) --
+[Unit]
+Description=Snapshot of the host's services for hlet, every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
 
 -- /etc/systemd/system/mnt-nas-backups.mount (0644 root:root unit=mnt-nas-backups.mount reloads=systemd) --
 [Unit]

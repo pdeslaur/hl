@@ -345,7 +345,7 @@ services: [_]: mtls?: ghostunnel: image: "mirror.example.com/ghostunnel:latest"
 - **Edge (`edge.cloudflared`, `edge.wireguard`).** Exposes HTTP domains via Cloudflare Tunnels (`token` or cloudflare-sts `id`) or forwards raw TCP ports over a per-service WireGuard tunnel to a `forwarder` host, with keys generated on-host and public keys synced back to `wireguard/<name>.pub` on apply.
 - **Workload identity (`workloadidentity.spire`).** Issues `spiffe://<trust domain>/svc/<name>` via the host's SPIRE agent. Supports direct Workload API mounting (`workloadAPI`) and pre-start JWT-SVID files (`jwtSVID`).
 - **mTLS (`mtls.ghostunnel`).** Service-to-service mutual TLS authenticated by SPIFFE ID using ghostunnel sidecars. `hl.#Lab` enforces agreement between `mtls.callers` and `mtls.calls`, and supports HTTP method/path/header-restricted callers via the HTTPS proxy (`https.Limiter`) as well as host-unit callers like `logs.journal`.
-- **Extensions (`smtp`, `matrix`, `oidc`, `cloudflarests`, `credentials`, `apparmor`, `hlet`).** Optional sidecars ([smtp-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/smtp-relay), [matrix-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/matrix-relay), [oidc-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/oidc-relay)), cloudflare-sts integration, TPM-sealed credentials, and local AppArmor profile rules. `hlet` sets what the lab's dashboard may do to a service; the dashboard, a service of the lab's named by the lab-level `hlet`, gets `spec.json`: every host, and every service as written with every container of its pod, sidecars included.
+- **Extensions (`smtp`, `matrix`, `oidc`, `cloudflarests`, `credentials`, `apparmor`, `hlet`).** Optional sidecars ([smtp-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/smtp-relay), [matrix-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/matrix-relay), [oidc-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/oidc-relay)), cloudflare-sts integration, TPM-sealed credentials, and local AppArmor profile rules. `hlet` sets what the lab's dashboard may do to a service; every host with services gets `hl-snapshot.service`, run every minute by a timer, writing `hl-agent snapshot` to `/run/hlet/snapshot.json`; the dashboard, a service of the lab's named by the lab-level `hlet`, gets `spec.json`: every host, and every service as written with every container of its pod, sidecars included.
 
 ### Fleet-wide data
 
@@ -422,7 +422,7 @@ Files containing secrets are marked sensitive: their values never appear in logs
 
 An apply takes three exchanges over one SSH connection per host (two for `hl plan`):
 
-1. **Bootstrap**: `uname -m` and check for `<stateDir>/bin/hl-agent-<sha256>`. If absent, stream the binary over stdin (`sh` + `cat`), atomically rename into place, and remove older versions.
+1. **Bootstrap**: `uname -m` and check for `<stateDir>/bin/hl-agent-<sha256>` and the link `<stateDir>/bin/hl-agent` to it. If either is missing, stream the binary over stdin (`sh` + `cat`), atomically rename into place, point the link at it, and remove older versions. Units running the agent, such as `hl-snapshot.service`, name the link.
 2. **Manifest**: `hl-agent manifest` returns the last applied manifest plus current on-disk SHA-256, owner, and mode for requested paths so the CLI transfers only changed blobs.
 3. **Apply**: `hl-agent apply` reads a tar stream on stdin (`bundles.json` + `blobs/<sha256>`), executes under `sudo -n` if required, returns a JSON report per bundle on stdout, and streams JSON log lines on stderr.
 

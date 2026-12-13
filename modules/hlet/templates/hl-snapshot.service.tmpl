@@ -1,0 +1,9 @@
+[Unit]
+Description=Snapshot of the host's services for hlet
+
+[Service]
+Type=oneshot
+ExecStart={{.Agent}} snapshot --state {{.State}} --out {{.Snapshot}}
+RuntimeDirectory=hlet
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes

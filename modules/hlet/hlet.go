@@ -18,5 +18,5 @@ type HLet struct {
 }
 
 // Extend adds nothing to the service: its actions are the dashboard's to
-// read, from spec.json.
+// read, from spec.json, and its host end is the host's (Needs).
 func (h *HLet) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }

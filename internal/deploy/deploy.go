@@ -237,7 +237,8 @@ func (s *Session) command(sub string, extra ...string) string {
 
 // Connect installs or upgrades the agent on the host behind conn. This is
 // always the first exchange: the agent isn't managed state, so plan installs
-// it too.
+// it too. <state>/bin/hl-agent links to it, a path units running the agent
+// keep across upgrades (AgentLink).
 func (d *Deployer) Connect(ctx context.Context, conn transport.Conn, host string, p bundle.Platform) (*Session, error) {
 	bin, err := d.Agent(p.Arch)
 	if err != nil {
@@ -260,7 +261,10 @@ func (d *Deployer) Connect(ctx context.Context, conn transport.Conn, host string
 
 	var out bytes.Buffer
 	// The state directory is only readable by root.
-	check := asRoot(fmt.Sprintf("uname -m; if [ -x %s ]; then echo installed; fi", transport.Quote(exe)))
+	// Installed is the binary and the link to it: an agent from before the link
+	// is installed again, which adds it.
+	check := asRoot(fmt.Sprintf("uname -m; if [ -x %s ] && [ \"$(readlink %s)\" = %s ]; then echo installed; fi",
+		transport.Quote(exe), transport.Quote(path.Join(root, p.AgentLink())), transport.Quote(path.Base(exe))))
 	if err := conn.Run(ctx, check, nil, &out, relay(ctx, host)); err != nil {
 		return nil, fmt.Errorf("%s: checking the agent: %w", host, err)
 	}
@@ -280,7 +284,8 @@ mkdir -p %[1]s
 cat > %[2]s.tmp
 chmod 755 %[2]s.tmp
 mv %[2]s.tmp %[2]s
-for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(exe))
+ln -sfn %[3]s %[4]s
+for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(exe), q(path.Base(exe)), q(path.Join(root, p.AgentLink())))
 		if err := conn.Run(ctx, asRoot(install), bytes.NewReader(bin.Data), io.Discard, relay(ctx, host)); err != nil {
 			return nil, fmt.Errorf("%s: installing the agent: %w", host, err)
 		}
