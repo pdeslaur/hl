@@ -218,3 +218,19 @@ func TestHandler(t *testing.T) {
 		t.Errorf("POST /snapshot = %d, want 405", resp.StatusCode)
 	}
 }
+
+// A first thermal zone that's no sensor reads near absolute zero: no
+// temperature at all.
+func TestSampleWithoutSensor(t *testing.T) {
+	root := fakeHost(t)
+	if err := os.WriteFile(filepath.Join(root, "/sys/class/thermal/thermal_zone0/temp"), []byte("-269000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := sampler(root)
+	if err := s.Sample(time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Stats().Host[0].Temperature; got != 0 {
+		t.Errorf("temperature = %d, want none", got)
+	}
+}

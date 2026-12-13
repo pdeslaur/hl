@@ -73,6 +73,9 @@ type ContainerView struct {
 	Restarts  int
 	OOMKilled bool
 	Sidecar   bool
+	// Oneshot runs once: quadlet removes it once it exits, so it's found
+	// only while it runs, and its unit says how it ended.
+	Oneshot bool
 	// Expected is in the spec; Found on the host.
 	Expected bool
 	Found    bool
@@ -145,7 +148,15 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 	for _, n := range slices.Sorted(maps.Keys(names)) {
 		sc, expected := ss.Containers[n]
 		fc, ok := found[n]
-		cv := ContainerView{Name: n, Image: sc.Image, Sidecar: sc.Sidecar, Expected: expected, Found: ok}
+		cv := ContainerView{Name: n, Image: sc.Image, Sidecar: sc.Sidecar, Oneshot: sc.Oneshot, Expected: expected, Found: ok}
+		if !ok && sc.Oneshot {
+			// Removed once it exited: its unit, quadlet's, says how.
+			for _, u := range snap.Units {
+				if u.Name == n+".service" {
+					cv.State = u.Sub
+				}
+			}
+		}
 		if ok {
 			cv.Image = fc.Image
 			cv.Version = fc.Labels["org.opencontainers.image.version"]
@@ -160,6 +171,8 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 		switch {
 		case !expected:
 			v.Problems = append(v.Problems, fmt.Sprintf("%s runs but isn't in the spec", n))
+		case !ok && sc.Oneshot:
+			// A failed run fails its unit, a problem of its own below.
 		case !ok:
 			v.Problems = append(v.Problems, fmt.Sprintf("%s isn't on the host", n))
 		case sc.Oneshot && !oneshotOK(fc):

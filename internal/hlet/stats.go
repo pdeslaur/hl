@@ -246,7 +246,9 @@ func (s *Sampler) sampleHost(now time.Time) (HostSample, error) {
 	mem := keyed(s.path("/proc/meminfo"))
 	h.MemTotal = mem["MemTotal:"] * 1024
 	h.MemAvailable = mem["MemAvailable:"] * 1024
-	if t, err := strconv.ParseInt(text(s.path("/sys/class/thermal/thermal_zone0/temp")), 10, 64); err == nil {
+	// A machine whose first zone is no sensor, as on some PCs' ACPI, reads
+	// a temperature near absolute zero: kept only above 0°C.
+	if t, err := strconv.ParseInt(text(s.path("/sys/class/thermal/thermal_zone0/temp")), 10, 64); err == nil && t > 0 {
 		h.Temperature = t
 	}
 	stats := filepath.Join("/sys/class/net", s.Link, "statistics")

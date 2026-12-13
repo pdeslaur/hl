@@ -77,6 +77,12 @@ func TestServiceState(t *testing.T) {
 	extra.Containers = append(extra.Containers, running("web-debug"))
 	missing := healthyWeb()
 	missing.Containers = missing.Containers[1:]
+	// Quadlet removes a one-shot container once it exits.
+	migrated := healthyWeb()
+	migrated.Containers = slices.DeleteFunc(migrated.Containers, func(c wire.ContainerSnapshot) bool { return c.Name == "web-migrate" })
+	migrated.Units = append(migrated.Units, wire.UnitSnapshot{Name: "web-migrate.service", Active: "active", Sub: "exited"})
+	leftover := healthyWeb()
+	leftover.Units = append(leftover.Units, wire.UnitSnapshot{Name: "web-old.service", Active: "failed", Result: "exit-code", Undeclared: true})
 
 	for _, tc := range []struct {
 		name     string
@@ -90,6 +96,8 @@ func TestServiceState(t *testing.T) {
 		{"failed unit", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": failedUnit}}}, Degraded, []string{"web-backup.timer failed (exit-code)"}},
 		{"extra container", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": extra}}}, Degraded, []string{"web-debug runs but isn't in the spec"}},
 		{"missing container", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": missing}}}, Degraded, []string{"web-app isn't on the host"}},
+		{"one-shot removed", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": migrated}}}, Running, nil},
+		{"undeclared failed unit", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": leftover}}}, Degraded, []string{"web-old.service failed (exit-code)"}},
 		{"stopped", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": stopped}}}, Stopped, nil},
 		{"not applied", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{}}}, NotApplied, nil},
 		{"unreachable", Report{Err: errors.New("dial: refused")}, Unknown, nil},

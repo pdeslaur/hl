@@ -63,21 +63,14 @@ func (d Driver) Reload(ctx context.Context, m bundle.Manager) error {
 // its service's units, so its other failed units are reported too, marked
 // undeclared: quadlet generates container units no bundle declares.
 func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
-	names := slices.Clone(units)
+	undeclared, err := d.failedUndeclared(ctx, m, units)
+	if err != nil {
+		return nil, err
+	}
+	names := append(slices.Clone(units), undeclared...)
 	declared := map[string]bool{}
 	for _, u := range units {
 		declared[u] = true
-	}
-	if m.User != "" {
-		out, err := d.Output(ctx, "systemctl", args(m, "list-units", "--state=failed", "--plain", "--no-legend", "--full")...)
-		if err != nil {
-			return nil, err
-		}
-		for line := range strings.Lines(string(out)) {
-			if f := strings.Fields(line); len(f) > 0 && !declared[f[0]] {
-				names = append(names, f[0])
-			}
-		}
 	}
 	if len(names) == 0 {
 		return nil, nil
@@ -116,7 +109,14 @@ const snapshotProperties = "Id,ActiveState,SubState,StateChangeTimestamp,NRestar
 
 // Snapshot reports the state of units in manager m for hlet: since when, how
 // often systemd restarted them, and how their last run ended.
-func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitSnapshot, error) {
+// A user manager runs only its service's units, so its other failed units
+// are reported too, marked undeclared, as Status reports them.
+func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, declared []string) ([]wire.UnitSnapshot, error) {
+	undeclared, err := d.failedUndeclared(ctx, m, declared)
+	if err != nil {
+		return nil, err
+	}
+	units := append(slices.Clone(declared), undeclared...)
 	if len(units) == 0 {
 		return nil, nil
 	}
@@ -148,6 +148,7 @@ func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, units []string) 
 			Restarts:   atoi(props["NRestarts"]),
 			Result:     props["Result"],
 			ExitStatus: atoi(props["ExecMainStatus"]),
+			Undeclared: i >= len(declared),
 		}
 	}
 	return snaps, nil
@@ -175,4 +176,25 @@ func unixTimestamp(v string) (time.Time, error) {
 func atoi(v string) int {
 	n, _ := strconv.Atoi(v)
 	return n
+}
+
+// failedUndeclared returns the failed units of user manager m that aren't
+// among declared, or none for the system manager, which runs every scope's
+// units: quadlet generates container units no bundle declares, which stay
+// failed once the spec drops their container.
+func (d Driver) failedUndeclared(ctx context.Context, m bundle.Manager, declared []string) ([]string, error) {
+	if m.User == "" {
+		return nil, nil
+	}
+	out, err := d.Output(ctx, "systemctl", args(m, "list-units", "--state=failed", "--plain", "--no-legend", "--full")...)
+	if err != nil {
+		return nil, err
+	}
+	var failed []string
+	for line := range strings.Lines(string(out)) {
+		if f := strings.Fields(line); len(f) > 0 && !slices.Contains(declared, f[0]) {
+			failed = append(failed, f[0])
+		}
+	}
+	return failed, nil
 }
