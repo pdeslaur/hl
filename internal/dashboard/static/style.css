@@ -1,0 +1,38 @@
+:root {
+  --bg: #fafafa; --fg: #1d1d1f; --muted: #6e6e73; --card: #fff; --line: #e3e3e6;
+  --ok: #1f8a4c; --warn: #b26b00; --bad: #c62828; --spark: #3b6fd4;
+  font-family: system-ui, sans-serif; color: var(--fg); background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161618; --fg: #ececf0; --muted: #9a9aa2; --card: #212124; --line: #333338; --spark: #7aa2f7; }
+}
+body { margin: 0 auto; max-width: 72rem; padding: 0 1rem 2rem; }
+header { padding: 1rem 0; font-weight: 600; }
+header a { color: inherit; text-decoration: none; }
+a { color: var(--spark); }
+h2 { margin: 1.5rem 0 .25rem; font-size: 1.2rem; }
+h3 { margin: .25rem 0; font-size: 1rem; }
+.host-stats, .error, .problem { margin: .25rem 0; font-size: .85rem; color: var(--muted); }
+.error, .problem, .warn { color: var(--warn); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .75rem; margin-top: .75rem; }
+.card { display: block; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); color: inherit; text-decoration: none; }
+.card:hover { border-color: var(--spark); }
+.card-degraded, .card-unknown { border-left: 3px solid var(--warn); }
+.card-stopped { border-left: 3px solid var(--bad); }
+.state { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; }
+.state-running { color: var(--ok); }
+.state-degraded, .state-unknown { color: var(--warn); }
+.state-stopped, .state-not { color: var(--bad); }
+.tag { font-size: .7rem; padding: 0 .3rem; border: 1px solid var(--line); border-radius: .25rem; color: var(--muted); font-weight: normal; }
+.metrics { display: grid; grid-template-columns: auto 1fr; gap: .2rem .5rem; align-items: center; margin-top: .5rem; font-size: .8rem; color: var(--muted); }
+.metrics.wide { max-width: 32rem; }
+.spark { width: 100%; height: 1.25rem; }
+.spark polyline { fill: none; stroke: var(--spark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; font-size: .9rem; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-bottom: 1rem; }
+th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: normal; }
+tr.warn td { color: var(--warn); }
+@media (max-width: 40rem) { table { display: block; overflow-x: auto; } }

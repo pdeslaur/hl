@@ -1,0 +1,33 @@
+{{template "head" "Services"}}
+<div id="overview" up-poll up-interval="10000">
+{{range .Hosts}}
+<section class="host">
+  <h2>{{.Name}}{{if .ReadOnly}} <span class="tag">read-only</span>{{end}}</h2>
+  {{if .Err}}<p class="error">hlet unreachable: {{.Err}}</p>{{end}}
+  {{with .Latest}}
+  <p class="host-stats">
+    load {{index .Load 0}} · memory {{bytes .MemAvailable}} free of {{bytes .MemTotal}}
+    {{if .Temperature}} · {{celsius .Temperature}}{{end}}
+    · disk {{bytes .DiskFree}} free
+    {{if .RebootNeeded}} · <span class="warn">reboot needed</span>{{end}}
+  </p>
+  {{end}}
+  <div class="cards">
+  {{range .Services}}
+    <a class="card card-{{.State}}" href="/services/{{.Name}}" up-follow>
+      <h3>{{.Name}}</h3>
+      {{template "state" .State}}
+      {{if .CPUSeries}}
+      <div class="metrics">
+        <span>CPU {{percent .CPU}}</span>{{sparkline .CPUSeries}}
+        <span>memory {{bytes .Memory}}</span>{{sparkline .MemorySeries}}
+      </div>
+      {{end}}
+      {{range .Problems}}<p class="problem">{{.}}</p>{{end}}
+    </a>
+  {{end}}
+  </div>
+</section>
+{{end}}
+</div>
+{{template "foot"}}

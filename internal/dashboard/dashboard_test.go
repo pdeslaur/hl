@@ -1,0 +1,226 @@
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/pdeslaur/hl/internal/hlet"
+	"github.com/pdeslaur/hl/internal/wire"
+)
+
+var t0 = time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+
+// testSpec has web on pi01, with an app, a migration and a proxy, and db,
+// which pi01 doesn't report, and cache on pi02, whose hlet is down.
+func testSpec() *Spec {
+	return &Spec{
+		Port: 9450,
+		Hosts: map[string]SpecHost{
+			"pi01":    {Address: "pi01.example.com"},
+			"pi02":    {Address: "pi02.example.com", ReadOnly: true},
+			"console": {Address: "console.example.com"},
+		},
+		Services: map[string]SpecService{
+			"web": {Host: "pi01", Domains: []string{"web.example.com"}, Actions: []string{"restart"}, Backup: &SpecBackup{Offsite: true},
+				Containers: map[string]SpecContainer{
+					"web-app":     {Image: "x.io/app:1", Health: true},
+					"web-migrate": {Image: "x.io/app:1", Oneshot: true},
+					"web-proxy":   {Image: "x.io/caddy", Sidecar: true},
+				}},
+			"db":    {Host: "pi01", Containers: map[string]SpecContainer{"db-app": {Image: "x.io/db"}}},
+			"cache": {Host: "pi02", Containers: map[string]SpecContainer{"cache-app": {Image: "x.io/cache"}}},
+		},
+	}
+}
+
+func running(name string) wire.ContainerSnapshot {
+	return wire.ContainerSnapshot{Name: name, State: "running", Image: "x.io/" + name}
+}
+
+func webSnapshot(containers ...wire.ContainerSnapshot) wire.ServiceSnapshot {
+	return wire.ServiceSnapshot{
+		Units: []wire.UnitSnapshot{
+			{Name: "web-pod.service", Active: "active", Sub: "running", Since: t0.Add(-2 * time.Hour)},
+			{Name: "web-backup.timer", Active: "active", Sub: "waiting"},
+		},
+		Containers: containers,
+	}
+}
+
+func healthyWeb() wire.ServiceSnapshot {
+	app := running("web-app")
+	app.Health = &wire.HealthSnapshot{Status: "healthy"}
+	app.Labels = map[string]string{"org.opencontainers.image.version": "1.2.3"}
+	migrate := wire.ContainerSnapshot{Name: "web-migrate", State: "exited"}
+	return webSnapshot(app, migrate, running("web-proxy"), running("web-infra"))
+}
+
+func TestServiceState(t *testing.T) {
+	spec := testSpec()
+	unhealthy := healthyWeb()
+	unhealthy.Containers[0].Health.Status = "unhealthy"
+	failedMigration := healthyWeb()
+	failedMigration.Containers[1].ExitCode = 1
+	stopped := healthyWeb()
+	stopped.Units[0].Active = "inactive"
+	failedUnit := healthyWeb()
+	failedUnit.Units[1].Active, failedUnit.Units[1].Result = "failed", "exit-code"
+	extra := healthyWeb()
+	extra.Containers = append(extra.Containers, running("web-debug"))
+	missing := healthyWeb()
+	missing.Containers = missing.Containers[1:]
+
+	for _, tc := range []struct {
+		name     string
+		rep      Report
+		want     State
+		problems []string
+	}{
+		{"running", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}}}, Running, nil},
+		{"unhealthy", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": unhealthy}}}, Degraded, []string{"web-app is unhealthy"}},
+		{"failed migration", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": failedMigration}}}, Degraded, []string{"web-migrate exited with 1"}},
+		{"failed unit", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": failedUnit}}}, Degraded, []string{"web-backup.timer failed (exit-code)"}},
+		{"extra container", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": extra}}}, Degraded, []string{"web-debug runs but isn't in the spec"}},
+		{"missing container", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": missing}}}, Degraded, []string{"web-app isn't on the host"}},
+		{"stopped", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": stopped}}}, Stopped, nil},
+		{"not applied", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{}}}, NotApplied, nil},
+		{"unreachable", Report{Err: errors.New("dial: refused")}, Unknown, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := service(spec, "web", tc.rep)
+			if v.State != tc.want {
+				t.Errorf("state = %s, want %s", v.State, tc.want)
+			}
+			if !slices.Equal(v.Problems, tc.problems) {
+				t.Errorf("problems = %q, want %q", v.Problems, tc.problems)
+			}
+		})
+	}
+}
+
+func TestServiceStats(t *testing.T) {
+	rep := Report{
+		Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}},
+		Stats: &hlet.Stats{Services: map[string]hlet.ServiceStats{"web": {Total: []hlet.CgroupSample{
+			{Time: t0, CPUUsec: 1_000_000, Memory: 100},
+			{Time: t0.Add(5 * time.Second), CPUUsec: 2_000_000, Memory: 200, OOMKills: 1},
+			{Time: t0.Add(10 * time.Second), CPUUsec: 2_500_000, Memory: 300, OOMKills: 1},
+		}}}},
+	}
+	v := service(testSpec(), "web", rep)
+	// 1s of CPU in 5s, then 0.5s in 5s.
+	if !slices.Equal(v.CPUSeries, []float64{20, 10}) || v.CPU != 10 {
+		t.Errorf("CPU = %v, series %v; want 10, [20 10]", v.CPU, v.CPUSeries)
+	}
+	if v.Memory != 300 || v.OOMKills != 1 || len(v.MemorySeries) != 3 {
+		t.Errorf("memory = %d, OOM kills %d, series %v", v.Memory, v.OOMKills, v.MemorySeries)
+	}
+	if v.Backup != "local and offsite" || !v.Since.Equal(t0.Add(-2*time.Hour)) {
+		t.Errorf("backup %q, since %v", v.Backup, v.Since)
+	}
+}
+
+func TestSparkline(t *testing.T) {
+	if got := sparkline([]float64{1}); got != "" {
+		t.Errorf("sparkline of one value = %q, want nothing", got)
+	}
+	got := string(sparkline([]float64{0, 5, 10}))
+	if !strings.Contains(got, `points="0.0,24.0 60.0,12.0 120.0,0.0"`) {
+		t.Errorf("sparkline = %s", got)
+	}
+	flat := string(sparkline([]float64{3, 3}))
+	if !strings.Contains(flat, `points="0.0,12.0 120.0,12.0"`) {
+		t.Errorf("flat sparkline = %s", flat)
+	}
+}
+
+// fakeReporter reports pi01 from a snapshot, and fails for pi02.
+type fakeReporter struct {
+	mu    sync.Mutex
+	asked []string
+}
+
+func (f *fakeReporter) Report(_ context.Context, host string) Report {
+	f.mu.Lock()
+	f.asked = append(f.asked, host)
+	f.mu.Unlock()
+	if host == "pi02" {
+		return Report{Err: errors.New("dial tcp: connection refused")}
+	}
+	return Report{
+		Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}},
+		Stats:    &hlet.Stats{Host: []hlet.HostSample{{Time: t0, Load: [3]float64{0.5, 0.4, 0.3}, MemTotal: 8 << 30, MemAvailable: 6 << 30, Temperature: 48312, RebootNeeded: true}}},
+	}
+}
+
+func TestPages(t *testing.T) {
+	rep := &fakeReporter{}
+	s := &Server{Spec: testSpec(), Reporter: rep, Now: func() time.Time { return t0 }}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	get := func(path string) (int, string) {
+		t.Helper()
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(b)
+	}
+
+	code, body := get("/")
+	if code != http.StatusOK {
+		t.Fatalf("GET / = %d", code)
+	}
+	for _, want := range []string{
+		`up-poll`, `href="/services/web"`, `state-running`, // web runs
+		`href="/services/db"`, `not applied`, // pi01 doesn't report db
+		`hlet unreachable: dial tcp: connection refused`, `state-unknown`, // pi02 is down
+		`48°C`, `reboot needed`, `read-only`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET / lacks %q", want)
+		}
+	}
+	// console runs no services: no hlet to ask.
+	slices.Sort(rep.asked)
+	if !slices.Equal(rep.asked, []string{"pi01", "pi02"}) {
+		t.Errorf("asked %v, want pi01 and pi02", rep.asked)
+	}
+
+	code, body = get("/services/web")
+	if code != http.StatusOK {
+		t.Fatalf("GET /services/web = %d", code)
+	}
+	for _, want := range []string{"web-app", "1.2.3", "healthy", "web-proxy", "sidecar", "web-pod.service", "2h ago", "local and offsite", "https://web.example.com"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /services/web lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "web-infra") {
+		t.Error("GET /services/web lists the infra container")
+	}
+
+	if code, _ := get("/services/nope"); code != http.StatusNotFound {
+		t.Errorf("GET /services/nope = %d, want 404", code)
+	}
+	if code, body := get("/static/unpoly/unpoly.min.js"); code != http.StatusOK || len(body) < 1000 {
+		t.Errorf("GET unpoly.min.js = %d, %d bytes", code, len(body))
+	}
+}

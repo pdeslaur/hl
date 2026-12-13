@@ -199,7 +199,11 @@ import (
 		_hletReadOnly: {for h in hlet.readOnly {(h): hosts[h] & {}}}
 
 		let spec = hletpkg.#Spec & {
-			"hosts": {for h, _ in hosts {(h): readOnly: list.Contains(hlet.readOnly, h)}}
+			"hosts": {for h, v in hosts {(h): {
+				address:  v.ssh.host
+				readOnly: list.Contains(hlet.readOnly, h)
+			}}}
+			port: hlet.port
 			"services": {for n, s in services {(n): {
 				host: s.host
 				uid:  s.uid

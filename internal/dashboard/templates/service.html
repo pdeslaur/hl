@@ -1,0 +1,52 @@
+{{template "head" .Service.Name}}
+{{with .Service}}
+<div id="service" up-poll up-interval="10000">
+<h2>{{.Name}} {{template "state" .State}}</h2>
+{{if $.HostErr}}<p class="error">hlet on {{.Host}} unreachable: {{$.HostErr}}</p>{{end}}
+<dl class="facts">
+  <dt>host</dt><dd>{{.Host}}</dd>
+  {{if .Since.IsZero | not}}<dt>up since</dt><dd>{{ago .Since}}</dd>{{end}}
+  {{if .Domains}}<dt>domains</dt><dd>{{range .Domains}}<a href="https://{{.}}">{{.}}</a> {{end}}</dd>{{end}}
+  <dt>backup</dt><dd>{{.Backup}}</dd>
+  {{if .OOMKills}}<dt>OOM kills</dt><dd class="warn">{{.OOMKills}}</dd>{{end}}
+  {{if .Calls}}<dt>calls</dt><dd>{{range .Calls}}<a href="/services/{{.}}" up-follow>{{.}}</a> {{end}}</dd>{{end}}
+  {{if .Callers}}<dt>called by</dt><dd>{{range .Callers}}{{.}} {{end}}</dd>{{end}}
+</dl>
+{{range .Problems}}<p class="problem">{{.}}</p>{{end}}
+{{if .CPUSeries}}
+<div class="metrics wide">
+  <span>CPU {{percent .CPU}}</span>{{sparkline .CPUSeries}}
+  <span>memory {{bytes .Memory}}</span>{{sparkline .MemorySeries}}
+</div>
+{{end}}
+<h3>Containers</h3>
+<table>
+<thead><tr><th>name</th><th>image</th><th>version</th><th>digest</th><th>state</th><th>health</th><th>restarts</th></tr></thead>
+<tbody>
+{{range .Containers}}
+<tr{{if not (and .Expected .Found)}} class="warn"{{end}}>
+  <td>{{.Name}}{{if .Sidecar}} <span class="tag">sidecar</span>{{end}}</td>
+  <td>{{.Image}}</td>
+  <td>{{.Version}}</td>
+  <td><code>{{shortDigest .Digest}}</code></td>
+  <td>{{if .Found}}{{.State}}{{else}}missing{{end}}{{if .OOMKilled}} <span class="warn">OOM</span>{{end}}</td>
+  <td>{{.Health}}</td>
+  <td>{{.Restarts}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+<h3>Units</h3>
+<table>
+<thead><tr><th>unit</th><th>state</th><th>since</th><th>restarts</th><th>last result</th></tr></thead>
+<tbody>
+{{range .Units}}
+<tr{{if eq .Active "failed"}} class="warn"{{end}}>
+  <td>{{.Name}}</td><td>{{.Active}} ({{.Sub}})</td><td>{{ago .Since}}</td><td>{{.Restarts}}</td><td>{{.Result}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{end}}
+{{template "foot"}}

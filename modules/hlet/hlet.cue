@@ -44,7 +44,13 @@ package hlet
 // #Spec is the dashboard's spec.json: each host, and each service as the
 // spec writes it.
 #Spec: {
-	hosts: [string]: readOnly: bool
+	// Each host: those services name run hlet, which the dashboard reaches at
+	// address, on port, as spiffe://<trust domain>/host/<host>/hlet.
+	hosts: [string]: {
+		address:  string
+		readOnly: bool
+	}
+	port: int
 	services: [string]: {
 		host:     string
 		uid:      int
