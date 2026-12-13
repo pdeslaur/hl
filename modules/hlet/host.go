@@ -25,7 +25,8 @@ const (
 	// Bin is the hlet binary hl installs, from its own build.
 	Bin = "/usr/local/bin/hlet"
 	// SELinuxModule labels the agent's directory on a host enforcing SELinux,
-	// where systemd refuses to execute what's under /var/lib, var_lib_t;
+	// where systemd refuses to execute what's under /var/lib, var_lib_t, and
+	// lets the system bus use the snapshot's pipes to reach user managers;
 	// semodule names the module after the file.
 	SELinuxModule = "/usr/local/share/hlet/hl-agent.cil"
 

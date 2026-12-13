@@ -211,6 +211,11 @@ method=disabled
 ; take its label.
 (filecon "/var/lib/hl/bin(/.*)?" any (system_u object_r bin_t ((s0) (s0))))
 
+; The agent's snapshot, as unconfined_service_t, asks each service's user
+; manager through systemctl --user -M <user>@.host, which hands its pipes to
+; the system bus: dbus-broker may use them, as it may an SSH session's.
+(allow system_dbusd_t unconfined_service_t (fifo_file (read write getattr ioctl)))
+
 -- /usr/local/bin/hlet (0755 root:root unit=hlet.service) --
 hlet for linux/arm64
 
