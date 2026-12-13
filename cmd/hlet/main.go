@@ -1,6 +1,7 @@
 // Command hlet serves its host's snapshot and live samples to the lab's
-// dashboard, over mTLS with the SVID its host's SPIRE agent gives it,
-// accepting the dashboard's SPIFFE ID alone. It runs unprivileged, as the
+// dashboard, over mTLS with the SVID its unit fetched from the host's SPIRE
+// agent before it started, accepting the dashboard's SPIFFE ID alone. It
+// reads the SVID once: its unit restarts it before the SVID expires. It runs unprivileged, as the
 // hlet system user, and acts on nothing.
 package main
 
@@ -12,14 +13,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/chainguard-dev/clog"
 	"github.com/sethvargo/go-envconfig"
+	"github.com/spiffe/go-spiffe/v2/bundle/x509bundle"
 	"github.com/spiffe/go-spiffe/v2/spiffeid"
 	"github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig"
-	"github.com/spiffe/go-spiffe/v2/workloadapi"
+	"github.com/spiffe/go-spiffe/v2/svid/x509svid"
 
 	"github.com/pdeslaur/hl/internal/hlet"
 )
@@ -36,8 +39,9 @@ type config struct {
 	// Interval is how often it samples, and Window how long it keeps samples.
 	Interval time.Duration `env:"HLET_INTERVAL, default=5s"`
 	Window   time.Duration `env:"HLET_WINDOW, default=1h"`
-	// SPIFFE_ENDPOINT_SOCKET, the SPIRE agent's Workload API, is read by
-	// go-spiffe itself.
+	// SVIDDir holds what spire-agent api fetch x509 -write wrote: svid.0.pem,
+	// svid.0.key and bundle.0.pem.
+	SVIDDir string `env:"HLET_SVID_DIR, default=/run/hlet-svid"`
 }
 
 func main() {
@@ -58,11 +62,14 @@ func run(ctx context.Context, cfg config) error {
 	if err != nil {
 		return err
 	}
-	source, err := workloadapi.NewX509Source(ctx)
+	svid, err := x509svid.Load(filepath.Join(cfg.SVIDDir, "svid.0.pem"), filepath.Join(cfg.SVIDDir, "svid.0.key"))
 	if err != nil {
 		return err
 	}
-	defer source.Close()
+	bundle, err := x509bundle.Load(dashboard.TrustDomain(), filepath.Join(cfg.SVIDDir, "bundle.0.pem"))
+	if err != nil {
+		return err
+	}
 
 	s := &hlet.Sampler{
 		Root:      "/",
@@ -76,7 +83,7 @@ func run(ctx context.Context, cfg config) error {
 	srv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           hlet.Handler(cfg.Snapshot, s),
-		TLSConfig:         tlsconfig.MTLSServerConfig(source, source, tlsconfig.AuthorizeID(dashboard)),
+		TLSConfig:         tlsconfig.MTLSServerConfig(svid, bundle, tlsconfig.AuthorizeID(dashboard)),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },
 	}
@@ -86,7 +93,7 @@ func run(ctx context.Context, cfg config) error {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
-	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "dashboard", dashboard.String())
+	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "dashboard", dashboard.String())
 	if err := srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
