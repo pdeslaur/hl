@@ -1,8 +1,11 @@
 package agentbin
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -24,5 +27,45 @@ func TestRegisterAgentBins(t *testing.T) {
 		if string(got.Data) != string(want) || got.SHA256 != hex.EncodeToString(wantSum[:]) {
 			t.Errorf("For(%s) = %+v", arch, got)
 		}
+	}
+}
+
+func gzipped(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// A gzipped build is decompressed, and named by the decompressed build's
+// sha256: what hosts install doesn't change.
+func TestRegisterAgentBinsGzipped(t *testing.T) {
+	want := []byte("fake-agent-binary")
+	wantSum := sha256.Sum256(want)
+	hl.RegisterAgentBins(fstest.MapFS{
+		"bin/hl-agent-linux-arm64.gz": {Data: gzipped(t, want)},
+		"hl-agent-linux-amd64.gz":     {Data: gzipped(t, want)},
+	})
+	for _, arch := range []string{"arm64", "amd64"} {
+		got, err := For(arch)
+		if err != nil {
+			t.Fatalf("For(%s): %v", arch, err)
+		}
+		if string(got.Data) != string(want) || got.SHA256 != hex.EncodeToString(wantSum[:]) {
+			t.Errorf("For(%s) = %+v", arch, got)
+		}
+	}
+}
+
+func TestCorruptAgentBin(t *testing.T) {
+	hl.RegisterAgentBins(fstest.MapFS{"bin/hl-agent-linux-arm64.gz": {Data: []byte("not gzip")}})
+	if _, err := For("arm64"); err == nil || !strings.Contains(err.Error(), "hl-agent-linux-arm64.gz") {
+		t.Errorf("For(arm64) error = %v, want one naming the archive", err)
 	}
 }
