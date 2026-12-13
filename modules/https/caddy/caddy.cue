@@ -12,6 +12,8 @@ import (
 	// The Caddy sidecar's image: Caddy with caddy-pocketid.
 	image: *"ghcr.io/pdeslaur/caddy-sso:latest" | schema.#Image
 	acme:  #ACME
+
+	#exports: schema.#Exports & {containers: proxy: {"image": image, autoUpdate: "registry"}}
 }
 
 // #ACME is where the Caddy sidecar gets its certificates, either:

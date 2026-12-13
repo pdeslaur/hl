@@ -331,6 +331,22 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
     ]
   },
   {
+    "id": "hl-svc-notes",
+    "spiffeID": "spiffe://example.com/svc/notes",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "selectors": [
+      "systemd:id:user@2008.service"
+    ]
+  },
+  {
+    "id": "hl-svc-notes-1",
+    "spiffeID": "spiffe://example.com/svc/notes",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "selectors": [
+      "systemd:id:user@2008.service"
+    ]
+  },
+  {
     "dnsNames": [
       "www.example.org"
     ],

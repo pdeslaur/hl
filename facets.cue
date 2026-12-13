@@ -80,6 +80,10 @@ import (
 
 #Mesh: {mesh.#Mesh, "tailscale"?: tailscale.#Tailscale}
 
-#MTLS: {mtls.#MTLS, "ghostunnel"?: ghostunnel.#Ghostunnel}
+// ghostunnel names its sidecars from the callers and calls.
+#MTLS: M=({
+	mtls.#MTLS
+	"ghostunnel"?: ghostunnel.#Ghostunnel & {#mtls: {callers: *M.callers | {}, calls: *M.calls | {}}}
+})
 
 #WorkloadIdentity: {workloadidentity.#WorkloadIdentity, "spire"?: spire.#Identity}

@@ -11,6 +11,7 @@ package hl
 import (
 	"encoding/json"
 	"list"
+	"strings"
 
 	wg "github.com/pdeslaur/hl/modules/edge/wireguard"
 	hletpkg "github.com/pdeslaur/hl/modules/hlet"
@@ -198,12 +199,34 @@ import (
 				uid:  s.uid
 				if s.network != _|_ {network: s.network}
 				if s.https != _|_ {domains: s.https.domains}
-				containers: {for c, ct in s.containers {(c): {
-					image:      ct.image
-					autoUpdate: ct.autoUpdate
-					health:     ct.health != _|_
-					oneshot:    ct.oneshot
-				}}}
+				// Its own containers, those its facets add, and the key broker's
+				// fetch, when a container lists a derived secret.
+				let fetch = [for _, ct in s.containers for line in ct.secrets
+					let secret = s.secrets[strings.Split(line, ",")[0]]
+					if secret.derive != _|_ || len([for p in *secret.parts | [] if p.derive != _|_ {p}]) > 0 {line}]
+				containers: {
+					for c, ct in s.containers {"\(n)-\(c)": {
+						image:      ct.image
+						autoUpdate: ct.autoUpdate
+						health:     ct.health != _|_
+						oneshot:    ct.oneshot
+						sidecar:    false
+					}}
+					for e in _serviceExports[n] for c, ct in *e.containers | {} {"\(n)-\(c)": {
+						image:      ct.image
+						autoUpdate: ct.autoUpdate
+						health:     false
+						oneshot:    false
+						sidecar:    true
+					}}
+					if len(fetch) > 0 {"\(n)-secrets": {
+						image:      s.sidecars.keybroker
+						autoUpdate: "off"
+						health:     false
+						oneshot:    true
+						sidecar:    true
+					}}
+				}
 				if s.mtls != _|_ {
 					let callers = *s.mtls.callers | {}
 					mtls: {

@@ -16,5 +16,7 @@ services: notes: {
 			forwardClaims: sub: "X-Notes-User"
 		}
 	}
+	// Posts events to the site.
+	mtls: calls: site: {}
 	containers: app: image: "ghcr.io/example/notes-mcp:latest"
 }

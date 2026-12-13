@@ -25,7 +25,7 @@ package hlet
 }
 
 // #Spec is the dashboard's spec.json: each host, and each service as the
-// spec writes it, the containers hl adds aside.
+// spec writes it.
 #Spec: {
 	hosts: [string]: readOnly: bool
 	services: [string]: {
@@ -34,11 +34,15 @@ package hlet
 		network?: string
 		// The service's https.domains.
 		domains?: [...string]
+		// Every container of its pod, by name, as podman names it: its own,
+		// <service>-<key>, and the sidecars hl adds, its facets' and the key
+		// broker's fetch.
 		containers: [string]: {
 			image:      string
 			autoUpdate: string
 			health:     bool
 			oneshot:    bool
+			sidecar:    bool
 		}
 		// The services it calls over mTLS, and those calling it, by name: a
 		// host's unit as <host>/<unit>.

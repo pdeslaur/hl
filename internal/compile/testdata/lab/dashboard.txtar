@@ -234,11 +234,19 @@ dash.example.com {
         "dash.example.com"
       ],
       "containers": {
-        "app": {
+        "dashboard-app": {
           "image": "ghcr.io/example/dashboard:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "dashboard-proxy": {
+          "image": "ghcr.io/pdeslaur/caddy-sso:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
         }
       },
       "actions": [
@@ -249,11 +257,19 @@ dash.example.com {
       "host": "pi01",
       "uid": 2006,
       "containers": {
-        "app": {
+        "whoami-app": {
           "image": "docker.io/traefik/whoami:v1",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "whoami-tailscale": {
+          "image": "docker.io/tailscale/tailscale:stable",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
         }
       },
       "actions": [
@@ -266,11 +282,19 @@ dash.example.com {
       "uid": 2000,
       "network": "dmz",
       "containers": {
-        "app": {
+        "dns01proxy-app": {
           "image": "ghcr.io/example/dns01proxy:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "dns01proxy-secrets": {
+          "image": "ghcr.io/pdeslaur/keybroker:latest",
+          "autoUpdate": "off",
+          "health": false,
+          "oneshot": true,
+          "sidecar": true
         }
       },
       "actions": [
@@ -285,11 +309,26 @@ dash.example.com {
       "uid": 2003,
       "network": "dmz",
       "containers": {
-        "node": {
+        "exitnode-node": {
           "image": "docker.io/example/exitnode:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "exitnode-mtls-site": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "exitnode-mtls-media": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
         }
       },
       "mtls": {
@@ -312,17 +351,40 @@ dash.example.com {
         "library.example.com"
       ],
       "containers": {
-        "app": {
+        "library-app": {
           "image": "ghcr.io/example/library:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         },
-        "accounts": {
+        "library-accounts": {
           "image": "ghcr.io/example/library-accounts:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "library-cloudflared": {
+          "image": "ghcr.io/pdeslaur/cloudflared-svid:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "library-proxy": {
+          "image": "ghcr.io/pdeslaur/caddy-sso:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "library-mtls-media": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
         }
       },
       "mtls": {
@@ -344,17 +406,47 @@ dash.example.com {
         "media.example.com"
       ],
       "containers": {
-        "app": {
+        "media-app": {
           "image": "ghcr.io/example/media:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         },
-        "vpn": {
+        "media-vpn": {
           "image": "ghcr.io/example/vpn:latest",
           "autoUpdate": "registry",
           "health": true,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "media-proxy": {
+          "image": "ghcr.io/pdeslaur/caddy-sso:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "media-mtls-site": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "media-mtls-library": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "media-mtls-exitnode": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
         }
       },
       "mtls": {
@@ -381,12 +473,33 @@ dash.example.com {
         "notes-mcp.example.com"
       ],
       "containers": {
-        "app": {
+        "notes-app": {
           "image": "ghcr.io/example/notes-mcp:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "notes-proxy": {
+          "image": "ghcr.io/pdeslaur/caddy-sso:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "notes-mtls-site": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
         }
+      },
+      "mtls": {
+        "calls": [
+          "site"
+        ],
+        "callers": []
       },
       "actions": [
         "restart"
@@ -401,35 +514,96 @@ dash.example.com {
         "example.org"
       ],
       "containers": {
-        "web": {
+        "site-web": {
           "image": "docker.io/library/caddy:alpine",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         },
-        "api": {
+        "site-api": {
           "image": "ghcr.io/example/api:1.2",
           "autoUpdate": "off",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         },
-        "keys": {
+        "site-keys": {
           "image": "ghcr.io/example/keys:1.0",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         },
-        "migrate": {
+        "site-migrate": {
           "image": "ghcr.io/example/api:1.2",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": true
+          "oneshot": true,
+          "sidecar": false
         },
-        "tunnel": {
+        "site-tunnel": {
           "image": "localhost.example/tunnel:latest",
           "autoUpdate": "local",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
+        },
+        "site-cloudflared": {
+          "image": "docker.io/cloudflare/cloudflared:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-proxy": {
+          "image": "ghcr.io/pdeslaur/caddy-sso:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-mtls": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-mtls-media": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-mtls-pi01": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-mtls-pi02": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-mtls-9447": {
+          "image": "mirror.example.com/ghostunnel:latest",
+          "autoUpdate": "registry",
+          "health": false,
+          "oneshot": false,
+          "sidecar": true
+        },
+        "site-secrets": {
+          "image": "ghcr.io/pdeslaur/keybroker:latest",
+          "autoUpdate": "off",
+          "health": false,
+          "oneshot": true,
+          "sidecar": true
         }
       },
       "mtls": {
@@ -437,6 +611,7 @@ dash.example.com {
         "callers": [
           "exitnode",
           "media",
+          "notes",
           "pi01/journal-upload",
           "pi02/journal-upload",
           "relay/journal-upload"
@@ -454,23 +629,26 @@ dash.example.com {
       "uid": 2004,
       "network": "identity",
       "containers": {
-        "app": {
+        "spire-server-app": {
           "image": "ghcr.io/spiffe/spire-server:1.16.0",
           "autoUpdate": "registry",
           "health": true,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         },
-        "entries": {
+        "spire-server-entries": {
           "image": "ghcr.io/pdeslaur/spire-entries:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": true
+          "oneshot": true,
+          "sidecar": false
         },
-        "keybroker": {
+        "spire-server-keybroker": {
           "image": "ghcr.io/pdeslaur/keybroker:latest",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         }
       },
       "actions": [],
@@ -483,11 +661,12 @@ dash.example.com {
       "uid": 2007,
       "network": "hostnet",
       "containers": {
-        "app": {
+        "tailnet-app": {
           "image": "docker.io/tailscale/tailscale:stable",
           "autoUpdate": "registry",
           "health": false,
-          "oneshot": false
+          "oneshot": false,
+          "sidecar": false
         }
       },
       "actions": [],

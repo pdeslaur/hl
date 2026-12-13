@@ -370,6 +370,20 @@ and `hl.#Lab` wires both ends, reading the module's `endpoint` and
 #exports: wireguard: forwards: tcp: ports.tcp
 ```
 
+`containers` lists the containers a facet adds to the service's pod, each
+`<service>-<name>`, with its image and `autoUpdate`, which the lab's
+dashboard lists beside the service's own (`hlet.#Spec`), as Caddy's proxy
+does:
+
+```cue
+#exports: schema.#Exports & {containers: proxy: {"image": image, autoUpdate: "registry"}}
+```
+
+A facet adding a container must export it: `internal/compile` checks the
+test lab's dashboard lists every container each service's bundle renders.
+An implementation naming its containers from the concept's options gets
+them from `facets.cue`, as ghostunnel gets `mtls`'s callers and calls.
+
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`
 and `#UnitID` do, and Go's `spire.Lab.ServiceID`. A facet's field must be
 in `hl.#FacetFields` for its exports to be found, which a test keeps in step
