@@ -173,7 +173,7 @@ func (f *fakeReporter) Report(_ context.Context, host string) Report {
 						{Time: t0.Add(-15 * time.Second), CPUUsec: 1_000_000, Memory: 220 << 20, Pids: 24},
 						{Time: t0.Add(-10 * time.Second), CPUUsec: 1_400_000, Memory: 240 << 20, Pids: 24},
 						{Time: t0.Add(-5 * time.Second), CPUUsec: 2_100_000, Memory: 256 << 20, Pids: 25},
-						{Time: t0, CPUUsec: 2_600_000, Memory: 248 << 20, MemoryPeak: 280 << 20, Pids: 24},
+						{Time: t0, CPUUsec: 2_600_000, Memory: 248 << 20, Cache: 512 << 20, Pids: 24},
 					},
 					Containers: map[string][]hlet.CgroupSample{
 						"web-app": {
@@ -329,6 +329,10 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 	}
 	if !strings.Contains(body, `204.0 MiB`) || !strings.Contains(body, `44.0 MiB`) {
 		t.Errorf("GET /services/web missing per-container memory stats")
+	}
+	// The peak is the most memory sampled in the hour, and cache apart.
+	if !strings.Contains(body, `248.0 MiB <span class="muted">/ peak 256.0 MiB · 512.0 MiB cache</span>`) {
+		t.Errorf("GET /services/web missing memory, sampled peak and cache")
 	}
 
 	code, body = get("/services/cache")

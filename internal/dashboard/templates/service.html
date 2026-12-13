@@ -42,7 +42,7 @@
       <div class="spark-panel">
         <div class="spark-head">
           <span class="section-label">Memory · 1h</span>
-          <span class="mono spark-val">{{bytes .Memory}}{{if .MemoryPeak}} <span class="muted">/ peak {{bytes .MemoryPeak}}</span>{{end}}</span>
+          <span class="mono spark-val">{{bytes .Memory}} <span class="muted">/ peak {{bytes .MemoryPeak}}{{if .Cache}} · {{bytes .Cache}} cache{{end}}</span></span>
         </div>
         {{if .MemoryPoints}}{{memChart .MemoryPoints .MemoryMax}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
       </div>

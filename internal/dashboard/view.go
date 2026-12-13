@@ -104,10 +104,12 @@ type ServiceView struct {
 	Domains  []string
 	Since    time.Time
 	// CPU is the share of one core it used between its last two samples, in
-	// percent; Memory its memory now. CPUSeries and MemorySeries are its last
-	// hour of them, oldest first.
+	// percent; Memory its memory now, Cache the page cache it also holds,
+	// and MemoryPeak the most Memory sampled. CPUSeries and MemorySeries are
+	// its last hour of them, oldest first.
 	CPU            float64
 	Memory         uint64
+	Cache          uint64
 	MemoryPeak     uint64
 	MemoryMax      uint64
 	OOMKills       uint64
@@ -257,7 +259,10 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 				last := st.Total[n-1]
 				v.HasStats = true
 				v.Memory = last.Memory
-				v.MemoryPeak = last.MemoryPeak
+				v.Cache = last.Cache
+				for _, s := range st.Total {
+					v.MemoryPeak = max(v.MemoryPeak, s.Memory)
+				}
 				v.MemoryMax = last.MemoryMax
 				v.OOMKills = last.OOMKills
 				v.CPUPressure = last.CPUPressure.Avg10

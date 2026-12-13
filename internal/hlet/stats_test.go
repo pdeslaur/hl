@@ -123,7 +123,7 @@ func TestSample(t *testing.T) {
 		t.Fatalf("svc's samples = %d, want 2", len(svc.Total))
 	}
 	wantTotal := CgroupSample{
-		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 786432, OOMKills: 1,
+		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 524288, Cache: 524288, OOMKills: 1,
 		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006}, Pids: 7,
 	}
 	if svc.Total[1] != wantTotal {
@@ -236,31 +236,35 @@ func TestSampleWithoutSensor(t *testing.T) {
 	}
 }
 
-func TestWorkingSetMemoryEdgeCases(t *testing.T) {
+func TestMemory(t *testing.T) {
 	root := fakeHost(t)
 	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}}})
 	dir := filepath.Join(root, "/sys/fs/cgroup/user.slice/user-2000.slice/user@2000.service")
+	s := sampler(root)
+	sample := func(at int64) CgroupSample {
+		t.Helper()
+		if err := s.Sample(time.Unix(at, 0)); err != nil {
+			t.Fatal(err)
+		}
+		total := s.Stats(time.Time{}).Services["svc"].Total
+		return total[len(total)-1]
+	}
 
-	// Missing memory.stat falls back to raw memory.current.
+	// Anonymous, kernel and tmpfs memory count; tmpfs is file pages, but
+	// not cache the kernel can drop.
+	stat := "anon 1000\nkernel 200\nshmem 30\nfile 530\nactive_file 400\ninactive_file 100\n"
+	if err := os.WriteFile(filepath.Join(dir, "memory.stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := sample(1000); got.Memory != 1230 || got.Cache != 500 {
+		t.Errorf("memory, cache = %d, %d; want 1230, 500", got.Memory, got.Cache)
+	}
+
+	// Without memory.stat: memory.current, cache unknown.
 	if err := os.Remove(filepath.Join(dir, "memory.stat")); err != nil {
 		t.Fatal(err)
 	}
-	s := sampler(root)
-	if err := s.Sample(time.Unix(1000, 0)); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Stats(time.Time{}).Services["svc"].Total[0].Memory; got != 1048576 {
-		t.Errorf("without memory.stat: memory = %d, want 1048576", got)
-	}
-
-	// inactive_file exceeding memory.current clamps to 0 instead of underflowing.
-	if err := os.WriteFile(filepath.Join(dir, "memory.stat"), []byte("inactive_file 2000000\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Sample(time.Unix(1005, 0)); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Stats(time.Time{}).Services["svc"].Total[1].Memory; got != 0 {
-		t.Errorf("inactive_file > memory.current: memory = %d, want 0", got)
+	if got := sample(1005); got.Memory != 1048576 || got.Cache != 0 {
+		t.Errorf("without memory.stat: memory, cache = %d, %d; want 1048576, 0", got.Memory, got.Cache)
 	}
 }
