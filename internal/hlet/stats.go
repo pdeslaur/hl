@@ -1,0 +1,330 @@
+// Package hlet is the agent the lab's dashboard reads each host through: it
+// serves the host's snapshot, which hl-snapshot.service writes, and an hour
+// of live samples of its services' cgroups and of the host, read from files
+// any user may read.
+package hlet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/chainguard-dev/clog"
+
+	"github.com/pdeslaur/hl/internal/wire"
+)
+
+// Stats is what hlet serves at /stats: the samples it keeps, oldest first.
+type Stats struct {
+	Host     []HostSample            `json:"host"`
+	Services map[string]ServiceStats `json:"services"`
+}
+
+// ServiceStats is a service's samples: its user manager's cgroup, which
+// holds all its processes, and each container's, by name.
+type ServiceStats struct {
+	Total      []CgroupSample            `json:"total"`
+	Containers map[string][]CgroupSample `json:"containers,omitempty"`
+}
+
+// CgroupSample is a cgroup's counters at a time. CPU, throttling, OOM kills
+// and pressure totals only grow: the dashboard takes rates between samples.
+type CgroupSample struct {
+	Time time.Time `json:"time"`
+	// CPUUsec is cpu.stat's usage_usec; Throttled its nr_throttled.
+	CPUUsec   uint64 `json:"cpuUsec"`
+	Throttled uint64 `json:"throttled"`
+	// Memory is memory.current, MemoryPeak memory.peak, and MemoryMax
+	// memory.max, 0 without a limit.
+	Memory     uint64 `json:"memory"`
+	MemoryPeak uint64 `json:"memoryPeak,omitempty"`
+	MemoryMax  uint64 `json:"memoryMax,omitempty"`
+	// OOMKills is memory.events' oom_kill, which a restart otherwise hides.
+	OOMKills uint64 `json:"oomKills"`
+	// Pressure is time stalled, from cpu.pressure, memory.pressure and
+	// io.pressure.
+	CPUPressure    Pressure `json:"cpuPressure"`
+	MemoryPressure Pressure `json:"memoryPressure"`
+	IOPressure     Pressure `json:"ioPressure"`
+	// Pids is pids.current.
+	Pids uint64 `json:"pids"`
+}
+
+// Pressure is a pressure file's "some" line: the share of the last 10
+// seconds some task stalled, and the total time stalled, in microseconds.
+type Pressure struct {
+	Avg10 float64 `json:"avg10"`
+	Total uint64  `json:"total"`
+}
+
+// HostSample is the host's own state at a time.
+type HostSample struct {
+	Time time.Time `json:"time"`
+	// Uptime is seconds since boot; Load the 1, 5 and 15 minute load.
+	Uptime float64    `json:"uptime"`
+	Load   [3]float64 `json:"load"`
+	// MemTotal and MemAvailable are /proc/meminfo's, in bytes.
+	MemTotal     uint64 `json:"memTotal"`
+	MemAvailable uint64 `json:"memAvailable"`
+	// Temperature is the first thermal zone's, in millidegrees Celsius: the
+	// SoC's on a Raspberry Pi.
+	Temperature int64 `json:"temperature,omitempty"`
+	// The link's counters: bytes received and sent, and carrier changes.
+	RxBytes        uint64 `json:"rxBytes"`
+	TxBytes        uint64 `json:"txBytes"`
+	CarrierChanges uint64 `json:"carrierChanges"`
+	// DiskTotal and DiskFree are the root filesystem's, in bytes.
+	DiskTotal uint64 `json:"diskTotal"`
+	DiskFree  uint64 `json:"diskFree"`
+	// RebootNeeded is MicroOS's /run/reboot-needed: a transactional update
+	// waits for a reboot.
+	RebootNeeded bool `json:"rebootNeeded,omitempty"`
+}
+
+// Sampler samples the host and the services its snapshot lists, keeping
+// the last Keep samples of each.
+type Sampler struct {
+	// Root prefixes every path it reads: "/" on a host.
+	Root string
+	// Snapshot is the snapshot's path, which lists the services and their
+	// containers' cgroups.
+	Snapshot string
+	// Link is the host's network interface, such as eth0.
+	Link string
+	Keep int
+	// LookupUID returns a service user's uid, whose user manager's cgroup
+	// holds the service.
+	LookupUID func(name string) (int, error)
+
+	mu       sync.Mutex
+	host     []HostSample
+	services map[string]ServiceStats
+}
+
+// Run samples every interval until ctx is done.
+func (s *Sampler) Run(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if err := s.Sample(time.Now()); err != nil {
+			clog.FromContext(ctx).Warn("sampling", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// Sample takes a sample of the host and of every service and container
+// the snapshot lists, forgetting those it no longer does. Without a
+// snapshot, it samples the host alone.
+func (s *Sampler) Sample(now time.Time) error {
+	host, err := s.sampleHost(now)
+	if err != nil {
+		return err
+	}
+	var snap wire.Snapshot
+	b, err := os.ReadFile(s.path(s.Snapshot))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	default:
+		if err := json.Unmarshal(b, &snap); err != nil {
+			return fmt.Errorf("%s: %w", s.Snapshot, err)
+		}
+	}
+
+	services := map[string]ServiceStats{}
+	var errs []error
+	for name, svc := range snap.Services {
+		uid, err := s.LookupUID(name)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("service %s: %w", name, err))
+			continue
+		}
+		dir := fmt.Sprintf("user.slice/user-%d.slice/user@%d.service", uid, uid)
+		st := ServiceStats{Total: []CgroupSample{s.sampleCgroup(now, dir)}}
+		for _, c := range svc.Containers {
+			if c.CgroupPath == "" || c.State != "running" {
+				continue
+			}
+			if st.Containers == nil {
+				st.Containers = map[string][]CgroupSample{}
+			}
+			st.Containers[c.Name] = []CgroupSample{s.sampleCgroup(now, c.CgroupPath)}
+		}
+		services[name] = st
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.host = keep(append(s.host, host), s.Keep)
+	old := s.services
+	for name, st := range services {
+		prev := old[name]
+		st.Total = keep(append(prev.Total, st.Total...), s.Keep)
+		for c, samples := range st.Containers {
+			st.Containers[c] = keep(append(prev.Containers[c], samples...), s.Keep)
+		}
+		services[name] = st
+	}
+	s.services = services
+	return errors.Join(errs...)
+}
+
+// Stats returns a copy of the samples kept.
+func (s *Sampler) Stats() Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := Stats{Host: append([]HostSample(nil), s.host...), Services: map[string]ServiceStats{}}
+	for name, svc := range s.services {
+		cp := ServiceStats{Total: append([]CgroupSample(nil), svc.Total...)}
+		if svc.Containers != nil {
+			cp.Containers = map[string][]CgroupSample{}
+			for c, samples := range svc.Containers {
+				cp.Containers[c] = append([]CgroupSample(nil), samples...)
+			}
+		}
+		st.Services[name] = cp
+	}
+	return st
+}
+
+// keep returns the last n of samples.
+func keep[T any](samples []T, n int) []T {
+	if len(samples) > n {
+		return append([]T(nil), samples[len(samples)-n:]...)
+	}
+	return samples
+}
+
+// sampleCgroup reads the cgroup at dir, relative to /sys/fs/cgroup. A file
+// a cgroup doesn't have, such as memory.peak on an older kernel, reads 0.
+func (s *Sampler) sampleCgroup(now time.Time, dir string) CgroupSample {
+	file := func(name string) string {
+		return s.path(filepath.Join("/sys/fs/cgroup", dir, name))
+	}
+	cpu := keyed(file("cpu.stat"))
+	return CgroupSample{
+		Time:           now,
+		CPUUsec:        cpu["usage_usec"],
+		Throttled:      cpu["nr_throttled"],
+		Memory:         number(file("memory.current")),
+		MemoryPeak:     number(file("memory.peak")),
+		MemoryMax:      number(file("memory.max")),
+		OOMKills:       keyed(file("memory.events"))["oom_kill"],
+		CPUPressure:    pressure(file("cpu.pressure")),
+		MemoryPressure: pressure(file("memory.pressure")),
+		IOPressure:     pressure(file("io.pressure")),
+		Pids:           number(file("pids.current")),
+	}
+}
+
+func (s *Sampler) sampleHost(now time.Time) (HostSample, error) {
+	h := HostSample{Time: now}
+	if f := strings.Fields(text(s.path("/proc/uptime"))); len(f) > 0 {
+		h.Uptime, _ = strconv.ParseFloat(f[0], 64)
+	}
+	if f := strings.Fields(text(s.path("/proc/loadavg"))); len(f) >= 3 {
+		for i := range h.Load {
+			h.Load[i], _ = strconv.ParseFloat(f[i], 64)
+		}
+	}
+	mem := keyed(s.path("/proc/meminfo"))
+	h.MemTotal = mem["MemTotal:"] * 1024
+	h.MemAvailable = mem["MemAvailable:"] * 1024
+	if t, err := strconv.ParseInt(text(s.path("/sys/class/thermal/thermal_zone0/temp")), 10, 64); err == nil {
+		h.Temperature = t
+	}
+	stats := filepath.Join("/sys/class/net", s.Link, "statistics")
+	h.RxBytes = number(s.path(filepath.Join(stats, "rx_bytes")))
+	h.TxBytes = number(s.path(filepath.Join(stats, "tx_bytes")))
+	h.CarrierChanges = number(s.path(filepath.Join("/sys/class/net", s.Link, "carrier_changes")))
+	var fsStat syscall.Statfs_t
+	if err := syscall.Statfs(s.path("/"), &fsStat); err != nil {
+		return h, fmt.Errorf("statfs /: %w", err)
+	}
+	h.DiskTotal = fsStat.Blocks * uint64(fsStat.Bsize)
+	h.DiskFree = fsStat.Bavail * uint64(fsStat.Bsize)
+	_, err := os.Stat(s.path("/run/reboot-needed"))
+	h.RebootNeeded = err == nil
+	return h, nil
+}
+
+func (s *Sampler) path(p string) string { return filepath.Join(s.Root, p) }
+
+// text returns a file's contents, trimmed, or "" if it can't be read.
+func text(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// number reads a file holding a number, or 0: "max", for no limit, too.
+func number(path string) uint64 {
+	n, _ := strconv.ParseUint(text(path), 10, 64)
+	return n
+}
+
+// keyed reads a file of "<key> <number>" lines, such as cpu.stat or
+// /proc/meminfo, whose keys end in a colon.
+func keyed(path string) map[string]uint64 {
+	out := map[string]uint64{}
+	for line := range strings.Lines(text(path)) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		if n, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
+			out[fields[0]] = n
+		}
+	}
+	return out
+}
+
+// pressure reads a pressure file's "some" line:
+// some avg10=0.18 avg60=0.03 avg300=0.00 total=13435006
+func pressure(path string) Pressure {
+	var p Pressure
+	for line := range strings.Lines(text(path)) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "some" {
+			continue
+		}
+		for _, f := range fields[1:] {
+			k, v, _ := strings.Cut(f, "=")
+			switch k {
+			case "avg10":
+				p.Avg10, _ = strconv.ParseFloat(v, 64)
+			case "total":
+				p.Total, _ = strconv.ParseUint(v, 10, 64)
+			}
+		}
+	}
+	return p
+}
+
+// LookupUID returns the uid of the user named name, from the system's user
+// database.
+func LookupUID(name string) (int, error) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(u.Uid)
+}
