@@ -3,6 +3,7 @@
 
 # hl-agent builds embedded by hl
 /internal/agentbin/bin/hl-agent-*
+/internal/agentbin/bin/hlet-*
 
 # Binaries go build leaves in the module when run without -o
 /hl

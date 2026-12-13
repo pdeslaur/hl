@@ -1,0 +1,47 @@
+[Unit]
+Description=hlet, the dashboard's agent on this host
+Wants=network-online.target
+After=network-online.target {{.AgentUnit}}
+# The SPIRE agent may be unreachable for longer than any burst of restarts.
+StartLimitIntervalSec=0
+
+[Service]
+User={{.User}}
+Group={{.User}}
+# The SVID, fetched as this unit, readable by hlet alone.
+RuntimeDirectory={{.SVIDBase}}
+RuntimeDirectoryMode=0700
+ExecStartPre={{.FetchX509}}
+ExecStart={{.Bin}}
+Environment=HLET_LISTEN=:{{.Port}}
+Environment=HLET_DASHBOARD={{.Dashboard}}
+Environment=HLET_LINK={{.Link}}
+Environment=HLET_SVID_DIR={{.SVIDDir}}
+Environment=HLET_SNAPSHOT={{.Snapshot}}
+Restart=always
+RestartSec=30s
+# It reads world-readable files and serves them: it needs nothing more.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

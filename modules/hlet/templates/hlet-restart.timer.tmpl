@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart hlet every 12 hours, fetching a fresh SVID
+
+[Timer]
+OnCalendar=00/12:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

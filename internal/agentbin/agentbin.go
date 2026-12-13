@@ -1,5 +1,5 @@
-// Package agentbin embeds the hl-agent binaries hl installs on hosts,
-// gzipped: hl decompresses the one a host needs.
+// Package agentbin embeds the binaries hl installs on hosts, hl-agent and
+// hlet, gzipped: hl decompresses the one a host needs.
 //
 // Build them before building hl:
 //
@@ -25,6 +25,8 @@ import (
 //go:generate sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-arm ../../cmd/hl-agent && gzip -9c < bin/hl-agent-linux-arm > bin/hl-agent-linux-arm.gz && rm bin/hl-agent-linux-arm"
 //go:generate sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-arm64 ../../cmd/hl-agent && gzip -9c < bin/hl-agent-linux-arm64 > bin/hl-agent-linux-arm64.gz && rm bin/hl-agent-linux-arm64"
 //go:generate sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags=-s -o bin/hl-agent-linux-amd64 ../../cmd/hl-agent && gzip -9c < bin/hl-agent-linux-amd64 > bin/hl-agent-linux-amd64.gz && rm bin/hl-agent-linux-amd64"
+//go:generate sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags=-s -o bin/hlet-linux-arm64 ../../cmd/hlet && gzip -9c < bin/hlet-linux-arm64 > bin/hlet-linux-arm64.gz && rm bin/hlet-linux-arm64"
+//go:generate sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags=-s -o bin/hlet-linux-amd64 ../../cmd/hlet && gzip -9c < bin/hlet-linux-amd64 > bin/hlet-linux-amd64.gz && rm bin/hlet-linux-amd64"
 
 //go:embed bin
 var bins embed.FS
@@ -77,6 +79,31 @@ func read(fsys fs.FS, name string) ([]byte, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("%s.gz: %w", name, err)
+	}
+	return data, nil
+}
+
+// Hlet returns hlet built for GOARCH arch on linux: a custom hl's, which
+// hl.RegisterAgentBins registered, or hl's own. Only systemd hosts run hlet:
+// it's built for arm64 and amd64.
+func Hlet(arch string) ([]byte, error) {
+	name := "hlet-linux-" + arch
+	var data []byte
+	var err error
+	if custom := hl.AgentBins(); custom != nil {
+		data, err = read(custom, "bin/"+name)
+		if errors.Is(err, fs.ErrNotExist) {
+			data, err = read(custom, name)
+		}
+	}
+	if len(data) == 0 && (err == nil || errors.Is(err, fs.ErrNotExist)) {
+		data, err = read(bins, "bin/"+name)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("no hlet for linux/%s in this hl build: run `go generate ./internal/agentbin` and reinstall hl", arch)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("hlet for linux/%s: %w", arch, err)
 	}
 	return data, nil
 }

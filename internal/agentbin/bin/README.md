@@ -1,1 +1,1 @@
-`go generate ./internal/agentbin` builds hl-agent for each host architecture and gzips it into this directory, where hl embeds it. hl decompresses the build a host needs. The archives are not checked in.
+`go generate ./internal/agentbin` builds hl-agent for each host architecture, and hlet for arm64 and amd64, and gzips them into this directory, where hl embeds them. hl decompresses the build a host needs. The archives are not checked in.

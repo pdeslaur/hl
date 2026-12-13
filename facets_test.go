@@ -1,4 +1,4 @@
-package hl
+package hl_test
 
 import (
 	"slices"

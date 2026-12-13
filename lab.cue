@@ -29,6 +29,7 @@ import (
 	// Third-party service extensions may be embedded into every service by
 	// unifying #Extensions in a spec (e.g. hl.#Lab & {#Extensions: hangar.#Extensions}).
 	#Extensions: {}
+
 	// Extra facet field names added by #Extensions that emit schema.#Exports.
 	#ExtraFacetFields: *[] | [...string]
 
@@ -85,6 +86,11 @@ import (
 		// never stopping the dashboard itself.
 		if _hlet != _|_ {
 			hlet: {}
+			if _identity != _|_ {hlet: host: {
+				dashboard: (spire.#ServiceID & {trustDomain: _identity.trustDomain, service: _hlet.dashboard}).id
+				port: _hlet.port
+				uid:  _hlet.uid
+			}}
 			if list.Contains(_hlet.readOnly, S.host) {hlet: actions: []}
 			if Name == _hlet.dashboard {hlet: actions: [...!="stop"]}
 		}
@@ -199,6 +205,7 @@ import (
 				uid:  s.uid
 				if s.network != _|_ {network: s.network}
 				if s.https != _|_ {domains: s.https.domains}
+
 				// Its own containers, those its facets add, and the key broker's
 				// fetch, when a container lists a derived secret.
 				let fetch = [for _, ct in s.containers for line in ct.secrets
@@ -268,7 +275,15 @@ import (
 	// a condition: these feed the entries, and a condition caught in a cycle
 	// through them silently skips a host's modules, as it did the test lab's
 	// pi01 and pi02.
-	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules for k, u in *m.#exports.spiffe.workloads | {} {(k): u}}}}
+	_hostWorkloads: {for n, h in hosts {(n): {
+		for _, m in h.modules for k, u in *m.#exports.spiffe.workloads | {} {(k): u}
+
+		// hlet, on each host with services, once the lab has hlet.
+		if _hletHosts[n] != _|_ {hlet: "hlet.service"}
+	}}}
+
+	// The hosts with services, which run hlet once the lab has it.
+	_hletHosts: {if hlet != _|_ for _, s in services {(s.host): true}}
 
 	// Each service's units with SPIFFE IDs of their own, by name
 	// (schema.#Exports.spiffe.units).

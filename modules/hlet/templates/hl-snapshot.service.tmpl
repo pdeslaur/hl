@@ -3,6 +3,8 @@ Description=Snapshot of the host's services for hlet
 
 [Service]
 Type=oneshot
+# /run/hlet and the snapshot, root's and readable by the hlet group.
+Group={{.User}}
 ExecStart={{.Agent}} snapshot --state {{.State}} --out {{.Snapshot}}
 RuntimeDirectory=hlet
 RuntimeDirectoryMode=0750

@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/agentbin"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/workloadidentity"
 )
 
 //go:embed templates/*.tmpl
@@ -15,49 +18,101 @@ var files embed.FS
 
 var tmpl = modules.Templates(files)
 
-// Snapshot is where hl-snapshot.service writes the host's snapshot, which
-// hlet reads.
-const Snapshot = "/run/hlet/snapshot.json"
+const (
+	// Snapshot is where hl-snapshot.service writes the host's snapshot, which
+	// hlet reads.
+	Snapshot = "/run/hlet/snapshot.json"
+	// Bin is the hlet binary hl installs, from its own build.
+	Bin = "/usr/local/bin/hlet"
+	// SELinuxModule labels the agent's directory on a host enforcing SELinux,
+	// where systemd refuses to execute what's under /var/lib, var_lib_t;
+	// semodule names the module after the file.
+	SELinuxModule = "/usr/local/share/hlet/hl-agent.cil"
 
-// SELinuxModule labels the agent's directory on a host enforcing SELinux,
-// where systemd refuses to execute what's under /var/lib, var_lib_t;
-// semodule names the module after the file.
-const SELinuxModule = "/usr/local/share/hlet/hl-agent.cil"
+	user = "hlet"
+	unit = "hlet.service"
+	// restart is the timer's oneshot, restarting hlet with a fresh SVID.
+	restart = "hlet-restart"
+	// svidDir holds the SVID hlet's unit fetches, its RuntimeDirectory.
+	svidDir = "/run/hlet-svid"
+)
 
 // Host is hlet's end on a host with services, which each service's hlet asks
-// for: hl-snapshot.service, writing the snapshot from a timer every minute.
-type Host struct{}
-
-// Needs asks for hlet on the service's host.
-func (h *HLet) Needs() modules.Needs {
-	return modules.Needs{Modules: []modules.HostModule{{Name: "hlet", Module: &Host{}}}}
+// for: hlet itself, serving the dashboard as the hlet system user, and
+// hl-snapshot.service, writing the snapshot hlet serves from a timer every
+// minute.
+type Host struct {
+	// Dashboard is the SPIFFE ID of the dashboard, the only client hlet
+	// serves.
+	Dashboard string `json:"dashboard"`
+	Port      int    `json:"port"`
+	// UID is hlet's user and group's.
+	UID int `json:"uid"`
 }
 
-// Render adds hl-snapshot.service, running the agent through the link hl
-// keeps to it, and its timer, which starts it a minute after boot, or at
-// once on a host already up, then a minute after each run. On a host
-// enforcing SELinux, the agent's directory is labeled for systemd to run it.
+// Render adds the hlet user and its binary; hlet.service, fetching its SVID
+// before each start and restarted by a timer every 12 hours, well within
+// the SVID's lifetime; and hl-snapshot.service, running the agent through
+// the link hl keeps to it into /run/hlet, which the hlet group reads, and
+// its timer, which starts it a minute after boot, or at once on a host
+// already up, then a minute after each run. On a host enforcing SELinux, the
+// agent's directory is labeled for systemd to run it.
 func (h *Host) Render(host modules.Host, b *modules.Builder) error {
+	if host.Platform.Init != bundle.Systemd {
+		return fmt.Errorf("hlet doesn't support %s's init, %s", host.Name, host.Platform.Init)
+	}
+	if h.Dashboard == "" {
+		return fmt.Errorf("hlet needs the lab's identity, which names the dashboard")
+	}
 	if host.Platform.LSM == bundle.SELinux {
 		if err := selinux(host.Platform, b); err != nil {
 			return err
 		}
 	}
+	bin, err := agentbin.Hlet(host.Platform.Arch)
+	if err != nil {
+		return err
+	}
+	agent, err := workloadidentity.Host()
+	if err != nil {
+		return err
+	}
+
 	system := bundle.Manager{Init: bundle.Systemd}
+	b.User(bundle.User{Name: user, UID: h.UID, GID: h.UID, Home: "/var/lib/hlet", Shell: "/usr/sbin/nologin"})
+	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Parts: []bundle.Part{bundle.Bytes(bin)}})
+
 	data := map[string]string{
-		"Agent":    host.Platform.AgentLink(),
-		"State":    host.Platform.StateDir,
-		"Snapshot": Snapshot,
+		"Agent":     host.Platform.AgentLink(),
+		"State":     host.Platform.StateDir,
+		"Snapshot":  Snapshot,
+		"Bin":       Bin,
+		"User":      user,
+		"Unit":      unit,
+		"AgentUnit": agent.Unit(),
+		"FetchX509": agent.FetchX509(svidDir),
+		"SVIDDir":   svidDir,
+		"SVIDBase":  path.Base(svidDir),
+		"Port":      strconv.Itoa(h.Port),
+		"Dashboard": h.Dashboard,
+		"Link":      host.Link,
 	}
-	service := bundle.File{Path: "/etc/systemd/system/hl-snapshot.service", Owner: modules.RootOwner, Mode: 0o644, Reloads: &system}
-	if err := b.Template(service, tmpl, "hl-snapshot.service.tmpl", data); err != nil {
-		return err
-	}
-	timer := bundle.File{Path: "/etc/systemd/system/hl-snapshot.timer", Owner: modules.RootOwner, Mode: 0o644, Unit: "hl-snapshot.timer", Reloads: &system}
-	if err := b.Template(timer, tmpl, "hl-snapshot.timer.tmpl", nil); err != nil {
-		return err
+	for _, f := range []bundle.File{
+		{Path: "/etc/systemd/system/" + unit, Unit: unit},
+		{Path: "/etc/systemd/system/hl-snapshot.service"},
+		{Path: "/etc/systemd/system/hl-snapshot.timer", Unit: "hl-snapshot.timer"},
+		// A changed oneshot is only reloaded: running it would restart hlet.
+		{Path: "/etc/systemd/system/" + restart + ".service"},
+		{Path: "/etc/systemd/system/" + restart + ".timer", Unit: restart + ".timer"},
+	} {
+		f.Owner, f.Mode, f.Reloads = modules.RootOwner, 0o644, &system
+		if err := b.Template(f, tmpl, path.Base(f.Path)+".tmpl", data); err != nil {
+			return err
+		}
 	}
 	b.Unit(bundle.Unit{Manager: system, Name: "hl-snapshot.timer", OnChange: bundle.Restart, Enable: true})
+	b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Restart, Enable: true})
+	b.Unit(bundle.Unit{Manager: system, Name: restart + ".timer", OnChange: bundle.Start, Enable: true})
 	return nil
 }
 

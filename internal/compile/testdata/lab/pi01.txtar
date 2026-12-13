@@ -2,6 +2,7 @@ host: pi01  scope: host
 platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
 packages: systemd-journal-remote chrony podman isc-dhcp-client nfs-common restic curl tpm-udev jq
 require: podman>=5.7.0
+user: hlet uid=1991 gid=1991 home=/var/lib/hlet shell=/usr/sbin/nologin
 user: spire-agent uid=1990 gid=1990 home=/var/lib/spire-agent shell=/usr/sbin/nologin
 dir: 0755 root:root /etc/systemd/system/systemd-journal-upload.service.d
 dir: 0700 root:root /var/lib/lego/bin
@@ -14,6 +15,8 @@ unit: systemd lego-renew.timer onChange=restart enable=true
 unit: systemd ssh.service onChange=restart
 unit: systemd chrony.service onChange=restart enable=true
 unit: systemd hl-snapshot.timer onChange=restart enable=true
+unit: systemd hlet.service onChange=restart enable=true
+unit: systemd hlet-restart.timer onChange=start enable=true
 unit: systemd mnt-nas-backups.mount onChange=start enable=true
 unit: systemd mnt-nas-media.mount onChange=start enable=true
 unit: systemd nfs-heal.timer onChange=start enable=true
@@ -187,12 +190,66 @@ network:
       accept-ra: false
       link-local: []
 
+-- /usr/local/bin/hlet (0755 root:root unit=hlet.service) --
+hlet for linux/arm64
+
+-- /etc/systemd/system/hlet.service (0644 root:root unit=hlet.service reloads=systemd) --
+[Unit]
+Description=hlet, the dashboard's agent on this host
+Wants=network-online.target
+After=network-online.target spire-agent.service
+# The SPIRE agent may be unreachable for longer than any burst of restarts.
+StartLimitIntervalSec=0
+
+[Service]
+User=hlet
+Group=hlet
+# The SVID, fetched as this unit, readable by hlet alone.
+RuntimeDirectory=hlet-svid
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/local/bin/spire-agent api fetch x509 -socketPath /run/spire/agent/public/api.sock -write /run/hlet-svid
+ExecStart=/usr/local/bin/hlet
+Environment=HLET_LISTEN=:9450
+Environment=HLET_DASHBOARD=spiffe://example.com/svc/dashboard
+Environment=HLET_LINK=eth0
+Environment=HLET_SVID_DIR=/run/hlet-svid
+Environment=HLET_SNAPSHOT=/run/hlet/snapshot.json
+Restart=always
+RestartSec=30s
+# It reads world-readable files and serves them: it needs nothing more.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+
 -- /etc/systemd/system/hl-snapshot.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Snapshot of the host's services for hlet
 
 [Service]
 Type=oneshot
+# /run/hlet and the snapshot, root's and readable by the hlet group.
+Group=hlet
 ExecStart=/var/lib/hl/bin/hl-agent snapshot --state /var/lib/hl --out /run/hlet/snapshot.json
 RuntimeDirectory=hlet
 RuntimeDirectoryMode=0750
@@ -206,6 +263,26 @@ Description=Snapshot of the host's services for hlet, every minute
 OnBootSec=1min
 OnUnitActiveSec=1min
 AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+
+-- /etc/systemd/system/hlet-restart.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Restart hlet, fetching a fresh SVID
+
+[Service]
+Type=oneshot
+ExecStart=systemctl try-restart hlet.service
+
+-- /etc/systemd/system/hlet-restart.timer (0644 root:root unit=hlet-restart.timer reloads=systemd) --
+[Unit]
+Description=Restart hlet every 12 hours, fetching a fresh SVID
+
+[Timer]
+OnCalendar=00/12:00
+RandomizedDelaySec=30min
+Persistent=true
 
 [Install]
 WantedBy=timers.target
