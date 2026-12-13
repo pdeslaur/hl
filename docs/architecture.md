@@ -368,7 +368,7 @@ Some services need data from across the fleet (e.g., `dns01proxy` needs one acco
 
 Platforms are operating systems, not hardware: a Raspberry Pi running Ubuntu is `schema.#Ubuntu & {arch: "arm64"}`, and one running Raspberry Pi OS is `schema.#Debian & {arch: "arm64", netconfig: "networkmanager"}`.
 
-On `#MicroOS`, `transactional-update` installs packages into a new snapshot that activates on reboot. When packages are installed or `/run/reboot-needed` exists, `hl-agent` exits with status `75`; `hl host add` and `hl host apply` prompt to reboot, wait for a new boot ID over SSH, and continue applying.
+On `#MicroOS`, `transactional-update` installs packages into a new snapshot that activates on reboot. When packages are installed or `/run/reboot-needed` exists, `hl-agent` exits with status `75`; `hl host apply` prompts to reboot, waits for a new boot ID over SSH, and continues applying.
 
 On `#JetKVM`, because `hl-agent`'s state lives in `/userdata`, a firmware update that wipes `/etc/init.d` shows up as drift (`restore`) in `hl host plan`, and `hl host apply` writes everything back.
 
@@ -483,5 +483,5 @@ examples/             six progressive example labs
 
 - **Cross-instance references are strings.** A file names the unit it restarts, and one host module points at another's path by string; typos surface at `hl check` rather than CUE evaluation. The `service` module manages its internal links in Go.
 - **Host-layer unit order follows instance names.** Fine for independent init scripts; systemd units declare their own ordering.
-- **`hl apply <svc>` doesn't check whether the host layer was applied.** Services rely on host-layer prerequisites (DHCP scripts, VLANs, NAS mounts) being applied via `hl host add` / `hl host apply`.
+- **`hl apply <svc>` doesn't check whether the host layer was applied.** Services rely on host-layer prerequisites (DHCP scripts, VLANs, NAS mounts) being applied via `hl host apply`.
 - **CUE packages are embedded, not published.** Only `hl` resolves `github.com/pdeslaur/hl/...`, so standalone `cue export` / `cue vet` won't resolve them outside this repository.

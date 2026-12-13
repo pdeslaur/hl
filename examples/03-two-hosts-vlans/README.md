@@ -108,7 +108,7 @@ services: jellyfin: {
 ## Run
 
 ```bash
-hl host add srv01
+hl host apply srv01
 hl host apply pi           # chrony, sshd and the NAS mount
 hl move vaultwarden        # from the Pi to srv01, with its data
 hl apply whoami jellyfin

@@ -87,7 +87,7 @@ Host layers (OS packages, VLANs, NFS mounts, SPIRE agent) and services are appli
 
 ```bash
 hl check                 # validate the CUE spec and compile every bundle (offline)
-hl host add pi           # bootstrap the host's own layer for the first time
+hl host apply pi         # apply the host's own layer
 hl plan                  # dry-run diff for all services
 hl apply whoami          # deploy the service
 hl logs whoami -f        # follow its systemd & container logs
@@ -107,7 +107,7 @@ hl logs whoami -f        # follow its systemd & container logs
 | `hl backup` / `restore <svc>` | Take a stopped backup or restore volumes from a snapshot |
 | `hl move <svc>` | Migrate a service and its data to its new host in the spec |
 | `hl remove <svc>` | Clean up a service from hosts where it is no longer placed |
-| `hl host add` / `plan` / `apply` / `status` | Manage hosts' own OS layers |
+| `hl host plan` / `apply` / `status` | Manage hosts' own OS layers |
 | `hl host devid <host>` | Provision a TPM or x509pop identity for a host's SPIRE agent |
 | `hl host ssh-proxy <host>` | SSH `ProxyCommand` through configured bastions (e.g. OCI) |
 

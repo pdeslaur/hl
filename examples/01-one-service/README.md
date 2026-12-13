@@ -73,7 +73,7 @@ hl installs what the service needs on its host, like podman and the service's us
 
 ```bash
 hl check             # validate the spec
-hl host add pi       # prepare the host, once
+hl host apply pi     # prepare the host
 hl plan              # show what applying the service would change
 hl apply whoami      # deploy the service; the host's layer is left alone
 hl logs whoami -f

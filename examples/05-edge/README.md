@@ -63,6 +63,6 @@ services: [string]: backup: restic: offsite: {
 
 ```bash
 hl apply jellyfin          # generates its WireGuard key; hl writes wireguard/jellyfin.pub
-hl host add edge           # peers with it
+hl host apply edge         # peers with it
 hl apply vaultwarden pocketid homepage paperless   # certificates through cloudflare-sts
 ```
