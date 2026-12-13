@@ -79,7 +79,7 @@ services: "spire-server": hlet: actions: []
 
 ```bash
 hl apply dns01proxy               # before the JetKVM's lego needs it
-hl host add kvm
+hl host apply kvm
 hl host apply pi srv01 srv02    # journal upload, the image policy, hlet
 hl apply victorialogs dashboard
 ```

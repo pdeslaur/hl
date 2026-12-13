@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/chainguard-dev/clog"
@@ -154,36 +153,22 @@ host's networking.`,
 	}
 }
 
-func hostAddCmd(cfg *config) *cobra.Command {
-	return &cobra.Command{
-		Use:   "add <host>",
-		Short: "First apply of the layer of a host hl has never managed",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
-			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
-			if err != nil {
-				return err
-			}
-			return applyHosts(ctx, cfg, s, args, true)
-		},
-	}
-}
-
 func hostApplyCmd(cfg *config) *cobra.Command {
 	return &cobra.Command{
-		Use:   "apply <host...>",
+		Use:   "apply [host...]",
 		Short: "Apply hosts' own layers",
-		Long: `Apply hosts' own layers, one host at a time in the order given,
-stopping at the first that fails. Their services are applied with hl apply.`,
-		Args: cobra.MinimumNArgs(1),
+		Long: `Apply hosts' own layers concurrently, every host by default.
+Their services are applied with hl apply.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
 			}
-			return applyHosts(ctx, cfg, s, args, false)
+			if len(args) == 0 {
+				args = s.HostNames()
+			}
+			return applyHosts(ctx, cfg, s, args)
 		},
 	}
 }
@@ -232,10 +217,10 @@ func hostTargets(s *spec.Spec, names []string) (map[string][]*bundle.Bundle, err
 	return targets, nil
 }
 
-// applyHosts applies the hosts' layers one at a time in the order given,
-// stopping at the first that fails. Their secrets are resolved first, with
-// one call.
-func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, add bool) error {
+// applyHosts applies the hosts' layers concurrently. Their secrets are resolved
+// first, with one call. Hosts that need a reboot to finish installing packages
+// are prompted and re-applied sequentially once the parallel pass finishes.
+func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string) error {
 	targets, err := hostTargets(s, names)
 	if err != nil {
 		return err
@@ -245,61 +230,61 @@ func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, 
 	if err != nil {
 		return err
 	}
-	for i, a := range names {
-		if err := applyHost(ctx, cfg, d, s, a, byHost[a], add); err != nil {
-			if rest := names[i+1:]; len(rest) > 0 {
-				return fmt.Errorf("%w; not applied: %s", err, strings.Join(rest, " "))
-			}
-			return err
+	var (
+		mu          sync.Mutex
+		needsReboot []string
+	)
+	parallelErr := eachHost(ctx, names, func(name string, out io.Writer) error {
+		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
+			return applyHostLayer(ctx, cfg, s, sess, byHost[name], out)
+		})
+		if errors.Is(err, deploy.ErrReboot) {
+			mu.Lock()
+			needsReboot = append(needsReboot, name)
+			mu.Unlock()
+			return nil
+		}
+		return err
+	})
+	slices.Sort(needsReboot)
+	var rebootErrs []error
+	for _, name := range needsReboot {
+		if err := rebootAndReapplyHost(ctx, cfg, d, s, name, byHost[name]); err != nil {
+			rebootErrs = append(rebootErrs, err)
 		}
 	}
-	return nil
+	return errors.Join(parallelErr, errors.Join(rebootErrs...))
 }
 
-// applyHost applies a host's layer. When the host needs a reboot to finish
-// installing packages, it offers to reboot it, then applies again.
-func applyHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name string, ms []*deploy.Materialized, add bool) error {
+// rebootAndReapplyHost offers to reboot a host that returned deploy.ErrReboot,
+// waits for it to come back, and re-applies its layer until it converges.
+func rebootAndReapplyHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name string, ms []*deploy.Materialized) error {
 	h := s.Hosts[name]
 	for {
-		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
-			return applyHostLayer(ctx, cfg, s, sess, ms, name, add)
-		})
-		if !errors.Is(err, deploy.ErrReboot) {
-			return err
-		}
 		if !confirm(fmt.Sprintf("%s needs a reboot to finish installing packages. Reboot it now?", name)) {
-			again := "hl host apply"
-			if add {
-				again = "hl host add"
-			}
-			return fmt.Errorf("%w: reboot %s, then %s %s", err, name, again, name)
+			return fmt.Errorf("%w: reboot %s, then hl host apply %s", deploy.ErrReboot, name, name)
 		}
 		if err := rebootHost(ctx, cfg, h, name); err != nil {
 			return err
 		}
+		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
+			return applyHostLayer(ctx, cfg, s, sess, ms, os.Stdout)
+		})
+		if !errors.Is(err, deploy.ErrReboot) {
+			return err
+		}
 	}
 }
 
-// applyHostLayer applies the host's layer, once add or apply agrees with
-// whether it was applied before.
-func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, name string, add bool) error {
+// applyHostLayer observes and applies the host's layer.
+func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 	obs, err := sess.Observe(ctx, ms)
 	if err != nil {
 		return err
 	}
-	var applied bool
-	if obs.Manifest != nil {
-		_, applied = obs.Manifest.Scopes[wire.ScopeHost]
-	}
-	switch {
-	case add && applied:
-		return fmt.Errorf("%s's layer was already applied: use hl host apply", name)
-	case !add && !applied:
-		return fmt.Errorf("%s's layer has never been applied: use hl host add", name)
-	}
 	reps, err := sess.Apply(ctx, ms, obs)
-	printReports(os.Stdout, ms, reps)
-	return errors.Join(err, savePublicKeys(cfg.Spec, s, os.Stdout, ms, reps))
+	printReports(out, ms, reps)
+	return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
 }
 
 // resolve compiles the services named by args, grouped by host.

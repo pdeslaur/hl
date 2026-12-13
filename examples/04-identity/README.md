@@ -141,7 +141,7 @@ services: paperless: containers: {
 ## Run
 
 ```bash
-hl host add srv02
+hl host apply srv02
 hl host devid pi && hl host devid srv02      # a DevID in each TPM
 hl host devid srv01                          # a key and certificate on disk
 hl host apply pi srv01 srv02                 # their SPIRE agents

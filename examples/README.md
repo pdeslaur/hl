@@ -27,7 +27,7 @@ hl changes two things on a host: the host's own layer (its OS configuration) and
 
 ```bash
 hl check                  # validate the spec; no network
-hl host add <host>        # apply a host's layer for the first time
+hl host apply [host...]   # apply hosts' layers (every host by default)
 hl host plan [host...]    # what applying hosts' layers would change
 hl host apply <host...>   # apply hosts' layers
 hl plan [service...]      # what applying services would change

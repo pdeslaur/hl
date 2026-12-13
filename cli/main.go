@@ -66,7 +66,7 @@ func Main() {
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "log debug messages")
 
 	host := &cobra.Command{Use: "host", Short: "Manage hosts: their own layer, and what runs on them"}
-	host.AddCommand(hostPlanCmd(&cfg), hostAddCmd(&cfg), hostApplyCmd(&cfg), hostStatusCmd(&cfg), hostDevIDCmd(&cfg), sshProxyCmd(&cfg))
+	host.AddCommand(hostPlanCmd(&cfg), hostApplyCmd(&cfg), hostStatusCmd(&cfg), hostDevIDCmd(&cfg), sshProxyCmd(&cfg))
 	root.AddCommand(checkCmd(&cfg), planCmd(&cfg), applyCmd(&cfg), statusCmd(&cfg),
 		logsCmd(&cfg), execCmd(&cfg), restartCmd(&cfg), stopCmd(&cfg), backupCmd(&cfg), restoreCmd(&cfg), moveCmd(&cfg), removeCmd(&cfg),
 		host)
