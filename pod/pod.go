@@ -264,14 +264,15 @@ func (c *Container) service() []Line {
 	return append(s, c.Service...)
 }
 
-// QuoteEnv quotes an environment entry whose value contains a space, as in
-// Environment="A=b c"; unquoted, the space would separate two entries.
+// QuoteEnv quotes an environment entry for an Environment= line when it holds
+// whitespace, quotes or backslashes, escaping the backslashes and double
+// quotes: unquoted, a space separates two entries and systemd strips quotes,
+// so A={"b":1} would reach the container as A={b:1}.
 func QuoteEnv(v string) string {
-	if strings.Contains(v, " ") &&
-		!(strings.HasPrefix(v, `"`) && strings.HasSuffix(v, `"`)) {
-		return `"` + v + `"`
+	if !strings.ContainsAny(v, " \t\"'\\") {
+		return v
 	}
-	return v
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
 }
 
 // lines builds Lines, skipping empty values.
