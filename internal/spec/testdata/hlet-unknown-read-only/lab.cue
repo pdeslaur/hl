@@ -25,3 +25,8 @@ services: gatus: {
 }
 
 hlet: {dashboard: "gatus", readOnly: ["pi09"]}
+services: gatus: https: {
+	port: 8080
+	domains: ["gatus.example.com"]
+	caddy: acme: dns: cloudflare: token: op: "op://Lab/Secrets/CLOUDFLARE_DNS_TOKEN"
+}

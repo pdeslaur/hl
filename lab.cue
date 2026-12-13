@@ -252,7 +252,29 @@ import (
 				if (s.backup & {}) != _|_ {backup: offsite: s.backup.restic.offsite != _|_}
 			}}}
 		}
-		services: (hlet.dashboard): files: "spec.json": json.Indent(json.Marshal(spec), "", "  ") + "\n"
+		services: (hlet.dashboard): {
+			files: "spec.json": json.Indent(json.Marshal(spec), "", "  ") + "\n"
+			// Its SVID, from the Workload API, is what hlet accepts.
+			workloadidentity: {}
+			containers: app: {
+				image:       hlet.image
+				workloadAPI: true
+				volumes: "/etc/dashboard/spec.json": "~/.config/spec.json:ro"
+				// Caddy, signing users in, proxies to it on https.port.
+				if services[hlet.dashboard].https != _|_ {
+					env: DASHBOARD_LISTEN: "127.0.0.1:\(services[hlet.dashboard].https.port)"
+				}
+			}
+		}
+	}
+
+	// The dashboard is served behind Caddy, which signs users in. A hidden
+	// field, not the service: a condition on what it sets is caught in a
+	// cycle and skipped.
+	_hletDashboard: {
+		if hlet != _|_ if services[hlet.dashboard].https == _|_ {
+			https: error("the dashboard, \(hlet.dashboard), needs https: Caddy signs users in in front of it")
+		}
 	}
 
 	// A host's shims are on the lab's untagged macvlan networks.
