@@ -1,0 +1,59 @@
+name: Build
+
+on:
+    push:
+        branches:
+            - main
+    schedule:
+        # Daily rebuild to pick up base image fixes.
+        - cron: "0 7 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Chainguard Checks lints and tests pull requests; this publishes the
+# dashboard's image from what reaches main, as ghcr.io/<owner>/hlet-dashboard,
+# signed keylessly with cosign.
+jobs:
+    dashboard:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write # for keyless signing with cosign
+            packages: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
+
+            - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+            # -buildvcs=false keeps digests stable across commits, so an
+            # unchanged image isn't signed again.
+            - name: Build, push and sign
+              env:
+                  KO_DOCKER_REPO: ghcr.io/${{ github.repository_owner }}/hlet-dashboard
+                  GOFLAGS: -buildvcs=false
+                  IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/build.yaml@${{ github.ref }}
+                  SOURCE: https://github.com/${{ github.repository }}
+              run: |
+                  image=$(ko build --bare \
+                      --tags latest \
+                      --image-label "org.opencontainers.image.source=${SOURCE}" \
+                      ./cmd/dashboard)
+                  if cosign verify "${image}" \
+                          --certificate-identity "${IDENTITY}" \
+                          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                          >/dev/null 2>&1; then
+                      echo "Already signed: ${image}"
+                      exit 0
+                  fi
+                  cosign sign --yes --recursive "${image}"
