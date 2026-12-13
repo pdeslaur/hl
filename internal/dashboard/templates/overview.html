@@ -1,33 +1,96 @@
-{{template "head" "Services"}}
-<div id="overview" up-poll up-interval="10000">
-{{range .Hosts}}
-<section class="host">
-  <h2>{{.Name}}{{if .ReadOnly}} <span class="tag">read-only</span>{{end}}</h2>
-  {{if .Err}}<p class="error">hlet unreachable: {{.Err}}</p>{{end}}
-  {{with .Latest}}
-  <p class="host-stats">
-    load {{index .Load 0}} · memory {{bytes .MemAvailable}} free of {{bytes .MemTotal}}
-    {{if .Temperature}} · {{celsius .Temperature}}{{end}}
-    · disk {{bytes .DiskFree}} free
-    {{if .RebootNeeded}} · <span class="warn">reboot needed</span>{{end}}
-  </p>
-  {{end}}
-  <div class="cards">
-  {{range .Services}}
-    <a class="card card-{{.State}}" href="/services/{{.Name}}" up-follow>
-      <h3>{{.Name}}</h3>
-      {{template "state" .State}}
-      {{if .CPUSeries}}
-      <div class="metrics">
-        <span>CPU {{percent .CPU}}</span>{{sparkline .CPUSeries}}
-        <span>memory {{bytes .Memory}}</span>{{sparkline .MemorySeries}}
+{{template "head" .}}
+<header class="pane-header">
+  <div class="pane-title-row">
+    <div class="pane-title-group">
+      <img class="mobile-brand-icon" src="/static/icon.png" alt="" width="24" height="24">
+      <div>
+        <h1>Fleet</h1>
+        <p class="pane-sub">
+          {{len .Hosts}} hosts · {{.RunningCount}}/{{.ServiceCount}} services running
+          {{if not .LatestTaken.IsZero}} · updated {{ago .LatestTaken}}{{end}}
+        </p>
       </div>
-      {{end}}
-      {{range .Problems}}<p class="problem">{{.}}</p>{{end}}
-    </a>
-  {{end}}
+    </div>
   </div>
-</section>
-{{end}}
+</header>
+
+<div class="pane-body">
+  <section class="section">
+    <div class="host-list">
+      {{range .Hosts}}
+      <article class="host-block">
+        <div class="host-block-head">
+          <div class="host-block-title">
+            <a class="host-link" href="/hosts/{{.Name}}" up-follow>{{.Name}}</a>
+            {{if .ReadOnly}}<span class="tag">read-only</span>{{end}}
+            {{if and .Latest .Latest.RebootNeeded}}<span class="tag tag-warn">reboot needed</span>{{end}}
+            {{if .Err}}<span class="state state-unknown">unreachable</span>{{end}}
+          </div>
+          <div class="host-block-stats mono">
+            {{if .Err}}
+              <span class="warn-text">hlet unreachable: {{.Err}}</span>
+            {{else}}{{with .Latest}}
+              <span>load {{load (index .Load 0)}}</span>
+              <span>mem {{bytes .MemAvailable}} free / {{bytes .MemTotal}}</span>
+              {{if .Temperature}}<span>{{celsius .Temperature}}</span>{{end}}
+              {{if .DiskTotal}}<span>disk {{bytes .DiskFree}} free</span>{{end}}
+            {{end}}{{end}}
+          </div>
+        </div>
+
+        <div class="svc-table-wrap">
+          <table class="data-table svc-table">
+            <thead>
+              <tr>
+                <th>Service</th>
+                <th>State</th>
+                <th class="col-metric">CPU</th>
+                <th class="col-metric">Memory</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Services}}
+              <tr class="svc-row{{if ne .State "running"}} is-issue{{end}}" up-expand>
+                <td>
+                  <a class="row-primary" href="/services/{{.Name}}" up-follow>
+                    <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
+                    <span class="row-name">{{.Name}}</span>
+                  </a>
+                  {{if .Problems}}
+                    <div class="row-sub warn-text">{{index .Problems 0}}</div>
+                  {{else if .OOMKills}}
+                    <div class="row-sub warn-text">{{.OOMKills}} OOM kill{{if gt .OOMKills 1}}s{{end}}</div>
+                  {{else if .Domains}}
+                    <div class="row-sub mono">{{index .Domains 0}}</div>
+                  {{end}}
+                </td>
+                <td>{{template "state" .State}}</td>
+                <td class="col-metric">
+                  {{if .CPUSeries}}
+                    <div class="inline-metric">
+                      <span class="mono metric-num">{{percent .CPU}}</span>
+                      {{sparkline .CPUSeries}}
+                    </div>
+                  {{else}}<span class="muted">—</span>{{end}}
+                </td>
+                <td class="col-metric">
+                  {{if .MemorySeries}}
+                    <div class="inline-metric">
+                      <span class="mono metric-num">{{bytes .Memory}}</span>
+                      {{sparkline .MemorySeries}}
+                    </div>
+                  {{else}}<span class="muted">—</span>{{end}}
+                </td>
+                <td class="col-actions">{{template "action-buttons" .}}</td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </article>
+      {{end}}
+    </div>
+  </section>
 </div>
 {{template "foot"}}
