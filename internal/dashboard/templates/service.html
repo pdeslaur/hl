@@ -37,14 +37,14 @@
           <span class="section-label">CPU · 1h</span>
           <span class="mono spark-val">{{if .CPUSeries}}{{percent .CPU}}{{else}}—{{end}}</span>
         </div>
-        {{if .CPUSeries}}{{sparkline .CPUSeries}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
+        {{if .CPUPoints}}{{cpuChart .CPUPoints}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
       </div>
       <div class="spark-panel">
         <div class="spark-head">
           <span class="section-label">Memory · 1h</span>
           <span class="mono spark-val">{{bytes .Memory}}{{if .MemoryPeak}} <span class="muted">/ peak {{bytes .MemoryPeak}}</span>{{end}}</span>
         </div>
-        {{if .MemorySeries}}{{sparkline .MemorySeries}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
+        {{if .MemoryPoints}}{{memChart .MemoryPoints .MemoryMax}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
       </div>
     </div>
     <div class="psi-strip mono">
@@ -100,7 +100,7 @@
               {{if .CPUSeries}}
                 <div class="inline-metric">
                   <span class="mono metric-num">{{percent .CPU}}</span>
-                  {{sparkline .CPUSeries}}
+                  {{cpuSparkline .CPUSeries}}
                 </div>
               {{else}}<span class="muted">—</span>{{end}}
             </td>
@@ -108,7 +108,7 @@
               {{if .MemorySeries}}
                 <div class="inline-metric">
                   <span class="mono metric-num">{{bytes .Memory}}</span>
-                  {{sparkline .MemorySeries}}
+                  {{memSparkline .MemorySeries}}
                 </div>
               {{else}}<span class="muted">—</span>{{end}}
             </td>

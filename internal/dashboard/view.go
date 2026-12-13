@@ -87,6 +87,12 @@ func (h HostView) DiskPercent() float64 {
 	return float64(h.DiskUsed()) / float64(h.Latest.DiskTotal) * 100
 }
 
+// Point is a single timestamped metric sample for time-series charts.
+type Point struct {
+	Time  time.Time
+	Value float64
+}
+
 // ServiceView is a service's summary row and its detail page.
 type ServiceView struct {
 	Name     string
@@ -112,6 +118,8 @@ type ServiceView struct {
 	HasStats       bool
 	CPUSeries      []float64
 	MemorySeries   []float64
+	CPUPoints      []Point
+	MemoryPoints   []Point
 	Containers     []ContainerView
 	Units          []wire.UnitSnapshot
 	Calls          []string
@@ -241,8 +249,10 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 	if rep.Stats != nil {
 		if st, ok := rep.Stats.Services[name]; ok {
 			cStats = st.Containers
-			v.CPUSeries = cpuSeries(st.Total)
-			v.MemorySeries = memorySeries(st.Total)
+			v.CPUPoints = cpuPoints(st.Total)
+			v.MemoryPoints = memoryPoints(st.Total)
+			v.CPUSeries = pointValues(v.CPUPoints)
+			v.MemorySeries = pointValues(v.MemoryPoints)
 			if n := len(st.Total); n > 0 {
 				last := st.Total[n-1]
 				v.HasStats = true
@@ -345,26 +355,47 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 	return v
 }
 
-// cpuSeries returns the share of one core used between each two samples,
-// in percent.
-func cpuSeries(samples []hlet.CgroupSample) []float64 {
-	var out []float64
+// cpuPoints returns timestamped CPU shares of one core used between each two
+// samples, in percent.
+func cpuPoints(samples []hlet.CgroupSample) []Point {
+	var out []Point
 	for i := 1; i < len(samples); i++ {
 		dt := samples[i].Time.Sub(samples[i-1].Time).Microseconds()
 		if dt <= 0 || samples[i].CPUUsec < samples[i-1].CPUUsec {
 			continue
 		}
-		out = append(out, float64(samples[i].CPUUsec-samples[i-1].CPUUsec)/float64(dt)*100)
+		out = append(out, Point{
+			Time:  samples[i].Time,
+			Value: float64(samples[i].CPUUsec-samples[i-1].CPUUsec) / float64(dt) * 100,
+		})
 	}
 	return out
 }
 
-func memorySeries(samples []hlet.CgroupSample) []float64 {
-	out := make([]float64, 0, len(samples))
+func memoryPoints(samples []hlet.CgroupSample) []Point {
+	out := make([]Point, 0, len(samples))
 	for _, s := range samples {
-		out = append(out, float64(s.Memory))
+		out = append(out, Point{Time: s.Time, Value: float64(s.Memory)})
 	}
 	return out
+}
+
+func pointValues(pts []Point) []float64 {
+	out := make([]float64, 0, len(pts))
+	for _, p := range pts {
+		out = append(out, p.Value)
+	}
+	return out
+}
+
+// cpuSeries returns the share of one core used between each two samples,
+// in percent.
+func cpuSeries(samples []hlet.CgroupSample) []float64 {
+	return pointValues(cpuPoints(samples))
+}
+
+func memorySeries(samples []hlet.CgroupSample) []float64 {
+	return pointValues(memoryPoints(samples))
 }
 
 // bytes formats n bytes as a size people read.
