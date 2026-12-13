@@ -292,9 +292,12 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 		t.Error("GET / still renders dropped Attention block")
 	}
 
-	// Static icon is served.
+	// Static assets are served.
 	if code, _ := get("/static/icon.png"); code != http.StatusOK {
 		t.Errorf("GET /static/icon.png = %d, want 200", code)
+	}
+	if code, body := get("/static/app.js"); code != http.StatusOK || !strings.Contains(body, "initScrollPreservation") {
+		t.Errorf("GET /static/app.js = %d, len=%d", code, len(body))
 	}
 
 	// Host overview page renders host bars and its services.
