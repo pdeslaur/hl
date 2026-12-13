@@ -468,6 +468,14 @@ a:hover { text-decoration: underline; }
   vertical-align: middle;
 }
 
+.svc-table { table-layout: fixed; }
+.svc-table th:nth-child(2) { width: 8.5rem; }
+.svc-table th:nth-child(3) { width: 10.5rem; }
+.svc-table th:nth-child(4) { width: 12.5rem; }
+.svc-table th:nth-child(5) { width: 11.5rem; }
+.svc-table td:nth-child(3) .metric-num { min-width: 3.4rem; }
+.svc-table td:nth-child(4) .metric-num { min-width: 5.5rem; }
+
 .svc-table tbody td { height: 3.75rem; }
 .detail-table tbody td { height: 2.85rem; }
 
@@ -494,7 +502,15 @@ a:hover { text-decoration: underline; }
   font-weight: 550;
 }
 .row-primary:hover { color: var(--accent); text-decoration: none; }
-.row-sub { font-size: 0.74rem; color: var(--muted); padding-left: 0.95rem; margin-top: 0.1rem; }
+.row-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  padding-left: 0.95rem;
+  margin-top: 0.1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .col-actions { text-align: right; }
 .data-table th.col-actions { text-align: right; }
@@ -684,6 +700,10 @@ a:hover { text-decoration: underline; }
   .pane-header { padding: 0.7rem 1.25rem; }
   .pane-body { padding: 1.25rem 1.25rem 2.5rem; }
   .spark { width: 3.25rem; }
+  .svc-table th:nth-child(2) { width: 7.5rem; }
+  .svc-table th:nth-child(3) { width: 8.5rem; }
+  .svc-table th:nth-child(4) { width: 10.5rem; }
+  .svc-table th:nth-child(5) { width: 10.5rem; }
 }
 
 /* ==================== iPhone (< 720px) ==================== */
@@ -702,6 +722,7 @@ a:hover { text-decoration: underline; }
   .telemetry-grid { grid-template-columns: 1fr; }
   .svc-table .col-metric,
   .svc-table .col-actions { display: none; }
+  .svc-table th:nth-child(2) { width: 7.5rem; }
 
   /* Flatten detail tables into key-value cards on mobile */
   .detail-table thead { display: none; }
