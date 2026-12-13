@@ -36,6 +36,7 @@ func fakeHost(t *testing.T) string {
 		d := "/sys/fs/cgroup" + dir
 		write(d+"/cpu.stat", fmt.Sprintf("usage_usec %d\nuser_usec 1\nnr_throttled 2\n", usage))
 		write(d+"/memory.current", "1048576\n")
+		write(d+"/memory.stat", "anon 524288\nfile 524288\ninactive_file 262144\n")
 		write(d+"/memory.max", "max\n")
 		write(d+"/memory.events", "low 0\noom 1\noom_kill 1\n")
 		write(d+"/memory.pressure", "some avg10=0.18 avg60=0.03 avg300=0.00 total=13435006\nfull avg10=0.10 avg60=0.03 avg300=0.00 total=11336347\n")
@@ -122,7 +123,7 @@ func TestSample(t *testing.T) {
 		t.Fatalf("svc's samples = %d, want 2", len(svc.Total))
 	}
 	wantTotal := CgroupSample{
-		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 1048576, OOMKills: 1,
+		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 786432, OOMKills: 1,
 		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006}, Pids: 7,
 	}
 	if svc.Total[1] != wantTotal {
@@ -232,5 +233,34 @@ func TestSampleWithoutSensor(t *testing.T) {
 	}
 	if got := s.Stats().Host[0].Temperature; got != 0 {
 		t.Errorf("temperature = %d, want none", got)
+	}
+}
+
+func TestWorkingSetMemoryEdgeCases(t *testing.T) {
+	root := fakeHost(t)
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}}})
+	dir := filepath.Join(root, "/sys/fs/cgroup/user.slice/user-2000.slice/user@2000.service")
+
+	// Missing memory.stat falls back to raw memory.current.
+	if err := os.Remove(filepath.Join(dir, "memory.stat")); err != nil {
+		t.Fatal(err)
+	}
+	s := sampler(root)
+	if err := s.Sample(time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Stats().Services["svc"].Total[0].Memory; got != 1048576 {
+		t.Errorf("without memory.stat: memory = %d, want 1048576", got)
+	}
+
+	// inactive_file exceeding memory.current clamps to 0 instead of underflowing.
+	if err := os.WriteFile(filepath.Join(dir, "memory.stat"), []byte("inactive_file 2000000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sample(time.Unix(1005, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Stats().Services["svc"].Total[1].Memory; got != 0 {
+		t.Errorf("inactive_file > memory.current: memory = %d, want 0", got)
 	}
 }

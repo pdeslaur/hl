@@ -44,7 +44,8 @@ type CgroupSample struct {
 	// CPUUsec is cpu.stat's usage_usec; Throttled its nr_throttled.
 	CPUUsec   uint64 `json:"cpuUsec"`
 	Throttled uint64 `json:"throttled"`
-	// Memory is memory.current, MemoryPeak memory.peak, and MemoryMax
+	// Memory is working-set memory (memory.current minus reclaimable
+	// inactive_file from memory.stat), MemoryPeak memory.peak, and MemoryMax
 	// memory.max, 0 without a limit.
 	Memory     uint64 `json:"memory"`
 	MemoryPeak uint64 `json:"memoryPeak,omitempty"`
@@ -218,11 +219,17 @@ func (s *Sampler) sampleCgroup(now time.Time, dir string) CgroupSample {
 		return s.path(filepath.Join("/sys/fs/cgroup", dir, name))
 	}
 	cpu := keyed(file("cpu.stat"))
+	mem := number(file("memory.current"))
+	if inactive := keyed(file("memory.stat"))["inactive_file"]; mem > inactive {
+		mem -= inactive
+	} else {
+		mem = 0
+	}
 	return CgroupSample{
 		Time:           now,
 		CPUUsec:        cpu["usage_usec"],
 		Throttled:      cpu["nr_throttled"],
-		Memory:         number(file("memory.current")),
+		Memory:         mem,
 		MemoryPeak:     number(file("memory.peak")),
 		MemoryMax:      number(file("memory.max")),
 		OOMKills:       keyed(file("memory.events"))["oom_kill"],
