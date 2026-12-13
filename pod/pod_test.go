@@ -147,3 +147,20 @@ func TestQuadletRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestQuoteEnv(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"A=b", "A=b"},
+		{"A=b c", `"A=b c"`},
+		{"A=b\tc", "\"A=b\tc\""},
+		{`A={"b":1}`, `"A={\"b\":1}"`},
+		{"A=Phil's", `"A=Phil's"`},
+		{`A=C:\dir`, `"A=C:\\dir"`},
+	} {
+		if got := QuoteEnv(tc.in); got != tc.want {
+			t.Errorf("QuoteEnv(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
