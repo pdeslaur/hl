@@ -1,52 +1,158 @@
-{{template "head" .Service.Name}}
+{{template "head" .}}
 {{with .Service}}
-<div id="service" up-poll up-interval="10000">
-<h2>{{.Name}} {{template "state" .State}}</h2>
-{{if $.HostErr}}<p class="error">hlet on {{.Host}} unreachable: {{$.HostErr}}</p>{{end}}
-<dl class="facts">
-  <dt>host</dt><dd>{{.Host}}</dd>
-  {{if .Since.IsZero | not}}<dt>up since</dt><dd>{{ago .Since}}</dd>{{end}}
-  {{if .Domains}}<dt>domains</dt><dd>{{range .Domains}}<a href="https://{{.}}">{{.}}</a> {{end}}</dd>{{end}}
-  <dt>backup</dt><dd>{{.Backup}}</dd>
-  {{if .OOMKills}}<dt>OOM kills</dt><dd class="warn">{{.OOMKills}}</dd>{{end}}
-  {{if .Calls}}<dt>calls</dt><dd>{{range .Calls}}<a href="/services/{{.}}" up-follow>{{.}}</a> {{end}}</dd>{{end}}
-  {{if .Callers}}<dt>called by</dt><dd>{{range .Callers}}{{.}} {{end}}</dd>{{end}}
-</dl>
-{{range .Problems}}<p class="problem">{{.}}</p>{{end}}
-{{if .CPUSeries}}
-<div class="metrics wide">
-  <span>CPU {{percent .CPU}}</span>{{sparkline .CPUSeries}}
-  <span>memory {{bytes .Memory}}</span>{{sparkline .MemorySeries}}
+<header class="pane-header">
+  <a class="mobile-back" href="/hosts/{{.Host}}" up-follow>← {{.Host}}</a>
+  <div class="pane-title-row">
+    <div>
+      <div class="title-cluster">
+        <h1>{{.Name}}</h1>
+        {{template "state" .State}}
+        {{if .OOMKills}}<span class="tag tag-warn">{{.OOMKills}} OOM</span>{{end}}
+      </div>
+      <p class="pane-sub">
+        <a class="subtle-link mono" href="/hosts/{{.Host}}" up-follow>{{.Host}}</a>
+        {{if .ReadOnly}} · <span class="tag">read-only</span>{{end}}
+        {{if .Domains}}{{range .Domains}} · <a class="domain-link mono" href="https://{{.}}" target="_blank" rel="noopener">{{.}} ↗</a>{{end}}{{end}}
+      </p>
+    </div>
+    <div class="pane-actions">
+      {{template "action-buttons" .}}
+    </div>
+  </div>
+</header>
+
+<div class="pane-body has-mobile-bar">
+  {{if $.HostErr}}
+    <div class="callout callout-bad">hlet on {{.Host}} unreachable: {{$.HostErr}}</div>
+  {{end}}
+  {{range .Problems}}
+    <div class="callout callout-warn">{{.}}</div>
+  {{end}}
+
+  {{if .HasStats}}
+  <section class="section">
+    <div class="telemetry-grid">
+      <div class="spark-panel">
+        <div class="spark-head">
+          <span class="section-label">CPU · 1h</span>
+          <span class="mono spark-val">{{if .CPUSeries}}{{percent .CPU}}{{else}}—{{end}}</span>
+        </div>
+        {{if .CPUSeries}}{{sparkline .CPUSeries}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
+      </div>
+      <div class="spark-panel">
+        <div class="spark-head">
+          <span class="section-label">Memory · 1h</span>
+          <span class="mono spark-val">{{bytes .Memory}}{{if .MemoryPeak}} <span class="muted">/ peak {{bytes .MemoryPeak}}</span>{{end}}</span>
+        </div>
+        {{if .MemorySeries}}{{sparkline .MemorySeries}}{{else}}<div class="spark-empty">Collecting samples…</div>{{end}}
+      </div>
+    </div>
+    <div class="psi-strip mono">
+      <span>PSI cpu {{psi .CPUPressure}}</span>
+      <span>mem {{psi .MemoryPressure}}</span>
+      <span>io {{psi .IOPressure}}</span>
+      {{if .Pids}}<span>pids {{.Pids}}</span>{{end}}
+      {{if .MemoryMax}}<span>limit {{bytes .MemoryMax}}</span>{{end}}
+    </div>
+  </section>
+  {{end}}
+
+  <section class="section">
+    <dl class="facts-grid">
+      <div><dt>Host</dt><dd><a href="/hosts/{{.Host}}" up-follow>{{.Host}}</a></dd></div>
+      {{if not .Since.IsZero}}<div><dt>Up since</dt><dd class="mono">{{ago .Since}}</dd></div>{{end}}
+      <div><dt>Backup</dt><dd>{{.Backup}}</dd></div>
+      {{if .Network}}<div><dt>Network</dt><dd class="mono">{{.Network}}</dd></div>{{end}}
+      {{if .OOMKills}}<div><dt>OOM kills</dt><dd class="warn-text mono">{{.OOMKills}}</dd></div>{{end}}
+      {{if .Calls}}<div><dt>mTLS calls</dt><dd class="chip-list">{{range .Calls}}<a class="chip" href="/services/{{.}}" up-follow>{{.}}</a>{{end}}</dd></div>{{end}}
+      {{if .Callers}}<div><dt>mTLS callers</dt><dd class="chip-list">{{range .Callers}}<span class="chip chip-muted">{{.}}</span>{{end}}</dd></div>{{end}}
+    </dl>
+  </section>
+
+  <section class="section">
+    <h2 class="section-label">Containers ({{len .Containers}})</h2>
+    <div class="table-wrap">
+      <table class="data-table detail-table">
+        <thead>
+          <tr><th>Name</th><th>Image</th><th>Version</th><th>Digest</th><th>State</th><th>Health</th><th>CPU</th><th>Memory</th><th>Restarts</th></tr>
+        </thead>
+        <tbody>
+          {{range .Containers}}
+          <tr{{if not (or (and .Expected .Found) (and .Expected .Oneshot))}} class="is-warn"{{end}}>
+            <td data-label="Name">
+              <div class="cell-inline">
+                <span class="mono">{{.Name}}</span>
+                {{if .Sidecar}}<span class="tag">sidecar</span>{{end}}
+                {{if .Oneshot}}<span class="tag">oneshot</span>{{end}}
+              </div>
+            </td>
+            <td data-label="Image" class="mono muted">{{.Image}}</td>
+            <td data-label="Version" class="mono">{{if .Version}}{{.Version}}{{else}}—{{end}}</td>
+            <td data-label="Digest" class="mono muted">{{if .Digest}}<code>{{shortDigest .Digest}}</code>{{else}}—{{end}}</td>
+            <td data-label="State">
+              <div class="cell-inline">
+                <span>{{if .Found}}{{.State}}{{else if .Oneshot}}ran{{with .State}} ({{.}}){{end}}{{else}}missing{{end}}</span>
+                {{if .OOMKilled}}<span class="tag tag-warn">OOM</span>{{end}}
+              </div>
+            </td>
+            <td data-label="Health">{{if .Health}}{{.Health}}{{else}}—{{end}}</td>
+            <td data-label="CPU">
+              {{if .CPUSeries}}
+                <div class="inline-metric">
+                  <span class="mono metric-num">{{percent .CPU}}</span>
+                  {{sparkline .CPUSeries}}
+                </div>
+              {{else}}<span class="muted">—</span>{{end}}
+            </td>
+            <td data-label="Memory">
+              {{if .MemorySeries}}
+                <div class="inline-metric">
+                  <span class="mono metric-num">{{bytes .Memory}}</span>
+                  {{sparkline .MemorySeries}}
+                </div>
+              {{else}}<span class="muted">—</span>{{end}}
+            </td>
+            <td data-label="Restarts" class="mono">{{.Restarts}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-label">Systemd Units ({{len .Units}})</h2>
+    <div class="table-wrap">
+      <table class="data-table detail-table">
+        <thead>
+          <tr><th>Unit</th><th>State</th><th>Since</th><th>Restarts</th><th>Last result</th></tr>
+        </thead>
+        <tbody>
+          {{range .Units}}
+          <tr{{if eq .Active "failed"}} class="is-warn"{{end}}>
+            <td data-label="Unit">
+              <div class="cell-inline">
+                <span class="mono">{{.Name}}</span>
+                {{if .Undeclared}}<span class="tag tag-warn">undeclared</span>{{end}}
+              </div>
+            </td>
+            <td data-label="State">{{.Active}}{{if .Sub}} <span class="muted">({{.Sub}})</span>{{end}}</td>
+            <td data-label="Since" class="mono muted">{{if not .Since.IsZero}}{{ago .Since}}{{else}}—{{end}}</td>
+            <td data-label="Restarts" class="mono">{{.Restarts}}</td>
+            <td data-label="Last result" class="mono">{{if .Result}}{{.Result}}{{else}}—{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
-{{end}}
-<h3>Containers</h3>
-<table>
-<thead><tr><th>name</th><th>image</th><th>version</th><th>digest</th><th>state</th><th>health</th><th>restarts</th></tr></thead>
-<tbody>
-{{range .Containers}}
-<tr{{if not (or (and .Expected .Found) (and .Expected .Oneshot))}} class="warn"{{end}}>
-  <td>{{.Name}}{{if .Sidecar}} <span class="tag">sidecar</span>{{end}}</td>
-  <td>{{.Image}}</td>
-  <td>{{.Version}}</td>
-  <td><code>{{shortDigest .Digest}}</code></td>
-  <td>{{if .Found}}{{.State}}{{else if .Oneshot}}ran{{with .State}} ({{.}}){{end}}{{else}}missing{{end}}{{if .OOMKilled}} <span class="warn">OOM</span>{{end}}</td>
-  <td>{{.Health}}</td>
-  <td>{{.Restarts}}</td>
-</tr>
-{{end}}
-</tbody>
-</table>
-<h3>Units</h3>
-<table>
-<thead><tr><th>unit</th><th>state</th><th>since</th><th>restarts</th><th>last result</th></tr></thead>
-<tbody>
-{{range .Units}}
-<tr{{if eq .Active "failed"}} class="warn"{{end}}>
-  <td>{{.Name}}</td><td>{{.Active}} ({{.Sub}})</td><td>{{ago .Since}}</td><td>{{.Restarts}}</td><td>{{.Result}}</td>
-</tr>
-{{end}}
-</tbody>
-</table>
+
+<div class="mobile-action-bar">
+  {{if .Domains}}
+    <a class="btn btn-quiet" href="https://{{index .Domains 0}}" target="_blank" rel="noopener">Open ↗</a>
+  {{end}}
+  {{template "action-buttons" .}}
 </div>
 {{end}}
 {{template "foot"}}

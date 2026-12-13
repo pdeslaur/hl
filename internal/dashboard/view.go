@@ -11,7 +11,7 @@ import (
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
-// State is a service's state, as its card shows it.
+// State is a service's state, as its row and page show it.
 type State string
 
 const (
@@ -27,21 +27,72 @@ const (
 	Unknown State = "unknown"
 )
 
-// HostView is a host's section: its own state and its services' cards.
+// PageData is the shared shell data for every page: the live fleet tree for
+// the sidebar and active navigation marker.
+type PageData struct {
+	Title        string
+	ActiveNav    string
+	Hosts        []HostView
+	RunningCount int
+	ServiceCount int
+	LatestTaken  time.Time
+	// Page-specific payload: one of Host or Service is set on detail views.
+	Host    *HostView
+	Service *ServiceView
+	HostErr string
+}
+
+// HostView is a host's section: its own state and its services.
 type HostView struct {
 	Name     string
+	Address  string
 	ReadOnly bool
 	Err      string
 	// Latest is the host's last sample; nil without one.
 	Latest   *hlet.HostSample
 	Taken    time.Time
 	Services []ServiceView
+	OKCount  int
 }
 
-// ServiceView is a service's card, and its page.
+// MemUsed returns used memory in bytes, or 0 if unknown.
+func (h HostView) MemUsed() uint64 {
+	if h.Latest == nil || h.Latest.MemTotal < h.Latest.MemAvailable {
+		return 0
+	}
+	return h.Latest.MemTotal - h.Latest.MemAvailable
+}
+
+// MemPercent returns memory usage as 0..100.
+func (h HostView) MemPercent() float64 {
+	if h.Latest == nil || h.Latest.MemTotal == 0 {
+		return 0
+	}
+	return float64(h.MemUsed()) / float64(h.Latest.MemTotal) * 100
+}
+
+// DiskUsed returns used disk space in bytes, or 0 if unknown.
+func (h HostView) DiskUsed() uint64 {
+	if h.Latest == nil || h.Latest.DiskTotal < h.Latest.DiskFree {
+		return 0
+	}
+	return h.Latest.DiskTotal - h.Latest.DiskFree
+}
+
+// DiskPercent returns disk usage as 0..100.
+func (h HostView) DiskPercent() float64 {
+	if h.Latest == nil || h.Latest.DiskTotal == 0 {
+		return 0
+	}
+	return float64(h.DiskUsed()) / float64(h.Latest.DiskTotal) * 100
+}
+
+// ServiceView is a service's summary row and its detail page.
 type ServiceView struct {
 	Name     string
 	Host     string
+	ReadOnly bool
+	Network  string
 	State    State
 	Problems []string
 	Domains  []string
@@ -49,30 +100,51 @@ type ServiceView struct {
 	// CPU is the share of one core it used between its last two samples, in
 	// percent; Memory its memory now. CPUSeries and MemorySeries are its last
 	// hour of them, oldest first.
-	CPU          float64
-	Memory       uint64
-	OOMKills     uint64
-	CPUSeries    []float64
-	MemorySeries []float64
-	Containers   []ContainerView
-	Units        []wire.UnitSnapshot
-	Calls        []string
-	Callers      []string
-	Actions      []string
-	Backup       string
+	CPU            float64
+	Memory         uint64
+	MemoryPeak     uint64
+	MemoryMax      uint64
+	OOMKills       uint64
+	CPUPressure    float64
+	MemoryPressure float64
+	IOPressure     float64
+	Pids           uint64
+	HasStats       bool
+	CPUSeries      []float64
+	MemorySeries   []float64
+	Containers     []ContainerView
+	Units          []wire.UnitSnapshot
+	Calls          []string
+	Callers        []string
+	Actions        []string
+	Backup         string
+}
+
+// CanRestart reports whether the spec allows restarting this service.
+func (v ServiceView) CanRestart() bool {
+	return !v.ReadOnly && slices.Contains(v.Actions, "restart")
+}
+
+// CanStop reports whether the spec allows stopping this service.
+func (v ServiceView) CanStop() bool {
+	return !v.ReadOnly && slices.Contains(v.Actions, "stop")
 }
 
 // ContainerView is a row of a service's containers.
 type ContainerView struct {
-	Name      string
-	Image     string
-	Version   string
-	Digest    string
-	State     string
-	Health    string
-	Restarts  int
-	OOMKilled bool
-	Sidecar   bool
+	Name         string
+	Image        string
+	Version      string
+	Digest       string
+	State        string
+	Health       string
+	Restarts     int
+	OOMKilled    bool
+	Sidecar      bool
+	CPU          float64
+	Memory       uint64
+	CPUSeries    []float64
+	MemorySeries []float64
 	// Oneshot runs once: quadlet removes it once it exits, so it's found
 	// only while it runs, and its unit says how it ended.
 	Oneshot bool
@@ -81,12 +153,35 @@ type ContainerView struct {
 	Found    bool
 }
 
+// pageData builds the shared fleet shell (sidebar hosts and counts).
+func pageData(spec *Spec, reps map[string]Report, title, activeNav string) PageData {
+	hvs := hosts(spec, reps)
+	pd := PageData{
+		Title:     title,
+		ActiveNav: activeNav,
+		Hosts:     hvs,
+	}
+	for _, h := range hvs {
+		if h.Taken.After(pd.LatestTaken) {
+			pd.LatestTaken = h.Taken
+		}
+		for _, svc := range h.Services {
+			pd.ServiceCount++
+			if svc.State == Running {
+				pd.RunningCount++
+			}
+		}
+	}
+	return pd
+}
+
 // hosts builds every host's section from the spec and the hosts' reports.
 func hosts(spec *Spec, reps map[string]Report) []HostView {
 	var out []HostView
 	for _, name := range spec.HletHosts() {
 		rep := reps[name]
-		hv := HostView{Name: name, ReadOnly: spec.Hosts[name].ReadOnly}
+		sh := spec.Hosts[name]
+		hv := HostView{Name: name, Address: sh.Address, ReadOnly: sh.ReadOnly}
 		if rep.Err != nil {
 			hv.Err = rep.Err.Error()
 		}
@@ -97,17 +192,28 @@ func hosts(spec *Spec, reps map[string]Report) []HostView {
 			hv.Latest = &rep.Stats.Host[len(rep.Stats.Host)-1]
 		}
 		for _, svc := range spec.ServicesOn(name) {
-			hv.Services = append(hv.Services, service(spec, svc, rep))
+			sv := service(spec, svc, rep)
+			if sv.State == Running {
+				hv.OKCount++
+			}
+			hv.Services = append(hv.Services, sv)
 		}
 		out = append(out, hv)
 	}
 	return out
 }
 
-// service builds a service's card from the spec and its host's report.
+// service builds a service's view from the spec and its host's report.
 func service(spec *Spec, name string, rep Report) ServiceView {
 	ss := spec.Services[name]
-	v := ServiceView{Name: name, Host: ss.Host, Domains: ss.Domains, Actions: ss.Actions}
+	v := ServiceView{
+		Name:     name,
+		Host:     ss.Host,
+		ReadOnly: spec.Hosts[ss.Host].ReadOnly,
+		Network:  ss.Network,
+		Domains:  ss.Domains,
+		Actions:  ss.Actions,
+	}
 	if ss.MTLS != nil {
 		v.Calls, v.Callers = ss.MTLS.Calls, ss.MTLS.Callers
 	}
@@ -130,6 +236,30 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 	}
 	v.Units = snap.Units
 	v.Problems = append(v.Problems, snap.Errors...)
+
+	var cStats map[string][]hlet.CgroupSample
+	if rep.Stats != nil {
+		if st, ok := rep.Stats.Services[name]; ok {
+			cStats = st.Containers
+			v.CPUSeries = cpuSeries(st.Total)
+			v.MemorySeries = memorySeries(st.Total)
+			if n := len(st.Total); n > 0 {
+				last := st.Total[n-1]
+				v.HasStats = true
+				v.Memory = last.Memory
+				v.MemoryPeak = last.MemoryPeak
+				v.MemoryMax = last.MemoryMax
+				v.OOMKills = last.OOMKills
+				v.CPUPressure = last.CPUPressure.Avg10
+				v.MemoryPressure = last.MemoryPressure.Avg10
+				v.IOPressure = last.IOPressure.Avg10
+				v.Pids = last.Pids
+			}
+			if n := len(v.CPUSeries); n > 0 {
+				v.CPU = v.CPUSeries[n-1]
+			}
+		}
+	}
 
 	found := map[string]wire.ContainerSnapshot{}
 	for _, c := range snap.Containers {
@@ -168,6 +298,14 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 				cv.Health = fc.Health.Status
 			}
 		}
+		if samples := cStats[n]; len(samples) > 0 {
+			cv.CPUSeries = cpuSeries(samples)
+			cv.MemorySeries = memorySeries(samples)
+			cv.Memory = samples[len(samples)-1].Memory
+			if len(cv.CPUSeries) > 0 {
+				cv.CPU = cv.CPUSeries[len(cv.CPUSeries)-1]
+			}
+		}
 		switch {
 		case !expected:
 			v.Problems = append(v.Problems, fmt.Sprintf("%s runs but isn't in the spec", n))
@@ -204,22 +342,6 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 	default:
 		v.State = Running
 	}
-
-	if rep.Stats != nil {
-		if st, ok := rep.Stats.Services[name]; ok {
-			v.CPUSeries = cpuSeries(st.Total)
-			for _, s := range st.Total {
-				v.MemorySeries = append(v.MemorySeries, float64(s.Memory))
-			}
-			if n := len(st.Total); n > 0 {
-				v.Memory = st.Total[n-1].Memory
-				v.OOMKills = st.Total[n-1].OOMKills
-			}
-			if n := len(v.CPUSeries); n > 0 {
-				v.CPU = v.CPUSeries[n-1]
-			}
-		}
-	}
 	return v
 }
 
@@ -233,6 +355,14 @@ func cpuSeries(samples []hlet.CgroupSample) []float64 {
 			continue
 		}
 		out = append(out, float64(samples[i].CPUUsec-samples[i-1].CPUUsec)/float64(dt)*100)
+	}
+	return out
+}
+
+func memorySeries(samples []hlet.CgroupSample) []float64 {
+	out := make([]float64, 0, len(samples))
+	for _, s := range samples {
+		out = append(out, float64(s.Memory))
 	}
 	return out
 }
@@ -266,6 +396,25 @@ func ago(now, t time.Time) string {
 		return fmt.Sprintf("%dh ago", int(d.Hours()))
 	default:
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}
+
+// formatUptime formats uptime seconds coarsely (e.g. "21d 4h", "3h 12m").
+func formatUptime(secs float64) string {
+	if secs <= 0 {
+		return "—"
+	}
+	d := time.Duration(secs) * time.Second
+	days := int(d.Hours()) / 24
+	hours := int(d.Hours()) % 24
+	mins := int(d.Minutes()) % 60
+	switch {
+	case days > 0:
+		return fmt.Sprintf("%dd %dh", days, hours)
+	case hours > 0:
+		return fmt.Sprintf("%dh %dm", hours, mins)
+	default:
+		return fmt.Sprintf("%dm", max(1, mins))
 	}
 }
 

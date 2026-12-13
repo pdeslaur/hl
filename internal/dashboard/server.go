@@ -2,10 +2,13 @@ package dashboard
 
 import (
 	"embed"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -17,9 +20,10 @@ var templateFiles embed.FS
 //go:embed static
 var staticFiles embed.FS
 
-// Server serves the dashboard: the overview of every host and service at /,
-// a service's page at /services/<name>, both fetched live from the hosts'
-// hlets, and its static files. Nothing it serves acts on a host.
+// Server serves the dashboard: the fleet & attention overview at /, a host's
+// overview at /hosts/<name>, a service's inspector at /services/<name>, all
+// fetched live from the hosts' hlets, and its static files. Nothing it serves
+// acts on a host.
 type Server struct {
 	Spec     *Spec
 	Reporter Reporter
@@ -36,8 +40,14 @@ func (s *Server) Handler() (http.Handler, error) {
 		"sparkline":   sparkline,
 		"shortDigest": shortDigest,
 		"ago":         func(t time.Time) string { return ago(s.Now(), t) },
+		"uptime":      formatUptime,
 		"percent":     formatPercent,
+		"load":        func(v float64) string { return fmt.Sprintf("%.2f", v) },
+		"psi":         func(v float64) string { return fmt.Sprintf("%.1f%%", v) },
+		"barWidth":    func(p float64) string { return fmt.Sprintf("%.0f%%", max(0, min(100, p))) },
 		"celsius":     func(milli int64) string { return strconv.FormatInt(milli/1000, 10) + "°C" },
+		"stateClass":  func(st State) string { return strings.ReplaceAll(string(st), " ", "-") },
+		"join":        strings.Join,
 	}
 	t, err := template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.html")
 	if err != nil {
@@ -51,13 +61,32 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", s.overview)
+	mux.HandleFunc("GET /hosts/{name}", s.host)
 	mux.HandleFunc("GET /services/{name}", s.service)
 	return mux, nil
 }
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	reps := reports(r.Context(), s.Reporter, s.Spec.HletHosts())
-	s.render(w, r, "overview.html", map[string]any{"Hosts": hosts(s.Spec, reps)})
+	data := pageData(s.Spec, reps, "Fleet", "fleet")
+	s.render(w, r, "overview.html", data)
+}
+
+func (s *Server) host(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !slices.Contains(s.Spec.HletHosts(), name) {
+		http.NotFound(w, r)
+		return
+	}
+	reps := reports(r.Context(), s.Reporter, s.Spec.HletHosts())
+	data := pageData(s.Spec, reps, name, "host:"+name)
+	for i := range data.Hosts {
+		if data.Hosts[i].Name == name {
+			data.Host = &data.Hosts[i]
+			break
+		}
+	}
+	s.render(w, r, "host.html", data)
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request) {
@@ -67,13 +96,23 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	rep := s.Reporter.Report(r.Context(), ss.Host)
-	v := service(s.Spec, name, rep)
-	var hostErr string
-	if rep.Err != nil {
-		hostErr = rep.Err.Error()
+	reps := reports(r.Context(), s.Reporter, s.Spec.HletHosts())
+	data := pageData(s.Spec, reps, name, "service:"+name)
+	if rep := reps[ss.Host]; rep.Err != nil {
+		data.HostErr = rep.Err.Error()
 	}
-	s.render(w, r, "service.html", map[string]any{"Service": v, "HostErr": hostErr})
+	for i := range data.Hosts {
+		if data.Hosts[i].Name != ss.Host {
+			continue
+		}
+		for j := range data.Hosts[i].Services {
+			if data.Hosts[i].Services[j].Name == name {
+				data.Service = &data.Hosts[i].Services[j]
+				break
+			}
+		}
+	}
+	s.render(w, r, "service.html", data)
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data any) {

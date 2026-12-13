@@ -3,20 +3,85 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.}} · hlet</title>
+<title>{{.Title}} · hl</title>
+<link rel="icon" href="/static/icon.png" type="image/png">
 <link rel="stylesheet" href="/static/unpoly/unpoly.min.css">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/unpoly/unpoly.min.js"></script>
 </head>
 <body>
-<header><a href="/" up-follow>hlet</a></header>
-<main up-main>
+<div id="shell" class="shell{{if ne .ActiveNav "fleet"}} shell-detail{{end}}" up-main up-poll up-interval="10000">
+  <aside class="rail" aria-label="Fleet navigation">
+    <div class="rail-head">
+      <a class="brand{{if eq .ActiveNav "fleet"}} is-active{{end}}" href="/" up-follow>
+        <img class="brand-icon" src="/static/icon.png" alt="" width="24" height="24">
+        <span>hl</span>
+      </a>
+      {{if not .LatestTaken.IsZero}}<span class="rail-sync" title="Last snapshot">{{ago .LatestTaken}}</span>{{end}}
+    </div>
+
+    <nav class="rail-tree">
+      {{range .Hosts}}
+      <div class="rail-host-group">
+        <a class="rail-host{{if eq $.ActiveNav (printf "host:%s" .Name)}} is-active{{end}}" href="/hosts/{{.Name}}" up-follow>
+          <span class="rail-host-name">{{.Name}}</span>
+          <span class="rail-host-meta">
+            {{- if .Err -}}
+              <span class="micro-tag micro-tag-bad">down</span>
+            {{- else -}}
+              {{- if .ReadOnly}}<span class="micro-tag">RO</span>{{end -}}
+              {{- if and .Latest .Latest.RebootNeeded}}<span class="micro-tag micro-tag-warn">reboot</span>{{end -}}
+              {{- if and .Latest .Latest.Temperature}}{{celsius .Latest.Temperature}}{{end -}}
+            {{- end -}}
+          </span>
+        </a>
+        <ul class="rail-services">
+          {{range .Services}}
+          <li>
+            <a class="rail-svc{{if eq $.ActiveNav (printf "service:%s" .Name)}} is-active{{end}}" href="/services/{{.Name}}" up-follow>
+              <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
+              <span class="rail-svc-name">{{.Name}}</span>
+              {{- if .Problems -}}
+                <span class="rail-svc-badge rail-svc-badge-warn">{{len .Problems}}</span>
+              {{- else if .OOMKills -}}
+                <span class="rail-svc-badge rail-svc-badge-warn">{{.OOMKills}} OOM</span>
+              {{- end -}}
+            </a>
+          </li>
+          {{end}}
+        </ul>
+      </div>
+      {{end}}
+    </nav>
+  </aside>
+
+  <main class="workspace">
 {{end}}
 
 {{define "foot"}}
-</main>
+  </main>
+</div>
 </body>
 </html>
 {{end}}
 
-{{define "state"}}<span class="state state-{{.}}">{{.}}</span>{{end}}
+{{define "state"}}<span class="state state-{{stateClass .}}">{{.}}</span>{{end}}
+
+{{define "action-buttons"}}
+{{- if .ReadOnly -}}
+  <span class="cap-note" title="Host {{.Host}} is read-only in spec">Read-only host</span>
+{{- else if and (not .CanRestart) (not .CanStop) -}}
+  <span class="cap-note" title="No dashboard actions enabled in spec">Actions disabled by spec</span>
+{{- else -}}
+  <div class="btn-group">
+    {{- if .CanRestart -}}
+      <button type="button" class="btn" disabled title="Allowed by spec — hlet write actions coming soon">{{if eq .State "stopped"}}Start{{else}}Restart{{end}}</button>
+    {{- end -}}
+    {{- if .CanStop -}}
+      <button type="button" class="btn btn-quiet" disabled title="Allowed by spec — hlet write actions coming soon">Stop</button>
+    {{- else -}}
+      <button type="button" class="btn btn-quiet" disabled title="Stop is disabled by spec">Stop</button>
+    {{- end -}}
+  </div>
+{{- end -}}
+{{end}}

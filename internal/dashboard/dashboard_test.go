@@ -165,7 +165,33 @@ func (f *fakeReporter) Report(_ context.Context, host string) Report {
 	}
 	return Report{
 		Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}},
-		Stats:    &hlet.Stats{Host: []hlet.HostSample{{Time: t0, Load: [3]float64{0.5, 0.4, 0.3}, MemTotal: 8 << 30, MemAvailable: 6 << 30, Temperature: 48312, RebootNeeded: true}}},
+		Stats: &hlet.Stats{
+			Host: []hlet.HostSample{{Time: t0, Uptime: 1850400, Load: [3]float64{0.5, 0.4, 0.3}, MemTotal: 8 << 30, MemAvailable: 6 << 30, DiskTotal: 112 << 30, DiskFree: 48 << 30, Temperature: 48312, RebootNeeded: true}},
+			Services: map[string]hlet.ServiceStats{
+				"web": {
+					Total: []hlet.CgroupSample{
+						{Time: t0.Add(-15 * time.Second), CPUUsec: 1_000_000, Memory: 220 << 20, Pids: 24},
+						{Time: t0.Add(-10 * time.Second), CPUUsec: 1_400_000, Memory: 240 << 20, Pids: 24},
+						{Time: t0.Add(-5 * time.Second), CPUUsec: 2_100_000, Memory: 256 << 20, Pids: 25},
+						{Time: t0, CPUUsec: 2_600_000, Memory: 248 << 20, MemoryPeak: 280 << 20, Pids: 24},
+					},
+					Containers: map[string][]hlet.CgroupSample{
+						"web-app": {
+							{Time: t0.Add(-15 * time.Second), CPUUsec: 800_000, Memory: 180 << 20},
+							{Time: t0.Add(-10 * time.Second), CPUUsec: 1_100_000, Memory: 196 << 20},
+							{Time: t0.Add(-5 * time.Second), CPUUsec: 1_700_000, Memory: 210 << 20},
+							{Time: t0, CPUUsec: 2_100_000, Memory: 204 << 20},
+						},
+						"web-proxy": {
+							{Time: t0.Add(-15 * time.Second), CPUUsec: 200_000, Memory: 40 << 20},
+							{Time: t0.Add(-10 * time.Second), CPUUsec: 300_000, Memory: 44 << 20},
+							{Time: t0.Add(-5 * time.Second), CPUUsec: 400_000, Memory: 46 << 20},
+							{Time: t0, CPUUsec: 500_000, Memory: 44 << 20},
+						},
+					},
+				},
+			},
+		},
 	}
 }
 
@@ -230,5 +256,83 @@ func TestPages(t *testing.T) {
 	}
 	if code, body := get("/static/unpoly/unpoly.min.js"); code != http.StatusOK || len(body) < 1000 {
 		t.Errorf("GET unpoly.min.js = %d, %d bytes", code, len(body))
+	}
+}
+
+func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
+	s := &Server{Spec: testSpec(), Reporter: &fakeReporter{}, Now: func() time.Time { return t0 }}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (int, string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Code, rec.Body.String()
+	}
+
+	// Overview includes sidebar with hl logo, host links, and no Attention callout.
+	code, body := get("/")
+	if code != http.StatusOK {
+		t.Fatalf("GET / = %d", code)
+	}
+	for _, want := range []string{
+		`<title>Fleet · hl</title>`, `/static/icon.png`,
+		`href="/hosts/pi01"`, `href="/hosts/pi02"`,
+		`reboot needed`, `Read-only host`,
+		`hlet unreachable: dial tcp: connection refused`,
+		`<svg class="spark"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET / lacks %q", want)
+		}
+	}
+	if strings.Contains(body, `rail-attention`) {
+		t.Error("GET / still renders dropped Attention block")
+	}
+
+	// Static icon is served.
+	if code, _ := get("/static/icon.png"); code != http.StatusOK {
+		t.Errorf("GET /static/icon.png = %d, want 200", code)
+	}
+
+	// Host overview page renders host bars and its services.
+	code, body = get("/hosts/pi01")
+	if code != http.StatusOK {
+		t.Fatalf("GET /hosts/pi01 = %d", code)
+	}
+	for _, want := range []string{`Services on pi01`, `48°C`, `reboot`, `href="/services/web"`, `href="/services/db"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /hosts/pi01 lacks %q", want)
+		}
+	}
+
+	// Host with no services (console) or unknown host returns 404.
+	if code, _ := get("/hosts/console"); code != http.StatusNotFound {
+		t.Errorf("GET /hosts/console = %d, want 404", code)
+	}
+	if code, _ := get("/hosts/nope"); code != http.StatusNotFound {
+		t.Errorf("GET /hosts/nope = %d, want 404", code)
+	}
+
+	// Service page renders spec-derived disabled controls and per-container sparklines.
+	code, body = get("/services/web")
+	if code != http.StatusOK {
+		t.Fatalf("GET /services/web = %d", code)
+	}
+	if !strings.Contains(body, `Restart</button>`) || !strings.Contains(body, `Stop is disabled by spec`) {
+		t.Errorf("GET /services/web missing expected spec-derived action buttons")
+	}
+	if !strings.Contains(body, `204.0 MiB`) || !strings.Contains(body, `44.0 MiB`) {
+		t.Errorf("GET /services/web missing per-container memory stats")
+	}
+
+	code, body = get("/services/cache")
+	if code != http.StatusOK {
+		t.Fatalf("GET /services/cache = %d", code)
+	}
+	if !strings.Contains(body, `Read-only host`) {
+		t.Errorf("GET /services/cache missing read-only host guardrail")
 	}
 }
