@@ -1,0 +1,4 @@
+; The agent's directory, which hl-snapshot.service runs it from: bin_t, which
+; systemd may execute, and files created in it, each version hl installs,
+; take its label.
+(filecon "{{.Dir}}(/.*)?" any (system_u object_r bin_t ((s0) (s0))))

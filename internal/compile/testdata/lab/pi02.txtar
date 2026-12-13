@@ -7,6 +7,7 @@ dir: 0755 root:root /usr/local/share/journal-upload
 dir: 0755 root:root /etc/systemd/system/systemd-journal-upload.service.d
 dir: 0700 root:root /var/lib/lego/bin
 dir: 0755 root:root /usr/local/share/selinux
+dir: 0755 root:root /usr/local/share/hlet
 dir: 0755 root:root /usr/local/libexec/nfs
 dir: 0755 root:root /etc/spire-agent
 dir: 0755 root:root /usr/local/libexec/spire
@@ -200,6 +201,12 @@ method=disabled
 method=disabled
 
 -- /usr/local/sbin/hl-credentials (0755 root:root static=modules/credentials/hl-credentials) --
+
+-- /usr/local/share/hlet/hl-agent.cil (0644 root:root trigger=sh -c semodule -i /usr/local/share/hlet/hl-agent.cil && restorecon -R /var/lib/hl/bin) --
+; The agent's directory, which hl-snapshot.service runs it from: bin_t, which
+; systemd may execute, and files created in it, each version hl installs,
+; take its label.
+(filecon "/var/lib/hl/bin(/.*)?" any (system_u object_r bin_t ((s0) (s0))))
 
 -- /etc/systemd/system/hl-snapshot.service (0644 root:root reloads=systemd) --
 [Unit]
