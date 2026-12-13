@@ -18,6 +18,8 @@ import "github.com/pdeslaur/hl/schema"
 	id?:   _|_
 	// cloudflared's image.
 	image: *"docker.io/cloudflare/cloudflared:latest" | schema.#Image
+
+	#exports: schema.#Exports & {containers: cloudflared: {"image": image, autoUpdate: "registry"}}
 } | {
 	id:     =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 	token?: _|_
@@ -25,4 +27,6 @@ import "github.com/pdeslaur/hl/schema"
 	port?: int & >0 & <65536
 	// cloudflared's image, fetching its credentials from cloudflare-sts.
 	image: *"ghcr.io/pdeslaur/cloudflared-svid:latest" | schema.#Image
+
+	#exports: schema.#Exports & {containers: cloudflared: {"image": image, autoUpdate: "registry"}}
 }

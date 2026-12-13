@@ -49,6 +49,13 @@ services: site: {
 				requests: [{method: "POST", path: "/api/events/*"}]
 				query: source: "relay"
 			}
+			// notes posts on the same listener, limited alike: the sidecar is
+			// mtls-9447.
+			notes: {
+				port: 9447
+				requests: [{method: "POST", path: "/api/events/*"}]
+				query: source: "relay"
+			}
 		}
 	}
 	// journal-upload checks the name it dials against the certificate.

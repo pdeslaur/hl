@@ -21,6 +21,7 @@ unit: systemd(notes) notes-pod.service onChange=restart main=true
 unit: systemd(notes) podman-auto-update.timer onChange=restart enable=true
 unit: systemd(notes) notes-app.service onChange=restart partOf=notes-pod.service
 unit: systemd(notes) notes-proxy.service onChange=restart partOf=notes-pod.service
+unit: systemd(notes) notes-mtls-site.service onChange=restart partOf=notes-pod.service
 
 -- /home/notes/.config/systemd/user/netns-notes.service (0644 notes:notes reloads=systemd(notes)) --
 [Unit]
@@ -224,6 +225,7 @@ After=notes-network-ready.service
 Network=ns:/run/hl/notes/net
 PodName=notes
 PodmanArgs=--exit-policy=continue
+AddHost=site:127.0.0.1
 
 [Install]
 WantedBy=default.target
@@ -262,6 +264,7 @@ AutoUpdate=registry
 ContainerName=notes-proxy
 DropCapability=ALL
 Environment=XDG_DATA_HOME=/data
+Environment=SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock
 Exec=--config /etc/caddy/Caddyfile.proxy
 Group=10001
 Pod=notes.pod
@@ -270,6 +273,28 @@ Secret=notes-caddy-cloudflare,type=env,target=CLOUDFLARE_API_TOKEN
 User=10001
 Volume=/home/notes/.config/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z
 Volume=notes-caddy.volume:/data:z
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
+-- /home/notes/.config/containers/systemd/notes-mtls-site.container (0644 notes:notes unit=notes-mtls-site.service reloads=systemd(notes)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=notes-mtls-site
+DropCapability=ALL
+Exec=client --listen 127.0.0.1:9000 --target site.example.com:9447 --verify-uri spiffe://example.com/svc/site --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=notes.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
 
 [Service]
 Restart=always

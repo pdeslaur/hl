@@ -13,4 +13,6 @@ import "github.com/pdeslaur/hl/schema"
 	authKey: schema.#Secret
 	// The sidecar's image.
 	image: *"docker.io/tailscale/tailscale:stable" | schema.#Image
+
+	#exports: schema.#Exports & {containers: tailscale: {"image": image, autoUpdate: "registry"}}
 }

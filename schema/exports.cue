@@ -30,4 +30,12 @@ package schema
 	// sets its address, its peers and, once the host reports it, its
 	// publicKey, so it has those options.
 	wireguard?: forwards?: tcp?: [=~"^[0-9]+$"]: string
+	// The containers a service facet adds to the service's pod, each
+	// <service>-<name>, which the lab's dashboard lists beside the service's
+	// own (hlet.#Spec). A test keeps them in step with the pod the facet
+	// renders.
+	containers?: [=~"^[a-z0-9-]+$"]: {
+		image:      string
+		autoUpdate: "registry" | "local" | "off"
+	}
 }

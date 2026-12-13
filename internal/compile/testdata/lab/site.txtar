@@ -36,9 +36,9 @@ unit: systemd(site) site-cloudflared.service onChange=restart partOf=site-pod.se
 unit: systemd(site) site-proxy.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-mtls.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-mtls-media.service onChange=restart partOf=site-pod.service
+unit: systemd(site) site-mtls-9447.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-mtls-pi01.service onChange=restart partOf=site-pod.service
 unit: systemd(site) site-mtls-pi02.service onChange=restart partOf=site-pod.service
-unit: systemd(site) site-mtls-relay-journal.service onChange=restart partOf=site-pod.service
 unit: systemd site-backup.timer onChange=start enable=true
 unit: systemd site-offsite.timer onChange=start enable=true
 
@@ -281,8 +281,21 @@ http://:2020 {
     }
 }
 
-# pi01: these requests only, query replaced, headers dropped.
+# notes, relay-journal: these requests only, query replaced.
 http://:2021 {
+    bind 127.0.0.1
+    @allowed expression `(method('POST') && path('/api/events/*'))`
+    handle @allowed {
+        rewrite * {path}?source=relay
+        reverse_proxy localhost:9000
+    }
+    handle {
+        respond 403
+    }
+}
+
+# pi01: these requests only, query replaced, headers dropped.
+http://:2022 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
     handle @allowed {
@@ -296,25 +309,12 @@ http://:2021 {
 }
 
 # pi02: these requests only, query replaced.
-http://:2022 {
+http://:2023 {
     bind 127.0.0.1
     @allowed expression `(method('POST') && path('/api/events/*'))`
     handle @allowed {
         rewrite * {path}?source=pi02
         reverse_proxy localhost:9001
-    }
-    handle {
-        respond 403
-    }
-}
-
-# relay-journal: these requests only, query replaced.
-http://:2023 {
-    bind 127.0.0.1
-    @allowed expression `(method('POST') && path('/api/events/*'))`
-    handle @allowed {
-        rewrite * {path}?source=relay
-        reverse_proxy localhost:9000
     }
     handle {
         respond 403
@@ -747,13 +747,34 @@ RestartSec=5s
 [Install]
 WantedBy=default.target
 
+-- /home/site/.config/containers/systemd/site-mtls-9447.container (0644 site:site unit=site-mtls-9447.service reloads=systemd(site)) --
+[Container]
+Image=mirror.example.com/ghostunnel:latest
+AutoUpdate=registry
+ContainerName=site-mtls-9447
+DropCapability=ALL
+Exec=server --listen 0.0.0.0:9447 --target 127.0.0.1:2021 --allow-uri spiffe://example.com/svc/notes --allow-uri spiffe://example.com/host/relay/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Group=10001
+NoNewPrivileges=true
+Pod=site.pod
+Pull=newer
+User=10001
+Volume=/run/spire/agent/public:/run/spire/agent/public:ro
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
+
 -- /home/site/.config/containers/systemd/site-mtls-pi01.container (0644 site:site unit=site-mtls-pi01.service reloads=systemd(site)) --
 [Container]
 Image=mirror.example.com/ghostunnel:latest
 AutoUpdate=registry
 ContainerName=site-mtls-pi01
 DropCapability=ALL
-Exec=server --listen 0.0.0.0:9445 --target 127.0.0.1:2021 --allow-uri spiffe://example.com/host/pi01/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Exec=server --listen 0.0.0.0:9445 --target 127.0.0.1:2022 --allow-uri spiffe://example.com/host/pi01/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
 Group=10001
 NoNewPrivileges=true
 Pod=site.pod
@@ -774,28 +795,7 @@ Image=mirror.example.com/ghostunnel:latest
 AutoUpdate=registry
 ContainerName=site-mtls-pi02
 DropCapability=ALL
-Exec=server --listen 0.0.0.0:9446 --target 127.0.0.1:2022 --allow-uri spiffe://example.com/host/pi02/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
-Group=10001
-NoNewPrivileges=true
-Pod=site.pod
-Pull=newer
-User=10001
-Volume=/run/spire/agent/public:/run/spire/agent/public:ro
-
-[Service]
-Restart=always
-RestartSec=5s
-
-[Install]
-WantedBy=default.target
-
--- /home/site/.config/containers/systemd/site-mtls-relay-journal.container (0644 site:site unit=site-mtls-relay-journal.service reloads=systemd(site)) --
-[Container]
-Image=mirror.example.com/ghostunnel:latest
-AutoUpdate=registry
-ContainerName=site-mtls-relay-journal
-DropCapability=ALL
-Exec=server --listen 0.0.0.0:9447 --target 127.0.0.1:2023 --allow-uri spiffe://example.com/host/relay/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
+Exec=server --listen 0.0.0.0:9446 --target 127.0.0.1:2023 --allow-uri spiffe://example.com/host/pi02/journal-upload --use-workload-api-addr unix:///run/spire/agent/public/api.sock
 Group=10001
 NoNewPrivileges=true
 Pod=site.pod
