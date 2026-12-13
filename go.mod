@@ -13,6 +13,7 @@ require (
 	github.com/sethvargo/go-envconfig v1.4.3
 	github.com/skeema/knownhosts v1.3.3
 	github.com/spf13/cobra v1.10.2
+	github.com/spiffe/go-spiffe/v2 v2.10.0
 	go.podman.io/podman/v6 v6.2.1
 	golang.org/x/crypto v0.60.0
 )

@@ -1,0 +1,220 @@
+package hlet
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pdeslaur/hl/internal/wire"
+)
+
+const appCgroup = "/user.slice/user-2000.slice/user@2000.service/app.slice/svc-app.service/libpod-payload-abc"
+
+// fakeHost is a root holding the files a sampler reads: svc's user manager's
+// cgroup, its running container's, and the host's own.
+func fakeHost(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	write := func(p, data string) {
+		t.Helper()
+		full := filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cgroup := func(dir string, usage int) {
+		d := "/sys/fs/cgroup" + dir
+		write(d+"/cpu.stat", fmt.Sprintf("usage_usec %d\nuser_usec 1\nnr_throttled 2\n", usage))
+		write(d+"/memory.current", "1048576\n")
+		write(d+"/memory.max", "max\n")
+		write(d+"/memory.events", "low 0\noom 1\noom_kill 1\n")
+		write(d+"/memory.pressure", "some avg10=0.18 avg60=0.03 avg300=0.00 total=13435006\nfull avg10=0.10 avg60=0.03 avg300=0.00 total=11336347\n")
+		write(d+"/pids.current", "7\n")
+	}
+	cgroup("/user.slice/user-2000.slice/user@2000.service", 5000)
+	cgroup(appCgroup, 3000)
+	write("/proc/uptime", "1234.5 4000.0\n")
+	write("/proc/loadavg", "0.50 0.40 0.30 1/200 999\n")
+	write("/proc/meminfo", "MemTotal:        8000000 kB\nMemFree:  1 kB\nMemAvailable:    6000000 kB\n")
+	write("/sys/class/thermal/thermal_zone0/temp", "48312\n")
+	write("/sys/class/net/eth0/statistics/rx_bytes", "100\n")
+	write("/sys/class/net/eth0/statistics/tx_bytes", "200\n")
+	write("/sys/class/net/eth0/carrier_changes", "3\n")
+	write("/run/reboot-needed", "")
+	return root
+}
+
+func writeSnapshot(t *testing.T, root string, snap wire.Snapshot) {
+	t.Helper()
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(root, "/run/hlet/snapshot.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, b, 0o640); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func sampler(root string) *Sampler {
+	return &Sampler{
+		Root:     root,
+		Snapshot: "/run/hlet/snapshot.json",
+		Link:     "eth0",
+		Keep:     2,
+		LookupUID: func(name string) (int, error) {
+			if name == "svc" {
+				return 2000, nil
+			}
+			return 0, fmt.Errorf("no user %s", name)
+		},
+	}
+}
+
+func TestSample(t *testing.T) {
+	root := fakeHost(t)
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{
+		"svc": {Containers: []wire.ContainerSnapshot{
+			{Name: "svc-app", State: "running", CgroupPath: appCgroup},
+			// Stopped: no cgroup to sample.
+			{Name: "svc-migrate", State: "exited", CgroupPath: "/gone"},
+		}},
+	}})
+	s := sampler(root)
+	t0 := time.Unix(1000, 0).UTC()
+	for i := range 3 {
+		if err := s.Sample(t0.Add(time.Duration(i) * 5 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := s.Stats()
+
+	// Kept: the last 2 of 3.
+	if len(st.Host) != 2 || !st.Host[0].Time.Equal(t0.Add(5*time.Second)) {
+		t.Fatalf("host samples = %+v, want the last 2", st.Host)
+	}
+	h := st.Host[1]
+	h.DiskTotal, h.DiskFree = 0, 0 // the test machine's
+	want := HostSample{
+		Time: t0.Add(10 * time.Second), Uptime: 1234.5, Load: [3]float64{0.5, 0.4, 0.3},
+		MemTotal: 8000000 * 1024, MemAvailable: 6000000 * 1024, Temperature: 48312,
+		RxBytes: 100, TxBytes: 200, CarrierChanges: 3, RebootNeeded: true,
+	}
+	if h != want {
+		t.Errorf("host sample:\n got %+v\nwant %+v", h, want)
+	}
+
+	svc := st.Services["svc"]
+	if len(svc.Total) != 2 {
+		t.Fatalf("svc's samples = %d, want 2", len(svc.Total))
+	}
+	wantTotal := CgroupSample{
+		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 1048576, OOMKills: 1,
+		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006}, Pids: 7,
+	}
+	if svc.Total[1] != wantTotal {
+		t.Errorf("svc's total:\n got %+v\nwant %+v", svc.Total[1], wantTotal)
+	}
+	if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 2 || svc.Containers["svc-app"][1].CPUUsec != 3000 {
+		t.Errorf("svc's containers = %+v, want svc-app's 2 samples alone", svc.Containers)
+	}
+}
+
+func TestSampleForgetsServices(t *testing.T) {
+	root := fakeHost(t)
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}}})
+	s := sampler(root)
+	if err := s.Sample(time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{}})
+	if err := s.Sample(time.Unix(1005, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Stats(); len(st.Services) != 0 || len(st.Host) != 2 {
+		t.Errorf("stats = %d services, %d host samples; want the host's alone", len(st.Services), len(st.Host))
+	}
+}
+
+func TestSampleWithoutSnapshot(t *testing.T) {
+	s := sampler(fakeHost(t))
+	if err := s.Sample(time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Stats(); len(st.Services) != 0 || len(st.Host) != 1 {
+		t.Errorf("stats = %d services, %d host samples; want the host's alone", len(st.Services), len(st.Host))
+	}
+}
+
+// A service whose user is gone is reported, and the others still sampled.
+func TestSampleUnknownUser(t *testing.T) {
+	root := fakeHost(t)
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}, "gone": {}}})
+	s := sampler(root)
+	err := s.Sample(time.Unix(1000, 0))
+	if err == nil || !strings.Contains(err.Error(), "service gone: no user gone") {
+		t.Errorf("error = %v, want one naming gone", err)
+	}
+	if _, ok := s.Stats().Services["svc"]; !ok {
+		t.Error("svc wasn't sampled")
+	}
+}
+
+func TestHandler(t *testing.T) {
+	root := fakeHost(t)
+	s := sampler(root)
+	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), s))
+	defer srv.Close()
+	get := func(path string) (int, string) {
+		t.Helper()
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(b)
+	}
+
+	if code, _ := get("/snapshot"); code != http.StatusServiceUnavailable {
+		t.Errorf("GET /snapshot before one = %d, want 503", code)
+	}
+	writeSnapshot(t, root, wire.Snapshot{Taken: time.Unix(0, 0).UTC(), Services: map[string]wire.ServiceSnapshot{}})
+	if code, body := get("/snapshot"); code != http.StatusOK || body != `{"taken":"1970-01-01T00:00:00Z","services":{}}` {
+		t.Errorf("GET /snapshot = %d %s", code, body)
+	}
+
+	if err := s.Sample(time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	code, body := get("/stats")
+	var st Stats
+	if err := json.Unmarshal([]byte(body), &st); code != http.StatusOK || err != nil || len(st.Host) != 1 {
+		t.Errorf("GET /stats = %d %s (%v)", code, body, err)
+	}
+
+	resp, err := http.Post(srv.URL+"/snapshot", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST /snapshot = %d, want 405", resp.StatusCode)
+	}
+}
