@@ -8,12 +8,13 @@
 <link rel="stylesheet" href="/static/unpoly/unpoly.min.css">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/unpoly/unpoly.min.js"></script>
+<script src="/static/app.js" defer></script>
 </head>
 <body>
 <div id="shell" class="shell{{if ne .ActiveNav "fleet"}} shell-detail{{end}}" up-main up-poll up-interval="10000">
   <aside class="rail" aria-label="Fleet navigation">
     <div class="rail-head">
-      <a class="brand{{if eq .ActiveNav "fleet"}} is-active{{end}}" href="/" up-follow>
+      <a class="brand{{if eq .ActiveNav "fleet"}} is-active{{end}}" href="/" up-follow up-preload>
         <img class="brand-icon" src="/static/icon.png" alt="" width="24" height="24">
         <span>hl</span>
       </a>
@@ -23,7 +24,7 @@
     <nav class="rail-tree">
       {{range .Hosts}}
       <div class="rail-host-group">
-        <a class="rail-host{{if eq $.ActiveNav (printf "host:%s" .Name)}} is-active{{end}}" href="/hosts/{{.Name}}" up-follow>
+        <a class="rail-host{{if eq $.ActiveNav (printf "host:%s" .Name)}} is-active{{end}}" href="/hosts/{{.Name}}" up-follow up-preload>
           <span class="rail-host-name">{{.Name}}</span>
           <span class="rail-host-meta">
             {{- if .Err -}}
@@ -38,7 +39,7 @@
         <ul class="rail-services">
           {{range .Services}}
           <li>
-            <a class="rail-svc{{if eq $.ActiveNav (printf "service:%s" .Name)}} is-active{{end}}" href="/services/{{.Name}}" up-follow>
+            <a class="rail-svc{{if eq $.ActiveNav (printf "service:%s" .Name)}} is-active{{end}}" href="/services/{{.Name}}" up-follow up-preload>
               <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
               <span class="rail-svc-name">{{.Name}}</span>
               {{- if .Problems -}}

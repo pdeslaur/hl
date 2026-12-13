@@ -46,24 +46,29 @@ type Hlets struct {
 	clients map[string]*http.Client
 }
 
-// Report fetches host's snapshot and stats.
+// Report fetches host's snapshot and stats concurrently.
 func (h *Hlets) Report(ctx context.Context, host string) Report {
 	c, base, err := h.client(host)
 	if err != nil {
 		return Report{Err: err}
 	}
-	var r Report
-	var snap wire.Snapshot
-	if err := get(ctx, c, base+"/snapshot", &snap); err != nil {
-		return Report{Err: err}
+	var (
+		snap     wire.Snapshot
+		st       hlet.Stats
+		snapErr  error
+		statsErr error
+		wg       sync.WaitGroup
+	)
+	wg.Go(func() { snapErr = get(ctx, c, base+"/snapshot", &snap) })
+	wg.Go(func() { statsErr = get(ctx, c, base+"/stats", &st) })
+	wg.Wait()
+	if snapErr != nil {
+		return Report{Err: snapErr}
 	}
-	r.Snapshot = &snap
-	var st hlet.Stats
-	if err := get(ctx, c, base+"/stats", &st); err != nil {
-		return Report{Err: err}
+	if statsErr != nil {
+		return Report{Err: statsErr}
 	}
-	r.Stats = &st
-	return r
+	return Report{Snapshot: &snap, Stats: &st}
 }
 
 // client returns the client reaching host's hlet, and its base URL.
