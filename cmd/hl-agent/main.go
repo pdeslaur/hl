@@ -7,6 +7,7 @@
 //	hl-agent stop --state DIR       stdin: JSON list of scopes
 //	hl-agent run-stopped --state DIR  stdin: wire.StoppedRun
 //	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
+//	hl-agent snapshot --state DIR [--out FILE]  stdout or FILE: wire.Snapshot
 //
 // Logs go to stderr as JSON lines, which hl relays.
 package main
@@ -57,7 +58,7 @@ func main() {
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|stop|run-stopped|devid --state DIR [--root DIR] [--dry-run]")
+	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|stop|run-stopped|devid|snapshot --state DIR [--root DIR] [--dry-run] [--out FILE]")
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -69,6 +70,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	state := fs.String("state", "", "state directory, e.g. /userdata/hl")
 	root := fs.String("root", "/", "prefix for every path")
 	dryRun := fs.Bool("dry-run", false, "report changes without applying them")
+	out := fs.String("out", "", "snapshot: the file to write, replaced whole, instead of stdout")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -114,6 +116,16 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(statuses)
+
+	case "snapshot":
+		snap, err := a.Snapshot(ctx, time.Now())
+		if err != nil {
+			return err
+		}
+		if *out != "" {
+			return agent.WriteSnapshot(*out, snap)
+		}
+		return json.NewEncoder(stdout).Encode(snap)
 
 	case "restart":
 		var scopes []string
