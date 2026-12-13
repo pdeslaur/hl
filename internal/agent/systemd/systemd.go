@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/chainguard-dev/clog"
 
@@ -107,4 +109,70 @@ func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([
 		}
 	}
 	return statuses, nil
+}
+
+// snapshotProperties are the properties Snapshot reads, Id first.
+const snapshotProperties = "Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus"
+
+// Snapshot reports the state of units in manager m for hlet: since when, how
+// often systemd restarted them, and how their last run ended.
+func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitSnapshot, error) {
+	if len(units) == 0 {
+		return nil, nil
+	}
+	out, err := d.Output(ctx, "systemctl", args(m, append([]string{"--timestamp=unix", "show", "--property=" + snapshotProperties, "--"}, units...)...)...)
+	if err != nil {
+		return nil, err
+	}
+	blocks := strings.Split(strings.TrimSpace(string(out)), "\n\n")
+	if len(blocks) != len(units) {
+		return nil, fmt.Errorf("systemctl show: %d blocks for %d units", len(blocks), len(units))
+	}
+	snaps := make([]wire.UnitSnapshot, len(units))
+	for i, block := range blocks {
+		props := map[string]string{}
+		for line := range strings.Lines(block) {
+			k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
+			props[k] = v
+		}
+		since, err := unixTimestamp(props["StateChangeTimestamp"])
+		if err != nil {
+			return nil, fmt.Errorf("%s: StateChangeTimestamp: %w", units[i], err)
+		}
+		snaps[i] = wire.UnitSnapshot{
+			Name:       units[i],
+			Manager:    m,
+			Active:     props["ActiveState"],
+			Sub:        props["SubState"],
+			Since:      since,
+			Restarts:   atoi(props["NRestarts"]),
+			Result:     props["Result"],
+			ExitStatus: atoi(props["ExecMainStatus"]),
+		}
+	}
+	return snaps, nil
+}
+
+// unixTimestamp parses a timestamp systemctl --timestamp=unix prints, @<seconds>;
+// empty for a unit that never changed state.
+func unixTimestamp(v string) (time.Time, error) {
+	if v == "" {
+		return time.Time{}, nil
+	}
+	s, ok := strings.CutPrefix(v, "@")
+	if !ok {
+		return time.Time{}, fmt.Errorf("%q isn't @<seconds>", v)
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(n, 0).UTC(), nil
+}
+
+// atoi returns v as an int, or 0: systemd prints [not set] for a property
+// without a value.
+func atoi(v string) int {
+	n, _ := strconv.Atoi(v)
+	return n
 }

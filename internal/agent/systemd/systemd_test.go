@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/wire"
@@ -65,5 +66,35 @@ func TestSystemManagerStatus(t *testing.T) {
 	}
 	if len(f.cmds) != 1 {
 		t.Errorf("commands: %q", f.cmds)
+	}
+}
+
+func TestSnapshot(t *testing.T) {
+	user := bundle.Manager{Init: bundle.Systemd, User: "svc"}
+	f := &fakeOutput{out: map[string]string{
+		"systemctl --user -M svc@.host --timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus -- svc-pod.service svc-backup.timer": "Id=svc-pod.service\nActiveState=active\nSubState=running\nStateChangeTimestamp=@1765580000\nNRestarts=2\nResult=success\nExecMainStatus=0\n\n" +
+			"Id=svc-backup.timer\nActiveState=inactive\nSubState=dead\nStateChangeTimestamp=\nNRestarts=[not set]\nResult=success\nExecMainStatus=0\n",
+	}}
+	got, err := Driver{Output: f.run}.Snapshot(context.Background(), user, []string{"svc-pod.service", "svc-backup.timer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wire.UnitSnapshot{
+		{Name: "svc-pod.service", Manager: user, Active: "active", Sub: "running", Since: time.Unix(1765580000, 0).UTC(), Restarts: 2, Result: "success"},
+		{Name: "svc-backup.timer", Manager: user, Active: "inactive", Sub: "dead", Result: "success"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("snapshot:\n got %v\nwant %v", got, want)
+	}
+}
+
+func TestSnapshotRejectsTimestamp(t *testing.T) {
+	system := bundle.Manager{Init: bundle.Systemd}
+	f := &fakeOutput{out: map[string]string{
+		"systemctl --timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus -- svc-backup.timer": "Id=svc-backup.timer\nStateChangeTimestamp=Sat 2026-12-12 17:12:58 PST\n",
+	}}
+	_, err := Driver{Output: f.run}.Snapshot(context.Background(), system, []string{"svc-backup.timer"})
+	if err == nil || !strings.Contains(err.Error(), "isn't @<seconds>") {
+		t.Errorf("error = %v, want one about the timestamp", err)
 	}
 }

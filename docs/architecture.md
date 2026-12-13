@@ -442,7 +442,7 @@ Reconciliation runs under a single exclusive lock on `stateDir`. Every bundle in
 10. **Triggers**: run root trigger commands (e.g. `netplan apply`, `apparmor_parser -r`) for changed files.
 11. **Units**: enable requested units, restart changed units (`OnChange: Restart`), and start the rest—host layer first, then services concurrently, retrying transient failures up to one minute while peer hosts converge.
 
-Other agent subcommands: `status`, `restart`, `stop`, `run-stopped` (used by `hl backup`, `hl restore`, `hl move`), and `devid` (generates TPM-bound DevID keys via `/dev/tpmrm0`).
+Other agent subcommands: `status`, `restart`, `stop`, `run-stopped` (used by `hl backup`, `hl restore`, `hl move`), `devid` (generates TPM-bound DevID keys via `/dev/tpmrm0`), and `snapshot` (each service's units and containers for hlet, as allow-listed fields of `systemctl show` and `podman inspect`, to stdout or `--out FILE`, replaced whole, mode 0640, group of its directory).
 
 ## Code layout
 
