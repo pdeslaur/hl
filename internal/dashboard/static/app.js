@@ -6,7 +6,9 @@
 
   const SCROLL_SELECTOR = '.rail, .table-wrap, .svc-table-wrap';
 
-  // initScrollPreservation keeps scroll offsets across Unpoly fragment swaps:
+  // initScrollPreservation keeps scroll offsets across Unpoly fragment swaps.
+  // Unpoly's native viewport scroll restoration only tracks scrollTop (never
+  // scrollLeft), so we preserve both axes here:
   // - Same-path refreshes (up-poll): restore every scrollable container so
   //   horizontal table scrolls never jump back to 0.
   // - Cross-page navigation: keep the sidebar (.rail) position while letting
