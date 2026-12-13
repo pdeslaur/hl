@@ -101,7 +101,7 @@ func TestSample(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	st := s.Stats()
+	st := s.Stats(time.Time{})
 
 	// Kept: the last 2 of 3.
 	if len(st.Host) != 2 || !st.Host[0].Time.Equal(t0.Add(5*time.Second)) {
@@ -145,7 +145,7 @@ func TestSampleForgetsServices(t *testing.T) {
 	if err := s.Sample(time.Unix(1005, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if st := s.Stats(); len(st.Services) != 0 || len(st.Host) != 2 {
+	if st := s.Stats(time.Time{}); len(st.Services) != 0 || len(st.Host) != 2 {
 		t.Errorf("stats = %d services, %d host samples; want the host's alone", len(st.Services), len(st.Host))
 	}
 }
@@ -155,7 +155,7 @@ func TestSampleWithoutSnapshot(t *testing.T) {
 	if err := s.Sample(time.Unix(1000, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if st := s.Stats(); len(st.Services) != 0 || len(st.Host) != 1 {
+	if st := s.Stats(time.Time{}); len(st.Services) != 0 || len(st.Host) != 1 {
 		t.Errorf("stats = %d services, %d host samples; want the host's alone", len(st.Services), len(st.Host))
 	}
 }
@@ -169,7 +169,7 @@ func TestSampleUnknownUser(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "service gone: no user gone") {
 		t.Errorf("error = %v, want one naming gone", err)
 	}
-	if _, ok := s.Stats().Services["svc"]; !ok {
+	if _, ok := s.Stats(time.Time{}).Services["svc"]; !ok {
 		t.Error("svc wasn't sampled")
 	}
 }
@@ -231,7 +231,7 @@ func TestSampleWithoutSensor(t *testing.T) {
 	if err := s.Sample(time.Unix(1000, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Stats().Host[0].Temperature; got != 0 {
+	if got := s.Stats(time.Time{}).Host[0].Temperature; got != 0 {
 		t.Errorf("temperature = %d, want none", got)
 	}
 }
@@ -249,7 +249,7 @@ func TestWorkingSetMemoryEdgeCases(t *testing.T) {
 	if err := s.Sample(time.Unix(1000, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Stats().Services["svc"].Total[0].Memory; got != 1048576 {
+	if got := s.Stats(time.Time{}).Services["svc"].Total[0].Memory; got != 1048576 {
 		t.Errorf("without memory.stat: memory = %d, want 1048576", got)
 	}
 
@@ -260,7 +260,7 @@ func TestWorkingSetMemoryEdgeCases(t *testing.T) {
 	if err := s.Sample(time.Unix(1005, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Stats().Services["svc"].Total[1].Memory; got != 0 {
+	if got := s.Stats(time.Time{}).Services["svc"].Total[1].Memory; got != 0 {
 		t.Errorf("inactive_file > memory.current: memory = %d, want 0", got)
 	}
 }

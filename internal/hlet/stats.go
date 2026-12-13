@@ -26,6 +26,9 @@ import (
 
 // Stats is what hlet serves at /stats: the samples it keeps, oldest first.
 type Stats struct {
+	// Oldest is the time of the oldest host sample kept: the samples before
+	// it, which a client polling with since may still hold, are gone.
+	Oldest   time.Time               `json:"oldest,omitzero"`
 	Host     []HostSample            `json:"host"`
 	Services map[string]ServiceStats `json:"services"`
 }
@@ -186,23 +189,102 @@ func (s *Sampler) Sample(now time.Time) error {
 	return errors.Join(errs...)
 }
 
-// Stats returns a copy of the samples kept.
-func (s *Sampler) Stats() Stats {
+// Stats returns a copy of the samples kept taken after since, leaving out
+// the series without any: the zero time returns them all.
+func (s *Sampler) Stats(since time.Time) Stats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Stats{Host: append([]HostSample(nil), s.host...), Services: map[string]ServiceStats{}}
+	st := Stats{Host: after(s.host, since, hostTime), Services: map[string]ServiceStats{}}
+	if len(s.host) > 0 {
+		st.Oldest = s.host[0].Time
+	}
 	for name, svc := range s.services {
-		cp := ServiceStats{Total: append([]CgroupSample(nil), svc.Total...)}
-		if svc.Containers != nil {
-			cp.Containers = map[string][]CgroupSample{}
-			for c, samples := range svc.Containers {
-				cp.Containers[c] = append([]CgroupSample(nil), samples...)
-			}
+		if cp, ok := svc.after(since); ok {
+			st.Services[name] = cp
 		}
-		st.Services[name] = cp
 	}
 	return st
 }
+
+// after returns a copy of the samples taken after since, and whether there
+// are any.
+func (svc ServiceStats) after(since time.Time) (ServiceStats, bool) {
+	cp := ServiceStats{Total: after(svc.Total, since, cgroupTime)}
+	for c, samples := range svc.Containers {
+		kept := after(samples, since, cgroupTime)
+		if len(kept) == 0 {
+			continue
+		}
+		if cp.Containers == nil {
+			cp.Containers = map[string][]CgroupSample{}
+		}
+		cp.Containers[c] = kept
+	}
+	return cp, len(cp.Total) > 0
+}
+
+// Merge returns st with delta, what /stats?since= served after st's newest
+// host sample, applied: its samples appended, the series it no longer has
+// forgotten, and the samples before its Oldest dropped. That leaves st as
+// /stats without since would have served it. A delta without Oldest, from
+// an hlet that ignores since, is the whole of it, which replaces st.
+func (st Stats) Merge(delta Stats) Stats {
+	if delta.Oldest.IsZero() {
+		return delta
+	}
+	out := Stats{
+		Oldest:   delta.Oldest,
+		Host:     merge(st.Host, delta.Host, delta.Oldest, hostTime),
+		Services: map[string]ServiceStats{},
+	}
+	// Every sample takes each service's: one taken since, or none at all,
+	// tells which the hlet still keeps.
+	services := delta.Services
+	if len(delta.Host) == 0 {
+		services = st.Services
+	}
+	for name := range services {
+		old, d := st.Services[name], delta.Services[name]
+		svc := ServiceStats{Total: merge(old.Total, d.Total, delta.Oldest, cgroupTime)}
+		containers := d.Containers
+		if len(delta.Host) == 0 {
+			containers = old.Containers
+		}
+		for c := range containers {
+			if svc.Containers == nil {
+				svc.Containers = map[string][]CgroupSample{}
+			}
+			svc.Containers[c] = merge(old.Containers[c], d.Containers[c], delta.Oldest, cgroupTime)
+		}
+		out.Services[name] = svc
+	}
+	return out
+}
+
+// after returns a copy of the samples taken after since.
+func after[T any](samples []T, since time.Time, at func(T) time.Time) []T {
+	var out []T
+	for _, x := range samples {
+		if at(x).After(since) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// merge returns a copy of old's samples taken from oldest on, followed by
+// delta's taken after them, so applying a delta twice changes nothing.
+func merge[T any](old, delta []T, oldest time.Time, at func(T) time.Time) []T {
+	out := after(old, oldest.Add(-1), at)
+	var newest time.Time
+	if len(out) > 0 {
+		newest = at(out[len(out)-1])
+	}
+	return append(out, after(delta, newest, at)...)
+}
+
+func hostTime(h HostSample) time.Time     { return h.Time }
+func cgroupTime(c CgroupSample) time.Time { return c.Time }
 
 // keep returns the last n of samples.
 func keep[T any](samples []T, n int) []T {
