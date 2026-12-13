@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -63,6 +64,10 @@ type Platform struct {
 	// "networkmanager"; empty where hl leaves it alone. The agent ignores it.
 	NetConfig string `json:"netconfig,omitempty"`
 }
+
+// AgentLink is the path of the link to the installed agent, which hl points
+// at each version it installs: units running the agent name it.
+func (p Platform) AgentLink() string { return path.Join(p.StateDir, "bin", "hl-agent") }
 
 // Bundle is everything hl installs on one host, with secrets and downloaded
 // files as references. The compiler produces it without any I/O.

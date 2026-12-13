@@ -753,3 +753,21 @@ func TestPrintStatusColor(t *testing.T) {
 		t.Errorf("output = %q, want %q", out.String(), want)
 	}
 }
+
+func TestAgentLink(t *testing.T) {
+	h := newHarness(t)
+	h.plan()
+	link := filepath.Join(h.root, "state", "bin", "hl-agent")
+	if got, err := os.Readlink(link); err != nil || got != "hl-agent-"+agentBinary.SHA256 {
+		t.Errorf("hl-agent links to %q (%v), want hl-agent-%s", got, err, agentBinary.SHA256)
+	}
+
+	// An agent installed before the link: connecting again adds it.
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	h.plan()
+	if got, err := os.Readlink(link); err != nil || got != "hl-agent-"+agentBinary.SHA256 {
+		t.Errorf("after the link's removal, hl-agent links to %q (%v)", got, err)
+	}
+}

@@ -15,6 +15,7 @@ unit: systemd journal-upload-restart.timer onChange=start enable=true
 unit: systemd lego-renew.timer onChange=restart enable=true
 unit: systemd sshd.service onChange=restart
 unit: systemd chronyd.service onChange=restart enable=true
+unit: systemd hl-snapshot.timer onChange=restart enable=true
 unit: systemd mnt.mount onChange=start enable=true
 unit: systemd mnt-nas-backups.mount onChange=start enable=true
 unit: systemd mnt-nas-media.mount onChange=start enable=true
@@ -199,6 +200,29 @@ method=disabled
 method=disabled
 
 -- /usr/local/sbin/hl-credentials (0755 root:root static=modules/credentials/hl-credentials) --
+
+-- /etc/systemd/system/hl-snapshot.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=Snapshot of the host's services for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent snapshot --state /var/lib/hl --out /run/hlet/snapshot.json
+RuntimeDirectory=hlet
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+
+-- /etc/systemd/system/hl-snapshot.timer (0644 root:root unit=hl-snapshot.timer reloads=systemd) --
+[Unit]
+Description=Snapshot of the host's services for hlet, every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
 
 -- /etc/systemd/system/mnt.mount (0644 root:root unit=mnt.mount reloads=systemd) --
 [Unit]
