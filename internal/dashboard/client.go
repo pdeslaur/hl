@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -33,6 +34,7 @@ type Reporter interface {
 
 // Hlets fetches reports from each host's hlet over mTLS, with the
 // dashboard's SVID, accepting spiffe://<trust domain>/host/<host>/hlet alone.
+// It holds each host's stats, asking only for the samples taken since.
 type Hlets struct {
 	Spec   *Spec
 	SVID   x509svid.Source
@@ -44,23 +46,31 @@ type Hlets struct {
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
+	stats   map[string]hlet.Stats
 }
 
-// Report fetches host's snapshot and stats concurrently.
+// Report fetches host's snapshot and the stats sampled since the last
+// report's concurrently.
 func (h *Hlets) Report(ctx context.Context, host string) Report {
 	c, base, err := h.client(host)
 	if err != nil {
 		return Report{Err: err}
 	}
+	statsURL := base + "/stats"
+	h.mu.Lock()
+	if held := h.stats[host].Host; len(held) > 0 {
+		statsURL += "?" + url.Values{"since": {held[len(held)-1].Time.Format(time.RFC3339Nano)}}.Encode()
+	}
+	h.mu.Unlock()
 	var (
 		snap     wire.Snapshot
-		st       hlet.Stats
+		delta    hlet.Stats
 		snapErr  error
 		statsErr error
 		wg       sync.WaitGroup
 	)
 	wg.Go(func() { snapErr = get(ctx, c, base+"/snapshot", &snap) })
-	wg.Go(func() { statsErr = get(ctx, c, base+"/stats", &st) })
+	wg.Go(func() { statsErr = get(ctx, c, statsURL, &delta) })
 	wg.Wait()
 	if snapErr != nil {
 		return Report{Err: snapErr}
@@ -68,6 +78,13 @@ func (h *Hlets) Report(ctx context.Context, host string) Report {
 	if statsErr != nil {
 		return Report{Err: statsErr}
 	}
+	h.mu.Lock()
+	st := h.stats[host].Merge(delta)
+	if h.stats == nil {
+		h.stats = map[string]hlet.Stats{}
+	}
+	h.stats[host] = st
+	h.mu.Unlock()
 	return Report{Snapshot: &snap, Stats: &st}
 }
 
