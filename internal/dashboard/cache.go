@@ -2,6 +2,8 @@ package dashboard
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -22,7 +24,7 @@ type Cache struct {
 func NewCache(upstream Reporter, hosts []string, interval time.Duration) *Cache {
 	return &Cache{
 		Upstream: upstream,
-		Hosts:    append([]string(nil), hosts...),
+		Hosts:    slices.Clone(hosts),
 		Interval: interval,
 		reports:  make(map[string]Report, len(hosts)),
 	}
@@ -47,9 +49,7 @@ func (c *Cache) Run(ctx context.Context) {
 func (c *Cache) Refresh(ctx context.Context) {
 	fresh := reports(ctx, c.Upstream, c.Hosts)
 	c.mu.Lock()
-	for h, rep := range fresh {
-		c.reports[h] = rep
-	}
+	maps.Copy(c.reports, fresh)
 	c.mu.Unlock()
 }
 
