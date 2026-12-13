@@ -69,6 +69,9 @@ type ContainerSnapshot struct {
 	// CgroupPath is its cgroup, under /sys/fs/cgroup, which hlet samples.
 	CgroupPath string `json:"cgroupPath,omitempty"`
 	// User, CapAdd, CapDrop and ReadOnly confirm what the spec asked for.
+	// podman reports capabilities against its default set: DropCapability=ALL
+	// is each default capability in CapDrop, and a default one added back is
+	// missing from CapDrop rather than in CapAdd.
 	User     string   `json:"user,omitempty"`
 	CapAdd   []string `json:"capAdd,omitempty"`
 	CapDrop  []string `json:"capDrop,omitempty"`
