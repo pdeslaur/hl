@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="hl icon — 1. Jewel Prism">
+  <title>hl icon — 1. Jewel Prism</title>
+  <defs>
+    <linearGradient id="v1-top" x1="120" y1="45" x2="392" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="v1-left" x1="80" y1="120" x2="300" y2="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14B8A6"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="v1-right" x1="256" y1="120" x2="450" y2="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <polygon points="256.00,49.39 463.17,169.00 441.33,181.61 256.00,74.61 70.67,181.61 48.83,169.00" fill="url(#v1-top)"/>
+  <polygon points="45.03,175.58 66.87,188.19 66.87,213.42 45.03,200.81" fill="url(#v1-left)"/>
+  <polygon points="74.47,188.19 252.20,85.58 252.20,110.81 74.47,213.42" fill="url(#v1-left)"/>
+  <polygon points="259.80,85.58 437.53,188.19 437.53,213.42 259.80,110.81" fill="url(#v1-right)"/>
+  <polygon points="445.13,188.19 466.97,175.58 466.97,200.81 445.13,213.42" fill="url(#v1-right)"/>
+  <polygon points="256.00,137.39 328.07,179.00 256.00,220.61 183.93,179.00" fill="url(#v1-top)"/>
+  <polygon points="180.13,185.58 252.20,227.19 252.20,310.42 180.13,268.81" fill="url(#v1-left)"/>
+  <polygon points="259.80,227.19 331.87,185.58 331.87,268.81 259.80,310.42" fill="url(#v1-right)"/>
+  <polygon points="169.33,287.51 241.40,329.12 169.33,370.74 97.25,329.12" fill="url(#v1-top)"/>
+  <polygon points="93.45,335.71 165.53,377.32 165.53,460.54 93.45,418.93" fill="url(#v1-left)"/>
+  <polygon points="173.13,377.32 245.20,335.71 245.20,418.93 173.13,460.54" fill="url(#v1-right)"/>
+  <polygon points="342.67,287.51 414.75,329.12 342.67,370.74 270.60,329.12" fill="url(#v1-top)"/>
+  <polygon points="266.80,335.71 338.87,377.32 338.87,460.54 266.80,418.93" fill="url(#v1-left)"/>
+  <polygon points="346.47,377.32 418.55,335.71 418.55,418.93 346.47,460.54" fill="url(#v1-right)"/>
+</svg>
