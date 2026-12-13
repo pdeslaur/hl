@@ -213,18 +213,23 @@ dash.example.com {
 {
   "hosts": {
     "console": {
+      "address": "console.example.com",
       "readOnly": false
     },
     "pi01": {
+      "address": "pi01.example.com",
       "readOnly": false
     },
     "pi02": {
+      "address": "pi02.example.com",
       "readOnly": true
     },
     "relay": {
+      "address": "10.20.0.10",
       "readOnly": false
     }
   },
+  "port": 9450,
   "services": {
     "dashboard": {
       "host": "pi01",
