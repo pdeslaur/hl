@@ -106,7 +106,7 @@
               {{if .CPUSeries}}
                 <div class="inline-metric">
                   <span class="mono metric-num">{{percent .CPU}}</span>
-                  {{sparkline .CPUSeries}}
+                  {{cpuSparkline .CPUSeries}}
                 </div>
               {{else}}<span class="muted">—</span>{{end}}
             </td>
@@ -114,7 +114,7 @@
               {{if .MemorySeries}}
                 <div class="inline-metric">
                   <span class="mono metric-num">{{bytes .Memory}}</span>
-                  {{sparkline .MemorySeries}}
+                  {{memSparkline .MemorySeries}}
                 </div>
               {{else}}<span class="muted">—</span>{{end}}
             </td>
