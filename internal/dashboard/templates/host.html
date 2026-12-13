@@ -1,7 +1,7 @@
 {{template "head" .}}
 {{with .Host}}
 <header class="pane-header">
-  <a class="mobile-back" href="/" up-follow>← Fleet</a>
+  <a class="mobile-back" href="/" up-follow up-preload>← Fleet</a>
   <div class="pane-title-row">
     <div>
       <div class="title-cluster">
@@ -89,7 +89,7 @@
           {{range .Services}}
           <tr class="svc-row{{if ne .State "running"}} is-issue{{end}}" up-expand>
             <td>
-              <a class="row-primary" href="/services/{{.Name}}" up-follow>
+              <a class="row-primary" href="/services/{{.Name}}" up-follow up-preload>
                 <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
                 <span class="row-name">{{.Name}}</span>
               </a>

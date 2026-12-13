@@ -1,7 +1,7 @@
 {{template "head" .}}
 {{with .Service}}
 <header class="pane-header">
-  <a class="mobile-back" href="/hosts/{{.Host}}" up-follow>← {{.Host}}</a>
+  <a class="mobile-back" href="/hosts/{{.Host}}" up-follow up-preload>← {{.Host}}</a>
   <div class="pane-title-row">
     <div>
       <div class="title-cluster">
@@ -10,7 +10,7 @@
         {{if .OOMKills}}<span class="tag tag-warn">{{.OOMKills}} OOM</span>{{end}}
       </div>
       <p class="pane-sub">
-        <a class="subtle-link mono" href="/hosts/{{.Host}}" up-follow>{{.Host}}</a>
+        <a class="subtle-link mono" href="/hosts/{{.Host}}" up-follow up-preload>{{.Host}}</a>
         {{if .ReadOnly}} · <span class="tag">read-only</span>{{end}}
         {{if .Domains}}{{range .Domains}} · <a class="domain-link mono" href="https://{{.}}" target="_blank" rel="noopener">{{.}} ↗</a>{{end}}{{end}}
       </p>
@@ -59,12 +59,12 @@
 
   <section class="section">
     <dl class="facts-grid">
-      <div><dt>Host</dt><dd><a href="/hosts/{{.Host}}" up-follow>{{.Host}}</a></dd></div>
+      <div><dt>Host</dt><dd><a href="/hosts/{{.Host}}" up-follow up-preload>{{.Host}}</a></dd></div>
       {{if not .Since.IsZero}}<div><dt>Up since</dt><dd class="mono">{{ago .Since}}</dd></div>{{end}}
       <div><dt>Backup</dt><dd>{{.Backup}}</dd></div>
       {{if .Network}}<div><dt>Network</dt><dd class="mono">{{.Network}}</dd></div>{{end}}
       {{if .OOMKills}}<div><dt>OOM kills</dt><dd class="warn-text mono">{{.OOMKills}}</dd></div>{{end}}
-      {{if .Calls}}<div><dt>mTLS calls</dt><dd class="chip-list">{{range .Calls}}<a class="chip" href="/services/{{.}}" up-follow>{{.}}</a>{{end}}</dd></div>{{end}}
+      {{if .Calls}}<div><dt>mTLS calls</dt><dd class="chip-list">{{range .Calls}}<a class="chip" href="/services/{{.}}" up-follow up-preload>{{.}}</a>{{end}}</dd></div>{{end}}
       {{if .Callers}}<div><dt>mTLS callers</dt><dd class="chip-list">{{range .Callers}}<span class="chip chip-muted">{{.}}</span>{{end}}</dd></div>{{end}}
     </dl>
   </section>

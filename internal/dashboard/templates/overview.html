@@ -21,7 +21,7 @@
       <article class="host-block">
         <div class="host-block-head">
           <div class="host-block-title">
-            <a class="host-link" href="/hosts/{{.Name}}" up-follow>{{.Name}}</a>
+            <a class="host-link" href="/hosts/{{.Name}}" up-follow up-preload>{{.Name}}</a>
             {{if .ReadOnly}}<span class="tag">read-only</span>{{end}}
             {{if and .Latest .Latest.RebootNeeded}}<span class="tag tag-warn">reboot needed</span>{{end}}
             {{if .Err}}<span class="state state-unknown">unreachable</span>{{end}}
@@ -53,7 +53,7 @@
               {{range .Services}}
               <tr class="svc-row{{if ne .State "running"}} is-issue{{end}}" up-expand>
                 <td>
-                  <a class="row-primary" href="/services/{{.Name}}" up-follow>
+                  <a class="row-primary" href="/services/{{.Name}}" up-follow up-preload>
                     <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
                     <span class="row-name">{{.Name}}</span>
                   </a>

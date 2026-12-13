@@ -29,6 +29,9 @@ type config struct {
 	Spec string `env:"DASHBOARD_SPEC, default=/etc/dashboard/spec.json"`
 	// Timeout bounds each request to an hlet.
 	Timeout time.Duration `env:"DASHBOARD_HLET_TIMEOUT, default=3s"`
+	// PollInterval is how often the dashboard refreshes host snapshots and stats
+	// in the background so page navigation renders from memory.
+	PollInterval time.Duration `env:"DASHBOARD_POLL_INTERVAL, default=5s"`
 	// SPIFFE_ENDPOINT_SOCKET, the SPIRE agent's Workload API, is read by
 	// go-spiffe itself.
 }
@@ -61,16 +64,20 @@ func run(ctx context.Context, cfg config) error {
 		return err
 	}
 
+	hlets := &dashboard.Hlets{
+		Spec:        spec,
+		SVID:        source,
+		Bundle:      source,
+		TrustDomain: svid.ID.TrustDomain(),
+		Timeout:     cfg.Timeout,
+	}
+	cache := dashboard.NewCache(hlets, spec.HletHosts(), cfg.PollInterval)
+	go cache.Run(ctx)
+
 	s := &dashboard.Server{
-		Spec: spec,
-		Reporter: &dashboard.Hlets{
-			Spec:        spec,
-			SVID:        source,
-			Bundle:      source,
-			TrustDomain: svid.ID.TrustDomain(),
-			Timeout:     cfg.Timeout,
-		},
-		Now: time.Now,
+		Spec:     spec,
+		Reporter: cache,
+		Now:      time.Now,
 	}
 	h, err := s.Handler()
 	if err != nil {
