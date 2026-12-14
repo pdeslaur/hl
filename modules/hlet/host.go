@@ -36,6 +36,9 @@ const (
 	restart = "hlet-restart"
 	// svidDir holds the SVID hlet's unit fetches, its RuntimeDirectory.
 	svidDir = "/run/hlet-svid"
+	// samplesDir holds the samples hlet keeps across its restarts, but not
+	// reboots: its other RuntimeDirectory.
+	samplesDir = "/run/hlet-samples"
 )
 
 // Host is hlet's end on a host with services, which each service's hlet asks
@@ -84,19 +87,21 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Parts: []bundle.Part{bundle.Bytes(bin)}})
 
 	data := map[string]string{
-		"Agent":     host.Platform.AgentLink(),
-		"State":     host.Platform.StateDir,
-		"Snapshot":  Snapshot,
-		"Bin":       Bin,
-		"User":      user,
-		"Unit":      unit,
-		"AgentUnit": agent.Unit(),
-		"FetchX509": agent.FetchX509(svidDir),
-		"SVIDDir":   svidDir,
-		"SVIDBase":  path.Base(svidDir),
-		"Port":      strconv.Itoa(h.Port),
-		"Dashboard": h.Dashboard,
-		"Link":      host.Link,
+		"Agent":       host.Platform.AgentLink(),
+		"State":       host.Platform.StateDir,
+		"Snapshot":    Snapshot,
+		"Bin":         Bin,
+		"User":        user,
+		"Unit":        unit,
+		"AgentUnit":   agent.Unit(),
+		"FetchX509":   agent.FetchX509(svidDir),
+		"SVIDDir":     svidDir,
+		"SVIDBase":    path.Base(svidDir),
+		"Samples":     samplesDir + "/samples.json",
+		"SamplesBase": path.Base(samplesDir),
+		"Port":        strconv.Itoa(h.Port),
+		"Dashboard":   h.Dashboard,
+		"Link":        host.Link,
 	}
 	for _, f := range []bundle.File{
 		{Path: "/etc/systemd/system/" + unit, Unit: unit},

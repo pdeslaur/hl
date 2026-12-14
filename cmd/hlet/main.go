@@ -39,6 +39,9 @@ type config struct {
 	// Interval is how often it samples, and Window how long it keeps samples.
 	Interval time.Duration `env:"HLET_INTERVAL, default=5s"`
 	Window   time.Duration `env:"HLET_WINDOW, default=1h"`
+	// Samples is where it saves its samples on stopping and reads them back
+	// on starting, if set.
+	Samples string `env:"HLET_SAMPLES"`
 	// SVIDDir holds what spire-agent api fetch x509 -write wrote: svid.0.pem,
 	// svid.0.key and bundle.0.pem.
 	SVIDDir string `env:"HLET_SVID_DIR, default=/run/hlet-svid"`
@@ -78,7 +81,16 @@ func run(ctx context.Context, cfg config) error {
 		Keep:      int(cfg.Window / cfg.Interval),
 		LookupUID: hlet.LookupUID,
 	}
-	go s.Run(ctx, cfg.Interval)
+	if cfg.Samples != "" {
+		if err := s.Load(cfg.Samples, time.Now().Add(-cfg.Window)); err != nil {
+			clog.FromContext(ctx).Warn("loading the samples kept", "error", err)
+		}
+	}
+	sampled := make(chan struct{})
+	go func() {
+		defer close(sampled)
+		s.Run(ctx, cfg.Interval)
+	}()
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
@@ -96,6 +108,12 @@ func run(ctx context.Context, cfg config) error {
 	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "dashboard", dashboard.String())
 	if err := srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
 		return err
+	}
+	<-sampled
+	if cfg.Samples != "" {
+		if err := s.Save(cfg.Samples); err != nil {
+			clog.FromContext(ctx).Warn("saving the samples", "error", err)
+		}
 	}
 	return nil
 }

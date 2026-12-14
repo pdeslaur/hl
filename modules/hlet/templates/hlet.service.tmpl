@@ -8,9 +8,10 @@ StartLimitIntervalSec=0
 [Service]
 User={{.User}}
 Group={{.User}}
-# The SVID, fetched as this unit, readable by hlet alone.
-RuntimeDirectory={{.SVIDBase}}
+# The SVID, fetched as this unit, and the samples kept across restarts, readable by hlet alone.
+RuntimeDirectory={{.SVIDBase}} {{.SamplesBase}}
 RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
 ExecStartPre={{.FetchX509}}
 ExecStart={{.Bin}}
 Environment=HLET_LISTEN=:{{.Port}}
@@ -18,6 +19,7 @@ Environment=HLET_DASHBOARD={{.Dashboard}}
 Environment=HLET_LINK={{.Link}}
 Environment=HLET_SVID_DIR={{.SVIDDir}}
 Environment=HLET_SNAPSHOT={{.Snapshot}}
+Environment=HLET_SAMPLES={{.Samples}}
 Restart=always
 RestartSec=30s
 # It reads world-readable files and serves them: it needs nothing more.
