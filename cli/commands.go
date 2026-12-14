@@ -113,14 +113,22 @@ The agent is installed or upgraded first, since it isn't managed state.`,
 }
 
 func applyCmd(cfg *config) *cobra.Command {
-	return &cobra.Command{
+	var yes bool
+	cmd := &cobra.Command{
 		Use:   "apply [service...]",
 		Short: "Apply services; never touches a host's own layer",
 		Long: `Apply services, every one of them by default. A host's own layer
 (hl host apply) is never applied here, so a service deploy can't change a
-host's networking.`,
+host's networking.
+
+Without --yes, it plans first, prints the plan and asks whether to apply it,
+over the same connections. The agent applies the spec as it finds each host
+then: what changed on a host since the plan is reconciled too.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			if !yes && !stdinIsTerminal() {
+				return errNoTerminal
+			}
 			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
@@ -137,10 +145,39 @@ host's networking.`,
 			if err != nil {
 				return err
 			}
-			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
-				if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {
+			d := deployer(cfg)
+			hosts := slices.Sorted(maps.Keys(targets))
+			byHost, err := materializeByHost(ctx, d, hosts, targets)
+			if err != nil {
+				return err
+			}
+			ss := newSessions(cfg, d, s)
+			defer ss.close()
+			// Whether services new to a host still run on another is checked
+			// before the plan, or before the apply with --yes.
+			plan := func(h string, out io.Writer) (bool, error) {
+				sess, err := ss.get(ctx, h)
+				if err != nil {
+					return false, err
+				}
+				if err := checkNotElsewhere(ctx, cfg, s, sess, byHost[h]); err != nil {
+					return false, err
+				}
+				reps, err := sess.Plan(ctx, byHost[h])
+				printReports(out, byHost[h], reps)
+				return slices.ContainsFunc(reps, deploy.Changed), err
+			}
+			apply := func(h string, out io.Writer) error {
+				sess, err := ss.get(ctx, h)
+				if err != nil {
 					return err
 				}
+				if yes {
+					if err := checkNotElsewhere(ctx, cfg, s, sess, byHost[h]); err != nil {
+						return err
+					}
+				}
+				ms := byHost[h]
 				obs, err := sess.Observe(ctx, ms)
 				if err != nil {
 					return err
@@ -148,19 +185,30 @@ host's networking.`,
 				reps, err := sess.Apply(ctx, ms, obs)
 				printReports(out, ms, reps)
 				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
-			})
+			}
+			return planAndApply(ctx, cmd.OutOrStdout(), hosts, yes, askApply, plan, apply)
 		},
 	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without planning first and asking")
+	return cmd
 }
 
 func hostApplyCmd(cfg *config) *cobra.Command {
-	return &cobra.Command{
+	var yes bool
+	cmd := &cobra.Command{
 		Use:   "apply [host...]",
 		Short: "Apply hosts' own layers",
 		Long: `Apply hosts' own layers concurrently, every host by default.
-Their services are applied with hl apply.`,
+Their services are applied with hl apply.
+
+Without --yes, it plans first, prints the plan and asks whether to apply it,
+over the same connections, as hl apply does. A host needing a reboot to
+finish installing packages is asked about either way.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			if !yes && !stdinIsTerminal() {
+				return errNoTerminal
+			}
 			s, err := spec.Load(ctx, cfg.Spec, cfg.Cache)
 			if err != nil {
 				return err
@@ -168,9 +216,11 @@ Their services are applied with hl apply.`,
 			if len(args) == 0 {
 				args = s.HostNames()
 			}
-			return applyHosts(ctx, cfg, s, args)
+			return applyHosts(ctx, cfg, s, args, yes)
 		},
 	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without planning first and asking")
+	return cmd
 }
 
 func hostPlanCmd(cfg *config) *cobra.Command {
@@ -217,10 +267,11 @@ func hostTargets(s *spec.Spec, names []string) (map[string][]*bundle.Bundle, err
 	return targets, nil
 }
 
-// applyHosts applies the hosts' layers concurrently. Their secrets are resolved
-// first, with one call. Hosts that need a reboot to finish installing packages
-// are prompted and re-applied sequentially once the parallel pass finishes.
-func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string) error {
+// applyHosts applies the hosts' layers concurrently, after planning them and
+// asking unless yes. Their secrets are resolved first, with one call. Hosts
+// that need a reboot to finish installing packages are prompted and
+// re-applied sequentially once the parallel pass finishes.
+func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, yes bool) error {
 	targets, err := hostTargets(s, names)
 	if err != nil {
 		return err
@@ -234,10 +285,23 @@ func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string) 
 		mu          sync.Mutex
 		needsReboot []string
 	)
-	parallelErr := eachHost(ctx, names, func(name string, out io.Writer) error {
-		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
-			return applyHostLayer(ctx, cfg, s, sess, byHost[name], out)
-		})
+	ss := newSessions(cfg, d, s)
+	defer ss.close()
+	plan := func(name string, out io.Writer) (bool, error) {
+		sess, err := ss.get(ctx, name)
+		if err != nil {
+			return false, err
+		}
+		reps, err := sess.Plan(ctx, byHost[name])
+		printReports(out, byHost[name], reps)
+		return slices.ContainsFunc(reps, deploy.Changed), err
+	}
+	apply := func(name string, out io.Writer) error {
+		sess, err := ss.get(ctx, name)
+		if err != nil {
+			return err
+		}
+		err = applyHostLayer(ctx, cfg, s, sess, byHost[name], out)
 		if errors.Is(err, deploy.ErrReboot) {
 			mu.Lock()
 			needsReboot = append(needsReboot, name)
@@ -245,7 +309,8 @@ func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string) 
 			return nil
 		}
 		return err
-	})
+	}
+	parallelErr := planAndApply(ctx, os.Stdout, names, yes, askApply, plan, apply)
 	slices.Sort(needsReboot)
 	var rebootErrs []error
 	for _, name := range needsReboot {

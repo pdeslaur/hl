@@ -257,3 +257,17 @@ func PrintStatus(w io.Writer, host string, st *wire.Status, all, color bool) {
 		fmt.Fprintf(w, "  %s %s\n", mark("!", red), e)
 	}
 }
+
+// Changed reports whether applying rep's bundle would do anything: change,
+// adopt or record a file, or act on a unit beyond starting it.
+func Changed(rep *wire.Report) bool {
+	if len(rep.Changes) > 0 {
+		return true
+	}
+	for _, a := range rep.Actions {
+		if a.Verb != "start" {
+			return true
+		}
+	}
+	return false
+}

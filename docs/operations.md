@@ -28,7 +28,7 @@ go generate ./internal/agentbin && go install ./cmd/hl
 ```
 hl check                     load and validate the spec, render every host, no network
 hl plan    [service...]      render services, dry-run on their hosts, print the diff; all by default
-hl apply   <service...>      render and apply services; never touches the host layer
+hl apply   [service...]      plan, ask, then apply services; -y applies without asking; never touches the host layer
 hl status  [service...]      units hl applied to services that aren't active; -a for all
 hl logs    <svc>             its journal, units and containers; -f follows, -c one container, --since, -n
 hl exec    <svc> -- <cmd>    run a command in its app container; -c picks another
@@ -40,7 +40,7 @@ hl move    <svc>             move it, with its data, to the host the spec now pl
 hl remove  <svc>             stop it and delete its files wherever the spec doesn't place it; --from names hosts
 
 hl host plan   [host...]     same as plan, for hosts' own layers
-hl host apply  [host...]     apply hosts' layers concurrently (every host by default)
+hl host apply  [host...]     plan, ask, then apply hosts' layers concurrently (every host by default); -y skips asking
 hl host status [host...]     a host's layer and every service on it; -a for all
 hl host devid  <host>        make the key its SPIRE agent attests with (TPM or disk); writes cert under spec
 hl host ssh-proxy <host>     connect stdin/stdout to the host's SSH port (for ssh ProxyCommand)
@@ -49,6 +49,7 @@ hl host ssh-proxy <host>     connect stdin/stdout to the host's SSH port (for ss
 ### Design notes
 
 - **Services vs. hosts.** Top-level commands target services; host-layer operations live under `hl host`. Because host and service names are disjoint, passing a host name to a service command returns an error pointing to the `hl host` equivalent. Keeping host layers separate ensures `hl apply <svc>` can never trigger host-level changes like `netplan apply`.
+- **Confirming applies.** `hl apply` and `hl host apply` plan first, print the plan and ask before applying, over the same SSH connections, so a security key asks one touch per host and 1Password one approval. When nothing would change, they say so and stop, so units a no-change apply would have started stay stopped (use `hl restart`). `--yes` (`-y`) applies straight away, as scripts must: without a terminal and without `--yes`, they refuse. The agent applies what it finds at apply time, so anything changed on a host since the plan is reconciled too.
 - **Device identity (`hl host devid`).** Writes `<host>.pem`, `.pub`, and `.priv` under `identity.devidDir` (`spire/devid` by default, override with `--dir`), or `<host>.next.*` with `--next` for zero-downtime key rotation. Refuses to overwrite an existing key without `--replace`. On `x509pop` hosts (no TPM), generates an ECDSA P-256 key on disk at `/etc/spire-agent/x509pop/<fingerprint>.key` and writes `<host>.pem` locally.
 - **Cleanup (`hl remove`).** Plans and applies an empty bundle on every host where the service is no longer placed (or those named with `--from`). Pass `--purge` to also delete the service's Linux user, home directory, and volumes; `--dry-run` previews without changing anything.
 - **Inspection & control.** `logs` runs `journalctl _UID=<uid>` over SSH. `exec` runs `podman exec` through `systemd-run --user -M <svc>@` (non-interactive commands, not TTY shells). `restart -c` restarts individual container units directly.

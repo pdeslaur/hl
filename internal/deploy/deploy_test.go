@@ -771,3 +771,23 @@ func TestAgentLink(t *testing.T) {
 		t.Errorf("after the link's removal, hl-agent links to %q (%v)", got, err)
 	}
 }
+
+func TestChanged(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rep  wire.Report
+		want bool
+	}{
+		{"nothing", wire.Report{}, false},
+		// Every apply starts its units: that alone changes nothing.
+		{"starts only", wire.Report{Actions: []wire.Action{{Unit: "a.service", Verb: "start"}}}, false},
+		{"restart", wire.Report{Actions: []wire.Action{{Unit: "a.service", Verb: "restart"}}}, true},
+		{"write", wire.Report{Changes: []wire.Change{{Kind: wire.Update, Path: "/etc/a"}}}, true},
+		// Recording a file changes the agent's manifest.
+		{"record", wire.Report{Changes: []wire.Change{{Kind: wire.Record, Path: "/etc/a"}}}, true},
+	} {
+		if got := Changed(&tc.rep); got != tc.want {
+			t.Errorf("%s: Changed = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
