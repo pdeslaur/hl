@@ -207,6 +207,50 @@ func (s *Sampler) Stats(since time.Time) Stats {
 	return st
 }
 
+// Save writes the samples kept to path, for Load to read back after a
+// restart.
+func (s *Sampler) Save(path string) error {
+	b, err := json.Marshal(s.Stats(time.Time{}))
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Load reads back what Save wrote to path, keeping the samples taken after
+// since, before the sampler runs. Without a file, it keeps nothing.
+func (s *Sampler) Load(path string, since time.Time) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var st Stats
+	if err := json.Unmarshal(b, &st); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.host = keep(after(st.Host, since, hostTime), s.Keep)
+	s.services = map[string]ServiceStats{}
+	for name, svc := range st.Services {
+		if cp, ok := svc.after(since); ok {
+			cp.Total = keep(cp.Total, s.Keep)
+			for c, samples := range cp.Containers {
+				cp.Containers[c] = keep(samples, s.Keep)
+			}
+			s.services[name] = cp
+		}
+	}
+	return nil
+}
+
 // after returns a copy of the samples taken after since, and whether there
 // are any.
 func (svc ServiceStats) after(since time.Time) (ServiceStats, bool) {

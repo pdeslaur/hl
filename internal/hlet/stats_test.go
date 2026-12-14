@@ -268,3 +268,54 @@ func TestMemory(t *testing.T) {
 		t.Errorf("without memory.stat: memory, cache = %d, %d; want 1048576, 0", got.Memory, got.Cache)
 	}
 }
+
+// Samples saved on stopping are read back on starting, less those older
+// than the window and beyond Keep; without a file, there are none.
+func TestSaveLoad(t *testing.T) {
+	root := fakeHost(t)
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{
+		"svc": {Containers: []wire.ContainerSnapshot{{Name: "svc-app", State: "running", CgroupPath: appCgroup}}},
+	}})
+	path := filepath.Join(t.TempDir(), "samples.json")
+	t0 := time.Unix(1000, 0).UTC()
+
+	s := sampler(root)
+	s.Keep = 3
+	for i := range 3 {
+		if err := s.Sample(t0.Add(time.Duration(i) * 5 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Save(path); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := sampler(root)
+	restarted.Keep = 3
+	if err := restarted.Load(path, t0); err != nil {
+		t.Fatal(err)
+	}
+	st := restarted.Stats(time.Time{})
+	if len(st.Host) != 2 || !st.Oldest.Equal(t0.Add(5*time.Second)) {
+		t.Errorf("loaded host samples = %d from %v, want 2 from %v", len(st.Host), st.Oldest, t0.Add(5*time.Second))
+	}
+	if svc := st.Services["svc"]; len(svc.Total) != 2 || len(svc.Containers["svc-app"]) != 2 {
+		t.Errorf("loaded svc = %+v, want 2 samples of its total and its container", svc)
+	}
+
+	// Sampling on carries on from them.
+	if err := restarted.Sample(t0.Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if st := restarted.Stats(time.Time{}); len(st.Host) != 3 || len(st.Services["svc"].Total) != 3 {
+		t.Errorf("after a sample: %d host, %d svc samples; want 3, 3", len(st.Host), len(st.Services["svc"].Total))
+	}
+
+	fresh := sampler(root)
+	if err := fresh.Load(filepath.Join(t.TempDir(), "none.json"), t0); err != nil {
+		t.Errorf("Load without a file = %v", err)
+	}
+	if st := fresh.Stats(time.Time{}); len(st.Host) != 0 {
+		t.Errorf("without a file: %d host samples, want none", len(st.Host))
+	}
+}

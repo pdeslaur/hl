@@ -210,9 +210,10 @@ StartLimitIntervalSec=0
 [Service]
 User=hlet
 Group=hlet
-# The SVID, fetched as this unit, readable by hlet alone.
-RuntimeDirectory=hlet-svid
+# The SVID, fetched as this unit, and the samples kept across restarts, readable by hlet alone.
+RuntimeDirectory=hlet-svid hlet-samples
 RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
 ExecStartPre=/usr/local/bin/spire-agent api fetch x509 -socketPath /run/spire/agent/public/api.sock -write /run/hlet-svid
 ExecStart=/usr/local/bin/hlet
 Environment=HLET_LISTEN=:9450
@@ -220,6 +221,7 @@ Environment=HLET_DASHBOARD=spiffe://example.com/svc/dashboard
 Environment=HLET_LINK=eth0
 Environment=HLET_SVID_DIR=/run/hlet-svid
 Environment=HLET_SNAPSHOT=/run/hlet/snapshot.json
+Environment=HLET_SAMPLES=/run/hlet-samples/samples.json
 Restart=always
 RestartSec=30s
 # It reads world-readable files and serves them: it needs nothing more.
