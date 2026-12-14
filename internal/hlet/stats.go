@@ -47,10 +47,11 @@ type CgroupSample struct {
 	// CPUUsec is cpu.stat's usage_usec; Throttled its nr_throttled.
 	CPUUsec   uint64 `json:"cpuUsec"`
 	Throttled uint64 `json:"throttled"`
-	// Memory is what the kernel can't free by dropping page cache:
-	// memory.stat's anon, kernel and shmem (tmpfs, which only swap frees),
-	// or memory.current without memory.stat. Cache is the page cache it can
-	// drop: file less shmem. MemoryMax is memory.max, 0 without a limit.
+	// Memory is what the kernel can't free by dropping caches: memory.stat's
+	// anon, shmem (tmpfs, which only swap frees) and kernel less
+	// slab_reclaimable, or memory.current without memory.stat. Cache is the
+	// caches it can drop: file less shmem, and slab_reclaimable, such as
+	// dentries and inodes. MemoryMax is memory.max, 0 without a limit.
 	Memory    uint64 `json:"memory"`
 	Cache     uint64 `json:"cache,omitempty"`
 	MemoryMax uint64 `json:"memoryMax,omitempty"`
@@ -348,10 +349,9 @@ func (s *Sampler) sampleCgroup(now time.Time, dir string) CgroupSample {
 	cpu := keyed(file("cpu.stat"))
 	mem, cache := number(file("memory.current")), uint64(0)
 	if stat := keyed(file("memory.stat")); len(stat) > 0 {
-		mem = stat["anon"] + stat["kernel"] + stat["shmem"]
-		if stat["file"] > stat["shmem"] {
-			cache = stat["file"] - stat["shmem"]
-		}
+		kernel := stat["kernel"] - min(stat["slab_reclaimable"], stat["kernel"])
+		mem = stat["anon"] + kernel + stat["shmem"]
+		cache = stat["file"] - min(stat["shmem"], stat["file"]) + stat["kernel"] - kernel
 	}
 	return CgroupSample{
 		Time:           now,

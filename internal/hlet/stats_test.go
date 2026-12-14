@@ -250,14 +250,14 @@ func TestMemory(t *testing.T) {
 		return total[len(total)-1]
 	}
 
-	// Anonymous, kernel and tmpfs memory count; tmpfs is file pages, but
-	// not cache the kernel can drop.
-	stat := "anon 1000\nkernel 200\nshmem 30\nfile 530\nactive_file 400\ninactive_file 100\n"
+	// Anonymous, tmpfs and unreclaimable kernel memory count; tmpfs is file
+	// pages, but not cache the kernel can drop, while reclaimable slab is.
+	stat := "anon 1000\nkernel 200\nslab_reclaimable 150\nshmem 30\nfile 530\nactive_file 400\ninactive_file 100\n"
 	if err := os.WriteFile(filepath.Join(dir, "memory.stat"), []byte(stat), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := sample(1000); got.Memory != 1230 || got.Cache != 500 {
-		t.Errorf("memory, cache = %d, %d; want 1230, 500", got.Memory, got.Cache)
+	if got := sample(1000); got.Memory != 1080 || got.Cache != 650 {
+		t.Errorf("memory, cache = %d, %d; want 1080, 650", got.Memory, got.Cache)
 	}
 
 	// Without memory.stat: memory.current, cache unknown.
