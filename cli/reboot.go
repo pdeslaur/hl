@@ -20,8 +20,7 @@ const rebootWait = 10 * time.Minute
 // confirm asks question on the terminal. Without a terminal to ask on, the
 // answer is no.
 func confirm(question string) bool {
-	fi, err := os.Stdin.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+	if !stdinIsTerminal() {
 		return false
 	}
 	fmt.Fprintf(os.Stderr, "%s [y/N] ", question)
@@ -87,4 +86,10 @@ func bootID(ctx context.Context, conn transport.Conn) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+// stdinIsTerminal reports whether there is a terminal to ask questions on.
+func stdinIsTerminal() bool {
+	fi, err := os.Stdin.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }

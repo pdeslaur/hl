@@ -89,7 +89,7 @@ Host layers (OS packages, VLANs, NFS mounts, SPIRE agent) and services are appli
 hl check                 # validate the CUE spec and compile every bundle (offline)
 hl host apply pi         # apply the host's own layer
 hl plan                  # dry-run diff for all services
-hl apply whoami          # deploy the service
+hl apply whoami          # show the plan, confirm, deploy the service
 hl logs whoami -f        # follow its systemd & container logs
 ```
 
@@ -99,7 +99,7 @@ hl logs whoami -f        # follow its systemd & container logs
 |---------|-------------|
 | `hl check` | Validate the spec and compile every host/service offline |
 | `hl plan [svc...]` | Show what applying services would change |
-| `hl apply <svc...>` | Reconcile services (never touches the host layer) |
+| `hl apply <svc...>` | Plan, confirm and reconcile services (`-y` skips confirming; never touches the host layer) |
 | `hl status [svc...]` | Show inactive service units (`-a` for all) |
 | `hl logs <svc>` | Stream a service's journal (`-f`, `-c`, `--since`) |
 | `hl exec <svc> -- <cmd>` | Run a command inside a service's container |
