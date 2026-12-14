@@ -1,5 +1,7 @@
 # Architecture
 
+> **Note:** this document is vibe-slopped for now: mostly AI-written and not yet reviewed line by line. Where it disagrees with the code, the code is right.
+
 This document covers how `hl` compiles a CUE homelab spec into scoped host and service bundles and reconciles them via `hl-agent`.
 
 ## Why
