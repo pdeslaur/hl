@@ -79,7 +79,7 @@ deps: "github.com/pdeslaur/hl@v0": v: "v0.0.0"
 
 `hl` embeds its CUE module and serves it to the spec itself, whatever version the spec's module file names: the schema is always the one the binary was built with, and no registry is involved. CUE's loader reads modules from disk, so `hl` extracts the embedded files into `$HL_CACHE/cue/`, once per version of its packages. Other dependencies still come from the registry CUE would use without `hl`. Plain `cue` can't resolve `hl`'s packages, as it doesn't know about the embedded module.
 
-A CUE instance holds the files of one directory and its ancestors with the same package name, never its subdirectories. Shared definitions are therefore imported packages (`schema`, `modules/certs/lego`), not files of the spec.
+A CUE instance holds the files of one directory and its ancestors with the same package name, never its subdirectories. `hl` adds the spec's subdirectories itself, so a spec can group its files in folders, like a service's file beside the files it embeds: it loads each subdirectory holding `.cue` files as CUE would, which resolves its imports and its embeds relative to its files, and adds that directory's own files and imports to the spec's package. Every file in them must be of the spec's package; like CUE's loader, `hl` skips `cue.mod` and names starting with `.` or `_`. Shared definitions are still imported packages (`schema`, `modules/certs/lego`), not files of the spec.
 
 ### Schema
 

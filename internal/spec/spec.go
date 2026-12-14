@@ -198,6 +198,10 @@ func build(dir string, reg *registry, devidDir string) (cue.Value, error) {
 	if err := inst.Err; err != nil {
 		return cue.Value{}, fmt.Errorf("loading %s: %s", dir, errors.Details(err, nil))
 	}
+	// Files in subdirectories, which join the package at the top.
+	if err := addNested(inst, cfg); err != nil {
+		return cue.Value{}, fmt.Errorf("loading %s: %s", dir, errors.Details(err, nil))
+	}
 	// Files hl and its commands write, which join the package as defaults.
 	for _, g := range []struct {
 		name, what string
