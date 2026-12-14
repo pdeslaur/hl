@@ -122,6 +122,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-read-only-actions", `services."spire-server".hlet.actions`},
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},
+		{"nested-package", `package "other", want "homelab"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			_, err := Load(context.Background(), filepath.Join("testdata", tc.dir), t.TempDir())
@@ -229,5 +230,35 @@ func TestLoadMTLSCalls(t *testing.T) {
 	}
 	if id := radarr.MTLS.Callers["gatus"].ID; id != "spiffe://lab.example.com/svc/gatus" {
 		t.Errorf("radarr's caller gatus has ID %q, want the lab's", id)
+	}
+}
+
+// Files in subdirectories join the package at the top, with their own
+// imports and their embeds relative to themselves.
+func TestLoadNested(t *testing.T) {
+	s, err := Load(context.Background(), filepath.Join("testdata", "nested"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dns,web" {
+		t.Errorf("pi01's services = %s, want dns,web", got)
+	}
+	var web struct {
+		Containers map[string]struct {
+			Env map[string]string `json:"env"`
+		} `json:"containers"`
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal(s.Services["web"], &web); err != nil {
+		t.Fatal(err)
+	}
+	if got := web.Containers["web"].Env["OWNER"]; got != "LAB" {
+		t.Errorf("OWNER = %q, want LAB", got)
+	}
+	if got := web.Containers["web"].Env["DNS"]; got != "pi01:53" {
+		t.Errorf("DNS = %q, want pi01:53", got)
+	}
+	if got := web.Files["index.html"]; got != "<h1>web</h1>\n" {
+		t.Errorf("index.html = %q, want the embedded file", got)
 	}
 }
