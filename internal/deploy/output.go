@@ -93,11 +93,15 @@ func Print(w io.Writer, host string, m *Materialized, rep *wire.Report, color bo
 		}
 	}
 	for _, a := range rep.Actions {
-		if a.Verb == "start" {
+		if a.Verb == "start" && a.Reason == "" {
 			continue
 		}
 		actions++
-		fmt.Fprintf(&body, "  ↻ %-7s %s\n", a.Verb, a.Unit)
+		if a.Reason != "" {
+			fmt.Fprintf(&body, "  ↻ %-7s %s  (%s)\n", a.Verb, a.Unit, a.Reason)
+		} else {
+			fmt.Fprintf(&body, "  ↻ %-7s %s\n", a.Verb, a.Unit)
+		}
 	}
 
 	verb := "applied"
@@ -259,13 +263,13 @@ func PrintStatus(w io.Writer, host string, st *wire.Status, all, color bool) {
 }
 
 // Changed reports whether applying rep's bundle would do anything: change,
-// adopt or record a file, or act on a unit beyond starting it.
+// adopt or record a file, or act on a unit beyond starting a running one.
 func Changed(rep *wire.Report) bool {
 	if len(rep.Changes) > 0 {
 		return true
 	}
 	for _, a := range rep.Actions {
-		if a.Verb != "start" {
+		if a.Verb != "start" || a.Reason != "" {
 			return true
 		}
 	}

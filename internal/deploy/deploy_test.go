@@ -222,7 +222,14 @@ func (h *harness) read(p string) string {
 func (h *harness) units() string {
 	b, _ := os.ReadFile(filepath.Join(h.root, "units.log"))
 	os.Remove(filepath.Join(h.root, "units.log"))
-	return strings.TrimSpace(string(b))
+	// A plan asks for units' status, which changes nothing.
+	var acts []string
+	for line := range strings.Lines(string(b)) {
+		if !strings.HasSuffix(strings.TrimSpace(line), " status") {
+			acts = append(acts, strings.TrimSpace(line))
+		}
+	}
+	return strings.TrimSpace(strings.Join(acts, "\n"))
 }
 
 func writes(r *wire.Report) int {
@@ -781,6 +788,8 @@ func TestChanged(t *testing.T) {
 		{"nothing", wire.Report{}, false},
 		// Every apply starts its units: that alone changes nothing.
 		{"starts only", wire.Report{Actions: []wire.Action{{Unit: "a.service", Verb: "start"}}}, false},
+		// Starting a failed unit does.
+		{"start of a failed unit", wire.Report{Actions: []wire.Action{{Unit: "a.service", Verb: "start", Reason: "failed"}}}, true},
 		{"restart", wire.Report{Actions: []wire.Action{{Unit: "a.service", Verb: "restart"}}}, true},
 		{"write", wire.Report{Changes: []wire.Change{{Kind: wire.Update, Path: "/etc/a"}}}, true},
 		// Recording a file changes the agent's manifest.

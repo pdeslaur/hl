@@ -33,6 +33,9 @@ type fakeSystem struct {
 	// versions holds what an installed package's program prints for
 	// --version.
 	versions map[string]string
+	// states maps units to the ActiveState systemctl show reports for them:
+	// "active" unless set.
+	states map[string]string
 	// running, when set, is called with each command before it's recorded,
 	// outside the lock, as a command would run.
 	running func(cmd string)
@@ -169,7 +172,7 @@ func newSystemdFixture(t *testing.T) (*fixture, *fakeSystem) {
 	fx := newFixture(t)
 	sys := &fakeSystem{root: fx.root, users: map[string][2]int{}, fail: map[string]bool{}, secrets: map[string]string{}, values: map[string]string{}, packages: map[string]bool{}}
 	fx.agent.System = sys
-	fx.agent.Drivers[bundle.Systemd] = systemd.Driver{Exec: sys.Run}
+	fx.agent.Drivers[bundle.Systemd] = systemd.Driver{Exec: sys.Run, Output: sys.systemctl}
 	return fx, sys
 }
 
@@ -716,6 +719,70 @@ func TestTrigger(t *testing.T) {
 	for _, a := range rep.Actions {
 		if a.Verb == "run" {
 			t.Errorf("reported %v for a current file", a)
+		}
+	}
+}
+
+// systemctl answers the queries the systemd driver's Status makes, unrecorded:
+// no failed units it wasn't asked about, and each unit shown in states.
+func (f *fakeSystem) systemctl(_ context.Context, _ string, args ...string) ([]byte, error) {
+	i := slices.Index(args, "--")
+	if !slices.Contains(args, "show") || i < 0 {
+		return nil, nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var blocks []string
+	for _, u := range args[i+1:] {
+		state := f.states[u]
+		if state == "" {
+			state = "active"
+		}
+		blocks = append(blocks, "Id="+u+"\nActiveState="+state+"\nSubState=running")
+	}
+	return []byte(strings.Join(blocks, "\n\n") + "\n"), nil
+}
+
+// A dry run gives the start of a failed unit a reason, so a plan changing
+// nothing else still applies, starting it; running units' starts have none.
+func TestPlanStartsFailedUnits(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+
+	reasons := func() map[string]string {
+		t.Helper()
+		rep, err := fx.reconcile(res, &blobs{}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Changes) != 0 {
+			t.Fatalf("changes = %q, want none", changes(rep))
+		}
+		got := map[string]string{}
+		for _, a := range rep.Actions {
+			if a.Verb == "start" {
+				got[a.Unit] = a.Reason
+			}
+		}
+		return got
+	}
+	for unit, reason := range reasons() {
+		if reason != "" {
+			t.Errorf("%s: reason %q with every unit running, want none", unit, reason)
+		}
+	}
+
+	sys.states = map[string]string{"network-svc.service": "failed"}
+	got := reasons()
+	if got["network-svc.service"] != "failed" {
+		t.Errorf("network-svc.service: reason %q, want failed", got["network-svc.service"])
+	}
+	for unit, reason := range got {
+		if unit != "network-svc.service" && reason != "" {
+			t.Errorf("%s: reason %q, want none", unit, reason)
 		}
 	}
 }
