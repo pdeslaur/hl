@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -206,5 +207,77 @@ func TestDecode(t *testing.T) {
 	}
 	if b, err := bastions.Decode(nil); b != nil || err != nil {
 		t.Errorf("decoded no bastion as %v, %v", b, err)
+	}
+}
+
+// expired is the API refusing an expired session token.
+type expired struct{}
+
+func (expired) Error() string           { return "NotAuthenticated" }
+func (expired) GetHTTPStatusCode() int  { return http.StatusUnauthorized }
+func (expired) GetMessage() string      { return "NotAuthenticated" }
+func (expired) GetCode() string         { return "NotAuthenticated" }
+func (expired) GetOpcRequestID() string { return "" }
+
+// An expired token is refreshed once, and the session asked for again with
+// a client reading the refreshed token.
+func TestOpenSessionRefreshes(t *testing.T) {
+	var clients, refreshes, finds int
+	client := func() (sessions, error) { clients++; return &fake{}, nil }
+	refresh := func(_ context.Context, profile string) error {
+		if profile != "DEFAULT" {
+			t.Errorf("refreshed %s, want DEFAULT", profile)
+		}
+		refreshes++
+		return nil
+	}
+	want := &bastion.Session{}
+	find := func(sessions) (*bastion.Session, error) {
+		finds++
+		if finds == 1 {
+			return nil, expired{}
+		}
+		return want, nil
+	}
+	s, err := openSession(context.Background(), "DEFAULT", client, refresh, find)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s != want || clients != 2 || refreshes != 1 || finds != 2 {
+		t.Errorf("session %p, %d clients, %d refreshes, %d finds; want %p, 2, 1, 2", s, clients, refreshes, finds, want)
+	}
+}
+
+// A token that doesn't refresh, a day after signing in, says to sign in
+// again; one still refused once refreshed isn't refreshed again.
+func TestOpenSessionSignInAgain(t *testing.T) {
+	client := func() (sessions, error) { return &fake{}, nil }
+	refused := func(sessions) (*bastion.Session, error) { return nil, expired{} }
+
+	stale := func(context.Context, string) error { return errors.New("session is no longer valid") }
+	if _, err := openSession(context.Background(), "DEFAULT", client, stale, refused); err == nil ||
+		!strings.Contains(err.Error(), "oci session authenticate --profile-name DEFAULT") {
+		t.Errorf("err = %v, want it to say to sign in", err)
+	}
+
+	refreshes := 0
+	refresh := func(context.Context, string) error { refreshes++; return nil }
+	if _, err := openSession(context.Background(), "DEFAULT", client, refresh, refused); err == nil ||
+		!strings.Contains(err.Error(), "even refreshed") {
+		t.Errorf("err = %v, want it refused even refreshed", err)
+	}
+	if refreshes != 1 {
+		t.Errorf("%d refreshes, want 1", refreshes)
+	}
+}
+
+// Other errors aren't refreshed.
+func TestOpenSessionOtherErrors(t *testing.T) {
+	client := func() (sessions, error) { return &fake{}, nil }
+	refresh := func(context.Context, string) error { t.Error("refreshed"); return nil }
+	broken := errors.New("broken")
+	if _, err := openSession(context.Background(), "DEFAULT", client, refresh,
+		func(sessions) (*bastion.Session, error) { return nil, broken }); !errors.Is(err, broken) {
+		t.Errorf("err = %v, want broken", err)
 	}
 }
