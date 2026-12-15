@@ -314,16 +314,16 @@ func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, 
 	slices.Sort(needsReboot)
 	var rebootErrs []error
 	for _, name := range needsReboot {
-		if err := rebootAndReapplyHost(ctx, cfg, d, s, name, byHost[name]); err != nil {
+		if err := rebootAndReapply(ctx, cfg, d, s, name, byHost[name]); err != nil {
 			rebootErrs = append(rebootErrs, err)
 		}
 	}
 	return errors.Join(parallelErr, errors.Join(rebootErrs...))
 }
 
-// rebootAndReapplyHost offers to reboot a host that returned deploy.ErrReboot,
-// waits for it to come back, and re-applies its layer until it converges.
-func rebootAndReapplyHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name string, ms []*deploy.Materialized) error {
+// rebootAndReapply offers to reboot a host that returned deploy.ErrReboot,
+// waits for it to come back, and applies ms again until they converge.
+func rebootAndReapply(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, name string, ms []*deploy.Materialized) error {
 	h := s.Hosts[name]
 	for {
 		if !confirm(fmt.Sprintf("%s needs a reboot to finish installing packages. Reboot it now?", name)) {

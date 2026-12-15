@@ -141,3 +141,66 @@ func TestTransactionalPackages(t *testing.T) {
 		t.Errorf("ran %q with every package installed", got)
 	}
 }
+
+// An apply installing packages only installs the missing ones, on MicroOS
+// into a snapshot waiting for a reboot, and changes nothing else: no user,
+// file or unit, and the scope isn't recorded as applied.
+func TestPackagesOnly(t *testing.T) {
+	for _, pm := range []bundle.PackageManager{bundle.Apt, bundle.Transactional} {
+		t.Run(string(pm), func(t *testing.T) {
+			fx, sys := newSystemdFixture(t)
+			sys.packages["podman"] = true
+			svc, b := svcSpec()
+			svc.Platform = bundle.Platform{Init: bundle.Systemd, Packages: pm}
+			svc.Packages = []string{"podman", "restic"}
+			svc.PackagesOnly = true
+
+			report, err := fx.reconcile(svc, &blobs{}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertEqual(t, "changes", changes(report), []string{"create package restic"})
+
+			_, err = fx.reconcile(svc, b, false)
+			if pm == bundle.Transactional {
+				if !errors.Is(err, ErrReboot) {
+					t.Fatalf("apply = %v, want ErrReboot", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			cmds := sys.take()
+			if !slices.ContainsFunc(cmds, func(c string) bool { return strings.Contains(c, "install") && strings.HasSuffix(c, " restic") }) {
+				t.Errorf("commands = %q, want restic installed", cmds)
+			}
+			if slices.ContainsFunc(cmds, func(c string) bool { return strings.HasPrefix(c, "useradd") || strings.HasPrefix(c, "systemctl") }) {
+				t.Errorf("commands = %q, want no user or unit touched", cmds)
+			}
+			for _, f := range svc.Files {
+				if _, err := os.Stat(filepath.Join(fx.root, f.Path)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("%s written: %v", f.Path, err)
+				}
+			}
+			m, err := fx.agent.Manifest()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m != nil {
+				if _, ok := m.Scopes[svc.Scope]; ok {
+					t.Errorf("%s recorded as applied", svc.Scope)
+				}
+			}
+		})
+	}
+}
+
+// Packages only can't be mixed with bundles applied in full.
+func TestPackagesOnlyMixed(t *testing.T) {
+	fx, _ := newSystemdFixture(t)
+	only, _ := namedSvcSpec("a")
+	only.PackagesOnly = true
+	full, _ := namedSvcSpec("b")
+	if _, err := fx.agent.Reconcile(context.Background(), []*wire.Resolved{only, full}, &blobs{}, true); err == nil {
+		t.Fatal("mixed apply succeeded")
+	}
+}

@@ -66,6 +66,18 @@ func (d *Deployer) Materialize(ctx context.Context, bundles []*bundle.Bundle) ([
 	return ms, nil
 }
 
+// PackagesOnly returns a bundle that installs b's packages and nothing else,
+// with no secrets to resolve.
+func PackagesOnly(b *bundle.Bundle) *Materialized {
+	return &Materialized{Resolved: &wire.Resolved{
+		Host:         b.Host,
+		Scope:        b.Scope,
+		Platform:     b.Platform,
+		Packages:     b.Packages,
+		PackagesOnly: true,
+	}}
+}
+
 func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map[secrets.Ref]string) (*Materialized, error) {
 
 	m := &Materialized{

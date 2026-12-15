@@ -101,6 +101,34 @@ func (a *Agent) planPackages(ctx context.Context, bundles []*wire.Resolved, plan
 	return nil
 }
 
+// reconcilePackages installs the packages of bundles that are all
+// PackagesOnly, and changes nothing else.
+func (a *Agent) reconcilePackages(ctx context.Context, bundles []*wire.Resolved, dryRun bool) ([]*wire.Report, error) {
+	plans := make([]*plan, len(bundles))
+	reports := make([]*wire.Report, len(bundles))
+	for i, res := range bundles {
+		if !res.PackagesOnly {
+			return nil, fmt.Errorf("%s: an apply installing packages only can't also apply bundles", res.Scope)
+		}
+		plans[i] = &plan{report: wire.Report{Scope: res.Scope, DryRun: dryRun}}
+		reports[i] = &plans[i].report
+	}
+	if err := a.planPackages(ctx, bundles, plans); err != nil {
+		return nil, fmt.Errorf("packages: %w", err)
+	}
+	var packages []string
+	for _, p := range plans {
+		packages = append(packages, p.packages...)
+	}
+	if dryRun || len(packages) == 0 {
+		return reports, nil
+	}
+	if err := a.installPackages(ctx, bundles[0].Platform.Packages, packages); err != nil {
+		return nil, fmt.Errorf("packages: %w", err)
+	}
+	return reports, nil
+}
+
 // installPackages installs packages with the platform's package manager.
 // Installed with transactional-update, they are in a snapshot the running
 // system doesn't see, so it returns ErrReboot.

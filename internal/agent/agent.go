@@ -590,6 +590,10 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	}
 	defer unlock()
 
+	if slices.ContainsFunc(bundles, func(res *wire.Resolved) bool { return res.PackagesOnly }) {
+		return a.reconcilePackages(ctx, bundles, dryRun)
+	}
+
 	m, err := a.Manifest()
 	if err != nil {
 		return nil, err
