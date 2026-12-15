@@ -87,12 +87,16 @@ a:hover { text-decoration: underline; }
 }
 
 .rail-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   height: var(--topbar-h);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 1rem;
+  background: var(--rail);
   border-bottom: 1px solid var(--line);
 }
 
