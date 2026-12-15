@@ -174,6 +174,9 @@ type Action struct {
 	// Verb is "start", "restart", "stop" or "disable"; or "run" for a file's
 	// trigger, whose command line is in Unit.
 	Verb string `json:"verb"`
+	// Reason says why a start does something: "failed" for a failed unit.
+	// Without one, a start leaves a running unit as it is and isn't a change.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Report is what `hl-agent apply` did or would do to one bundle; it prints a

@@ -457,6 +457,48 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 	return p, nil
 }
 
+// markFailedStarts gives a dry run's starts of failed units a reason, so a
+// plan changing nothing else still has the apply start them: one whose
+// start failed, waiting for something that came up since, stays failed
+// otherwise. An apply starts every unit anyway, without asking. Each manager
+// is asked once; one failing to answer marks none of its units.
+func (a *Agent) markFailedStarts(ctx context.Context, p *plan) {
+	var managers []bundle.Manager
+	units := map[bundle.Manager][]string{}
+	for _, act := range p.actions {
+		if act.verb != "start" {
+			continue
+		}
+		m := act.unit.Manager
+		if _, ok := units[m]; !ok {
+			managers = append(managers, m)
+		}
+		units[m] = append(units[m], act.unit.Name)
+	}
+	failed := map[bundle.Manager]map[string]bool{}
+	for _, m := range managers {
+		us, err := a.managerStatus(ctx, m, units[m])
+		if err != nil {
+			clog.FromContext(ctx).Debug("no unit states to plan starts with", "error", err)
+			continue
+		}
+		failed[m] = map[string]bool{}
+		for _, u := range us {
+			failed[m][u.Name] = u.Active == "failed"
+		}
+	}
+	for i, act := range p.report.Actions {
+		if act.Verb != "start" {
+			continue
+		}
+		for _, ua := range p.actions {
+			if ua.unit.Name == act.Unit && ua.verb == "start" && failed[ua.unit.Manager][act.Unit] {
+				p.report.Actions[i].Reason = "failed"
+			}
+		}
+	}
+}
+
 func manifestFile(f wire.ResolvedFile, scope string) wire.ManifestFile {
 	return wire.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope, Redacted: f.Redacted}
 }
@@ -602,6 +644,9 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			return nil, fmt.Errorf("%s: %w", res.Scope, err)
 		}
 		p.report.DryRun = dryRun
+		if dryRun {
+			a.markFailedStarts(ctx, p)
+		}
 		plans[i], reports[i] = p, &p.report
 	}
 	if err := a.planPackages(ctx, bundles, plans); err != nil {
