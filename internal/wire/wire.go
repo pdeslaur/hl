@@ -47,6 +47,11 @@ type Resolved struct {
 	// units, or the units part of them: a move starts them once it restored
 	// the scope's data.
 	HoldMain bool `json:"holdMain,omitempty"`
+	// PackagesOnly installs the bundle's packages and nothing else: no
+	// users, files or units, and the scope isn't recorded as applied. A move
+	// installs them on the new host before the old one lets go of the
+	// service, since on MicroOS they wait for a reboot.
+	PackagesOnly bool `json:"packagesOnly,omitempty"`
 }
 
 // Empty reports whether the bundle declares nothing. Users it removes don't

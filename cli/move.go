@@ -32,6 +32,11 @@ hl finds the old host by asking each host that can run services, unless
 --from names it. Its session there carries the whole move, as does the new
 host's, so each host asks for a security key once.
 
+Before the old host lets go of it, the new host must be ready: its host
+layer applied, since a host gets what a service needs of it, its VLAN
+among them, only once the spec places the service there, and the
+service's packages installed, offering to reboot into them on MicroOS.
+
 On the old host, the service's pod is stopped and its backup run, so the
 snapshot is consistent; then the service is removed, as hl remove
 does, which deletes its macvlan before its MAC appears on the new host.
@@ -79,6 +84,7 @@ a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 			// A service whose volumes backups don't hold has no data to move.
 			withData := compile.HasBackupData(b)
 			d := deployer(cfg)
+			var old *oldHost
 			if !oldHostGone {
 				var fromHosts []string
 				if from != "" {
@@ -88,11 +94,15 @@ a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 				if err != nil {
 					return err
 				}
-				old, err := runningHost(ctx, cfg, d, s, name, to, hosts)
-				if err != nil {
+				if old, err = runningHost(ctx, cfg, d, s, name, to, hosts); err != nil {
 					return err
 				}
 				defer old.close()
+			}
+			if err := prepareHost(ctx, cfg, d, s, b, dryRun); err != nil {
+				return err
+			}
+			if old != nil {
 				if err := leave(ctx, cfg, d, s, old, name, withData, dryRun); err != nil {
 					return err
 				}
@@ -179,6 +189,56 @@ func runsService(ctx context.Context, d *deploy.Deployer, s *spec.Spec, sess *de
 		return false, err
 	}
 	return changes(reps[0]), nil
+}
+
+// prepareHost readies the service's new host before the old one lets go of
+// it, so a move that can't finish fails while the service still runs. The
+// host's layer must have no changes: a host gets what its services need of
+// it, VLANs among them, only once the spec places them there. Then, unless
+// dryRun, the service's packages are installed; on MicroOS they go into a
+// snapshot the host must reboot into, which, as hl host apply does, it
+// offers, installing again until none is missing.
+func prepareHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.Spec, b *bundle.Bundle, dryRun bool) error {
+	hb, err := compile.Host(s, b.Host)
+	if err != nil {
+		return err
+	}
+	layer, err := d.Materialize(ctx, []*bundle.Bundle{hb})
+	if err != nil {
+		return err
+	}
+	packages := []*deploy.Materialized{deploy.PackagesOnly(b)}
+	reboot := false
+	err = eachHost(ctx, []string{b.Host}, func(h string, out io.Writer) error {
+		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+			reps, err := sess.Plan(ctx, layer)
+			if err != nil {
+				return err
+			}
+			if changes(reps[0]) {
+				printReports(out, layer, reps)
+				return fmt.Errorf("%s's host layer has changes %s may need: hl host apply %s first", h, b.Scope, h)
+			}
+			if dryRun || len(b.Packages) == 0 {
+				return nil
+			}
+			if reps, err = sess.Plan(ctx, packages); err != nil || !changes(reps[0]) {
+				return err
+			}
+			err = planOrApply(ctx, cfg, s, sess, packages, out, false)
+			if errors.Is(err, deploy.ErrReboot) {
+				reboot = true
+				return nil
+			}
+			return err
+		})
+	})
+	if err != nil || !reboot {
+		return err
+	}
+	// After eachHost, which prints the host's output, so the question
+	// follows what it asks about.
+	return rebootAndReapply(ctx, cfg, d, s, b.Host, packages)
 }
 
 // leave stops the service on the old host, backs it up, and removes it.
