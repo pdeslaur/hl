@@ -14,8 +14,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -56,24 +58,15 @@ const (
 
 // Dial opens a session to addr, or reuses one, and connects through it.
 func (b *Bastion) Dial(ctx context.Context, addr string, auth bastions.SSH) (net.Conn, error) {
-	api, err := b.client()
-	if err != nil {
-		return nil, err
-	}
 	keys, err := auth.Keys()
 	if err != nil {
 		return nil, fmt.Errorf("listing the SSH agent's keys: %w", err)
 	}
 	newKey := func() (ssh.PublicKey, error) { return sessionKey(auth) }
-	s, err := session(ctx, api, b.ID, addr, keys, newKey, time.Now, 5*time.Second)
+	s, err := openSession(ctx, b.Profile, b.client, refreshToken, func(api sessions) (*bastion.Session, error) {
+		return session(ctx, api, b.ID, addr, keys, newKey, time.Now, 5*time.Second)
+	})
 	if err != nil {
-		// Session tokens last an hour, and refresh for a day.
-		var failure common.ServiceError
-		if errors.As(err, &failure) && failure.GetHTTPStatusCode() == http.StatusUnauthorized {
-			return nil, fmt.Errorf("OCI profile %s's session token is expired or invalid: "+
-				"oci session refresh --profile %[1]s, or after a day, oci session authenticate --profile-name %[1]s: %w",
-				b.Profile, err)
-		}
 		return nil, err
 	}
 	// A session's key reaches the bastion host some seconds after it's
@@ -112,6 +105,57 @@ func (b *Bastion) client() (sessions, error) {
 	}
 	c.SetRegion(b.Region)
 	return c, nil
+}
+
+// openSession finds or opens a session with find, through client's API. A
+// profile's session token lasts an hour and refreshes within a day of
+// signing in: an expired one is refreshed once, with refresh, and find
+// called again.
+func openSession(ctx context.Context, profile string, client func() (sessions, error),
+	refresh func(context.Context, string) error, find func(sessions) (*bastion.Session, error)) (*bastion.Session, error) {
+	api, err := client()
+	if err != nil {
+		return nil, err
+	}
+	s, err := find(api)
+	if !unauthorized(err) {
+		return s, err
+	}
+	clog.FromContext(ctx).Info("refreshing the OCI session token", "profile", profile)
+	if rerr := refresh(ctx, profile); rerr != nil {
+		return nil, fmt.Errorf("OCI profile %s's session token is expired and doesn't refresh, a day after signing in: "+
+			"oci session authenticate --profile-name %[1]s: %w", profile, rerr)
+	}
+	if api, err = client(); err != nil {
+		return nil, err
+	}
+	s, err = find(api)
+	if unauthorized(err) {
+		return nil, fmt.Errorf("OCI profile %s's session token is invalid, even refreshed: "+
+			"oci session authenticate --profile-name %[1]s: %w", profile, err)
+	}
+	return s, err
+}
+
+// unauthorized reports whether err is the API refusing the session token.
+func unauthorized(err error) bool {
+	var failure common.ServiceError
+	return errors.As(err, &failure) && failure.GetHTTPStatusCode() == http.StatusUnauthorized
+}
+
+// refreshMu keeps concurrent dials from rewriting the token at once.
+var refreshMu sync.Mutex
+
+// refreshToken refreshes the profile's session token with the oci CLI, which
+// rewrites it in ~/.oci.
+func refreshToken(ctx context.Context, profile string) error {
+	refreshMu.Lock()
+	defer refreshMu.Unlock()
+	out, err := exec.CommandContext(ctx, "oci", "session", "refresh", "--profile", profile).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("oci session refresh: %w: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
 }
 
 // sessions is the part of the Bastion API hl uses.
