@@ -13,6 +13,7 @@ import (
 	"github.com/pdeslaur/hl/modules/logs/journal"
 	"github.com/pdeslaur/hl/modules/certs/lego"
 	"github.com/pdeslaur/hl/modules/ssh/sshd"
+	"github.com/pdeslaur/hl/modules/watchdog/systemd"
 )
 
 // The lab's hosts, networks and services, with hl's fleet-wide checks.
@@ -55,6 +56,7 @@ for name in ["pi01", "pi02"] {
 			time: chrony.#Chrony & {servers: ["time.example.com"]}
 			// sshd at Ubuntu's unit name on pi01, openSUSE's on pi02.
 			ssh: sshd.#SSHD
+			watchdog: systemd.#Watchdog
 		}
 	}
 }
