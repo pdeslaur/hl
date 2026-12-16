@@ -115,6 +115,10 @@ nocerttimecheck 1
 driftfile /var/lib/chrony/drift
 ntsdumpdir /var/lib/chrony
 
+-- /etc/systemd/system.conf.d/watchdog.conf (0644 root:root trigger=sh -c test -c /dev/watchdog0 || { echo "no hardware watchdog: /dev/watchdog0 is missing" >&2; exit 1; }; systemctl daemon-reexec) --
+[Manager]
+RuntimeWatchdogSec=1min
+
 -- /etc/systemd/user/podman.socket (0644 root:root) --
 
 -- /etc/systemd/user/podman.service (0644 root:root) --

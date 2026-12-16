@@ -262,6 +262,7 @@ Every module—host module, facet, implementation, or capability provider—regi
 | `spire-server` (filled in by `hl.#Lab` from `identity`, `spire.#Server`) | the SPIRE server service (`server.conf` with `tpm_devid` and `x509pop` attestors, optional `jwtIssuer` and S3 `bundlePublisher`), one-shot entry reconciler (`spire.#Entries`), and TPM-sealed `keybroker` sidecar |
 | `gpu.udev` | `/etc/udev/rules.d/70-hl-render.rules`, making `/dev/dri/renderD*` `0666` for rootless containers needing GPU access |
 | `ssh.sshd` | `/etc/ssh/sshd_config.d/00-hl.conf`: key-only auth, no root login, optional `mldsaHostKey` and `allowUsers`, restarting `ssh.service` / `sshd.service` |
+| `watchdog.systemd` | `/etc/systemd/system.conf.d/watchdog.conf`, setting `RuntimeWatchdogSec` to `timeout` (a minute by default), so the hardware resets a host whose kernel or systemd hangs; `systemctl daemon-reexec` as its trigger, failing on a host without `/dev/watchdog0` |
 | `service` | a whole service from `#Service`: see [Services](#services) |
 
 A module needing a program declares its Debian package with `b.Package(...)`, renamed for openSUSE hosts where names differ. Packages are installed when missing and never removed. Declaring a package on a platform without a package manager fails compilation.

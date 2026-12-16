@@ -13,6 +13,7 @@ import (
 	_ "github.com/pdeslaur/hl/modules/service"
 	_ "github.com/pdeslaur/hl/modules/ssh/sshd"
 	_ "github.com/pdeslaur/hl/modules/time/chrony"
+	_ "github.com/pdeslaur/hl/modules/watchdog/systemd"
 
 	// Facets, the concepts, and their implementations, some of which also
 	// register host modules, as edge.wireguard does its forwarder.
