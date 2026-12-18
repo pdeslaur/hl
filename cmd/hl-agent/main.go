@@ -87,7 +87,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		StateDir: *state,
 		Drivers: map[bundle.Init]agent.Driver{
 			bundle.InitD:   initd.Driver{Root: *root},
-			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: output},
+			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: output, LookupUser: agent.OS{}.LookupUser},
 		},
 		System: agent.OS{},
 		SHA256: self,

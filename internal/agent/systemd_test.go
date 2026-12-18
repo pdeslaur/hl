@@ -172,7 +172,7 @@ func newSystemdFixture(t *testing.T) (*fixture, *fakeSystem) {
 	fx := newFixture(t)
 	sys := &fakeSystem{root: fx.root, users: map[string][2]int{}, fail: map[string]bool{}, secrets: map[string]string{}, values: map[string]string{}, packages: map[string]bool{}}
 	fx.agent.System = sys
-	fx.agent.Drivers[bundle.Systemd] = systemd.Driver{Exec: sys.Run, Output: sys.systemctl}
+	fx.agent.Drivers[bundle.Systemd] = systemd.Driver{Exec: sys.Run, Output: sys.systemctl, LookupUser: sys.LookupUser}
 	return fx, sys
 }
 

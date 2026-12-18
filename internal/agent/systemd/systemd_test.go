@@ -27,15 +27,25 @@ func (f *fakeOutput) run(_ context.Context, name string, args ...string) ([]byte
 	return []byte(out), nil
 }
 
+// asSvc starts a query of svc's manager.
+const asSvc = "setpriv --reuid=2001 --regid=2001 --init-groups --reset-env -- env -C / XDG_RUNTIME_DIR=/run/user/2001 systemctl --user "
+
+func lookupSvc(name string) (int, int, bool, error) {
+	if name != "svc" {
+		return 0, 0, false, nil
+	}
+	return 2001, 2001, true, nil
+}
+
 func TestUserManagerStatus(t *testing.T) {
 	user := bundle.Manager{Init: bundle.Systemd, User: "svc"}
 	f := &fakeOutput{out: map[string]string{
-		"systemctl --user -M svc@.host list-units --state=failed --plain --no-legend --full": "svc-pod.service loaded failed failed svc pod\napp.service loaded failed failed app\n",
-		"systemctl --user -M svc@.host show --property=Id,ActiveState,SubState -- svc-pod.service podman-auto-update.timer app.service": "Id=svc-pod.service\nActiveState=failed\nSubState=failed\n\n" +
+		asSvc + "list-units --state=failed --plain --no-legend --full": "svc-pod.service loaded failed failed svc pod\napp.service loaded failed failed app\n",
+		asSvc + "show --property=Id,ActiveState,SubState -- svc-pod.service podman-auto-update.timer app.service": "Id=svc-pod.service\nActiveState=failed\nSubState=failed\n\n" +
 			"Id=podman-auto-update.timer\nActiveState=active\nSubState=waiting\n\n" +
 			"Id=app.service\nActiveState=failed\nSubState=failed\n",
 	}}
-	got, err := Driver{Output: f.run}.Status(context.Background(), user, []string{"svc-pod.service", "podman-auto-update.timer"})
+	got, err := Driver{Output: f.run, LookupUser: lookupSvc}.Status(context.Background(), user, []string{"svc-pod.service", "podman-auto-update.timer"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,12 +83,12 @@ func TestSnapshot(t *testing.T) {
 	user := bundle.Manager{Init: bundle.Systemd, User: "svc"}
 	f := &fakeOutput{out: map[string]string{
 		// svc-old.service, a container the spec dropped, failed.
-		"systemctl --user -M svc@.host list-units --state=failed --plain --no-legend --full": "svc-old.service loaded failed failed old\nsvc-pod.service loaded failed failed pod\n",
-		"systemctl --user -M svc@.host --timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus -- svc-pod.service svc-backup.timer svc-old.service": "Id=svc-pod.service\nActiveState=active\nSubState=running\nStateChangeTimestamp=@1765580000\nNRestarts=2\nResult=success\nExecMainStatus=0\n\n" +
+		asSvc + "list-units --state=failed --plain --no-legend --full": "svc-old.service loaded failed failed old\nsvc-pod.service loaded failed failed pod\n",
+		asSvc + "--timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus -- svc-pod.service svc-backup.timer svc-old.service": "Id=svc-pod.service\nActiveState=active\nSubState=running\nStateChangeTimestamp=@1765580000\nNRestarts=2\nResult=success\nExecMainStatus=0\n\n" +
 			"Id=svc-backup.timer\nActiveState=inactive\nSubState=dead\nStateChangeTimestamp=\nNRestarts=[not set]\nResult=success\nExecMainStatus=0\n\n" +
 			"Id=svc-old.service\nActiveState=failed\nSubState=failed\nStateChangeTimestamp=@1765500000\nNRestarts=5\nResult=exit-code\nExecMainStatus=1\n",
 	}}
-	got, err := Driver{Output: f.run}.Snapshot(context.Background(), user, []string{"svc-pod.service", "svc-backup.timer"})
+	got, err := Driver{Output: f.run, LookupUser: lookupSvc}.Snapshot(context.Background(), user, []string{"svc-pod.service", "svc-backup.timer"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,5 +110,17 @@ func TestSnapshotRejectsTimestamp(t *testing.T) {
 	_, err := Driver{Output: f.run}.Snapshot(context.Background(), system, []string{"svc-backup.timer"})
 	if err == nil || !strings.Contains(err.Error(), "isn't @<seconds>") {
 		t.Errorf("error = %v, want one about the timestamp", err)
+	}
+}
+
+func TestUserManagerStatusWithoutUser(t *testing.T) {
+	gone := bundle.Manager{Init: bundle.Systemd, User: "gone"}
+	f := &fakeOutput{}
+	_, err := Driver{Output: f.run, LookupUser: lookupSvc}.Status(context.Background(), gone, []string{"gone-pod.service"})
+	if err == nil || !strings.Contains(err.Error(), "no user gone") {
+		t.Errorf("error = %v, want one about the missing user", err)
+	}
+	if len(f.cmds) != 0 {
+		t.Errorf("commands: %q", f.cmds)
 	}
 }
