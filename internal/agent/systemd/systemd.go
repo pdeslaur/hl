@@ -21,8 +21,7 @@ import (
 type Driver struct {
 	Exec   func(ctx context.Context, name string, args ...string) error
 	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
-	// LookupUser returns a user's ids, which queries of the user's manager
-	// run as.
+	// LookupUser returns the ids a user's manager is queried as.
 	LookupUser func(name string) (uid, gid int, ok bool, err error)
 }
 
@@ -36,12 +35,8 @@ func args(m bundle.Manager, rest ...string) []string {
 	return append(a, rest...)
 }
 
-// query runs systemctl in manager m for its output. A user's manager is
-// queried as the user, through setpriv, rather than through -M, which opens a
-// PAM session for each call, whose journal lines, from a snapshot's queries
-// every minute, would outweigh the host's other logs. --reset-env sets HOME,
-// USER and PATH from the user's passwd entry, and systemctl finds the
-// manager's socket under XDG_RUNTIME_DIR.
+// query runs systemctl in manager m for its output, as a user manager's own
+// user: -M would open a PAM session for each call.
 func (d Driver) query(ctx context.Context, m bundle.Manager, rest ...string) ([]byte, error) {
 	if m.User == "" {
 		return d.Output(ctx, "systemctl", rest...)

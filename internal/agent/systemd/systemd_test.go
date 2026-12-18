@@ -27,7 +27,7 @@ func (f *fakeOutput) run(_ context.Context, name string, args ...string) ([]byte
 	return []byte(out), nil
 }
 
-// asSvc is the start of a query of svc's manager, run as svc.
+// asSvc starts a query of svc's manager.
 const asSvc = "setpriv --reuid=2001 --regid=2001 --init-groups --reset-env -- env -C / XDG_RUNTIME_DIR=/run/user/2001 systemctl --user "
 
 func lookupSvc(name string) (int, int, bool, error) {
