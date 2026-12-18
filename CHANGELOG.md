@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.0](https://github.com/pdeslaur/hl/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** confirm the plan before hl apply and hl host apply ([#136](https://github.com/pdeslaur/hl/issues/136)) ([98972a4](https://github.com/pdeslaur/hl/commit/98972a49a3462a323fe2fd7a3fd8c4a0dc699431))
+* **hlet:** keep samples across restarts ([#132](https://github.com/pdeslaur/hl/issues/132)) ([96a0edc](https://github.com/pdeslaur/hl/commit/96a0edc47b5b0033938a78b103de65793c91bc38))
+* **oci:** refresh an expired session token ([#139](https://github.com/pdeslaur/hl/issues/139)) ([6ae3ed3](https://github.com/pdeslaur/hl/commit/6ae3ed38bdf2de341833e8a7a3f92e5a1244f5e1))
+* **spec:** load CUE files from the spec's subdirectories ([#134](https://github.com/pdeslaur/hl/issues/134)) ([f23bc6e](https://github.com/pdeslaur/hl/commit/f23bc6e29007e26155c07d09969ef21de40a8953))
+* **watchdog:** reset a hung host with its hardware watchdog ([#142](https://github.com/pdeslaur/hl/issues/142)) ([bba2a55](https://github.com/pdeslaur/hl/commit/bba2a55837c0be2c8c70227967001e5c9d8c7de9))
+
+
+### Bug Fixes
+
+* **agent:** start failed units when nothing else changes ([#140](https://github.com/pdeslaur/hl/issues/140)) ([5fa57d2](https://github.com/pdeslaur/hl/commit/5fa57d29c5af4b1e2ac8676ce97214d95c4209a7))
+* **dashboard:** count memory the kernel can't drop, peak from samples ([#130](https://github.com/pdeslaur/hl/issues/130)) ([2fc15f9](https://github.com/pdeslaur/hl/commit/2fc15f9337fdf9a7e50d65161ecba5784e3802f9))
+* **dashboard:** keep menu pane header sticky on scroll ([#141](https://github.com/pdeslaur/hl/issues/141)) ([19605bb](https://github.com/pdeslaur/hl/commit/19605bbed89d68ba336d66af8a5672587a2f178b))
+* **hlet:** count reclaimable slab as cache, not memory ([#133](https://github.com/pdeslaur/hl/issues/133)) ([1086170](https://github.com/pdeslaur/hl/commit/1086170fa0873e9b637aa4e882ac29d8739fcf8d))
+* **move:** ready the new host before the old one lets go ([#138](https://github.com/pdeslaur/hl/issues/138)) ([53a1fa5](https://github.com/pdeslaur/hl/commit/53a1fa5495776da2780f2f21d6e3e75d8b4e7a4c))
+* **service:** hold the network namespace without a resident podman ([#129](https://github.com/pdeslaur/hl/issues/129)) ([5a07a82](https://github.com/pdeslaur/hl/commit/5a07a82abb2908cd55483fa3cf68df277d163876))
+
 ## [0.2.0](https://github.com/pdeslaur/hl/compare/v0.1.0...v0.2.0) (2026-12-13)
 
 
