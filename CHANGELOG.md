@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/pdeslaur/hl/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **hl-agent:** query user managers as their user, not through -M ([#143](https://github.com/pdeslaur/hl/issues/143)) ([3ef4d57](https://github.com/pdeslaur/hl/commit/3ef4d5757c42c1515e978d063df2b88addc4b151))
+
 ## [0.3.0](https://github.com/pdeslaur/hl/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
