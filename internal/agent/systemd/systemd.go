@@ -21,6 +21,9 @@ import (
 type Driver struct {
 	Exec   func(ctx context.Context, name string, args ...string) error
 	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// LookupUser returns a user's ids, which queries of the user's manager
+	// run as.
+	LookupUser func(name string) (uid, gid int, ok bool, err error)
 }
 
 // args selects the manager: a user's through `--user -M <user>@.host`, which
@@ -31,6 +34,30 @@ func args(m bundle.Manager, rest ...string) []string {
 		a = append(a, "--user", "-M", m.User+"@.host")
 	}
 	return append(a, rest...)
+}
+
+// query runs systemctl in manager m for its output. A user's manager is
+// queried as the user, through setpriv, rather than through -M, which opens a
+// PAM session for each call, whose journal lines, from a snapshot's queries
+// every minute, would outweigh the host's other logs. --reset-env sets HOME,
+// USER and PATH from the user's passwd entry, and systemctl finds the
+// manager's socket under XDG_RUNTIME_DIR.
+func (d Driver) query(ctx context.Context, m bundle.Manager, rest ...string) ([]byte, error) {
+	if m.User == "" {
+		return d.Output(ctx, "systemctl", rest...)
+	}
+	uid, gid, ok, err := d.LookupUser(m.User)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("no user %s", m.User)
+	}
+	return d.Output(ctx, "setpriv", append([]string{
+		"--reuid=" + strconv.Itoa(uid), "--regid=" + strconv.Itoa(gid), "--init-groups", "--reset-env", "--",
+		"env", "-C", "/", fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", uid),
+		"systemctl", "--user",
+	}, rest...)...)
 }
 
 // Run runs `systemctl <verb> <unit>` in the unit's manager. Enabling and
@@ -76,7 +103,7 @@ func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([
 		return nil, nil
 	}
 
-	out, err := d.Output(ctx, "systemctl", args(m, append([]string{"show", "--property=Id,ActiveState,SubState", "--"}, names...)...)...)
+	out, err := d.query(ctx, m, append([]string{"show", "--property=Id,ActiveState,SubState", "--"}, names...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +147,7 @@ func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, declared []strin
 	if len(units) == 0 {
 		return nil, nil
 	}
-	out, err := d.Output(ctx, "systemctl", args(m, append([]string{"--timestamp=unix", "show", "--property=" + snapshotProperties, "--"}, units...)...)...)
+	out, err := d.query(ctx, m, append([]string{"--timestamp=unix", "show", "--property=" + snapshotProperties, "--"}, units...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +213,7 @@ func (d Driver) failedUndeclared(ctx context.Context, m bundle.Manager, declared
 	if m.User == "" {
 		return nil, nil
 	}
-	out, err := d.Output(ctx, "systemctl", args(m, "list-units", "--state=failed", "--plain", "--no-legend", "--full")...)
+	out, err := d.query(ctx, m, "list-units", "--state=failed", "--plain", "--no-legend", "--full")
 	if err != nil {
 		return nil, err
 	}
