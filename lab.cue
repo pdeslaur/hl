@@ -27,7 +27,9 @@ import (
 // top-level field of a spec is hidden: hl rejects the rest.
 #Lab: {
 	// Third-party service extensions may be embedded into every service by
-	// unifying #Extensions in a spec (e.g. hl.#Lab & {#Extensions: hangar.#Extensions}).
+	// unifying #Extensions in a spec, as
+	// github.com/pdeslaur/hl-sample-module shows:
+	// hl.#Lab & {#Extensions: sample.#Extensions, #ExtraFacetFields: sample.#FacetFields}.
 	#Extensions: {}
 
 	// Extra facet field names added by #Extensions that emit schema.#Exports.

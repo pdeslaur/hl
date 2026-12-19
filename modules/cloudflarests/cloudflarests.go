@@ -36,11 +36,11 @@ type Broker struct {
 func For(s modules.Service) (*Broker, error) {
 	sts, ok := modules.Find[*CloudflareSTS](s.Facets)
 	if !ok {
-		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, edge or smtp acts through")
+		return nil, fmt.Errorf("sets no cloudflareSTS, which its https, edge or an extension acts through")
 	}
 	wi, ok := workloadidentity.Of(s.Facets)
 	if !ok {
-		return nil, fmt.Errorf("sets no workloadidentity, which its https, edge or smtp acts through cloudflare-sts with")
+		return nil, fmt.Errorf("sets no workloadidentity, which its https, edge or an extension acts through cloudflare-sts with")
 	}
 	return &Broker{URL: sts.URL, SPIFFEID: wi.ServiceID(s.Name), wi: wi}, nil
 }
