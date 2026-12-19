@@ -19,7 +19,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -86,7 +85,7 @@ func (a *Agent) lock() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockFile(f); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("another hl-agent holds %s: %w", f.Name(), err)
 	}
@@ -164,8 +163,8 @@ func (a *Agent) stat(p string) (diskState, error) {
 			return err
 		}
 		st = diskState{Exists: true, Mode: bundle.Mode(fi.Mode().Perm())}
-		if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
-			st.uid, st.gid = int(sys.Uid), int(sys.Gid)
+		if uid, gid, ok := fileOwner(fi); ok {
+			st.uid, st.gid = uid, gid
 			st.Owner = ownerName(st.uid, st.gid)
 		}
 		if fi.Mode().IsRegular() {

@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/pdeslaur/hl/bundle"
@@ -263,8 +262,8 @@ func WriteSnapshot(path string, snap *wire.Snapshot) error {
 		f.Close()
 		return err
 	}
-	if st, ok := info.Sys().(*syscall.Stat_t); ok && os.Geteuid() == 0 {
-		if err := f.Chown(0, int(st.Gid)); err != nil {
+	if _, gid, ok := fileOwner(info); ok && os.Geteuid() == 0 {
+		if err := f.Chown(0, gid); err != nil {
 			f.Close()
 			return err
 		}
