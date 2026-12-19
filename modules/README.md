@@ -225,9 +225,9 @@ its key.
 An extension adds a field of its own to services, for a feature with a
 single way of doing it, such as a sidecar from elsewhere. It has no
 concept or implementation key: the field holds its options, image
-included. `modules/smtp`, `modules/matrix`, `modules/oidc`, `modules/credentials`,
-`modules/cloudflarests`, `modules/apparmor` and `modules/hlet` are extensions, written the way
-a module from another Go module would be.
+included. `modules/credentials`, `modules/cloudflarests`, `modules/apparmor` and
+`modules/hlet` are extensions, written the way a module from another Go
+module would be (see [Modules from another Go module](#modules-from-another-go-module)).
 
 - Its package's CUE defines `#Extension`, which `facets.cue` embeds in
   `#Service`. It holds the field, optional, and may add to the service's
@@ -250,9 +250,9 @@ a module from another Go module would be.
   An alias like `relay` is needed when a label it adds, here the container
   `oidc`, would hide the field.
 - Its Go type mirrors the field and registers as `service.<field>`. Its
-  `Extend` adds nothing when the CUE did it all, as matrix's and oidc's
-  do, or adds to the pod and bundle, as smtp adds its relay and credentials
-  its decrypting unit. An extension's field may be a map, as credentials is.
+  `Extend` adds nothing when the CUE did it all, as it can for the
+  example above, or adds to the pod and bundle, as credentials adds its
+  decrypting unit. An extension's field may be a map, as credentials is.
 
 To add one, write the package, embed its `#Extension` in `#Service` in
 `facets.cue`, and blank-import it in `modules/standard/standard.go`.
@@ -395,6 +395,31 @@ A service's module that implements `modules.Warner` (`Warnings(h
 modules.Host) ([]string, error)`) reports options that are valid but likely
 a mistake, for the host it runs on, as the service warns of the volumes of
 its finished pod no backup holds. `hl check` and `hl plan` print them.
+
+## Modules from another Go module
+
+A host module or extension can live outside hl, in a Go module of its own,
+built into a custom `hl` binary. It's written as above; what changes is how
+hl and the spec find it. [hl-sample-module](https://github.com/pdeslaur/hl-sample-module)
+is a working template, with a host module (`motd`) and an extension
+(`whoami`).
+
+- **Its CUE is embedded.** The module embeds its `cue.mod/module.cue` and
+  `.cue` files and passes them to `hl.RegisterCUE` from an `init`, so a
+  spec imports its packages without a CUE registry.
+- **A custom binary registers it.** A `main` package blank-imports
+  `hl/modules/standard` and the module's packages, then calls `cli.Main()`.
+  To copy `hl-agent` and `hlet` to hosts, it embeds their builds with
+  `hl.RegisterAgentBins`.
+- **The spec adds its extensions.** In place of an edit to `facets.cue`, the
+  spec passes them to `hl.#Lab`, with the fields whose options export
+  (`#exports`) in `#ExtraFacetFields`:
+
+  ```cue
+  hl.#Lab & {#Extensions: sample.#Extensions, #ExtraFacetFields: sample.#FacetFields}
+  ```
+
+  A host module needs no wiring: a host lists it under `modules`.
 
 ## Testing
 

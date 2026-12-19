@@ -269,7 +269,7 @@ A module needing a program declares its Debian package with `b.Package(...)`, re
 
 ## Services
 
-A service is one instance of the `service` module, whose core options are `service.#Service` (`modules/service/service.cue`). A **facet** adds a feature through a concept field (`backup`, `edge`, `https`, `mesh`, `mtls`, `workloadidentity`), holding shared concept options plus one implementation key (`backup.restic`, `edge.cloudflared`, `edge.wireguard`, `https.caddy`, `mesh.tailscale`, `mtls.ghostunnel`, `workloadidentity.spire`). **Extensions** (`smtp`, `matrix`, `oidc`, `credentials`, `cloudflarests`, `apparmor`, `hlet`) add a direct field of their own to `#Service`.
+A service is one instance of the `service` module, whose core options are `service.#Service` (`modules/service/service.cue`). A **facet** adds a feature through a concept field (`backup`, `edge`, `https`, `mesh`, `mtls`, `workloadidentity`), holding shared concept options plus one implementation key (`backup.restic`, `edge.cloudflared`, `edge.wireguard`, `https.caddy`, `mesh.tailscale`, `mtls.ghostunnel`, `workloadidentity.spire`). **Extensions** (`credentials`, `cloudflarests`, `apparmor`, `hlet`) add a direct field of their own to `#Service`. Another Go module can add extensions and host modules of its own, built into a custom `hl` binary: [hl-sample-module](https://github.com/pdeslaur/hl-sample-module) is a template.
 
 Each service is compiled into its own bundle, scoped to the service, so `hl apply media` touches `media`'s files and units only.
 
@@ -303,7 +303,6 @@ services: media: {
 			bypassPaths: ["/ping", "/api/*"]
 		}
 	}
-	smtp: {}
 	secrets: WIREGUARD_KEY: op: "op://Lab/Secrets/Media/WIREGUARD_KEY"
 	backup: exclude: ["inter", "vpn"]
 	containers: app: {
@@ -333,7 +332,6 @@ Sidecar images default to `hl`'s built-in choices and can be overridden fleet-wi
 
 ```cue
 sidecars: keybroker: "mirror.example.com/keybroker:latest"
-services: [_]: smtp?: image: "mirror.example.com/smtp-relay:latest"
 services: [_]: mtls?: ghostunnel: image: "mirror.example.com/ghostunnel:latest"
 ```
 
@@ -348,7 +346,7 @@ services: [_]: mtls?: ghostunnel: image: "mirror.example.com/ghostunnel:latest"
 - **Edge (`edge.cloudflared`, `edge.wireguard`).** Exposes HTTP domains via Cloudflare Tunnels (`token` or cloudflare-sts `id`) or forwards raw TCP ports over a per-service WireGuard tunnel to a `forwarder` host, with keys generated on-host and public keys synced back to `wireguard/<name>.pub` on apply.
 - **Workload identity (`workloadidentity.spire`).** Issues `spiffe://<trust domain>/svc/<name>` via the host's SPIRE agent. Supports direct Workload API mounting (`workloadAPI`) and pre-start JWT-SVID files (`jwtSVID`).
 - **mTLS (`mtls.ghostunnel`).** Service-to-service mutual TLS authenticated by SPIFFE ID using ghostunnel sidecars. `hl.#Lab` enforces agreement between `mtls.callers` and `mtls.calls`, and supports HTTP method/path/header-restricted callers via the HTTPS proxy (`https.Limiter`) as well as host-unit callers like `logs.journal`.
-- **Extensions (`smtp`, `matrix`, `oidc`, `cloudflarests`, `credentials`, `apparmor`, `hlet`).** Optional sidecars ([smtp-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/smtp-relay), [matrix-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/matrix-relay), [oidc-relay](https://github.com/pdeslaur/hangar/tree/main/cmd/oidc-relay)), cloudflare-sts integration, TPM-sealed credentials, and local AppArmor profile rules. `hlet` sets what the lab's dashboard may do to a service; every host with services gets `hl-snapshot.service`, run every minute by a timer, writing `hl-agent snapshot` to `/run/hlet/snapshot.json`; `cmd/hlet` serves that snapshot at `GET /snapshot` and an hour of 5-second samples of each service's and container's cgroup and of the host at `GET /stats`, over mTLS accepting the dashboard's SPIFFE ID alone; hl installs it on each of those hosts from its own build, as the `hlet` system user (`hlet.uid`, 1991 by default), listening on every address on `hlet.port` (9450), with an SVID of its own, `spiffe://<trust domain>/host/<host>/hlet`, fetched before each start and renewed by a restart every 12 hours; the dashboard, a service of the lab's named by the lab-level `hlet`, gets `spec.json`: every host with its address and hlet's port, and every service as written with every container of its pod, sidecars included. hl runs `cmd/dashboard` as that service's `app` container, `hlet.image` (`ghcr.io/pdeslaur/hlet-dashboard:latest`, built by `.github/workflows/build.yaml`), with the Workload API and `spec.json` mounted, listening on the service's `https.port`, which it requires; it serves a card per service from it, live from each host's hlet over mTLS with its own SVID, as server-rendered pages with Unpoly (vendored in `internal/dashboard/static`), behind its pod's Caddy and SSO.
+- **Extensions (`cloudflarests`, `credentials`, `apparmor`, `hlet`).** cloudflare-sts integration, TPM-sealed credentials, and local AppArmor profile rules. Extensions from other Go modules add their own fields, such as sidecars (see [hl-sample-module](https://github.com/pdeslaur/hl-sample-module)). `hlet` sets what the lab's dashboard may do to a service; every host with services gets `hl-snapshot.service`, run every minute by a timer, writing `hl-agent snapshot` to `/run/hlet/snapshot.json`; `cmd/hlet` serves that snapshot at `GET /snapshot` and an hour of 5-second samples of each service's and container's cgroup and of the host at `GET /stats`, over mTLS accepting the dashboard's SPIFFE ID alone; hl installs it on each of those hosts from its own build, as the `hlet` system user (`hlet.uid`, 1991 by default), listening on every address on `hlet.port` (9450), with an SVID of its own, `spiffe://<trust domain>/host/<host>/hlet`, fetched before each start and renewed by a restart every 12 hours; the dashboard, a service of the lab's named by the lab-level `hlet`, gets `spec.json`: every host with its address and hlet's port, and every service as written with every container of its pod, sidecars included. hl runs `cmd/dashboard` as that service's `app` container, `hlet.image` (`ghcr.io/pdeslaur/hlet-dashboard:latest`, built by `.github/workflows/build.yaml`), with the Workload API and `spec.json` mounted, listening on the service's `https.port`, which it requires; it serves a card per service from it, live from each host's hlet over mTLS with its own SVID, as server-rendered pages with Unpoly (vendored in `internal/dashboard/static`), behind its pod's Caddy and SSO.
 
 ### Fleet-wide data
 
