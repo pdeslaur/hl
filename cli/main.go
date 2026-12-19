@@ -49,6 +49,7 @@ func Main() {
 	var verbose bool
 	root := &cobra.Command{
 		Use:           "hl",
+		Version:       Version(),
 		Short:         "Deploy the homelab described by the CUE spec in $HL_SPEC, by default the working directory",
 		SilenceUsage:  true,
 		SilenceErrors: true,
