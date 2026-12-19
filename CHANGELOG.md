@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/pdeslaur/hl/compare/v0.3.1...v0.4.0) (2026-12-19)
+
+
+### Features
+
+* **release:** attach hl binaries to releases and publish a Homebrew formula ([#149](https://github.com/pdeslaur/hl/issues/149)) ([f4712f9](https://github.com/pdeslaur/hl/commit/f4712f990e89d2e9db45bd3ce2b43ba777715475))
+* **transport:** reach the SSH agent on Windows ([#148](https://github.com/pdeslaur/hl/issues/148)) ([6ba7bb2](https://github.com/pdeslaur/hl/commit/6ba7bb2d9d87999bdda77da081af177b7bff7e9e))
+
+
+### Bug Fixes
+
+* **move:** don't let a failed unit block readying the new host ([#146](https://github.com/pdeslaur/hl/issues/146)) ([9183db5](https://github.com/pdeslaur/hl/commit/9183db5a6423d840519687069b90173777386ba9))
+
 ## [0.3.1](https://github.com/pdeslaur/hl/compare/v0.3.0...v0.3.1) (2026-12-18)
 
 
