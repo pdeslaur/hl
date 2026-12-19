@@ -193,8 +193,10 @@ func runsService(ctx context.Context, d *deploy.Deployer, s *spec.Spec, sess *de
 
 // prepareHost readies the service's new host before the old one lets go of
 // it, so a move that can't finish fails while the service still runs. The
-// host's layer must have no changes: a host gets what its services need of
-// it, VLANs among them, only once the spec places them there. Then, unless
+// host's layer must have no file or package to change: a host gets what
+// its services need of it, VLANs among them, only once the spec places them
+// there. Its units' states don't count: one failed waiting for a service
+// being moved, such as the SPIRE server, may only start once it arrives. Then, unless
 // dryRun, the service's packages are installed; on MicroOS they go into a
 // snapshot the host must reboot into, which, as hl host apply does, it
 // offers, installing again until none is missing.
@@ -215,7 +217,7 @@ func prepareHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 			if err != nil {
 				return err
 			}
-			if changes(reps[0]) {
+			if fileChanges(reps[0]) {
 				printReports(out, layer, reps)
 				return fmt.Errorf("%s's host layer has changes %s may need: hl host apply %s first", h, b.Scope, h)
 			}
