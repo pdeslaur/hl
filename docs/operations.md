@@ -4,13 +4,27 @@ This document covers building `hl`, configuring its environment, day-to-day CLI 
 
 ## Building & installing
 
-`hl` embeds `hl-agent` built for `linux/arm64`, `linux/amd64`, and `linux/arm/v7`, so generate the embedded binaries before installing:
+Releases ship `hl` built for macOS and Linux (`arm64`, `amd64`) and Windows (`amd64`, `arm64`): install it with `brew install pdeslaur/tap/hl`, or from the archives attached to each [release](https://github.com/pdeslaur/hl/releases). `hl --version` prints the version.
+
+To build it yourself, generate the `hl-agent` builds it embeds, for `linux/arm64`, `linux/amd64`, and `linux/arm/v7`, first:
 
 ```bash
 go generate ./internal/agentbin && go install ./cmd/hl
 ```
 
-`hl` uses the 1Password Go SDK through the desktop app, which requires cgo: build it natively rather than cross-compiling.
+`hl` uses the 1Password Go SDK through the desktop app, which requires cgo on macOS and Linux: build it natively there rather than cross-compiling. On Windows the SDK needs no cgo, so `CGO_ENABLED=0 GOOS=windows go build ./cmd/hl` works from any platform.
+
+### Verifying a release
+
+Each release's `checksums.txt` lists the archives' SHA-256 sums and is signed keylessly by the Release workflow. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+
+```bash
+cosign verify-blob checksums.txt \
+    --bundle checksums.txt.sigstore.json \
+    --certificate-identity-regexp '^https://github.com/pdeslaur/hl/\.github/workflows/release\.yaml@' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --check --ignore-missing checksums.txt
+```
 
 ## Environment variables
 

@@ -45,11 +45,15 @@
 
 ### Install
 
-`hl` embeds cross-compiled `hl-agent` binaries (`linux/arm64`, `linux/amd64`, `linux/arm/v7`). Build natively (cgo is required for the 1Password desktop SDK):
+With [Homebrew](https://brew.sh), on macOS or Linux:
 
 ```bash
-go generate ./internal/agentbin && go install ./cmd/hl
+brew install pdeslaur/tap/hl
 ```
+
+On Windows, download `hl_<version>_windows_amd64.zip` (or `_arm64`) from the [latest release](https://github.com/pdeslaur/hl/releases/latest), extract `hl.exe`, and put it on your `PATH`. Each release also has `.tar.gz` archives for macOS and Linux, and a `checksums.txt` signed with [cosign](docs/operations.md#verifying-a-release).
+
+To build from source instead, see [Building & installing](docs/operations.md#building--installing).
 
 ### Write a spec
 
