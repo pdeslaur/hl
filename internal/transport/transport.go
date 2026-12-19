@@ -56,7 +56,7 @@ func Dial(ctx context.Context, host, username, envSock string, b bastions.Bastio
 		if err != nil {
 			return nil, err
 		}
-		username = u.Username
+		username = loginName(u.Username)
 	}
 	auth, done, err := authenticate(ctx, host, envSock)
 	if err != nil {
@@ -119,8 +119,7 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 		return auth, nil, fmt.Errorf("reading known_hosts: %w", err)
 	}
 
-	var d net.Dialer
-	agentConn, err := d.DialContext(ctx, "unix", agentSock)
+	agentConn, err := dialAgent(ctx, agentSock)
 	if err != nil {
 		return auth, nil, fmt.Errorf("connecting to the SSH agent: %w", err)
 	}
@@ -160,6 +159,15 @@ func authenticate(ctx context.Context, host, envSock string) (auth bastions.SSH,
 		Add:  keys.Add,
 	}
 	return auth, func() { agentConn.Close() }, nil
+}
+
+// loginName returns the name ssh logs in with for the local user named name:
+// on Windows, where it's DOMAIN\user, the user.
+func loginName(name string) string {
+	if _, user, ok := strings.CutLast(name, `\`); ok {
+		return user
+	}
+	return name
 }
 
 // readKnownHosts reads a known_hosts file, skipping the lines x/crypto/ssh
@@ -252,11 +260,15 @@ func (Local) Close() error { return nil }
 // agentSocket returns the SSH agent socket ssh would use for host. hl signs
 // through an agent alone, so where ssh uses none, signing with key files
 // itself, hl still takes the agent from envSock: ssh then prints its own
-// prompt to touch a security key, which it doesn't for the agent's.
+// prompt to touch a security key, which it doesn't for the agent's. Without
+// envSock, it's defaultAgent, on Windows the OpenSSH agent's named pipe.
 func agentSocket(home, host, envSock string) string {
 	sock := strings.Trim(ssh_config.Get(host, "IdentityAgent"), `"`)
 	switch sock {
 	case "", "SSH_AUTH_SOCK", "none":
+		if envSock == "" {
+			return defaultAgent
+		}
 		return envSock
 	}
 	if rest, ok := strings.CutPrefix(sock, "~/"); ok {

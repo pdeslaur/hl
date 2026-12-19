@@ -116,3 +116,15 @@ func TestReadKnownHostsTrustsMLDSAHybridKeys(t *testing.T) {
 		t.Errorf("HostKeyAlgorithms = %v, want [%s]", got, ssh.KeyAlgoMLDSA44Ed25519)
 	}
 }
+
+func TestLoginName(t *testing.T) {
+	for name, want := range map[string]string{
+		"alice":          "alice",
+		`DESKTOP\alice`:  "alice",
+		`CORP\sub\alice`: "alice",
+	} {
+		if got := loginName(name); got != want {
+			t.Errorf("loginName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
