@@ -123,6 +123,12 @@ func changes(rep *wire.Report) bool {
 	return len(rep.Changes) > 0 || len(rep.Actions) > 0
 }
 
+// fileChanges reports whether applying would change a file or package,
+// leaving aside what it would do to units.
+func fileChanges(rep *wire.Report) bool {
+	return len(rep.Changes) > 0
+}
+
 // removalHosts returns the hosts to remove a service from: every host but
 // the one the spec places it on. The service may have left the spec.
 func removalHosts(s *spec.Spec, name string) ([]string, error) {

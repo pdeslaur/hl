@@ -137,3 +137,26 @@ func TestRestartCommand(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestChanges(t *testing.T) {
+	failed := wire.Action{Unit: "spire-server.service", Verb: "start", Reason: "failed"}
+	for _, tc := range []struct {
+		name      string
+		rep       wire.Report
+		all, file bool
+	}{
+		{name: "none"},
+		{name: "file", rep: wire.Report{Changes: []wire.Change{{Kind: wire.Update, Path: "/etc/hosts"}}}, all: true, file: true},
+		{name: "package", rep: wire.Report{Changes: []wire.Change{{Kind: wire.Create, Path: "package vlan"}}}, all: true, file: true},
+		// A unit failed waiting for a service being moved, e.g. the SPIRE
+		// server, doesn't keep hl service move from readying the new host.
+		{name: "failed unit", rep: wire.Report{Actions: []wire.Action{failed}}, all: true},
+	} {
+		if got := changes(&tc.rep); got != tc.all {
+			t.Errorf("%s: changes = %v, want %v", tc.name, got, tc.all)
+		}
+		if got := fileChanges(&tc.rep); got != tc.file {
+			t.Errorf("%s: fileChanges = %v, want %v", tc.name, got, tc.file)
+		}
+	}
+}
