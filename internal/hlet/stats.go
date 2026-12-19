@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -390,13 +389,12 @@ func (s *Sampler) sampleHost(now time.Time) (HostSample, error) {
 	h.RxBytes = number(s.path(filepath.Join(stats, "rx_bytes")))
 	h.TxBytes = number(s.path(filepath.Join(stats, "tx_bytes")))
 	h.CarrierChanges = number(s.path(filepath.Join("/sys/class/net", s.Link, "carrier_changes")))
-	var fsStat syscall.Statfs_t
-	if err := syscall.Statfs(s.path("/"), &fsStat); err != nil {
+	total, free, err := diskSpace(s.path("/"))
+	if err != nil {
 		return h, fmt.Errorf("statfs /: %w", err)
 	}
-	h.DiskTotal = fsStat.Blocks * uint64(fsStat.Bsize)
-	h.DiskFree = fsStat.Bavail * uint64(fsStat.Bsize)
-	_, err := os.Stat(s.path("/run/reboot-needed"))
+	h.DiskTotal, h.DiskFree = total, free
+	_, err = os.Stat(s.path("/run/reboot-needed"))
 	h.RebootNeeded = err == nil
 	return h, nil
 }

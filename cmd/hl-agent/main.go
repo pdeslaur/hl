@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"github.com/chainguard-dev/clog"
-	"github.com/google/go-tpm/legacy/tpm2"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agent"
@@ -160,7 +159,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			}
 			return json.NewEncoder(stdout).Encode(c)
 		}
-		tpm, err := tpm2.OpenTPM(tpmDevice)
+		tpm, err := openTPM(tpmDevice)
 		if err != nil {
 			return fmt.Errorf("opening the TPM: %w", err)
 		}

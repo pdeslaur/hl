@@ -34,7 +34,7 @@ sha256sum --check --ignore-missing checksums.txt
 | `HL_CACHE` | User cache dir + `/hl` | Downloaded artifacts and extracted embedded CUE module packages. |
 | `OP_ACCOUNT` | | 1Password account UUID (`account_uuid` in `op account list --format=json`) or sidebar name. |
 | *any* | | Referenced by `{env: "NAME"}` secrets for labs exporting secrets from another manager. |
-| `SSH_AUTH_SOCK` | | SSH agent socket when `~/.ssh/config` sets no `IdentityAgent` (or sets `none`). |
+| `SSH_AUTH_SOCK` | | SSH agent socket when `~/.ssh/config` sets no `IdentityAgent` (or sets `none`). On Windows, without either, `hl` uses the OpenSSH agent's named pipe, `\\.\pipe\openssh-ssh-agent`; either may name another pipe, such as Pageant's. |
 | `NO_COLOR` | | Disables ANSI colors in plans, applies, and console logs when set. |
 
 ## CLI reference
