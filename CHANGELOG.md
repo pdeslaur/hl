@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/pdeslaur/hl/compare/v0.5.0...v0.5.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **hlet:** sample only services that have a user of their own ([#154](https://github.com/pdeslaur/hl/issues/154)) ([a36d0d9](https://github.com/pdeslaur/hl/commit/a36d0d90b245d06c13ab0d6a48c277d4e29fe3d2))
+
 ## [0.5.0](https://github.com/pdeslaur/hl/compare/v0.4.0...v0.5.0) (2026-12-20)
 
 
