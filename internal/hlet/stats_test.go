@@ -88,7 +88,7 @@ func sampler(root string) *Sampler {
 func TestSample(t *testing.T) {
 	root := fakeHost(t)
 	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{
-		"svc": {Containers: []wire.ContainerSnapshot{
+		"svc": {User: "svc", Containers: []wire.ContainerSnapshot{
 			{Name: "svc-app", State: "running", CgroupPath: appCgroup},
 			// Stopped: no cgroup to sample.
 			{Name: "svc-migrate", State: "exited", CgroupPath: "/gone"},
@@ -136,7 +136,7 @@ func TestSample(t *testing.T) {
 
 func TestSampleForgetsServices(t *testing.T) {
 	root := fakeHost(t)
-	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}}})
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}}})
 	s := sampler(root)
 	if err := s.Sample(time.Unix(1000, 0)); err != nil {
 		t.Fatal(err)
@@ -163,13 +163,31 @@ func TestSampleWithoutSnapshot(t *testing.T) {
 // A service whose user is gone is reported, and the others still sampled.
 func TestSampleUnknownUser(t *testing.T) {
 	root := fakeHost(t)
-	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}, "gone": {}}})
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}, "gone": {User: "gone"}}})
 	s := sampler(root)
 	err := s.Sample(time.Unix(1000, 0))
 	if err == nil || !strings.Contains(err.Error(), "service gone: no user gone") {
 		t.Errorf("error = %v, want one naming gone", err)
 	}
 	if _, ok := s.Stats(time.Time{}).Services["svc"]; !ok {
+		t.Error("svc wasn't sampled")
+	}
+}
+
+// A service without a user of its own, such as one that only places files
+// for another service, isn't sampled and isn't an error.
+func TestSampleServiceWithoutUser(t *testing.T) {
+	root := fakeHost(t)
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}, "files": {}}})
+	s := sampler(root)
+	if err := s.Sample(time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	st := s.Stats(time.Time{})
+	if _, ok := st.Services["files"]; ok {
+		t.Error("files was sampled")
+	}
+	if _, ok := st.Services["svc"]; !ok {
 		t.Error("svc wasn't sampled")
 	}
 }
@@ -238,7 +256,7 @@ func TestSampleWithoutSensor(t *testing.T) {
 
 func TestMemory(t *testing.T) {
 	root := fakeHost(t)
-	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {}}})
+	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}}})
 	dir := filepath.Join(root, "/sys/fs/cgroup/user.slice/user-2000.slice/user@2000.service")
 	s := sampler(root)
 	sample := func(at int64) CgroupSample {
@@ -274,7 +292,7 @@ func TestMemory(t *testing.T) {
 func TestSaveLoad(t *testing.T) {
 	root := fakeHost(t)
 	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{
-		"svc": {Containers: []wire.ContainerSnapshot{{Name: "svc-app", State: "running", CgroupPath: appCgroup}}},
+		"svc": {User: "svc", Containers: []wire.ContainerSnapshot{{Name: "svc-app", State: "running", CgroupPath: appCgroup}}},
 	}})
 	path := filepath.Join(t.TempDir(), "samples.json")
 	t0 := time.Unix(1000, 0).UTC()

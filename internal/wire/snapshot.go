@@ -22,7 +22,11 @@ type Snapshot struct {
 // ServiceSnapshot is a service's units and containers.
 type ServiceSnapshot struct {
 	// Applied is when the service was last applied.
-	Applied    time.Time           `json:"applied"`
+	Applied time.Time `json:"applied"`
+	// User is the service's own user, named after it, when it has one. Its
+	// user manager's cgroup holds the service. A service that only places
+	// files for another service's user has none.
+	User       string              `json:"user,omitempty"`
 	Units      []UnitSnapshot      `json:"units,omitempty"`
 	Containers []ContainerSnapshot `json:"containers,omitempty"`
 	// Errors holds what couldn't be read, such as a manager not answering.

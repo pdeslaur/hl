@@ -69,6 +69,9 @@ func (a *Agent) Snapshot(ctx context.Context, now time.Time) (*wire.Snapshot, er
 // and its users' containers.
 func (a *Agent) snapshotService(ctx context.Context, m *wire.Manifest, scope string) wire.ServiceSnapshot {
 	var s wire.ServiceSnapshot
+	if m.Users[scope] == scope {
+		s.User = scope
+	}
 	var managers []bundle.Manager
 	units := map[bundle.Manager][]string{}
 	for _, u := range m.Units {
