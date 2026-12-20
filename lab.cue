@@ -108,12 +108,21 @@ import (
 
 	let _sso = sso
 
+	// Workloads, named by their keys: independently scoped modules placed on a
+	// host outside the Podman service model.
+	workloads: [Name=string]: schema.#Workload & {
+		name: Name
+	}
+
 	// Fleet-wide invariants, as unification: a broken one is a conflict or a
 	// reference to a missing field. They live in hidden fields, which hl
 	// validates along with the rest of the spec.
 
-	// Each service runs on a host of the lab.
-	_placement: {for n, s in services {(n): hosts[s.host] & {}}}
+	// Each service and workload runs on a host of the lab.
+	_placement: {
+		for n, s in services {(n): hosts[s.host] & {}}
+		for n, w in workloads {(n): hosts[w.host] & {}}
+	}
 
 	// Services run under systemd.
 	_systemd: {for n, s in services {(n): hosts[s.host].platform.init & "systemd"}}
@@ -291,11 +300,12 @@ import (
 		tagged: (networks[n].macvlan.vlan != _|_) & true
 	}}}
 
-	// Host and service names are disjoint, so a command's argument names one
-	// or the other.
+	// Host, service and workload names are disjoint, so a command's argument
+	// names one of them.
 	_names: {
 		for n, _ in hosts {(n): "host"}
 		for n, _ in services {(n): "service"}
+		for n, _ in workloads {(n): "workload"}
 	}
 
 	// Each host's units with SPIFFE IDs of their own, by workload name: those

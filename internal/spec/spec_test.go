@@ -262,3 +262,105 @@ func TestLoadNested(t *testing.T) {
 		t.Errorf("index.html = %q, want the embedded file", got)
 	}
 }
+
+func TestLoadWorkloads(t *testing.T) {
+	writeSpec := func(t *testing.T, body string) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "lab.cue"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	dir := writeSpec(t, `
+package lab
+
+import (
+	"github.com/pdeslaur/hl"
+	"github.com/pdeslaur/hl/schema"
+)
+
+hl.#Lab
+
+hosts: mini01: {
+	platform: schema.#MicroOS & {arch: "amd64"}
+	ssh: host: "mini01.example.com"
+}
+
+workloads: "issue-worker": {
+	module: "agents.agent"
+	host:   "mini01"
+	extra:  "ok"
+}
+`)
+	s, err := Load(context.Background(), dir, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.Hosts["mini01"].Workloads, []string{"issue-worker"}) {
+		t.Errorf("mini01 workloads = %v, want [issue-worker]", s.Hosts["mini01"].Workloads)
+	}
+	var w struct {
+		Module string `json:"module"`
+		Name   string `json:"name"`
+		Host   string `json:"host"`
+		Extra  string `json:"extra"`
+	}
+	if err := json.Unmarshal(s.Workloads["issue-worker"], &w); err != nil {
+		t.Fatal(err)
+	}
+	if w.Module != "agents.agent" || w.Name != "issue-worker" || w.Host != "mini01" || w.Extra != "ok" {
+		t.Errorf("workload = %+v", w)
+	}
+
+	// Unknown host is rejected by _placement.
+	badHost := writeSpec(t, `
+package lab
+
+import (
+	"github.com/pdeslaur/hl"
+	"github.com/pdeslaur/hl/schema"
+)
+
+hl.#Lab
+
+hosts: mini01: {
+	platform: schema.#MicroOS & {arch: "amd64"}
+	ssh: host: "mini01.example.com"
+}
+
+workloads: worker: {
+	module: "agents.agent"
+	host:   "missing"
+}
+`)
+	if _, err := Load(context.Background(), badHost, t.TempDir()); err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Errorf("unknown host err = %v, want missing", err)
+	}
+
+	// Name collision with a host is rejected by _names.
+	collision := writeSpec(t, `
+package lab
+
+import (
+	"github.com/pdeslaur/hl"
+	"github.com/pdeslaur/hl/schema"
+)
+
+hl.#Lab
+
+hosts: mini01: {
+	platform: schema.#MicroOS & {arch: "amd64"}
+	ssh: host: "mini01.example.com"
+}
+
+workloads: mini01: {
+	module: "agents.agent"
+	host:   "mini01"
+}
+`)
+	if _, err := Load(context.Background(), collision, t.TempDir()); err == nil || !strings.Contains(err.Error(), "_names.mini01") {
+		t.Errorf("name collision err = %v, want _names.mini01", err)
+	}
+}

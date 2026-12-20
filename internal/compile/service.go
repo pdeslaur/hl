@@ -31,6 +31,27 @@ func Warnings(s *spec.Spec, services []string) ([]string, error) {
 	return out, nil
 }
 
+// WorkloadWarnings returns the warnings of the workloads' modules, by workload.
+func WorkloadWarnings(s *spec.Spec, workloads []string) ([]string, error) {
+	var out []string
+	for _, name := range workloads {
+		m, h, err := workload(s, name)
+		if err != nil {
+			return nil, err
+		}
+		w, ok := m.(modules.Warner)
+		if !ok {
+			continue
+		}
+		warnings, err := w.Warnings(h)
+		if err != nil {
+			return nil, fmt.Errorf("workload %s: %w", name, err)
+		}
+		out = append(out, warnings...)
+	}
+	return out, nil
+}
+
 // unbacker is a service whose named volumes a backup may not hold.
 type unbacker interface {
 	Unbacked(h modules.Host) ([]string, error)

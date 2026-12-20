@@ -94,6 +94,19 @@ package schema
 	...
 }
 
+// #Workload is an independently scoped unit placed on a host, rendered by a
+// registered module outside the Podman service model.
+#Workload: {
+	module: string
+	// The workload's key in workloads.
+	name: string
+	// The host it runs on.
+	host: string
+	// What the module publishes to the rest of the lab.
+	#exports?: #Exports
+	...
+}
+
 // #Bastion is a provider's managed access service. `provider` names the Go
 // provider in hl/bastions that opens the way through it; the rest are its
 // options, defined beside it.

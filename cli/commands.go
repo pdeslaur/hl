@@ -56,11 +56,22 @@ func checkCmd(cfg *config) *cobra.Command {
 				}
 				fmt.Fprintf(out, "%s on %s: %d files, %d units\n", name, b.Host, len(b.Files), len(b.Units))
 			}
+			for _, name := range workloadNames(s) {
+				b, err := compile.Workload(s, name)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "%s on %s: %d files, %d units\n", name, b.Host, len(b.Files), len(b.Units))
+			}
 			warnings, err := compile.Warnings(s, serviceNames(s))
 			if err != nil {
 				return err
 			}
-			for _, w := range warnings {
+			wWarnings, err := compile.WorkloadWarnings(s, workloadNames(s))
+			if err != nil {
+				return err
+			}
+			for _, w := range append(warnings, wWarnings...) {
 				fmt.Fprintf(out, "warning: %s\n", w)
 			}
 			return nil
