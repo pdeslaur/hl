@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/pdeslaur/hl/compare/v0.4.0...v0.5.0) (2026-12-20)
+
+
+### Features
+
+* add first-class workloads and module-registered CLI subsurfaces ([#150](https://github.com/pdeslaur/hl/issues/150)) ([c1623f6](https://github.com/pdeslaur/hl/commit/c1623f6dec06f889596a136166102a8763870f7d))
+
 ## [0.4.0](https://github.com/pdeslaur/hl/compare/v0.3.1...v0.4.0) (2026-12-19)
 
 
