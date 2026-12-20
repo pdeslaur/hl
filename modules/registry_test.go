@@ -52,3 +52,34 @@ func TestDecode(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkloadRegistry(t *testing.T) {
+	k := WorkloadKind{Command: "registrytest-wk", Module: "registrytest.impl.host", Short: "test"}
+	RegisterWorkload(k)
+	t.Cleanup(func() { delete(workloadKinds, k.Command) })
+
+	if !slices.Contains(WorkloadKinds(), k) {
+		t.Errorf("WorkloadKinds() = %v, want %v", WorkloadKinds(), k)
+	}
+	if id, err := ModuleID(json.RawMessage(`{"module":"registrytest.impl.host"}`)); err != nil || id != "registrytest.impl.host" {
+		t.Errorf("ModuleID = %q, %v", id, err)
+	}
+	if _, err := ModuleID(json.RawMessage(`{}`)); err == nil {
+		t.Errorf("ModuleID({}) = nil, want error")
+	}
+	for _, bad := range []WorkloadKind{
+		{Command: "", Module: "x"},
+		{Command: "foo", Module: ""},
+		{Command: "host", Module: "x"},
+		k,
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("RegisterWorkload(%+v) did not panic", bad)
+				}
+			}()
+			RegisterWorkload(bad)
+		}()
+	}
+}

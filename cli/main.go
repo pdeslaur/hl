@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/pdeslaur/hl/internal/console"
+	"github.com/pdeslaur/hl/modules"
 )
 
 type config struct {
@@ -71,6 +72,9 @@ func Main() {
 	root.AddCommand(checkCmd(&cfg), planCmd(&cfg), applyCmd(&cfg), statusCmd(&cfg),
 		logsCmd(&cfg), execCmd(&cfg), restartCmd(&cfg), stopCmd(&cfg), backupCmd(&cfg), restoreCmd(&cfg), moveCmd(&cfg), removeCmd(&cfg),
 		host)
+	for _, k := range modules.WorkloadKinds() {
+		root.AddCommand(workloadCmd(&cfg, k))
+	}
 
 	if err := root.ExecuteContext(ctx); err != nil {
 		clog.FromContext(ctx).Error(err.Error())

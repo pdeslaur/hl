@@ -10,6 +10,83 @@ import (
 // registered maps a module's id to its constructor.
 var registered = map[string]func() any{}
 
+// WorkloadKind describes a CLI subsurface for workloads rendered by a
+// registered module, such as `hl agent <plan|apply|remove|status>`.
+type WorkloadKind struct {
+	// Command is the subcommand name under hl, e.g. "agent".
+	Command string
+	// Module is the registered module id of workloads this command manages,
+	// e.g. "agents.agent".
+	Module string
+	// Short is the one-line description shown in `hl --help`.
+	Short string
+}
+
+var workloadKinds = map[string]WorkloadKind{}
+
+// reservedCommands are top-level hl subcommands that a workload kind may not
+// shadow.
+var reservedCommands = map[string]bool{
+	"apply":   true,
+	"backup":  true,
+	"check":   true,
+	"exec":    true,
+	"host":    true,
+	"logs":    true,
+	"move":    true,
+	"plan":    true,
+	"remove":  true,
+	"restart": true,
+	"restore": true,
+	"status":  true,
+	"stop":    true,
+}
+
+// RegisterWorkload registers a CLI subsurface for workloads of k.Module.
+func RegisterWorkload(k WorkloadKind) {
+	if k.Command == "" {
+		panic("workload kind command must not be empty")
+	}
+	if k.Module == "" {
+		panic(fmt.Sprintf("workload kind %s module must not be empty", k.Command))
+	}
+	if reservedCommands[k.Command] {
+		panic(fmt.Sprintf("workload kind %q conflicts with a built-in hl command", k.Command))
+	}
+	if _, dup := workloadKinds[k.Command]; dup {
+		panic(fmt.Sprintf("workload kind %s is registered twice", k.Command))
+	}
+	workloadKinds[k.Command] = k
+}
+
+// WorkloadKinds returns the registered workload subsurfaces, sorted by command.
+func WorkloadKinds() []WorkloadKind {
+	cmds := make([]string, 0, len(workloadKinds))
+	for c := range workloadKinds {
+		cmds = append(cmds, c)
+	}
+	slices.Sort(cmds)
+	out := make([]WorkloadKind, len(cmds))
+	for i, c := range cmds {
+		out[i] = workloadKinds[c]
+	}
+	return out
+}
+
+// ModuleID returns the module id from a raw JSON module or workload object.
+func ModuleID(raw json.RawMessage) (string, error) {
+	var m struct {
+		Module string `json:"module"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return "", err
+	}
+	if m.Module == "" {
+		return "", fmt.Errorf("no module id")
+	}
+	return m.Module, nil
+}
+
 // Register registers a module under id, from a package's init. A host
 // module's id is what an instance names in its `module` field, such as
 // time.chrony; a facet's is service.<field>, the service field setting it;

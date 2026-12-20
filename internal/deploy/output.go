@@ -238,6 +238,8 @@ func PrintStatus(w io.Writer, host string, st *wire.Status, all, color bool) {
 	// but no time.
 	case st.Applied.IsZero() && len(st.Units) == 0 && len(st.Errors) == 0:
 		fmt.Fprintf(w, "%s: never applied\n", name)
+	case len(st.Units) == 0 && len(st.Errors) == 0:
+		fmt.Fprintf(w, "%s: applied\n", name)
 	case down > 0:
 		fmt.Fprintf(w, "%s: %d of %d units not active\n", name, down, len(st.Units))
 	default:

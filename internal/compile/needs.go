@@ -28,6 +28,15 @@ func providers(s *spec.Spec, host string, hostModules []instance) ([]instance, e
 			reqs = append(reqs, modules.CapabilityRequest{From: name, Needs: r.Needs()})
 		}
 	}
+	for _, name := range h.Workloads {
+		m, err := modules.Decode(s.Workloads[name])
+		if err != nil {
+			return nil, fmt.Errorf("workload %s: %w", name, err)
+		}
+		if r, ok := m.(modules.Requester); ok {
+			reqs = append(reqs, modules.CapabilityRequest{From: name, Needs: r.Needs()})
+		}
+	}
 	// Host modules asking for capabilities, such as a unit with a SPIFFE ID.
 	for _, in := range hostModules {
 		if r, ok := in.module.(modules.Requester); ok {

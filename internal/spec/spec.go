@@ -43,6 +43,8 @@ type Spec struct {
 	HLet json.RawMessage `json:"hlet,omitempty"`
 	// Services holds each service's options, decoded by its module.
 	Services map[string]json.RawMessage `json:"services"`
+	// Workloads holds each non-service workload's options, decoded by its module.
+	Workloads map[string]json.RawMessage `json:"workloads"`
 }
 
 // Host is a machine hl manages.
@@ -65,6 +67,8 @@ type Host struct {
 	Identity json.RawMessage `json:"identity,omitempty"`
 	// Services are those naming the host in their host field, sorted.
 	Services []string `json:"-"`
+	// Workloads are those naming the host in their host field, sorted.
+	Workloads []string `json:"-"`
 	// Modules holds module instances by name, decoded by package modules.
 	Modules map[string]json.RawMessage `json:"modules"`
 }
@@ -235,7 +239,7 @@ func build(dir string, reg *registry, devidDir string) (cue.Value, error) {
 	return v, nil
 }
 
-// place fills in each host's services from the services' host fields.
+// place fills in each host's services and workloads from their host fields.
 func (s *Spec) place() error {
 	for _, name := range slices.Sorted(maps.Keys(s.Services)) {
 		var svc struct {
@@ -250,6 +254,20 @@ func (s *Spec) place() error {
 		}
 		h.Services = append(h.Services, name)
 		s.Hosts[svc.Host] = h
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Workloads)) {
+		var w struct {
+			Host string `json:"host"`
+		}
+		if err := json.Unmarshal(s.Workloads[name], &w); err != nil {
+			return fmt.Errorf("workload %s: %w", name, err)
+		}
+		h, ok := s.Hosts[w.Host]
+		if !ok {
+			return fmt.Errorf("workload %s: no host %q in the spec", name, w.Host)
+		}
+		h.Workloads = append(h.Workloads, name)
+		s.Hosts[w.Host] = h
 	}
 	return nil
 }

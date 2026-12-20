@@ -115,3 +115,53 @@ func HostOf(s *spec.Spec, service string) string {
 	}
 	return ""
 }
+
+// Workload compiles the bundle of a workload, scoped to it, for the host it
+// names.
+func Workload(s *spec.Spec, name string) (*bundle.Bundle, error) {
+	m, h, err := workload(s, name)
+	if err != nil {
+		return nil, err
+	}
+	b := &bundle.Bundle{Host: h.Name, Scope: name, Platform: h.Platform}
+	bld := modules.NewBuilder(b, name, map[string]string{})
+	if err := m.Render(h, bld); err != nil {
+		return nil, fmt.Errorf("workload %s: %w", name, err)
+	}
+	if err := bld.Err(); err != nil {
+		return nil, fmt.Errorf("workload %s: %w", name, err)
+	}
+	if err := checkPackages(b); err != nil {
+		return nil, fmt.Errorf("workload %s: %w", name, err)
+	}
+	return b, nil
+}
+
+// workload decodes the named workload, and returns it with the host it runs
+// on, as it renders for it.
+func workload(s *spec.Spec, name string) (modules.Module, modules.Host, error) {
+	raw, ok := s.Workloads[name]
+	if !ok {
+		return nil, modules.Host{}, fmt.Errorf("no workload %q in the spec", name)
+	}
+	host := WorkloadHostOf(s, name)
+	if host == "" {
+		return nil, modules.Host{}, fmt.Errorf("workload %s is not placed on any host", name)
+	}
+	m, err := modules.Decode(raw)
+	if err != nil {
+		return nil, modules.Host{}, fmt.Errorf("workload %s: %w", name, err)
+	}
+	h := s.Hosts[host]
+	return m, modules.Host{Name: host, Platform: h.Platform, Link: h.Link}, nil
+}
+
+// WorkloadHostOf returns the host the workload names, or "".
+func WorkloadHostOf(s *spec.Spec, workload string) string {
+	for _, name := range s.HostNames() {
+		if slices.Contains(s.Hosts[name].Workloads, workload) {
+			return name
+		}
+	}
+	return ""
+}
