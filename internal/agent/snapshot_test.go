@@ -95,7 +95,7 @@ func TestSnapshot(t *testing.T) {
 	m := wire.Manifest{
 		Version:     wire.ManifestVersion,
 		AgentSHA256: "agent-sha",
-		Scopes:      map[string]time.Time{wire.ScopeHost: applied, "svc": applied, "broken": applied},
+		Scopes:      map[string]time.Time{wire.ScopeHost: applied, "svc": applied, "broken": applied, "files": applied},
 		Units: []wire.ManifestUnit{
 			{Name: "chrony.service", Manager: system, Scope: wire.ScopeHost},
 			{Name: "svc-pod.service", Manager: svcUser, Scope: "svc"},
@@ -132,6 +132,7 @@ func TestSnapshot(t *testing.T) {
 		Services: map[string]wire.ServiceSnapshot{
 			"svc": {
 				Applied: applied,
+				User:    "svc",
 				Units: []wire.UnitSnapshot{
 					{Name: "svc-pod.service", Manager: svcUser, Active: "active"},
 					{Name: "svc-backup.timer", Manager: system, Active: "active"},
@@ -155,9 +156,12 @@ func TestSnapshot(t *testing.T) {
 					ReadOnly:   true,
 				}},
 			},
+			// No user of its own: it only places files for another service.
+			"files": {Applied: applied},
 			// Its manager and its user fail: the snapshot reports both.
 			"broken": {
 				Applied: applied,
+				User:    "broken",
 				Errors:  []string{"systemd manager of fail: no manager", "containers of broken: no user broken"},
 			},
 		},

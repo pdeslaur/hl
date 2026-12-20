@@ -107,8 +107,8 @@ type Sampler struct {
 	// Link is the host's network interface, such as eth0.
 	Link string
 	Keep int
-	// LookupUID returns a service user's uid, whose user manager's cgroup
-	// holds the service.
+	// LookupUID returns the uid of a service's user, whose user manager's
+	// cgroup holds the service.
 	LookupUID func(name string) (int, error)
 
 	mu       sync.Mutex
@@ -155,7 +155,11 @@ func (s *Sampler) Sample(now time.Time) error {
 	services := map[string]ServiceStats{}
 	var errs []error
 	for name, svc := range snap.Services {
-		uid, err := s.LookupUID(name)
+		// Without a user of its own, a service has no cgroup to sample.
+		if svc.User == "" {
+			continue
+		}
+		uid, err := s.LookupUID(svc.User)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("service %s: %w", name, err))
 			continue
