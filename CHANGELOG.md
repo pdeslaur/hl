@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/pdeslaur/hl/compare/v0.5.1...v0.5.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **service:** wait out a slow boot instead of failing a service's network ([#156](https://github.com/pdeslaur/hl/issues/156)) ([b66b1a1](https://github.com/pdeslaur/hl/commit/b66b1a1ff64df5c0b56897c09d9b51dfd7eb96ac))
+
 ## [0.5.1](https://github.com/pdeslaur/hl/compare/v0.5.0...v0.5.1) (2026-12-20)
 
 
