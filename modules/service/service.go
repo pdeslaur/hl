@@ -170,6 +170,7 @@ type paths struct {
 	NetNS, UTSNS, PinScript      string
 	Network, Iface, Parent, MAC  string
 	NetworkService, DHCPService  string
+	BindService                  string
 	DHCPScript, Shim             string
 	ReadyService, ReadyPath, Pod string
 }
@@ -198,6 +199,7 @@ func (s *Service) paths(h modules.Host) paths {
 		MAC:            fmt.Sprintf("b2:3f:d8:00:%02d:%02d", s.UID/100, s.UID%100),
 		NetworkService: fmt.Sprintf("network-%s-%s.service", s.Name, s.Network),
 		DHCPService:    fmt.Sprintf("dhcp-%s-%s.service", s.Name, s.Network),
+		BindService:    s.Name + "-netns-bind.service",
 		DHCPScript:     netns.DHCPScript,
 		// A shim on the link, if the host has one, routes the host to the
 		// service: the link alone can't. A VLAN's services are reached
@@ -285,7 +287,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 		// Its macvlan and DHCP client, run by the system manager.
 		r.system("/etc/systemd/system/"+p.NetworkService, "network.service.tmpl", p.NetworkService, &systemMgr)
 		r.system("/etc/systemd/system/"+p.DHCPService, "dhcp.service.tmpl", p.DHCPService, &systemMgr)
-		r.system("/etc/systemd/system/"+s.Name+"-netns-bind.service", "netns-bind.service.tmpl", "", &systemMgr)
+		r.system("/etc/systemd/system/"+p.BindService, "netns-bind.service.tmpl", "", &systemMgr)
 	}
 	// The pod, its sidecars and its facets.
 	pd := &pod.Pod{Name: s.Name, TimeZone: s.TimeZone}
@@ -345,7 +347,7 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 			{Manager: systemMgr, Name: p.DHCPService, OnChange: bundle.Restart, Enable: true},
 		}...)
 		// Fails until the holder and DHCP are up; the ready path waits for it.
-		units = append(units, bundle.Unit{Manager: systemMgr, Name: s.Name + "-netns-bind.service", OnChange: bundle.Start, Enable: true, IgnoreFailure: true})
+		units = append(units, bundle.Unit{Manager: systemMgr, Name: p.BindService, OnChange: bundle.Start, Enable: true, IgnoreFailure: true})
 	}
 	units = append(units, []bundle.Unit{
 		// Quadlet generates the pod's unit; its [Install] section enables it.

@@ -50,6 +50,8 @@ WantedBy=default.target
 -- /home/notes/.config/systemd/user/notes-network-ready.service (0644 notes:notes reloads=systemd(notes)) --
 [Unit]
 Description=notes network namespace ready
+# Started by the ready path when the namespace is ready late, after the pod's own start gave up.
+Wants=notes-pod.service
 
 [Service]
 Type=oneshot
@@ -60,16 +62,18 @@ ExecStart=/bin/bash -c 'until [ -f /run/hl/notes/ready ]; do sleep 0.5; done'
 [Unit]
 Description=Configure notes notes lan
 After=network.target
+# Started again with this unit, as when a retry succeeds after they failed.
+Wants=dhcp-notes-lan.service notes-netns-bind.service
 
-# The netns holder is a user unit, late on a slow boot: retry until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10s
+# The netns holder is a user unit, minutes late on a slow boot.
+TimeoutStartSec=15min
 ExecStartPre=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "while [ ! -f /run/user/2008/netns-notes.pid ]; do sleep 1; done"; \
+  while [ ! -f /run/user/2008/netns-notes.pid ]; do sleep 1; done; \
 '
 ExecStart=/bin/bash -ec '\
   /usr/local/sbin/netns-pin 2008 /run/user/2008/netns-notes.pid /run/hl/notes; \
@@ -100,9 +104,10 @@ Type=simple
 ExecStart=/bin/bash -ec '\
   exec nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-notes.pid -lf /var/lib/dhcp/dhclient-notes.leases eth0; \
 '
+# Holds the netns-bind unit back until there is a lease; the DHCP server can be minutes late after an outage.
+TimeoutStartSec=15min
 ExecStartPost=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "until nsenter --net=/run/hl/notes/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+  until nsenter --net=/run/hl/notes/net -- ip -4 route show default | grep -q .; do sleep 1; done; \
 '
 Restart=always
 RestartSec=5

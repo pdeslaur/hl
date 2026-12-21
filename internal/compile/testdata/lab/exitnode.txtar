@@ -50,6 +50,8 @@ WantedBy=default.target
 -- /home/exitnode/.config/systemd/user/exitnode-network-ready.service (0644 exitnode:exitnode reloads=systemd(exitnode)) --
 [Unit]
 Description=exitnode network namespace ready
+# Started by the ready path when the namespace is ready late, after the pod's own start gave up.
+Wants=exitnode-pod.service
 
 [Service]
 Type=oneshot
@@ -60,16 +62,18 @@ ExecStart=/bin/bash -c 'until [ -f /run/hl/exitnode/ready ]; do sleep 0.5; done'
 [Unit]
 Description=Configure exitnode exitnode dmz
 After=network.target
+# Started again with this unit, as when a retry succeeds after they failed.
+Wants=dhcp-exitnode-dmz.service exitnode-netns-bind.service
 
-# The netns holder is a user unit, late on a slow boot: retry until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10s
+# The netns holder is a user unit, minutes late on a slow boot.
+TimeoutStartSec=15min
 ExecStartPre=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "while [ ! -f /run/user/2003/netns-exitnode.pid ]; do sleep 1; done"; \
+  while [ ! -f /run/user/2003/netns-exitnode.pid ]; do sleep 1; done; \
 '
 ExecStart=/bin/bash -ec '\
   /usr/local/sbin/netns-pin 2003 /run/user/2003/netns-exitnode.pid /run/hl/exitnode; \
@@ -100,9 +104,10 @@ Type=simple
 ExecStart=/bin/bash -ec '\
   exec nsenter --net=/run/hl/exitnode/net --uts=/run/hl/exitnode/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-exitnode.pid -lf /var/lib/dhcp/dhclient-exitnode.leases eth10; \
 '
+# Holds the netns-bind unit back until there is a lease; the DHCP server can be minutes late after an outage.
+TimeoutStartSec=15min
 ExecStartPost=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "until nsenter --net=/run/hl/exitnode/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+  until nsenter --net=/run/hl/exitnode/net -- ip -4 route show default | grep -q .; do sleep 1; done; \
 '
 Restart=always
 RestartSec=5
