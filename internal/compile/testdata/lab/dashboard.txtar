@@ -49,6 +49,8 @@ WantedBy=default.target
 -- /home/dashboard/.config/systemd/user/dashboard-network-ready.service (0644 dashboard:dashboard reloads=systemd(dashboard)) --
 [Unit]
 Description=dashboard network namespace ready
+# Started by the ready path when the namespace is ready late, after the pod's own start gave up.
+Wants=dashboard-pod.service
 
 [Service]
 Type=oneshot
@@ -59,16 +61,18 @@ ExecStart=/bin/bash -c 'until [ -f /run/hl/dashboard/ready ]; do sleep 0.5; done
 [Unit]
 Description=Configure dashboard dashboard lan
 After=network.target
+# Started again with this unit, as when a retry succeeds after they failed.
+Wants=dhcp-dashboard-lan.service dashboard-netns-bind.service
 
-# The netns holder is a user unit, late on a slow boot: retry until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10s
+# The netns holder is a user unit, minutes late on a slow boot.
+TimeoutStartSec=15min
 ExecStartPre=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "while [ ! -f /run/user/2009/netns-dashboard.pid ]; do sleep 1; done"; \
+  while [ ! -f /run/user/2009/netns-dashboard.pid ]; do sleep 1; done; \
 '
 ExecStart=/bin/bash -ec '\
   /usr/local/sbin/netns-pin 2009 /run/user/2009/netns-dashboard.pid /run/hl/dashboard; \
@@ -99,9 +103,10 @@ Type=simple
 ExecStart=/bin/bash -ec '\
   exec nsenter --net=/run/hl/dashboard/net --uts=/run/hl/dashboard/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-dashboard.pid -lf /var/lib/dhcp/dhclient-dashboard.leases eth0; \
 '
+# Holds the netns-bind unit back until there is a lease; the DHCP server can be minutes late after an outage.
+TimeoutStartSec=15min
 ExecStartPost=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "until nsenter --net=/run/hl/dashboard/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+  until nsenter --net=/run/hl/dashboard/net -- ip -4 route show default | grep -q .; do sleep 1; done; \
 '
 Restart=always
 RestartSec=5

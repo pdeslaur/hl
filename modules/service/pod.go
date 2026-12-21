@@ -246,7 +246,7 @@ func (s *Service) buildPod(r *renderer, pd *pod.Pod) error {
 		Volumes: s.namedVolumes(),
 	}
 	if s.Net.Macvlan != nil {
-		svc.Namespace = &modules.Namespace{Path: p.NetNS, Network: p.NetworkService, Bind: s.Name + "-netns-bind.service"}
+		svc.Namespace = &modules.Namespace{Path: p.NetNS, Network: p.NetworkService, Bind: p.BindService}
 	}
 	// Facets' units run after the service's own; Render releases them.
 	return r.b.Hold(func() error {

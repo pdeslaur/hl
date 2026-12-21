@@ -53,6 +53,8 @@ WantedBy=default.target
 -- /home/library/.config/systemd/user/library-network-ready.service (0644 library:library reloads=systemd(library)) --
 [Unit]
 Description=library network namespace ready
+# Started by the ready path when the namespace is ready late, after the pod's own start gave up.
+Wants=library-pod.service
 
 [Service]
 Type=oneshot
@@ -63,16 +65,18 @@ ExecStart=/bin/bash -c 'until [ -f /run/hl/library/ready ]; do sleep 0.5; done'
 [Unit]
 Description=Configure library library dmz
 After=network.target
+# Started again with this unit, as when a retry succeeds after they failed.
+Wants=dhcp-library-dmz.service library-netns-bind.service
 
-# The netns holder is a user unit, late on a slow boot: retry until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10s
+# The netns holder is a user unit, minutes late on a slow boot.
+TimeoutStartSec=15min
 ExecStartPre=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "while [ ! -f /run/user/2005/netns-library.pid ]; do sleep 1; done"; \
+  while [ ! -f /run/user/2005/netns-library.pid ]; do sleep 1; done; \
 '
 ExecStart=/bin/bash -ec '\
   /usr/local/sbin/netns-pin 2005 /run/user/2005/netns-library.pid /run/hl/library; \
@@ -103,9 +107,10 @@ Type=simple
 ExecStart=/bin/bash -ec '\
   exec nsenter --net=/run/hl/library/net --uts=/run/hl/library/uts -- dhclient -d -4 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-library.pid -lf /var/lib/dhcp/dhclient-library.leases eth10; \
 '
+# Holds the netns-bind unit back until there is a lease; the DHCP server can be minutes late after an outage.
+TimeoutStartSec=15min
 ExecStartPost=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "until nsenter --net=/run/hl/library/net -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+  until nsenter --net=/run/hl/library/net -- ip -4 route show default | grep -q .; do sleep 1; done; \
 '
 Restart=always
 RestartSec=5

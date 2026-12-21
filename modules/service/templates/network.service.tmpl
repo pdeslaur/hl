@@ -1,16 +1,18 @@
 [Unit]
 Description=Configure {{.Name}} {{.Name}} {{.Network}}
 After=network.target
+# Started again with this unit, as when a retry succeeds after they failed.
+Wants={{.DHCPService}} {{.BindService}}
 
-# The netns holder is a user unit, late on a slow boot: retry until it's there.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10s
+# The netns holder is a user unit, minutes late on a slow boot.
+TimeoutStartSec=15min
 ExecStartPre=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "while [ ! -f {{.PIDFile}} ]; do sleep 1; done"; \
+  while [ ! -f {{.PIDFile}} ]; do sleep 1; done; \
 '
 ExecStart=/bin/bash -ec '\
   {{.PinScript}} {{.UID}} {{.PIDFile}} {{.NetnsDir}}; \

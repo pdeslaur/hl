@@ -325,6 +325,54 @@ func TestDefaultNetwork(t *testing.T) {
 	}
 }
 
+// TestLateNetworkRecovers checks that a netns holder or DHCP server minutes
+// late, as after a power outage, delays a macvlan service's units instead of
+// failing them for good: the waits outlast a slow boot, a retry of the
+// network unit starts the units that failed with it, and a namespace ready
+// late starts the pod.
+func TestLateNetworkRecovers(t *testing.T) {
+	s := &Service{Name: "svc", UID: 2099, Network: "lan", Net: Network{Macvlan: &Macvlan{}}, Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	mb := modules.NewBuilder(b, s.Name, map[string]string{})
+	if err := s.Render(h, mb); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range b.Files {
+		for _, p := range f.Parts {
+			files[f.Path] += p.Text
+		}
+	}
+	for path, wants := range map[string][]string{
+		"/etc/systemd/system/network-svc-lan.service": {
+			"Wants=dhcp-svc-lan.service svc-netns-bind.service\n",
+			"Restart=on-failure\n",
+			"TimeoutStartSec=15min\n",
+		},
+		"/etc/systemd/system/dhcp-svc-lan.service": {
+			"TimeoutStartSec=15min\n",
+		},
+		"/home/svc/.config/systemd/user/svc-network-ready.service": {
+			"Wants=svc-pod.service\n",
+		},
+	} {
+		got, ok := files[path]
+		if !ok {
+			t.Errorf("no %s", path)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s doesn't hold %q:\n%s", path, want, got)
+			}
+		}
+		if strings.Contains(got, "timeout 30") {
+			t.Errorf("%s gives up after 30s:\n%s", path, got)
+		}
+	}
+}
+
 // TestHostNetwork checks that a service on the host's network shares its
 // namespace: none of a macvlan's units, nothing published, and the options
 // needing a namespace of its own refused.

@@ -9,9 +9,10 @@ Type=simple
 ExecStart=/bin/bash -ec '\
   exec nsenter --net={{.NetNS}} --uts={{.UTSNS}} -- dhclient -d -4{{if .Shim}} -e SHIM={{.Shim}}{{end}} -sf {{.DHCPScript}} -pf /run/dhclient-{{.Name}}.pid -lf /var/lib/dhcp/dhclient-{{.Name}}.leases {{.Iface}}; \
 '
+# Holds the netns-bind unit back until there is a lease; the DHCP server can be minutes late after an outage.
+TimeoutStartSec=15min
 ExecStartPost=/bin/bash -ec '\
-  timeout 30 bash -c \
-    "until nsenter --net={{.NetNS}} -- ip -4 route show default | grep -q .; do sleep 1; done"; \
+  until nsenter --net={{.NetNS}} -- ip -4 route show default | grep -q .; do sleep 1; done; \
 '
 Restart=always
 RestartSec=5

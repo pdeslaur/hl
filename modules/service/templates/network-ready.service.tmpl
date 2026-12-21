@@ -1,5 +1,7 @@
 [Unit]
 Description={{.Name}} network namespace ready
+# Started by the ready path when the namespace is ready late, after the pod's own start gave up.
+Wants={{.Pod}}
 
 [Service]
 Type=oneshot
