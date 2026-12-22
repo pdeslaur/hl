@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/modules"
@@ -93,5 +95,21 @@ func TestWorkloadFilteringAndResolution(t *testing.T) {
 	slices.Sort(subs)
 	if !slices.Equal(subs, []string{"apply", "plan", "remove", "status"}) {
 		t.Errorf("subcommands = %v, want [apply plan remove status]", subs)
+	}
+}
+
+func TestWorkloadModuleCommands(t *testing.T) {
+	k := modules.WorkloadKind{
+		Command: "agent",
+		Module:  "clitest.agent",
+		Commands: func() []*cobra.Command {
+			return []*cobra.Command{{Use: "run <name>", Run: func(*cobra.Command, []string) {}}}
+		},
+	}
+	cmd := workloadCmd(&config{}, k)
+	for _, name := range []string{"apply", "plan", "remove", "run", "status"} {
+		if got, _, err := cmd.Find([]string{name}); err != nil || got.Name() != name {
+			t.Errorf("Find(%q) = %v, %v", name, got.Name(), err)
+		}
 	}
 }

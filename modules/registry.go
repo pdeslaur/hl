@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 // registered maps a module's id to its constructor.
@@ -20,6 +22,10 @@ type WorkloadKind struct {
 	Module string
 	// Short is the one-line description shown in `hl --help`.
 	Short string
+	// Commands returns the subcommands the module adds to plan, apply, remove
+	// and status, such as `hl agent run`. It is optional, and is called once
+	// for each hl command tree.
+	Commands func() []*cobra.Command
 }
 
 var workloadKinds = map[string]WorkloadKind{}
