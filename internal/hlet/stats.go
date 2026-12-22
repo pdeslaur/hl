@@ -119,13 +119,22 @@ type Sampler struct {
 	services map[string]ServiceStats
 }
 
+// diskLogInterval is how often Run logs disk usage, for alerts on the logs.
+const diskLogInterval = time.Minute
+
 // Run samples every interval until ctx is done.
 func (s *Sampler) Run(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
+	var logged time.Time
 	for {
 		if err := s.Sample(time.Now()); err != nil {
 			clog.FromContext(ctx).Warn("sampling", "error", err)
+		}
+		if h := s.latest(); h.Time.Sub(logged) >= diskLogInterval {
+			logDisk(ctx, "/", h.DiskTotal, h.DiskFree)
+			logDisk(ctx, "/var", h.VarTotal, h.VarFree)
+			logged = h.Time
 		}
 		select {
 		case <-ctx.Done():
@@ -133,6 +142,23 @@ func (s *Sampler) Run(ctx context.Context, interval time.Duration) {
 		case <-t.C:
 		}
 	}
+}
+
+// latest returns the host's last sample, or a zero one without any.
+func (s *Sampler) latest() HostSample {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.host) == 0 {
+		return HostSample{}
+	}
+	return s.host[len(s.host)-1]
+}
+
+func logDisk(ctx context.Context, mount string, total, free uint64) {
+	if total == 0 {
+		return
+	}
+	clog.FromContext(ctx).Info("disk usage", "mount", mount, "usedPercent", (total-free)*100/total, "free", free)
 }
 
 // Sample takes a sample of the host and of every service and container
