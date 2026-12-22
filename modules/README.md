@@ -420,6 +420,9 @@ is a working template, with a host module (`motd`) and an extension
   ```
 
   A host module needs no wiring: a host lists it under `modules`.
+- **A workload can add commands.** `modules.RegisterWorkload` gives a module
+  `hl <command>` with `plan`, `apply`, `status` and `remove`. Its `Commands`
+  adds the module's own subcommands to them.
 
 ## Testing
 

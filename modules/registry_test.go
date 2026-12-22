@@ -58,7 +58,7 @@ func TestWorkloadRegistry(t *testing.T) {
 	RegisterWorkload(k)
 	t.Cleanup(func() { delete(workloadKinds, k.Command) })
 
-	if !slices.Contains(WorkloadKinds(), k) {
+	if !slices.ContainsFunc(WorkloadKinds(), func(got WorkloadKind) bool { return got.Command == k.Command && got.Module == k.Module }) {
 		t.Errorf("WorkloadKinds() = %v, want %v", WorkloadKinds(), k)
 	}
 	if id, err := ModuleID(json.RawMessage(`{"module":"registrytest.impl.host"}`)); err != nil || id != "registrytest.impl.host" {

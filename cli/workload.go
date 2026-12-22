@@ -33,6 +33,9 @@ func workloadCmd(cfg *config, k modules.WorkloadKind) *cobra.Command {
 		workloadStatusCmd(cfg, k),
 		workloadRemoveCmd(cfg, k),
 	)
+	if k.Commands != nil {
+		cmd.AddCommand(k.Commands()...)
+	}
 	return cmd
 }
 
