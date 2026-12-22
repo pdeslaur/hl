@@ -48,14 +48,14 @@
         <div class="bar-foot mono">{{bytes .MemAvailable}} free</div>
       </div>
 
-      {{if .DiskTotal}}
+      {{range $.Host.Disks}}
       <div class="bar-card">
         <div class="bar-head">
-          <span class="section-label">Disk</span>
-          <span class="mono">{{bytes $.Host.DiskUsed}} / {{bytes .DiskTotal}}</span>
+          <span class="section-label">Disk{{with .Mount}} {{.}}{{end}}</span>
+          <span class="mono">{{bytes .Used}} / {{bytes .Total}}</span>
         </div>
-        <div class="bar-track"><div class="bar-fill bar-fill-ok" style="width: {{barWidth $.Host.DiskPercent}}"></div></div>
-        <div class="bar-foot mono">{{bytes .DiskFree}} free</div>
+        <div class="bar-track"><div class="bar-fill bar-fill-ok" style="width: {{barWidth .Percent}}"></div></div>
+        <div class="bar-foot mono">{{bytes .Free}} free</div>
       </div>
       {{end}}
 

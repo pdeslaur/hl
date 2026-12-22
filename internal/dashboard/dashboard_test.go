@@ -166,7 +166,7 @@ func (f *fakeReporter) Report(_ context.Context, host string) Report {
 	return Report{
 		Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}},
 		Stats: &hlet.Stats{
-			Host: []hlet.HostSample{{Time: t0, Uptime: 1850400, Load: [3]float64{0.5, 0.4, 0.3}, MemTotal: 8 << 30, MemAvailable: 6 << 30, DiskTotal: 112 << 30, DiskFree: 48 << 30, Temperature: 48312, RebootNeeded: true}},
+			Host: []hlet.HostSample{{Time: t0, Uptime: 1850400, Load: [3]float64{0.5, 0.4, 0.3}, MemTotal: 8 << 30, MemAvailable: 6 << 30, DiskTotal: 112 << 30, DiskFree: 48 << 30, VarTotal: 217 << 30, VarFree: 199 << 30, Temperature: 48312, RebootNeeded: true}},
 			Services: map[string]hlet.ServiceStats{
 				"web": {
 					Total: []hlet.CgroupSample{
@@ -192,6 +192,27 @@ func (f *fakeReporter) Report(_ context.Context, host string) Report {
 				},
 			},
 		},
+	}
+}
+
+func TestDisks(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		sample *hlet.HostSample
+		want   []DiskView
+	}{
+		{"no sample", nil, nil},
+		{"one disk", &hlet.HostSample{DiskTotal: 100, DiskFree: 25}, []DiskView{{"", 100, 25}}},
+		{"/var on its own", &hlet.HostSample{DiskTotal: 100, DiskFree: 25, VarTotal: 200, VarFree: 150}, []DiskView{{"/", 100, 25}, {"/var", 200, 150}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (HostView{Latest: tc.sample}).Disks(); !slices.Equal(got, tc.want) {
+				t.Errorf("Disks() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+	if got := (DiskView{Total: 200, Free: 150}).Percent(); got != 25 {
+		t.Errorf("Percent() = %v, want 25", got)
 	}
 }
 
@@ -226,7 +247,7 @@ func TestPages(t *testing.T) {
 		`up-poll`, `href="/services/web"`, `state-running`, // web runs
 		`href="/services/db"`, `not applied`, // pi01 doesn't report db
 		`hlet unreachable: dial tcp: connection refused`, `state-unknown`, // pi02 is down
-		`48°C`, `reboot needed`, `read-only`,
+		`48°C`, `reboot needed`, `read-only`, `disk /var `,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET / lacks %q", want)
@@ -236,6 +257,16 @@ func TestPages(t *testing.T) {
 	slices.Sort(rep.asked)
 	if !slices.Equal(rep.asked, []string{"pi01", "pi02"}) {
 		t.Errorf("asked %v, want pi01 and pi02", rep.asked)
+	}
+
+	code, body = get("/hosts/pi01")
+	if code != http.StatusOK {
+		t.Fatalf("GET /hosts/pi01 = %d", code)
+	}
+	for _, want := range []string{"Disk /<", "Disk /var<", bytes(199<<30) + " free"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /hosts/pi01 lacks %q", want)
+		}
 	}
 
 	code, body = get("/services/web")

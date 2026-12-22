@@ -71,20 +71,40 @@ func (h HostView) MemPercent() float64 {
 	return float64(h.MemUsed()) / float64(h.Latest.MemTotal) * 100
 }
 
-// DiskUsed returns used disk space in bytes, or 0 if unknown.
-func (h HostView) DiskUsed() uint64 {
-	if h.Latest == nil || h.Latest.DiskTotal < h.Latest.DiskFree {
-		return 0
-	}
-	return h.Latest.DiskTotal - h.Latest.DiskFree
+// DiskView is one of a host's disks.
+type DiskView struct {
+	// Mount is where it is mounted, or "" if it is the only one.
+	Mount       string
+	Total, Free uint64
 }
 
-// DiskPercent returns disk usage as 0..100.
-func (h HostView) DiskPercent() float64 {
-	if h.Latest == nil || h.Latest.DiskTotal == 0 {
+// Used returns used disk space in bytes.
+func (d DiskView) Used() uint64 {
+	if d.Total < d.Free {
 		return 0
 	}
-	return float64(h.DiskUsed()) / float64(h.Latest.DiskTotal) * 100
+	return d.Total - d.Free
+}
+
+// Percent returns disk usage as 0..100.
+func (d DiskView) Percent() float64 {
+	if d.Total == 0 {
+		return 0
+	}
+	return float64(d.Used()) / float64(d.Total) * 100
+}
+
+// Disks returns the host's disks: its root's, and /var's if it has its own.
+func (h HostView) Disks() []DiskView {
+	if h.Latest == nil || h.Latest.DiskTotal == 0 {
+		return nil
+	}
+	root := DiskView{Total: h.Latest.DiskTotal, Free: h.Latest.DiskFree}
+	if h.Latest.VarTotal == 0 {
+		return []DiskView{root}
+	}
+	root.Mount = "/"
+	return []DiskView{root, {Mount: "/var", Total: h.Latest.VarTotal, Free: h.Latest.VarFree}}
 }
 
 // Point is a single timestamped metric sample for time-series charts.

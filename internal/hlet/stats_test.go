@@ -134,6 +134,37 @@ func TestSample(t *testing.T) {
 	}
 }
 
+func TestSampleVarDisk(t *testing.T) {
+	const root = "30 1 0:27 /@/.snapshots/21/snapshot / ro,relatime shared:1 - btrfs /dev/mapper/cr_root rw\n"
+	for _, tc := range []struct {
+		name, mounts string
+		want         bool
+	}{
+		{"own disk", root + "50 30 0:45 / /var rw,relatime shared:2 - btrfs /dev/mapper/cr_var rw\n", true},
+		{"subvolume of the root's disk", root + "50 30 0:45 /@/var /var rw,relatime shared:2 - btrfs /dev/mapper/cr_root rw\n", false},
+		{"not a mount", root, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := fakeHost(t)
+			for _, d := range []string{"/proc/self", "/var"} {
+				if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, "/proc/self/mountinfo"), []byte(tc.mounts), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			h, err := sampler(dir).sampleHost(time.Unix(1000, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := h.VarTotal > 0; got != tc.want {
+				t.Errorf("VarTotal = %d, want one: %t", h.VarTotal, tc.want)
+			}
+		})
+	}
+}
+
 func TestSampleForgetsServices(t *testing.T) {
 	root := fakeHost(t)
 	writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}}})
