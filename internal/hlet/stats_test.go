@@ -1,9 +1,12 @@
 package hlet
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chainguard-dev/clog"
 
 	"github.com/pdeslaur/hl/internal/wire"
 )
@@ -162,6 +167,25 @@ func TestSampleVarDisk(t *testing.T) {
 				t.Errorf("VarTotal = %d, want one: %t", h.VarTotal, tc.want)
 			}
 		})
+	}
+}
+
+func TestRunLogsDisks(t *testing.T) {
+	var logs bytes.Buffer
+	ctx, cancel := context.WithCancel(clog.WithLogger(t.Context(), clog.New(slog.NewJSONHandler(&logs, nil))))
+	cancel() // Run samples once, then returns.
+	sampler(fakeHost(t)).Run(ctx, time.Hour)
+
+	var got struct {
+		Msg         string
+		Mount       string
+		UsedPercent *int
+	}
+	if err := json.Unmarshal(logs.Bytes(), &got); err != nil {
+		t.Fatalf("logs = %q, want one line of JSON: %v", logs.String(), err)
+	}
+	if got.Msg != "disk usage" || got.Mount != "/" || got.UsedPercent == nil {
+		t.Errorf("logs = %s, want the root disk's usage", logs.String())
 	}
 }
 
