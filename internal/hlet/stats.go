@@ -91,6 +91,9 @@ type HostSample struct {
 	// DiskTotal and DiskFree are the root filesystem's, in bytes.
 	DiskTotal uint64 `json:"diskTotal"`
 	DiskFree  uint64 `json:"diskFree"`
+	// VarTotal and VarFree are /var's, in bytes: 0 when it's on the root's disk.
+	VarTotal uint64 `json:"varTotal,omitempty"`
+	VarFree  uint64 `json:"varFree,omitempty"`
 	// RebootNeeded is MicroOS's /run/reboot-needed: a transactional update
 	// waits for a reboot.
 	RebootNeeded bool `json:"rebootNeeded,omitempty"`
@@ -398,9 +401,30 @@ func (s *Sampler) sampleHost(now time.Time) (HostSample, error) {
 		return h, fmt.Errorf("statfs /: %w", err)
 	}
 	h.DiskTotal, h.DiskFree = total, free
+	if s.varHasDisk() {
+		h.VarTotal, h.VarFree, err = diskSpace(s.path("/var"))
+		if err != nil {
+			return h, fmt.Errorf("statfs /var: %w", err)
+		}
+	}
 	_, err = os.Stat(s.path("/run/reboot-needed"))
 	h.RebootNeeded = err == nil
 	return h, nil
+}
+
+// varHasDisk reports whether /var is mounted from another device than /. It
+// compares the mounts' sources, because a btrfs subvolume has a device number
+// and filesystem ID of its own.
+func (s *Sampler) varHasDisk() bool {
+	sources := map[string]string{}
+	for line := range strings.Lines(text(s.path("/proc/self/mountinfo"))) {
+		mount, fs, ok := strings.Cut(line, " - ")
+		m, f := strings.Fields(mount), strings.Fields(fs)
+		if ok && len(m) > 4 && len(f) > 1 {
+			sources[m[4]] = f[1]
+		}
+	}
+	return sources["/var"] != "" && sources["/var"] != sources["/"]
 }
 
 func (s *Sampler) path(p string) string { return filepath.Join(s.Root, p) }

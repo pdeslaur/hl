@@ -33,8 +33,9 @@
               <span>load {{load (index .Load 0)}}</span>
               <span>mem {{bytes .MemAvailable}} free / {{bytes .MemTotal}}</span>
               {{if .Temperature}}<span>{{celsius .Temperature}}</span>{{end}}
-              {{if .DiskTotal}}<span>disk {{bytes .DiskFree}} free</span>{{end}}
-            {{end}}{{end}}
+            {{end}}
+            {{range .Disks}}<span>disk{{with .Mount}} {{.}}{{end}} {{bytes .Free}} free</span>{{end}}
+            {{end}}
           </div>
         </div>
 
