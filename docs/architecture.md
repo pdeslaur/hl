@@ -423,7 +423,7 @@ Files containing secrets are marked sensitive: their values never appear in logs
 
 An apply takes three exchanges over one SSH connection per host (two for `hl plan`):
 
-1. **Bootstrap**: `uname -m` and check for `<stateDir>/bin/hl-agent-<sha256>` and the link `<stateDir>/bin/hl-agent` to it. If either is missing, stream the binary over stdin (`sh` + `cat`), atomically rename into place, point the link at it, and remove older versions. Units running the agent, such as `hl-snapshot.service`, name the link.
+1. **Bootstrap**: `uname -m` and check for `<stateDir>/bin/hl-agent-<sha256>`, its contents against that hash, and the link `<stateDir>/bin/hl-agent` to it. If any is missing or wrong, stream the binary over stdin (`sh` + `cat`), check its hash, as a dropped connection leaves part of it, atomically rename into place, point the link at it, and remove older versions. Units running the agent, such as `hl-snapshot.service`, name the link.
 2. **Manifest**: `hl-agent manifest` returns the last applied manifest plus current on-disk SHA-256, owner, and mode for requested paths so the CLI transfers only changed blobs.
 3. **Apply**: `hl-agent apply` reads a tar stream on stdin (`bundles.json` + `blobs/<sha256>`), executes under `sudo -n` if required, returns a JSON report per bundle on stdout, and streams JSON log lines on stderr.
 

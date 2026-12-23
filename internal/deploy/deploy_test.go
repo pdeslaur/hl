@@ -311,6 +311,55 @@ func TestAgentInstalledOnce(t *testing.T) {
 	}
 }
 
+// cutConn ends every upload after its first 1000 bytes, as a dropped
+// connection does.
+type cutConn struct{ transport.Local }
+
+func (c cutConn) Run(ctx context.Context, cmd string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if stdin != nil {
+		stdin = io.LimitReader(stdin, 1000)
+	}
+	return c.Local.Run(ctx, cmd, stdin, stdout, stderr)
+}
+
+// An upload cut short installs nothing, and leaves the agent in use alone.
+func TestCutUploadInstallsNothing(t *testing.T) {
+	h := newHarness(t)
+	bin := filepath.Join(h.root, "state", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "hl-agent-0000"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("hl-agent-0000", filepath.Join(bin, "hl-agent")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.d.Connect(t.Context(), cutConn{}, "test", h.b.Platform); err == nil {
+		t.Error("Connect succeeded with a truncated agent")
+	}
+	if got, err := os.Readlink(filepath.Join(bin, "hl-agent")); err != nil || got != "hl-agent-0000" {
+		t.Errorf("hl-agent links to %q (%v), want the old agent", got, err)
+	}
+	if got, _ := filepath.Glob(filepath.Join(bin, "hl-agent-*")); len(got) != 1 {
+		t.Errorf("agent binaries = %v, want only the old one", got)
+	}
+}
+
+// A truncated agent already in place is installed again.
+func TestTruncatedAgentIsReplaced(t *testing.T) {
+	h := newHarness(t)
+	h.plan()
+	exe := filepath.Join(h.root, "state", "bin", "hl-agent-"+agentBinary.SHA256)
+	if err := os.Truncate(exe, 1000); err != nil {
+		t.Fatal(err)
+	}
+	h.plan()
+	if got, err := os.ReadFile(exe); err != nil || !bytes.Equal(got, agentBinary.Data) {
+		t.Errorf("the agent is %d bytes (%v), want %d", len(got), err, len(agentBinary.Data))
+	}
+}
+
 func TestOldAgentsAreRemoved(t *testing.T) {
 	h := newHarness(t)
 	old := filepath.Join(h.root, "state", "bin", "hl-agent-0000")
