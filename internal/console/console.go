@@ -46,9 +46,14 @@ type shared struct {
 	w  io.Writer
 	// width is the widest host printed so far, at least minWidth.
 	width int
+	// uploads are the lines Upload shows until they're done, oldest first,
+	// drawn below everything else logged.
+	uploads []*upload
 	// waits are the lines Wait shows until they're done, oldest first; the
-	// oldest is drawn, animated, below everything else logged.
+	// oldest is drawn, animated, below the uploads.
 	waits []*wait
+	// drawn is how many of those lines are on the terminal.
+	drawn int
 	// frame is the animation's step, and animating whether it runs.
 	frame     int
 	animating bool
@@ -59,6 +64,22 @@ type wait struct {
 	host, msg string
 	start     time.Time
 }
+
+// upload is a line Upload shows.
+type upload struct {
+	host, msg   string
+	start       time.Time
+	sent, total int64
+	// rate is the bytes per second between the last two samples, taken every
+	// sampleEvery, so it drops to zero when an upload stalls. sampled is when
+	// the last was, and sampledSent what was sent by then.
+	rate        int64
+	sampled     time.Time
+	sampledSent int64
+}
+
+// sampleEvery is long enough to smooth over a slow connection's bursts.
+const sampleEvery = 3 * time.Second
 
 // spinner animates a waiting line, a frame every tick.
 var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
@@ -159,19 +180,112 @@ func (h *Handler) line(t time.Time, host string, level slog.Level, msg string, a
 	return b.String()
 }
 
-// writeAbove writes a line above the waiting line, if one is drawn, and draws
-// it again below. The caller holds the lock.
+// writeAbove writes a line above the live lines, if any are drawn, and draws
+// them again below. The caller holds the lock.
 func (h *Handler) writeAbove(line string) error {
-	s := line + "\n"
-	if len(h.shared.waits) > 0 {
-		s = clearLine + s + h.waitLine()
-	}
-	_, err := io.WriteString(h.shared.w, s)
+	_, err := io.WriteString(h.shared.w, h.erase()+line+"\n"+h.live())
 	return err
 }
 
-// clearLine returns the cursor to the start of the line and erases it.
-const clearLine = "\r\x1b[2K"
+// clearLine returns the cursor to the start of the line and erases it, and
+// clearUp then does the same to the line above.
+const (
+	clearLine = "\r\x1b[2K"
+	clearUp   = "\x1b[1A\x1b[2K"
+)
+
+// erase clears the live lines on the terminal. The caller holds the lock.
+func (h *Handler) erase() string {
+	n := h.shared.drawn
+	h.shared.drawn = 0
+	if n == 0 {
+		return ""
+	}
+	return clearLine + strings.Repeat(clearUp, n-1)
+}
+
+// live is the lines to draw below everything logged: each upload, then the
+// oldest wait. The cursor stays at the end of the last. The caller holds the
+// lock.
+func (h *Handler) live() string {
+	var lines []string
+	for _, u := range h.shared.uploads {
+		lines = append(lines, h.uploadLine(u, time.Now()))
+	}
+	if len(h.shared.waits) > 0 {
+		lines = append(lines, h.waitLine())
+	}
+	h.shared.drawn = len(lines)
+	return strings.Join(lines, "\n")
+}
+
+// redraw draws the live lines in place, and keeps them animated until none are
+// left. The caller holds the lock.
+func (h *Handler) redraw() {
+	s := h.shared
+	io.WriteString(s.w, h.erase()+h.live())
+	if s.drawn > 0 && !s.animating {
+		s.animating = true
+		go h.animate()
+	}
+}
+
+// uploadLine is an upload's progress and its speed at now. The caller holds
+// the lock.
+func (h *Handler) uploadLine(u *upload, now time.Time) string {
+	if d := now.Sub(u.sampled); d >= sampleEvery {
+		u.rate = int64(float64(u.sent-u.sampledSent) / d.Seconds())
+		u.sampled, u.sampledSent = now, u.sent
+	}
+	const mb = 1e6
+	msg := fmt.Sprintf("%s %3d%% %.1f/%.1f MB", u.msg, 100*u.sent/max(u.total, 1), float64(u.sent)/mb, float64(u.total)/mb)
+	switch {
+	case u.sent >= u.total:
+		msg += ", waiting for the host"
+	case u.sampled != u.start:
+		msg += fmt.Sprintf(" %d kB/s", u.rate/1000)
+	}
+	return h.line(u.start, u.host, slog.LevelInfo, msg, nil)
+}
+
+// Upload returns r, showing how much of its total bytes is read until done is
+// called. On a terminal, that is a line drawn below everything else;
+// elsewhere, nothing. What is read runs ahead of what the host received by
+// what the connection buffers.
+func Upload(log *clog.Logger, msg string, r io.Reader, total int64) (_ io.Reader, done func()) {
+	h, ok := log.Handler().(*Handler)
+	if !ok || !h.color {
+		return r, func() {}
+	}
+	s := h.shared
+	now := time.Now()
+	u := &upload{host: h.host, msg: msg, start: now, sampled: now, total: total}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.uploads = append(s.uploads, u)
+	h.redraw()
+	return &uploadReader{r: r, s: s, u: u}, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.uploads = slices.DeleteFunc(s.uploads, func(o *upload) bool { return o == u })
+		h.redraw()
+	}
+}
+
+// uploadReader counts what is read from r. The animation draws it.
+type uploadReader struct {
+	r io.Reader
+	s *shared
+	u *upload
+}
+
+func (r *uploadReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.u.sent += int64(n)
+	return n, err
+}
 
 // waitLine is the oldest waiting line, its spinner at the current frame, and
 // how many more wait behind it. The caller holds the lock.
@@ -204,21 +318,20 @@ func Wait(log *clog.Logger, msg string) (done func(line string, err error)) {
 	return h.wait(msg)
 }
 
-// animate draws the waiting line's next frame every tick, until no line
-// waits.
+// animate draws the live lines' next frame every tick, until none are left.
 func (h *Handler) animate() {
 	s := h.shared
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for range t.C {
 		s.mu.Lock()
-		if len(s.waits) == 0 {
+		if len(s.uploads)+len(s.waits) == 0 {
 			s.animating = false
 			s.mu.Unlock()
 			return
 		}
 		s.frame++
-		io.WriteString(s.w, clearLine+h.waitLine())
+		h.redraw()
 		s.mu.Unlock()
 	}
 }
@@ -228,12 +341,7 @@ func (h *Handler) wait(msg string) func(string, error) {
 	w := &wait{host: h.host, msg: msg, start: time.Now()}
 	s.mu.Lock()
 	s.waits = append(s.waits, w)
-	io.WriteString(s.w, clearLine+h.waitLine())
-	// One animation runs while any line waits, stopping once none are left.
-	if !s.animating {
-		s.animating = true
-		go h.animate()
-	}
+	h.redraw()
 	s.mu.Unlock()
 
 	return func(line string, err error) {
@@ -244,7 +352,6 @@ func (h *Handler) wait(msg string) func(string, error) {
 		if err != nil {
 			level, attrs = slog.LevelError, []slog.Attr{slog.Any("error", err)}
 		}
-		io.WriteString(s.w, clearLine)
 		h.writeAbove(h.line(time.Now(), w.host, level, line, attrs))
 	}
 }
