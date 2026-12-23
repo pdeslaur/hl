@@ -100,15 +100,16 @@ func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
 		return err
 	}
 	// Each share's mount point, then the services whose pods mount it.
-	var args []string
+	var args, units []string
 	for _, where := range slices.Sorted(maps.Keys(n.Mounts)) {
 		arg := where
 		if pods := n.Mounts[where].Pods; len(pods) > 0 {
 			arg += "=" + strings.Join(pods, ",")
 		}
 		args = append(args, arg)
+		units = append(units, Unit(where))
 	}
-	data := map[string]any{"Script": Heal, "Args": args}
+	data := map[string]any{"Script": Heal, "Args": args, "Units": units}
 	for _, f := range []bundle.File{
 		{Path: "/etc/systemd/system/" + healUnit + ".service"},
 		{Path: "/etc/systemd/system/" + healUnit + ".timer", Unit: healUnit + ".timer"},

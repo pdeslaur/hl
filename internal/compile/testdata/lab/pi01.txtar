@@ -387,6 +387,9 @@ exit $status
 [Unit]
 Description=Mount unmounted NFS shares and remount stale ones
 After=network-online.target
+# Waits for the mounts a boot started. After a soft reboot the timer fires at
+# once, as the time since boot carries on.
+After=mnt-nas-backups.mount mnt-nas-media.mount
 
 [Service]
 Type=oneshot

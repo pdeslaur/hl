@@ -41,6 +41,10 @@ func TestHealUnits(t *testing.T) {
 	if !strings.Contains(service, want) {
 		t.Errorf("service = %q, want it to hold %q", service, want)
 	}
+	// A boot's own mounts finish first, so they aren't taken for healed ones.
+	if want := "After=mnt-nas-backups.mount mnt-nas-media.mount\n"; !strings.Contains(service, want) {
+		t.Errorf("service = %q, want it to hold %q", service, want)
+	}
 	if f, ok := files["/etc/systemd/system/nfs-heal.timer"]; !ok || f.Unit != "nfs-heal.timer" {
 		t.Errorf("timer = %+v, want it to start nfs-heal.timer", f)
 	}
