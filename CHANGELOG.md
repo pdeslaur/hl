@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/pdeslaur/hl/compare/v0.5.2...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **console:** show the agent's upload progress for each host ([#164](https://github.com/pdeslaur/hl/issues/164)) ([8ec83c0](https://github.com/pdeslaur/hl/commit/8ec83c0047f3e797bb6dfb55552b88f4d5350f52))
+* **dashboard:** show /var's disk when it has its own ([#160](https://github.com/pdeslaur/hl/issues/160)) ([bfff4f7](https://github.com/pdeslaur/hl/commit/bfff4f7fccb819bee695b5ead2373cc29f36cfa0))
+* **hlet:** log disk usage every minute ([#161](https://github.com/pdeslaur/hl/issues/161)) ([945a9ec](https://github.com/pdeslaur/hl/commit/945a9ec7f2d2e78825d16500cae7a1a299f36f67))
+* **modules:** let a workload module add its own subcommands ([#158](https://github.com/pdeslaur/hl/issues/158)) ([59ee133](https://github.com/pdeslaur/hl/commit/59ee1338bcf820dad9e5d5843e645cae7e5244ae))
+
+
+### Bug Fixes
+
+* **deploy:** check the agent's hash when installing it ([#163](https://github.com/pdeslaur/hl/issues/163)) ([97c51a2](https://github.com/pdeslaur/hl/commit/97c51a2f852a88f83e003eee7a21a25bb34c275b))
+* **nfs:** wait for a boot's own mounts before healing ([#162](https://github.com/pdeslaur/hl/issues/162)) ([476d500](https://github.com/pdeslaur/hl/commit/476d5005fddda43a2403cb3691c88ea8c8aa7a24))
+
 ## [0.5.2](https://github.com/pdeslaur/hl/compare/v0.5.1...v0.5.2) (2026-12-21)
 
 
