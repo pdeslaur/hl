@@ -17,12 +17,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/chainguard-dev/clog"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
 	"github.com/pdeslaur/hl/internal/artifact"
+	"github.com/pdeslaur/hl/internal/console"
 	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/transport"
@@ -302,9 +304,14 @@ chmod 755 %[2]s.tmp
 mv %[2]s.tmp %[2]s
 ln -sfn %[3]s %[4]s
 for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(exe), q(path.Base(exe)), q(path.Join(root, p.AgentLink())), sum)
-		if err := conn.Run(ctx, asRoot(install), bytes.NewReader(bin.Data), io.Discard, relay(ctx, host)); err != nil {
+		start := time.Now()
+		upload, done := console.Upload(log, "uploading agent", bytes.NewReader(bin.Data), int64(len(bin.Data)))
+		err := conn.Run(ctx, asRoot(install), upload, io.Discard, relay(ctx, host))
+		done()
+		if err != nil {
 			return nil, fmt.Errorf("%s: installing the agent: %w", host, err)
 		}
+		log.Info("installed agent", "took", time.Since(start).Round(time.Second))
 	}
 
 	flags := []string{"--state", transport.Quote(p.StateDir)}

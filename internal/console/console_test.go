@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -128,5 +129,79 @@ func TestWaitElsewhere(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Each upload has a line of its own, below what's logged, gone once done.
+func TestUploadsOnATerminal(t *testing.T) {
+	var out bytes.Buffer
+	log := clog.NewLogger(slog.New(New(&out, slog.LevelInfo, true)))
+	s := log.Handler().(*Handler).shared
+	a, doneA := Upload(log.With("host", "node01"), "uploading agent", bytes.NewReader(make([]byte, 2e6)), 2e6)
+	_, doneB := Upload(log.With("host", "node02"), "uploading agent", strings.NewReader(""), 5e6)
+	if _, err := io.ReadFull(a, make([]byte, 5e5)); err != nil {
+		t.Fatal(err)
+	}
+
+	s.mu.Lock()
+	out.Reset()
+	s.mu.Unlock()
+	log.Info("something else")
+	s.mu.Lock()
+	got := out.String()
+	s.mu.Unlock()
+	// Both lines are cleared, then drawn again below the one logged.
+	if !strings.Contains(got, clearLine+clearUp) {
+		t.Errorf("output %q doesn't clear both lines", got)
+	}
+	_, below, _ := strings.Cut(got, "something else\n")
+	for _, want := range []string{"node01  uploading agent  25% 0.5/2.0 MB\n", "node02  uploading agent   0% 0.0/5.0 MB"} {
+		if !strings.Contains(below, want) {
+			t.Errorf("output %q doesn't show %q below what's logged", got, want)
+		}
+	}
+
+	doneA()
+	doneB()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.drawn != 0 || !strings.HasSuffix(out.String(), clearLine) {
+		t.Errorf("%d lines still drawn: %q", s.drawn, out.String())
+	}
+}
+
+// The speed is the recent one, so a stalled upload shows none.
+func TestUploadSpeed(t *testing.T) {
+	h := New(io.Discard, slog.LevelInfo, true)
+	start := time.Now()
+	u := &upload{msg: "uploading agent", start: start, sampled: start, total: 5e6}
+	for _, step := range []struct {
+		at   time.Duration
+		sent int64
+		want string
+	}{
+		{time.Second, 1e5, "  2% 0.1/5.0 MB"},
+		{4 * time.Second, 4e5, "  8% 0.4/5.0 MB 100 kB/s"},
+		{8 * time.Second, 4e5, "  8% 0.4/5.0 MB 0 kB/s"},
+		{12 * time.Second, 5e6, "100% 5.0/5.0 MB, waiting for the host"},
+	} {
+		u.sent = step.sent
+		if got := h.uploadLine(u, start.Add(step.at)); !strings.HasSuffix(got, "uploading agent "+step.want) {
+			t.Errorf("after %s: %q, want it to end with %q", step.at, got, step.want)
+		}
+	}
+}
+
+// Off a terminal, uploads show nothing.
+func TestUploadElsewhere(t *testing.T) {
+	got := lines(t, false, func(l *slog.Logger) {
+		r, done := Upload(clog.NewLogger(l), "uploading agent", strings.NewReader("abc"), 3)
+		if b, err := io.ReadAll(r); err != nil || string(b) != "abc" {
+			t.Errorf("read %q, %v", b, err)
+		}
+		done()
+	})
+	if len(got) != 0 {
+		t.Errorf("got %q, want nothing", got)
 	}
 }
