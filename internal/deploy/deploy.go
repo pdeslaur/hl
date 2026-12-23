@@ -274,9 +274,10 @@ func (d *Deployer) Connect(ctx context.Context, conn transport.Conn, host string
 	var out bytes.Buffer
 	// The state directory is only readable by root.
 	// Installed is the binary and the link to it: an agent from before the link
-	// is installed again, which adds it.
-	check := asRoot(fmt.Sprintf("uname -m; if [ -x %s ] && [ \"$(readlink %s)\" = %s ]; then echo installed; fi",
-		transport.Quote(exe), transport.Quote(path.Join(root, p.AgentLink())), transport.Quote(path.Base(exe))))
+	// is installed again, which adds it. The hash catches a truncated binary.
+	sum := transport.Quote(bin.SHA256 + "  -")
+	check := asRoot(fmt.Sprintf("uname -m; if [ -x %[1]s ] && [ \"$(sha256sum < %[1]s)\" = %[2]s ] && [ \"$(readlink %[3]s)\" = %[4]s ]; then echo installed; fi",
+		transport.Quote(exe), sum, transport.Quote(path.Join(root, p.AgentLink())), transport.Quote(path.Base(exe))))
 	if err := conn.Run(ctx, check, nil, &out, relay(ctx, host)); err != nil {
 		return nil, fmt.Errorf("%s: checking the agent: %w", host, err)
 	}
@@ -291,13 +292,16 @@ func (d *Deployer) Connect(ctx context.Context, conn transport.Conn, host string
 	if !slices.Contains(lines, "installed") {
 		log.Info("installing agent", "sha256", bin.SHA256[:12], "bytes", len(bin.Data))
 		q := transport.Quote
+		// A dropped connection ends cat's input as a whole upload does: only the
+		// hash tells them apart.
 		install := fmt.Sprintf(`set -e
 mkdir -p %[1]s
 cat > %[2]s.tmp
+[ "$(sha256sum < %[2]s.tmp)" = %[5]s ] || { rm -f %[2]s.tmp; echo "the agent's upload was cut short" >&2; exit 1; }
 chmod 755 %[2]s.tmp
 mv %[2]s.tmp %[2]s
 ln -sfn %[3]s %[4]s
-for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(exe), q(path.Base(exe)), q(path.Join(root, p.AgentLink())))
+for f in %[1]s/hl-agent-*; do [ "$f" = %[2]s ] || rm -f "$f"; done`, q(dir), q(exe), q(path.Base(exe)), q(path.Join(root, p.AgentLink())), sum)
 		if err := conn.Run(ctx, asRoot(install), bytes.NewReader(bin.Data), io.Discard, relay(ctx, host)); err != nil {
 			return nil, fmt.Errorf("%s: installing the agent: %w", host, err)
 		}
