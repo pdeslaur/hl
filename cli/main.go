@@ -11,7 +11,7 @@ import (
 	"syscall"
 
 	"github.com/chainguard-dev/clog"
-	"github.com/sethvargo/go-envconfig"
+	"github.com/sethvargo/go-envconfig/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/pdeslaur/hl/internal/console"
