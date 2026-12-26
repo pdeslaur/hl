@@ -222,7 +222,8 @@ func build(dir string, reg *registry, devidDir string) (cue.Value, error) {
 		if src == "" {
 			continue
 		}
-		f, err := parser.ParseFile(filepath.Join(dir, g.name), src)
+		// hl writes these at its own module's language version, whatever the spec's.
+		f, err := parser.ParseFile(filepath.Join(dir, g.name), src, parser.Version(reg.hlMod.Language.Version))
 		if err != nil {
 			return cue.Value{}, fmt.Errorf("reading the %s of %s: %w", g.what, dir, err)
 		}
