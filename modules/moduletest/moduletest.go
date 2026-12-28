@@ -33,10 +33,10 @@ func Definition(t testing.TB, dir, def string) cue.Value {
 }
 
 // CheckSPIFFE checks that a module asks its host for the SPIRE agent
-// (modules.Needs.SPIFFE) exactly when its CUE definition exports units or
-// workloads with SPIFFE IDs (schema.#Exports.spiffe): either alone gets a
-// unit no SVID, or an agent nothing uses. options, an instance's options as
-// JSON without a host module's module field, which def sets, are decoded
+// (modules.Needs.SPIFFE) exactly when its CUE definition exports units,
+// workloads or agents with SPIFFE IDs (schema.#Exports.spiffe): either alone
+// gets them no SVID, or an agent nothing uses. options, an instance's options
+// as JSON without a host module's module field, which def sets, are decoded
 // into m, a pointer to the module's Go type, rejecting unknown fields, as hl
 // decodes them, and unified with def.
 func CheckSPIFFE(t testing.TB, def cue.Value, options string, m any) {

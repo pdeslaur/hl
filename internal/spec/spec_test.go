@@ -3,8 +3,10 @@ package spec
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -362,5 +364,130 @@ workloads: mini01: {
 `)
 	if _, err := Load(context.Background(), collision, t.TempDir()); err == nil || !strings.Contains(err.Error(), "_names.mini01") {
 		t.Errorf("name collision err = %v, want _names.mini01", err)
+	}
+}
+
+// TestLoadAgents checks the SPIRE entries of the agents that host modules and
+// workloads export, in the test lab with a file adding them.
+func TestLoadAgents(t *testing.T) {
+	load := func(t *testing.T, body string) (*Spec, error) {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "lab"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "agents.cue"), []byte("package lab\n"+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Load(context.Background(), dir, t.TempDir())
+	}
+
+	t.Run("entries", func(t *testing.T) {
+		// pi02 and pi02-b, and agents c and b-c, are the same joined with "-".
+		// worker's option reads the SPIRE server's service, whose files hold
+		// the entries: a condition on workloads could be caught in that cycle.
+		s, err := load(t, `
+import "github.com/pdeslaur/hl/schema"
+
+hosts: "pi02-b": {
+	platform: schema.#Ubuntu & {arch: "arm64"}
+	ssh: host: "pi02-b.example.com"
+	identity: devid: {certificate: _devid.pi02, public: '\x00', private: '\x00'}
+}
+#Fleet: {
+	module: "agents.fleet"
+	agents: [string]: {...}
+	let fleet = agents
+	#exports: spiffe: agents: {for name, _ in fleet {(name): {}}}
+}
+hosts: pi01: modules: fleet: #Fleet & {agents: {claude: {}, "claude-1": {}}}
+hosts: pi02: modules: fleet: {module: "agents.fleet", #exports: spiffe: agents: {claude: {}, "b-c": {}}}
+hosts: "pi02-b": modules: fleet: {module: "agents.fleet", #exports: spiffe: agents: c: {}}
+workloads: worker: {
+	module: "agents.agent"
+	host:   "pi02"
+	server: services["spire-server"].host
+	#exports: spiffe: agents: {"Solo_1.x": {}, claude: {}}
+}
+`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type entry = map[string]any
+		var server struct {
+			Files map[string]string `json:"files"`
+		}
+		if err := json.Unmarshal(s.Services["spire-server"], &server); err != nil {
+			t.Fatal(err)
+		}
+		var entries []entry
+		if err := json.Unmarshal([]byte(server.Files["entries.json"]), &entries); err != nil {
+			t.Fatal(err)
+		}
+
+		// The parents of each host's own entries, in order.
+		parents := map[string][]any{}
+		ids := map[any]bool{}
+		got := map[string]entry{}
+		for _, e := range entries {
+			id := e["id"].(string)
+			if ids[id] {
+				t.Errorf("two entries have the ID %s", id)
+			}
+			ids[id] = true
+			if strings.HasPrefix(id, "hl-agent_") {
+				got[id] = e
+			}
+			for _, h := range []string{"pi01", "pi02"} {
+				if strings.HasPrefix(id, "hl-host-"+h+"-journal-upload") {
+					parents[h] = append(parents[h], e["parentID"])
+				}
+			}
+		}
+		if len(parents["pi01"]) != 2 || len(parents["pi02"]) != 1 {
+			t.Fatalf("parents = %v, want two for pi01 and one for pi02", parents)
+		}
+		want := map[string]entry{}
+		add := func(id, agent string, parent any) {
+			want[id] = entry{
+				"id": id, "spiffeID": "spiffe://example.com/agent/" + agent, "parentID": parent,
+				"selectors": []any{"hl-agents:agent:" + agent},
+			}
+		}
+		add("hl-agent_0_4_pi01_claude", "claude", parents["pi01"][0])
+		add("hl-agent_1_4_pi01_claude", "claude", parents["pi01"][1])
+		add("hl-agent_0_4_pi01_claude-1", "claude-1", parents["pi01"][0])
+		add("hl-agent_1_4_pi01_claude-1", "claude-1", parents["pi01"][1])
+		add("hl-agent_0_4_pi02_claude", "claude", parents["pi02"][0])
+		add("hl-agent_0_4_pi02_b-c", "b-c", parents["pi02"][0])
+		add("hl-agent_0_4_pi02_Solo_1.x", "Solo_1.x", parents["pi02"][0])
+		// pi02-b has pi02's certificate, so its SPIRE agent has the same ID.
+		add("hl-agent_0_6_pi02-b_c", "c", parents["pi02"][0])
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("agents' entries = %v\nwant %v", got, want)
+		}
+	})
+
+	// The last is a valid name, but makes its entry's ID too long.
+	for _, name := range []string{"", ".", "..", "a b", "a/b", "a:b", "é", "a\n", strings.Repeat("a", 250)} {
+		want := "_agentNames.pi02."
+		if len(name) == 250 {
+			want = "modules/workloadidentity/spire/spire.cue"
+		}
+		for kind, format := range map[string]string{
+			"module":   `hosts: pi02: modules: fleet: {module: "agents.fleet", #exports: spiffe: agents: %q: {}}`,
+			"workload": `workloads: worker: {module: "agents.agent", host: "pi02", #exports: spiffe: agents: %q: {}}`,
+		} {
+			t.Run(fmt.Sprintf("%s refuses %.10q", kind, name), func(t *testing.T) {
+				t.Parallel()
+				_, err := load(t, fmt.Sprintf(format, name))
+				if err == nil {
+					t.Fatal("Load succeeded, want an error")
+				}
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error does not mention %q:\n%v", want, err)
+				}
+			})
+		}
 	}
 }
