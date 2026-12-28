@@ -1,6 +1,7 @@
 package spire
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -107,6 +108,65 @@ func TestAgentX509Pop(t *testing.T) {
 	for _, p := range b.Packages {
 		if p == "tpm-udev" {
 			t.Error("x509pop installs tpm-udev")
+		}
+	}
+}
+
+// TestAgentDelegate checks that a delegate alone turns on the
+// DelegatedIdentity API, and that its directory comes from systemd-tmpfiles:
+// a bundle.Dir would drop its setgid bit.
+func TestAgentDelegate(t *testing.T) {
+	lab := Lab{TrustDomain: "example.com", Domain: "example.com", Version: "1.16.0"}
+	lab.Agent.SHA256 = map[string]string{"arm64": strings.Repeat("3", 64)}
+	render := func(d *modules.SPIFFEDelegate) (*bundle.Bundle, map[string]bundle.File) {
+		t.Helper()
+		b := &bundle.Bundle{}
+		h := modules.Host{Name: "pi01", Platform: bundle.Platform{Arch: "arm64", Init: bundle.Systemd}}
+		a := &Agent{Lab: lab, DevID: &DevID{Certificate: "cert"}, Delegate: d}
+		if err := a.Render(h, modules.NewBuilder(b, "spire", map[string]string{})); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]bundle.File{}
+		for _, f := range b.Files {
+			files[f.Path] = f
+		}
+		return b, files
+	}
+	const service = "/etc/systemd/system/" + unit
+
+	b, files := render(&modules.SPIFFEDelegate{Workload: "broker", GID: 1500})
+	for path, want := range map[string]string{
+		conf + "/agent.conf": `    admin_socket_path = "/run/spire/admin/api.sock"
+    authorized_delegates = ["spiffe://example.com/host/pi01/broker"]
+}
+`,
+		service:       "\nReadWritePaths=/run/spire/admin\n",
+		adminTmpfiles: "\nd /run/spire/admin 2750 spire-agent 1500 -\n",
+	} {
+		if f := files[path]; len(f.Parts) == 0 || !strings.Contains(f.Parts[0].Text, want) {
+			t.Errorf("%s = %+v, want it to contain %q", path, f.Parts, want)
+		}
+	}
+	f := files[adminTmpfiles]
+	if want := []string{"systemd-tmpfiles", "--create", adminTmpfiles}; !slices.Equal(f.Trigger, want) {
+		t.Errorf("trigger = %q, want %q", f.Trigger, want)
+	}
+	if f.Unit != unit {
+		t.Errorf("a new group restarts %q, want %s, for a socket of that group", f.Unit, unit)
+	}
+	for _, d := range b.Dirs {
+		if d.Path == AdminDir {
+			t.Errorf("%s is a bundle.Dir", AdminDir)
+		}
+	}
+
+	_, files = render(nil)
+	if _, ok := files[adminTmpfiles]; ok {
+		t.Errorf("%s rendered without a delegate", adminTmpfiles)
+	}
+	for _, path := range []string{conf + "/agent.conf", service} {
+		if text := files[path].Parts[0].Text; strings.Contains(text, "admin") || strings.Contains(text, "authorized_delegates") {
+			t.Errorf("%s opens the API without a delegate:\n%s", path, text)
 		}
 	}
 }

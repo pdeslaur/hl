@@ -10,7 +10,10 @@ import (
 	"encoding/pem"
 	"fmt"
 
+	"github.com/spiffe/go-spiffe/v2/spiffeid"
+
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/version"
 	"github.com/pdeslaur/hl/modules"
 )
 
@@ -32,7 +35,7 @@ type hostIdentity struct {
 func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.HostModule, error) {
 	var requester string
 	for _, r := range reqs {
-		if r.Needs.SPIFFE {
+		if r.Needs.SPIFFE || len(r.Needs.SPIFFEDelegates) > 0 {
 			requester = r.From
 			break
 		}
@@ -48,17 +51,54 @@ func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.Ho
 	if err := modules.Strict(rawLab, &lab); err != nil {
 		return nil, fmt.Errorf("identity: %w", err)
 	}
+	delegate, err := delegateOf(reqs, lab.Version)
+	if err != nil {
+		return nil, err
+	}
 	var hi hostIdentity
 	if rawHost := h.HostConfig["identity"]; len(rawHost) > 0 && string(rawHost) != "null" {
 		if err := modules.Strict(rawHost, &hi); err != nil {
 			return nil, fmt.Errorf("host identity: %w", err)
 		}
 	}
-	agent := &Agent{Lab: lab, DevID: hi.DevID}
+	agent := &Agent{Lab: lab, DevID: hi.DevID, Delegate: delegate}
 	if hi.X509Pop != nil {
 		agent.X509Pop = hi.X509Pop.Certificate
 	}
 	return []modules.HostModule{{Name: "spire", Module: agent}}, nil
+}
+
+// minDelegateVersion is the oldest SPIRE hl opens the DelegatedIdentity API
+// of: older ones also give a delegate the JWT-SVIDs of admin and downstream
+// entries.
+const minDelegateVersion = "1.15.2"
+
+// delegateOf returns the one delegate reqs ask for, nil without one, for a
+// lab running SPIRE v.
+func delegateOf(reqs []modules.CapabilityRequest, v string) (*modules.SPIFFEDelegate, error) {
+	var delegate *modules.SPIFFEDelegate
+	var from string
+	for _, r := range reqs {
+		for _, d := range r.Needs.SPIFFEDelegates {
+			// The agent wouldn't start with an invalid ID.
+			if err := spiffeid.ValidatePathSegment(d.Workload); err != nil {
+				return nil, fmt.Errorf("%s asks for a SPIRE delegate with an invalid workload, %q: %w", r.From, d.Workload, err)
+			}
+			switch {
+			case d.GID <= 0:
+				return nil, fmt.Errorf("%s asks for a SPIRE delegate with group %d, not its user's own", r.From, d.GID)
+			case delegate == nil:
+				delegate, from = &d, r.From
+			case *delegate != d:
+				return nil, fmt.Errorf("%s and %s ask for different SPIRE delegates, but a host has one: %s with group %d and %s with group %d",
+					from, r.From, delegate.Workload, delegate.GID, d.Workload, d.GID)
+			}
+		}
+	}
+	if delegate != nil && version.Older(v, minDelegateVersion) {
+		return nil, fmt.Errorf("%s asks for a SPIRE delegate, which needs SPIRE %s or later: identity.version is %s", from, minDelegateVersion, v)
+	}
+	return delegate, nil
 }
 
 //go:embed templates/*.tmpl
@@ -77,6 +117,14 @@ const (
 	SocketDir = "/run/spire/agent/public"
 	// Socket is the Workload API socket.
 	Socket = SocketDir + "/api.sock"
+	// AdminDir holds the DelegatedIdentity API's socket, on a host with a
+	// delegate. SPIRE refuses one in or below SocketDir. No container may
+	// mount it.
+	AdminDir = "/run/spire/admin"
+	// AdminSocket is the DelegatedIdentity API's socket.
+	AdminSocket = AdminDir + "/api.sock"
+	// adminTmpfiles has systemd-tmpfiles create AdminDir at each boot.
+	adminTmpfiles = "/etc/tmpfiles.d/spire-admin.conf"
 	// GCPSVID prints a JWT-SVID for the audience it is given, as Google's
 	// executable-sourced credentials expect.
 	GCPSVID = "/usr/local/libexec/spire/gcp-svid"
@@ -95,6 +143,9 @@ type Agent struct {
 	DevID *DevID
 	// X509Pop is the certificate of a host attesting with x509pop.
 	X509Pop string
+	// Delegate is the host's workload using the DelegatedIdentity API; nil
+	// leaves the API off.
+	Delegate *modules.SPIFFEDelegate
 }
 
 // DevID mirrors schema.#HostIdentity.devid: a DevID certificate and the
@@ -132,6 +183,10 @@ type agentConf struct {
 	X509PopKey string
 	// X509PopCredential is where the agent reads it.
 	X509PopCredential string
+	// DelegateID is the SPIFFE ID of the host's delegate; empty without one.
+	DelegateID string
+	// AdminDir and AdminSocket are the constants, for a delegate.
+	AdminDir, AdminSocket string
 }
 
 // Render adds the agent's user, binary, config, the host's DevID or x509pop
@@ -141,6 +196,8 @@ type agentConf struct {
 // tss group; tpm-udev gives /dev/tpmrm0 to that group. An x509pop key stays
 // in X509PopDir, readable by root alone: the unit passes it to the agent as
 // a credential.
+// With a delegate, it also turns on the DelegatedIdentity API, its socket in
+// a directory only the delegate's group may enter.
 // It also installs gcp-svid, for units fetching GCP credentials with their
 // SVIDs, and jwt-svid, for containers reading their JWT-SVIDs from files.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
@@ -173,6 +230,18 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 		ServerPort:         a.Lab.Server.Port,
 		TrustBundleURL:     a.Lab.Agent.TrustBundleURL,
 		AvailabilityTarget: a.Lab.Agent.AvailabilityTarget,
+	}
+	if d := a.Delegate; d != nil {
+		c.DelegateID = a.Lab.HostID(h.Name, d.Workload)
+		c.AdminDir, c.AdminSocket = AdminDir, AdminSocket
+		// Not a bundle.Dir, whose mode drops the setgid bit, which gives the
+		// socket the delegate's group, and which a reboot would lose. The
+		// agent restarts with a change, for a socket of the new group.
+		if err := b.Template(bundle.File{Path: adminTmpfiles, Owner: modules.RootOwner, Mode: 0o644, Unit: unit,
+			Trigger: []string{"systemd-tmpfiles", "--create", adminTmpfiles}},
+			tmpl, "spire-admin.conf.tmpl", map[string]any{"Dir": AdminDir, "User": user, "GID": d.GID}); err != nil {
+			return err
+		}
 	}
 	// The files the agent attests with, in conf.
 	type file struct {

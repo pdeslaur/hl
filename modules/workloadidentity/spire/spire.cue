@@ -95,7 +95,7 @@ import (
 }
 
 // #HostID is the SPIFFE ID of a host's workload, a unit of the host's own a
-// host module exports.
+// host module exports: Lab.HostID in Go.
 #HostID: {
 	trustDomain: string
 	host:        string
