@@ -5,8 +5,8 @@ package schema
 // a module from another Go module publishes the same way as hl's own. A
 // definition, it is never among the module's options, which Go decodes.
 #Exports: {
-	// SPIFFE IDs of the module's own units, which spire.#Entries registers.
-	// A module whose units use one also asks for the host's SPIRE agent
+	// SPIFFE IDs of the module's own, which spire.#Entries registers. A
+	// module exporting any also asks for the host's SPIRE agent
 	// (modules.Needs.SPIFFE).
 	spiffe?: {
 		// A host module's workloads by name, each the unit it selects:
@@ -19,6 +19,14 @@ package schema
 			path: =~"^[a-z0-9-]+$"
 			unit: =~"^[a-z0-9-]+\\.service$"
 		}
+		// A host module's or a workload's delegated identities, by path and
+		// name, for what SPIRE can't tell apart by unit:
+		// spiffe://<trust domain>/<path>/<name>, the same on every host
+		// exporting it. No process can obtain one by itself, only a delegate
+		// on SPIRE's DelegatedIdentity API: the selector,
+		// hl-agents:<path>:<name>, is of no SPIRE attestor
+		// (spire.#DelegatedID checks the path and the name).
+		delegated?: [string]: [string]: {}
 	}
 	// The lab's NAS shares a facet uses beyond the service's volumes, each by
 	// its use, such as restic's repository, which hl.#Lab checks the lab's
