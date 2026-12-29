@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/pdeslaur/hl/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* **spire:** give each agent of a fleet its own SPIRE entry ([#169](https://github.com/pdeslaur/hl/issues/169)) ([daf34a1](https://github.com/pdeslaur/hl/commit/daf34a1f0bee0b72138311f642b9ea41be2237a2))
+* **spire:** let a host module use the DelegatedIdentity API ([#170](https://github.com/pdeslaur/hl/issues/170)) ([4929cbd](https://github.com/pdeslaur/hl/commit/4929cbd76cbc45c4e29046a9e08fdca8c257c7b6))
+
 ## [0.6.0](https://github.com/pdeslaur/hl/compare/v0.5.2...v0.6.0) (2026-12-23)
 
 
