@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://pdeslaur.github.io/hl/">Docs</a> &middot;
   <a href="#quick-start">Quick Start</a> &middot;
   <a href="examples/">Examples</a> &middot;
   <a href="docs/architecture.md">Architecture</a> &middot;
@@ -132,6 +133,7 @@ See [docs/operations.md](docs/operations.md) for environment variables (`HL_SPEC
 
 ## Documentation
 
+- [**Docs site**](https://pdeslaur.github.io/hl/) — Quick start, why hl, and links to the documents below.
 - [**Architecture & Reference**](docs/architecture.md) — CUE/Go split, schema, module catalog, service facets, platforms, bundle format, `hl-agent` reconciliation, code layout, and limits.
 - [**Operations & CLI**](docs/operations.md) — Environment variables, full CLI flags, SSH & OCI Bastions, restore/move procedures, and testing.
 - [**Writing a Module**](modules/README.md) — Authoring host modules, service facets, extensions, capabilities, and CUE exports.

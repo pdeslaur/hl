@@ -8,3 +8,8 @@
 # Binaries go build leaves in the module when run without -o
 /hl
 /hl-agent
+
+# What Hugo builds from docs/
+/docs/public/
+/docs/resources/
+/docs/.hugo_build.lock
