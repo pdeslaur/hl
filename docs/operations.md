@@ -140,10 +140,11 @@ Because MAC addresses derive from UID and Caddy's volume is restored, the servic
 
 ## Testing
 
-The entire test suite runs locally with no remote hosts or 1Password access:
+The entire test suite runs locally with no remote hosts or 1Password access. Install [what it needs](../AGENTS.md#build), then run:
 
 ```bash
-go test ./...
+go generate ./internal/agentbin
+go test -race ./...
 ```
 
 What it covers:
@@ -160,8 +161,4 @@ What it covers:
 
 ### Static analysis
 
-```bash
-go vet ./...
-go run honnef.co/go/tools/cmd/staticcheck@latest ./...
-go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@latest ./...
-```
+CI also runs static analysis on every pull request. [Checks](../AGENTS.md#checks) lists every command, with the tool versions CI uses.
