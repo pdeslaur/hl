@@ -1,0 +1,69 @@
+baseURL: https://pdeslaur.github.io/hl/
+title: hl
+locale: en-us
+
+# Keep section titles as written: "Quick start", not "Quick starts".
+pluralizeListTitles: false
+disableKinds: [taxonomy, term]
+
+module:
+  imports:
+    - path: github.com/imfing/hextra
+
+outputs:
+  home: [html, llms]
+  section: [html]
+
+cascade:
+  # Use the docs layout everywhere, so the sidebar shows every group.
+  - target:
+      path: "{/,/**}"
+    type: docs
+  # Sidebar groups, in order. Each is generated from its directory under
+  # content/.
+  - target:
+      path: /quick-start
+    title: Quick start
+    weight: 1
+  - target:
+      path: /learn
+    title: Learn
+    weight: 2
+  - target:
+      path: /guides
+    title: Guides
+    weight: 3
+  - target:
+      path: /reference
+    title: Reference
+    weight: 4
+
+params:
+  description: Declarative homelab deployment in CUE and Go.
+  navbar:
+    displayTitle: true
+    displayLogo: true
+    logo:
+      path: icon.svg
+      width: 24
+      height: 24
+  editURL:
+    enable: true
+    base: https://github.com/pdeslaur/hl/edit/main/docs/content
+  search:
+    flexsearch:
+      # Committed copy of v0.8.143. Without it, the theme downloads FlexSearch
+      # from a CDN during the build.
+      js: lib/flexsearch/flexsearch.bundle.min.js
+
+menu:
+  main:
+    - name: Search
+      weight: 1
+      params:
+        type: search
+    - name: GitHub
+      weight: 2
+      url: https://github.com/pdeslaur/hl
+      params:
+        icon: github

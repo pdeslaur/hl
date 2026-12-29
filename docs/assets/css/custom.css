@@ -1,0 +1,13 @@
+/* The accent is the teal of the icon. Links use it at 90% of this lightness,
+   so each mode needs its own to stay readable. */
+:root {
+  --primary-hue: 175deg;
+  --primary-saturation: 84%;
+  --primary-lightness: 29%;
+}
+
+.dark {
+  --primary-hue: 175deg;
+  --primary-saturation: 84%;
+  --primary-lightness: 45%;
+}

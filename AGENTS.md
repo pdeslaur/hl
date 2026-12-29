@@ -10,6 +10,7 @@ Rules for coding agents and people.
 - `cli/`, `bundle/` and `pod/`: hl's commands, the bundle format and a service's pod.
 - `internal/`: the rest of the code, such as the spec loader, the compiler and the agent.
 - `testdata/lab/` and `examples/`: the labs the tests compile.
+- `docs/`: the documentation site, built with Hugo from `docs/content/`, next to `architecture.md` and `operations.md`, which it doesn't publish.
 
 [Code layout](docs/architecture.md#code-layout) lists the folders one by one.
 
@@ -41,7 +42,15 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
 `gofmt -l` and `gopls check` exit zero even when they find a problem, so read their output.
 
-[`.chainguard/ci/go.yaml`](.chainguard/ci/go.yaml) is the source for the checks and the tool versions. When you change it, update this list too. The workflows in `.github/workflows/` only publish.
+[`.chainguard/ci/go.yaml`](.chainguard/ci/go.yaml) is the source for the checks and the tool versions. When you change it, update this list too. Of the workflows in `.github/workflows/`, only `docs.yaml` runs on pull requests, and the others only publish.
+
+If you changed the site in `docs/`, also build it, with the Hugo version in [`docs.yaml`](.github/workflows/docs.yaml):
+
+```bash
+cd docs
+hugo --gc --minify    # fails on a broken relref
+hugo server           # previews the site at http://localhost:1313/hl/
+```
 
 ## Conventions
 
