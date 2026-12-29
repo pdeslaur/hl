@@ -164,14 +164,14 @@ import (
 	}}
 
 	// The SPIRE server is one of the lab's services, which hl fills in with
-	// the registration entries: hosts' units and agents with SPIFFE IDs of
-	// their own, and services'. Entries take only the fields they need: whole
-	// services would include the server's, whose files hold them.
+	// the registration entries: hosts' units with SPIFFE IDs of their own,
+	// delegated identities, and services'. Entries take only the fields they
+	// need: whole services would include the server's, whose files hold them.
 	if identity != _|_ {
 		let entries = spire.#Entries & {
 			trustDomain: identity.trustDomain
 			"hosts": {for n, w in _hostWorkloads {(n): workloads: w}}
-			"hosts": {for n, a in _hostAgents {(n): "agents": {for k, _ in a if (spire.#FleetAgentID & {trustDomain: "", agent: k}).id != _|_ {(k): {}}}}}
+			"hosts": {for n, d in _hostDelegated {(n): delegated: {for p, ks in d for k, _ in ks if (spire.#DelegatedID & {trustDomain: "", path: p, name: k}).id != _|_ {(p): (k): {}}}}}
 			agents: {for h, _ in hosts {(h): [if _agents[h] != _|_ for c in _agents[h].certificates {(spire.#AgentID & {trustDomain: identity.trustDomain, attest: _agents[h].attest, certificate: c}).id}]}}
 			"services": {for n, s in services {(n): {
 				host: s.host
@@ -321,19 +321,23 @@ import (
 		if _hletHosts[n] != _|_ {hlet: "hlet.service"}
 	}}}
 
-	// Each host's agents with SPIFFE IDs of their own, by name: those its
-	// modules and the workloads on it export (schema.#Exports.spiffe.agents).
+	// Each host's delegated identities, by path and name: those its modules
+	// and the workloads on it export (schema.#Exports.spiffe.delegated).
 	// Workloads are placed by key, not by a condition on their host, for the
 	// reason above.
-	_hostAgents: {
-		for n, h in hosts {(n): {for _, m in h.modules for k, _ in *m.#exports.spiffe.agents | {} {(k): {}}}}
-		for _, w in workloads {(w.host): {for k, _ in *w.#exports.spiffe.agents | {} {(k): {}}}}
+	_hostDelegated: {
+		for n, h in hosts {(n): {for _, m in h.modules for p, ks in *m.#exports.spiffe.delegated | {} for k, _ in ks {(p): (k): {}}}}
+		for _, w in workloads {(w.host): {for p, ks in *w.#exports.spiffe.delegated | {} for k, _ in ks {(p): (k): {}}}}
 	}
 
-	// Agents' names are valid in a SPIFFE ID. The entries leave out the others,
-	// whose error would only say that the entries can't be rendered: this one
-	// names the host and the agent.
-	_agentNames: {for h, as in _hostAgents {(h): {for n, _ in as {(n): (spire.#FleetAgentID & {trustDomain: "", agent: n}).agent}}}}
+	// Delegated identities' paths and names are valid in a SPIFFE ID. The
+	// entries leave out the others, whose error would only say that the entries
+	// can't be rendered: this one names the host, the path and the name.
+	_delegatedIDs: {for h, d in _hostDelegated {(h): {for p, ks in d for k, _ in ks {(p): (k): {
+		let valid = spire.#DelegatedID & {trustDomain: "", path: p, name: k}
+		path: valid.path
+		name: valid.name
+	}}}}}
 
 	// The hosts with services, which run hlet once the lab has it.
 	_hletHosts: {if hlet != _|_ for _, s in services {(s.host): true}}

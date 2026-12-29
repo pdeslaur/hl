@@ -319,12 +319,12 @@ What a module publishes to the rest of the lab, beyond its host, it
 declares in its CUE definition's `#exports` (`schema.#Exports`). A
 definition, it is never one of the options Go decodes, so the Go struct
 doesn't mirror it. `hl.#Lab` collects exports from every host's modules and
-every service's facets, extensions and their implementations, and agents from
-the lab's `workloads` too, without naming the module, so a module from another
-Go module exports as hl's own do.
+every service's facets, extensions and their implementations, and
+delegated identities from the lab's `workloads` too, without naming the
+module, so a module from another Go module exports as hl's own do.
 
-`spiffe` asks for SPIFFE IDs for units and agents of the module's own, which
-the SPIRE server registers. A module exporting them also asks for the host's
+`spiffe` asks for SPIFFE IDs of the module's own, which the SPIRE server
+registers. A module exporting them also asks for the host's
 SPIRE agent (`Needs.SPIFFE`), and the reverse: `modules/standard` checks the
 two agree.
 
@@ -350,23 +350,26 @@ two agree.
   }
   ```
 
-- A host module or a workload whose agents share one unit exports `spiffe:
-  agents: <name>: {}`, getting `spiffe://<trust domain>/agent/<name>` for
-  each. Agents of the same name on several hosts share the ID, with an entry
-  for each host:
+- A host module or a workload exports `spiffe: delegated: <path>: <name>: {}`
+  for what shares one unit, so that SPIRE can't tell it apart, such as the
+  agents of an hl-agents fleet. Each gets `spiffe://<trust
+  domain>/<path>/<name>`, which only a delegate on SPIRE's DelegatedIdentity
+  API can obtain. Several hosts exporting the same path and name share the ID,
+  with an entry for each host:
 
   ```cue
   #Fleet: {
   	module: "agents.fleet"
   	agents: [string]: #Agent
   	let fleet = agents
-  	#exports: spiffe: agents: {for name, _ in fleet {(name): {}}}
+  	#exports: spiffe: delegated: agent: {for name, _ in fleet {(name): {}}}
   }
   ```
 
-  A name has only letters, digits, `.`, `_` and `-`, and isn't `.` or `..`.
-  The entry's only selector is `hl-agents:agent:<name>`, which no SPIRE
-  attestor produces, so no process gets the ID from the Workload API.
+  A path has only lowercase letters, digits and `-`, and isn't `svc`, `host`
+  or `spire`. A name has only letters, digits, `.`, `_` and `-`, and isn't `.`
+  or `..`. The entry's only selector is `hl-agents:<path>:<name>`, which no
+  SPIRE attestor produces, so no process gets the ID from the Workload API.
 
 `nas` names the lab's NAS shares a facet uses beyond the service's volumes,
 by use, which `hl check` checks the lab's `nas` declares, as restic's
@@ -403,7 +406,7 @@ An implementation naming its containers from the concept's options gets
 them from `facets.cue`, as ghostunnel gets `mtls`'s callers and calls.
 
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`,
-`#UnitID` and `#FleetAgentID` do, and Go's `spire.Lab.ServiceID`. A facet's
+`#UnitID` and `#DelegatedID` do, and Go's `spire.Lab.ServiceID`. A facet's
 field must be in `hl.#FacetFields` for its exports to be found, which a test
 keeps in step with the registered facets.
 
