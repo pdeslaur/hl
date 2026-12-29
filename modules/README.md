@@ -300,6 +300,23 @@ forwards its implementation's needs.
 
 - `Podman` and `Macvlan` ask for what every service runs on, which the
   `service` module asks for.
+- `SPIFFE` asks for the SPIRE agent; see [Exports](#exports).
+- `SPIFFEDelegates` lets a host module get other workloads' SVIDs through
+  the SPIRE agent's DelegatedIdentity API. It names the workload the module
+  exports and the group of its user, by number, which alone may open the
+  API's socket, `/run/spire/admin/api.sock`: give the user a group of its
+  own. A host has one delegate at most, and the lab's `identity.version` must
+  be 1.15.2 or later.
+
+  ```go
+  func (m *Broker) Needs() modules.Needs {
+  	return modules.Needs{SPIFFE: true, SPIFFEDelegates: []modules.SPIFFEDelegate{{Workload: "broker", GID: m.UID}}}
+  }
+  ```
+
+  **Warning:** a delegate can act as every workload registered on its host,
+  except admin and downstream ones. Ask only on hosts without sensitive
+  services.
 - `Shares` asks for the lab's NAS shares, by name, which the host mounts
   under `/mnt/nas` with its own options; a facet implementing `nfs.Sharer`,
   as restic's repository on a share does, asks through the service.
@@ -406,9 +423,9 @@ An implementation naming its containers from the concept's options gets
 them from `facets.cue`, as ghostunnel gets `mtls`'s callers and calls.
 
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`,
-`#UnitID` and `#DelegatedID` do, and Go's `spire.Lab.ServiceID`. A facet's
-field must be in `hl.#FacetFields` for its exports to be found, which a test
-keeps in step with the registered facets.
+`#UnitID` and `#DelegatedID` do, and Go's `spire.Lab.ServiceID` and `HostID`.
+A facet's field must be in `hl.#FacetFields` for its exports to be found,
+which a test keeps in step with the registered facets.
 
 ## Warnings
 

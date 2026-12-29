@@ -232,6 +232,12 @@ type Needs struct {
 	// SPIFFE asks for the SPIRE agent, from the lab's identity, for
 	// workloads proving a SPIFFE ID: a service's, or a unit of the host's own.
 	SPIFFE bool
+	// SPIFFEDelegates asks for the SPIRE agent, with its DelegatedIdentity
+	// API open to a host module's workload, which gets other workloads'
+	// SVIDs through it. A host has one delegate at most. It can act as every
+	// workload registered on its host, except admin and downstream ones:
+	// ask only on hosts without sensitive services.
+	SPIFFEDelegates []SPIFFEDelegate
 	// Shares asks for the lab's NAS shares, by name, mounted as the host
 	// says, for volumes and backups on them.
 	Shares []string
@@ -248,14 +254,26 @@ type Needs struct {
 // requesters of any two that contradict each other.
 func (n Needs) With(o Needs) Needs {
 	return Needs{
-		Podman:  n.Podman || o.Podman,
-		Macvlan: n.Macvlan || o.Macvlan,
-		VLANs:   append(slices.Clip(n.VLANs), o.VLANs...),
-		SPIFFE:  n.SPIFFE || o.SPIFFE,
-		Shares:  append(slices.Clip(n.Shares), o.Shares...),
-		Pods:    append(slices.Clip(n.Pods), o.Pods...),
-		Modules: append(slices.Clip(n.Modules), o.Modules...),
+		Podman:          n.Podman || o.Podman,
+		Macvlan:         n.Macvlan || o.Macvlan,
+		VLANs:           append(slices.Clip(n.VLANs), o.VLANs...),
+		SPIFFE:          n.SPIFFE || o.SPIFFE,
+		SPIFFEDelegates: append(slices.Clip(n.SPIFFEDelegates), o.SPIFFEDelegates...),
+		Shares:          append(slices.Clip(n.Shares), o.Shares...),
+		Pods:            append(slices.Clip(n.Pods), o.Pods...),
+		Modules:         append(slices.Clip(n.Modules), o.Modules...),
 	}
+}
+
+// SPIFFEDelegate is a host module's workload that uses the SPIRE agent's
+// DelegatedIdentity API.
+type SPIFFEDelegate struct {
+	// Workload is the name the module exports the delegate's unit under
+	// (schema.#Exports.spiffe.workloads).
+	Workload string
+	// GID is the group of the unit's user, which alone may open the API's
+	// socket: a number, as the group may not exist yet.
+	GID int
 }
 
 // SharePod is a service whose pod mounts a share of the lab's NAS, by name.
