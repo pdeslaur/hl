@@ -450,15 +450,20 @@ Other agent subcommands: `status`, `restart`, `stop`, `run-stopped` (used by `hl
 ```
 go.mod                Go module github.com/pdeslaur/hl
 cue.go                hl's embedded CUE module
+agentbins.go          registers a custom hl binary's own hl-agent and hlet builds
 lab.cue               hl.#Lab
 facets.cue            hl.#Service: service.#Service plus facets and extensions
 pod/                  a service's pod, rendered as quadlets
-cmd/hl/               CLI (cobra)
+cli/                  CLI (cobra), which custom hl binaries also call
+cmd/hl/               thin entrypoint: imports modules and bastions, calls cli.Main
 cmd/hl-agent/         on-host agent (stdlib flag)
+cmd/hlet/             serves its host's snapshot and live samples to the dashboard
+cmd/dashboard/        the lab's dashboard, live from each host's hlet
 schema/               core CUE schema (host.cue, types.cue, exports.cue)
 bundle/               Bundle, File, Unit, Platform (stdlib only)
 modules/              Module, Builder, Facet, Concept, Provider, Register, Decode
 modules/standard/     built-in module imports and Go/CUE option parity tests
+modules/moduletest/   checks a module's Go type against its CUE definition
 modules/service/      core service module plus podman and netns host modules
 modules/<concept>/    concept shared options, interfaces, and lab CUE schemas
 modules/<concept>/<impl>/
@@ -470,12 +475,15 @@ internal/compile/     host/service compilation and .txtar golden snapshots
 internal/wire/        agent protocol: Resolved, Manifest, Report, tar (stdlib only)
 internal/agent/       reconcile, fs, users, units, packages, initd/systemd drivers
 internal/agentbin/    embedded cross-compiled agent binaries
+internal/hlet/        hlet's server and live sampling of the host and its services
+internal/dashboard/   dashboard server, views, templates and static files
 internal/transport/   SSH and local command execution
 internal/console/     terminal slog handler
 internal/secrets/     1Password and env providers, HMAC and bcrypt derivation
 internal/devid/       TPM DevID key creation and self-signed certificates
 internal/artifact/    download, SHA-256 verification, cache
 internal/deploy/      materialize, agent install, protocol exchanges, report output
+internal/version/     version comparison for the programs hl needs (stdlib only)
 testdata/lab/         synthetic homelab compiled by golden tests
 examples/             six progressive example labs
 ```
