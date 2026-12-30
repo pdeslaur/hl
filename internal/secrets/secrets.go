@@ -91,7 +91,8 @@ type Ref struct {
 // references in one call.
 type Providers map[string]Resolver
 
-// ResolveAll resolves every secret, batched by provider.
+// ResolveAll resolves every secret, batched by provider. An empty value is an
+// error: HMAC and Bcrypt would derive from it a password anyone can compute.
 func (p Providers) ResolveAll(ctx context.Context, refs []Ref) (map[Ref]string, error) {
 	byProvider := map[string][]string{}
 	for _, r := range refs {
@@ -101,14 +102,22 @@ func (p Providers) ResolveAll(ctx context.Context, refs []Ref) (map[Ref]string, 
 		byProvider[r.Provider] = append(byProvider[r.Provider], r.Ref)
 	}
 	out := make(map[Ref]string, len(refs))
+	var empty []string
 	for _, name := range slices.Sorted(maps.Keys(byProvider)) {
 		vals, err := p[name].ResolveAll(ctx, byProvider[name])
 		if err != nil {
 			return nil, err
 		}
 		for ref, v := range vals {
+			if v == "" {
+				empty = append(empty, name+" "+ref)
+			}
 			out[Ref{Provider: name, Ref: ref}] = v
 		}
+	}
+	if len(empty) > 0 {
+		sort.Strings(empty)
+		return nil, fmt.Errorf("resolving secrets: %v are empty", empty)
 	}
 	return out, nil
 }
