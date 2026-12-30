@@ -249,6 +249,53 @@ func TestServiceFirstApply(t *testing.T) {
 	})
 }
 
+// A unit that fails to start fails the apply, which still reports its changes.
+// The manifest lists the bundle's files before the unit starts.
+func TestFailedUnitFailsApply(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	restart := "systemctl --user -M svc@.host restart svc-pod.service"
+	sys.fail[restart] = true
+	var atRestart *wire.Manifest
+	sys.running = func(cmd string) {
+		if cmd != restart {
+			return
+		}
+		var err error
+		if atRestart, err = fx.agent.Manifest(); err != nil {
+			t.Error(err)
+		}
+	}
+
+	rep, err := fx.reconcile(res, b, false)
+	if err == nil || !strings.Contains(err.Error(), "svc-pod.service") {
+		t.Errorf("err = %v, want svc-pod.service's failure", err)
+	}
+	if rep == nil {
+		t.Fatal("the failed apply returned no report")
+	}
+	if atRestart == nil {
+		t.Fatal("no manifest when svc-pod.service restarted")
+	}
+	reported := changes(rep)
+	for _, f := range res.Files {
+		if !slices.Contains(reported, "create "+f.Path) {
+			t.Errorf("reported changes = %q, want %s's creation", reported, f.Path)
+		}
+		if _, ok := atRestart.Files[f.Path]; !ok {
+			t.Errorf("the manifest didn't list %s when svc-pod.service restarted", f.Path)
+		}
+	}
+
+	dry, err := fx.reconcile(res, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dry.Changes) != 0 {
+		t.Errorf("changes after the failed apply = %q, want none", changes(dry))
+	}
+}
+
 func TestServiceNoopThenChange(t *testing.T) {
 	fx, sys := newSystemdFixture(t)
 	res, b := svcSpec()
