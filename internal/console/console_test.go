@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,11 +19,12 @@ import (
 	"github.com/chainguard-dev/clog"
 )
 
-// lines logs with a handler and returns its lines, the time cut off.
+// lines logs with a handler at the debug level and returns its lines, the time
+// cut off.
 func lines(t *testing.T, color bool, f func(*slog.Logger)) []string {
 	t.Helper()
 	var out bytes.Buffer
-	f(slog.New(New(&out, slog.LevelInfo, color)))
+	f(slog.New(New(&out, slog.LevelDebug, color)))
 	var got []string
 	for line := range strings.Lines(out.String()) {
 		line = strings.TrimSuffix(line, "\n")
@@ -64,14 +67,96 @@ func TestQuotesAndGroups(t *testing.T) {
 	}
 }
 
+// In a group, host is an attribute like any other, not the line's host.
+func TestHostInAGroup(t *testing.T) {
+	got := lines(t, false, func(log *slog.Logger) {
+		unit := log.With("host", "node02").WithGroup("unit")
+		unit.With("host", "x").Info("attached")
+		unit.Info("passed", "host", "x")
+	})
+	want := []string{
+		"node02  attached unit.host=x",
+		"node02  passed unit.host=x",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestNestedAndUnnamedGroups(t *testing.T) {
+	got := lines(t, false, func(log *slog.Logger) {
+		log.WithGroup("a").WithGroup("b").Info("nested", "k", 1)
+		// Logger.WithGroup doesn't pass an empty name on to the handler.
+		h := log.Handler()
+		slog.New(h.WithGroup("")).Info("unnamed", "host", "node02", "k", 1)
+		slog.New(h.WithGroup("a").WithGroup("")).Info("unnamed in a group", "k", 1)
+	})
+	want := []string{
+		"        nested a.b.k=1",
+		"node02  unnamed k=1",
+		"        unnamed in a group a.k=1",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Loggers made from the same one keep their attributes apart. The three they
+// share leave room for a fourth in the slice, which they'd both write to if
+// they shared it too.
+func TestSiblingsKeepAttrsApart(t *testing.T) {
+	got := lines(t, false, func(log *slog.Logger) {
+		base := log.With("a", 1, "b", 2, "c", 3)
+		d, e := base.With("d", 4), base.With("e", 5)
+		d.Info("first")
+		d.Info("second")
+		e.Info("sibling")
+		base.Info("base")
+	})
+	want := []string{
+		"        first a=1 b=2 c=3 d=4",
+		"        second a=1 b=2 c=3 d=4",
+		"        sibling a=1 b=2 c=3 e=5",
+		"        base a=1 b=2 c=3",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Lines logged at once through one logger keep their attributes apart. The
+// race detector reports it when they share a slice, even if the lines come out
+// right.
+func TestConcurrentLinesKeepAttrsApart(t *testing.T) {
+	const n = 50
+	got := lines(t, false, func(log *slog.Logger) {
+		base := log.With("a", 1, "b", 2, "c", 3)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() { base.Info("line", "i", i) })
+		}
+		wg.Wait()
+	})
+	var want []string
+	for i := range n {
+		want = append(want, fmt.Sprintf("        line a=1 b=2 c=3 i=%d", i))
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestColorsByLevel(t *testing.T) {
 	got := lines(t, true, func(log *slog.Logger) {
 		log.Info("plain")
 		log.Warn("touch your security key")
 		log.Error("failed", "error", "boom")
+		log.Debug("dialing")
 	})
-	if len(got) != 3 {
-		t.Fatalf("got %d lines, want 3", len(got))
+	if len(got) != 4 {
+		t.Fatalf("got %d lines, want 4", len(got))
 	}
 	if !strings.Contains(got[0], "  plain") {
 		t.Errorf("info %q isn't plain", got[0])
@@ -81,6 +166,9 @@ func TestColorsByLevel(t *testing.T) {
 	}
 	if !strings.Contains(got[2], red+"failed"+reset) || !strings.Contains(got[2], red+"boom"+reset) {
 		t.Errorf("error %q isn't red", got[2])
+	}
+	if !strings.Contains(got[3], dim+"dialing"+reset) {
+		t.Errorf("debug %q isn't dim", got[3])
 	}
 }
 
