@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,16 +18,37 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 )
 
+// entry is one member of a test archive.
+type entry struct {
+	name     string
+	typeflag byte
+	data     string
+}
+
 func tarball(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var entries []entry
+	for name, data := range files {
+		entries = append(entries, entry{name, tar.TypeReg, data})
+	}
+	return tarEntries(t, entries)
+}
+
+// tarEntries packs the entries into a .tar.gz, in order.
+func tarEntries(t *testing.T, entries []entry) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	for name, data := range files {
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
+	for _, e := range entries {
+		hdr := &tar.Header{Name: e.name, Mode: 0o755, Size: int64(len(e.data)), Typeflag: e.typeflag}
+		if e.typeflag == tar.TypeSymlink {
+			hdr.Linkname = "other"
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tw.Write([]byte(data)); err != nil {
+		if _, err := tw.Write([]byte(e.data)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -109,5 +131,59 @@ func TestFetchMissingMember(t *testing.T) {
 	_, err := Fetch(context.Background(), srv.Client(), t.TempDir(), bundle.Artifact{URL: srv.URL + "/x", SHA256: sum(archive), Extract: "lego"})
 	if err == nil || !strings.Contains(err.Error(), "no lego") {
 		t.Fatalf("err = %v, want a missing-member error", err)
+	}
+}
+
+func TestFetchArchiveEntries(t *testing.T) {
+	const name = "spire-1.16.0/bin/spire-agent"
+	file := entry{name, tar.TypeReg, "binary"}
+	dotFile := entry{"./" + name, tar.TypeReg, "binary"}
+	dir := entry{name + "/", tar.TypeDir, ""}
+	link := entry{name, tar.TypeSymlink, ""}
+
+	tests := []struct {
+		name    string
+		entries []entry
+		missing bool
+	}{
+		{name: "nested", entries: []entry{file}},
+		{name: "leading dot", entries: []entry{dotFile}},
+		{name: "directory only", entries: []entry{dir}, missing: true},
+		{name: "symlink only", entries: []entry{link}, missing: true},
+		{name: "directory first", entries: []entry{dir, file}},
+		{name: "symlink first", entries: []entry{link, file}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			archive := tarEntries(t, tt.entries)
+			srv, _ := server(t, archive)
+			cache := t.TempDir()
+			a := bundle.Artifact{URL: srv.URL + "/x.tar.gz", SHA256: sum(archive), Extract: name}
+			dest := filepath.Join(cache, "artifacts", a.SHA256, "spire-agent")
+
+			p, err := Fetch(context.Background(), srv.Client(), cache, a)
+			if tt.missing {
+				if err == nil || !strings.Contains(err.Error(), "no "+name) {
+					t.Errorf("err = %v, want a missing-member error", err)
+				}
+				if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+					t.Errorf("lstat %s: %v, want no cached file", dest, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p != dest {
+				t.Errorf("path = %s, want %s", p, dest)
+			}
+			got, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != "binary" {
+				t.Errorf("contents = %q, want %q", got, "binary")
+			}
+		})
 	}
 }
