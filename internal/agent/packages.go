@@ -204,10 +204,8 @@ func (a *Agent) checkQuadlets(ctx context.Context, users []bundle.User) error {
 		return nil
 	}
 	for _, u := range users {
-		_, err := a.System.Command(ctx, nil, "runuser", "-u", u.Name, "--",
-			"env", "-C", u.Home, fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", u.UID),
-			userGenerator, "-dryrun")
-		if err != nil {
+		name, args := asUser(u, userGenerator, "-dryrun")
+		if _, err := a.System.Command(ctx, nil, name, args...); err != nil {
 			return fmt.Errorf("%s's quadlets: %w", u.Name, err)
 		}
 	}

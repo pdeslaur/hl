@@ -41,7 +41,25 @@ type Binary struct {
 // For returns the agent built for GOARCH arch on linux: a custom hl's, which
 // hl.RegisterAgentBins registered, or hl's own.
 func For(arch string) (Binary, error) {
-	name := "hl-agent-linux-" + arch
+	data, err := load("hl-agent", arch)
+	if err != nil {
+		return Binary{}, err
+	}
+	h := sha256.Sum256(data)
+	return Binary{Data: data, SHA256: hex.EncodeToString(h[:])}, nil
+}
+
+// Hlet returns hlet built for GOARCH arch on linux: a custom hl's, which
+// hl.RegisterAgentBins registered, or hl's own. Only systemd hosts run hlet:
+// it's built for arm64 and amd64.
+func Hlet(arch string) ([]byte, error) {
+	return load("hlet", arch)
+}
+
+// load returns the binary bin built for GOARCH arch on linux: a custom hl's,
+// which hl.RegisterAgentBins registered, or hl's own.
+func load(bin, arch string) ([]byte, error) {
+	name := bin + "-linux-" + arch
 	var data []byte
 	var err error
 	if custom := hl.AgentBins(); custom != nil {
@@ -54,13 +72,12 @@ func For(arch string) (Binary, error) {
 		data, err = read(bins, "bin/"+name)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return Binary{}, fmt.Errorf("no hl-agent for linux/%s in this hl build: run `go generate ./internal/agentbin` and reinstall hl", arch)
+		return nil, fmt.Errorf("no %s for linux/%s in this hl build: run `go generate ./internal/agentbin` and reinstall hl", bin, arch)
 	}
 	if err != nil {
-		return Binary{}, fmt.Errorf("hl-agent for linux/%s: %w", arch, err)
+		return nil, fmt.Errorf("%s for linux/%s: %w", bin, arch, err)
 	}
-	h := sha256.Sum256(data)
-	return Binary{Data: data, SHA256: hex.EncodeToString(h[:])}, nil
+	return data, nil
 }
 
 // read returns the file name in fsys, decompressing name.gz if it's there.
@@ -79,31 +96,6 @@ func read(fsys fs.FS, name string) ([]byte, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("%s.gz: %w", name, err)
-	}
-	return data, nil
-}
-
-// Hlet returns hlet built for GOARCH arch on linux: a custom hl's, which
-// hl.RegisterAgentBins registered, or hl's own. Only systemd hosts run hlet:
-// it's built for arm64 and amd64.
-func Hlet(arch string) ([]byte, error) {
-	name := "hlet-linux-" + arch
-	var data []byte
-	var err error
-	if custom := hl.AgentBins(); custom != nil {
-		data, err = read(custom, "bin/"+name)
-		if errors.Is(err, fs.ErrNotExist) {
-			data, err = read(custom, name)
-		}
-	}
-	if len(data) == 0 && (err == nil || errors.Is(err, fs.ErrNotExist)) {
-		data, err = read(bins, "bin/"+name)
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no hlet for linux/%s in this hl build: run `go generate ./internal/agentbin` and reinstall hl", arch)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("hlet for linux/%s: %w", arch, err)
 	}
 	return data, nil
 }

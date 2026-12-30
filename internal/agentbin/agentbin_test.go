@@ -69,3 +69,29 @@ func TestCorruptAgentBin(t *testing.T) {
 		t.Errorf("For(arm64) error = %v, want one naming the archive", err)
 	}
 }
+
+func TestHlet(t *testing.T) {
+	want := []byte("fake-hlet-binary")
+	hl.RegisterAgentBins(fstest.MapFS{
+		"bin/hlet-linux-arm64":    {Data: want},
+		"bin/hlet-linux-amd64.gz": {Data: gzipped(t, want)},
+	})
+	for _, arch := range []string{"arm64", "amd64"} {
+		got, err := Hlet(arch)
+		if err != nil {
+			t.Fatalf("Hlet(%s): %v", arch, err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("Hlet(%s) = %q, want %q", arch, got, want)
+		}
+	}
+}
+
+// The arch is made up, so hl's own builds never have it.
+func TestHletMissing(t *testing.T) {
+	hl.RegisterAgentBins(fstest.MapFS{})
+	want := "no hlet for linux/fake in this hl build: run `go generate ./internal/agentbin` and reinstall hl"
+	if _, err := Hlet("fake"); err == nil || err.Error() != want {
+		t.Errorf("Hlet(fake) error = %v, want %q", err, want)
+	}
+}
