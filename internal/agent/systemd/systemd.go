@@ -13,6 +13,7 @@ import (
 	"github.com/chainguard-dev/clog"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/agent/asuser"
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
@@ -41,18 +42,11 @@ func (d Driver) query(ctx context.Context, m bundle.Manager, rest ...string) ([]
 	if m.User == "" {
 		return d.Output(ctx, "systemctl", rest...)
 	}
-	uid, gid, ok, err := d.LookupUser(m.User)
+	cmd, argv, err := asuser.Setpriv(d.LookupUser, m.User, append([]string{"systemctl", "--user"}, rest...)...)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, fmt.Errorf("no user %s", m.User)
-	}
-	return d.Output(ctx, "setpriv", append([]string{
-		"--reuid=" + strconv.Itoa(uid), "--regid=" + strconv.Itoa(gid), "--init-groups", "--reset-env", "--",
-		"env", "-C", "/", fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", uid),
-		"systemctl", "--user",
-	}, rest...)...)
+	return d.Output(ctx, cmd, argv...)
 }
 
 // Run runs `systemctl <verb> <unit>` in the unit's manager. Enabling and
@@ -85,42 +79,18 @@ func (d Driver) Reload(ctx context.Context, m bundle.Manager) error {
 // its service's units, so its other failed units are reported too, marked
 // undeclared: quadlet generates container units no bundle declares.
 func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
-	undeclared, err := d.failedUndeclared(ctx, m, units)
-	if err != nil {
+	shown, err := d.show(ctx, m, units, "Id,ActiveState,SubState")
+	if err != nil || len(shown) == 0 {
 		return nil, err
 	}
-	names := append(slices.Clone(units), undeclared...)
-	declared := map[string]bool{}
-	for _, u := range units {
-		declared[u] = true
-	}
-	if len(names) == 0 {
-		return nil, nil
-	}
-
-	out, err := d.query(ctx, m, append([]string{"show", "--property=Id,ActiveState,SubState", "--"}, names...)...)
-	if err != nil {
-		return nil, err
-	}
-	// show prints one block of properties per unit, in order, separated by
-	// blank lines.
-	blocks := strings.Split(strings.TrimSpace(string(out)), "\n\n")
-	if len(blocks) != len(names) {
-		return nil, fmt.Errorf("systemctl show: %d blocks for %d units", len(blocks), len(names))
-	}
-	statuses := make([]wire.UnitStatus, len(names))
-	for i, block := range blocks {
-		props := map[string]string{}
-		for line := range strings.Lines(block) {
-			k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
-			props[k] = v
-		}
+	statuses := make([]wire.UnitStatus, len(shown))
+	for i, u := range shown {
 		statuses[i] = wire.UnitStatus{
-			Name:       names[i],
+			Name:       u.name,
 			Manager:    m,
-			Active:     props["ActiveState"],
-			Sub:        props["SubState"],
-			Undeclared: !declared[names[i]],
+			Active:     u.props["ActiveState"],
+			Sub:        u.props["SubState"],
+			Undeclared: u.undeclared,
 		}
 	}
 	return statuses, nil
@@ -134,46 +104,69 @@ const snapshotProperties = "Id,ActiveState,SubState,StateChangeTimestamp,NRestar
 // A user manager runs only its service's units, so its other failed units
 // are reported too, marked undeclared, as Status reports them.
 func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, declared []string) ([]wire.UnitSnapshot, error) {
+	shown, err := d.show(ctx, m, declared, snapshotProperties, "--timestamp=unix")
+	if err != nil || len(shown) == 0 {
+		return nil, err
+	}
+	snaps := make([]wire.UnitSnapshot, len(shown))
+	for i, u := range shown {
+		since, err := unixTimestamp(u.props["StateChangeTimestamp"])
+		if err != nil {
+			return nil, fmt.Errorf("%s: StateChangeTimestamp: %w", u.name, err)
+		}
+		snaps[i] = wire.UnitSnapshot{
+			Name:       u.name,
+			Manager:    m,
+			Active:     u.props["ActiveState"],
+			Sub:        u.props["SubState"],
+			Since:      since,
+			Restarts:   atoi(u.props["NRestarts"]),
+			Result:     u.props["Result"],
+			ExitStatus: atoi(u.props["ExecMainStatus"]),
+			Undeclared: u.undeclared,
+		}
+	}
+	return snaps, nil
+}
+
+// unitProps holds the properties systemctl show printed for a unit.
+type unitProps struct {
+	name       string
+	props      map[string]string
+	undeclared bool
+}
+
+// show reads properties, comma-separated, of the declared units in manager m,
+// then of its failed units that aren't declared. flags go before the verb.
+func (d Driver) show(ctx context.Context, m bundle.Manager, declared []string, properties string, flags ...string) ([]unitProps, error) {
 	undeclared, err := d.failedUndeclared(ctx, m, declared)
 	if err != nil {
 		return nil, err
 	}
-	units := append(slices.Clone(declared), undeclared...)
-	if len(units) == 0 {
+	names := slices.Concat(declared, undeclared)
+	if len(names) == 0 {
 		return nil, nil
 	}
-	out, err := d.query(ctx, m, append([]string{"--timestamp=unix", "show", "--property=" + snapshotProperties, "--"}, units...)...)
+	out, err := d.query(ctx, m, slices.Concat(flags, []string{"show", "--property=" + properties, "--"}, names)...)
 	if err != nil {
 		return nil, err
 	}
+	// show prints one block of properties per unit, in order, separated by
+	// blank lines.
 	blocks := strings.Split(strings.TrimSpace(string(out)), "\n\n")
-	if len(blocks) != len(units) {
-		return nil, fmt.Errorf("systemctl show: %d blocks for %d units", len(blocks), len(units))
+	if len(blocks) != len(names) {
+		return nil, fmt.Errorf("systemctl show: %d blocks for %d units", len(blocks), len(names))
 	}
-	snaps := make([]wire.UnitSnapshot, len(units))
+	units := make([]unitProps, len(names))
 	for i, block := range blocks {
 		props := map[string]string{}
 		for line := range strings.Lines(block) {
 			k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
 			props[k] = v
 		}
-		since, err := unixTimestamp(props["StateChangeTimestamp"])
-		if err != nil {
-			return nil, fmt.Errorf("%s: StateChangeTimestamp: %w", units[i], err)
-		}
-		snaps[i] = wire.UnitSnapshot{
-			Name:       units[i],
-			Manager:    m,
-			Active:     props["ActiveState"],
-			Sub:        props["SubState"],
-			Since:      since,
-			Restarts:   atoi(props["NRestarts"]),
-			Result:     props["Result"],
-			ExitStatus: atoi(props["ExecMainStatus"]),
-			Undeclared: i >= len(declared),
-		}
+		units[i] = unitProps{name: names[i], props: props, undeclared: i >= len(declared)}
 	}
-	return snaps, nil
+	return units, nil
 }
 
 // unixTimestamp parses a timestamp systemctl --timestamp=unix prints, @<seconds>;

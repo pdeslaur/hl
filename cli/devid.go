@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/pem"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +41,11 @@ agent attests with the new one.
 A host whose identity.attest is x509pop has no TPM: the host makes an ECDSA
 key on its disk instead, in /etc/spire-agent/x509pop/<fingerprint>.key,
 readable by root alone and never leaving it, and signs the certificate with
-it. Only <host>.pem is written, which the server trusts as its own CA.`,
+it. Only <host>.pem is written, which the server trusts as its own CA.
+
+What the host returns is checked before anything is written: a certificate
+that could sign others, names another host or comes with anything else is
+refused.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -61,9 +66,8 @@ it. Only <host>.pem is written, which the server trusts as its own CA.`,
 				name += ".next"
 			}
 			base := filepath.Join(cfg.Spec, dir, name)
-			paths := []string{base + ".pem", base + ".pub", base + ".priv"}
 			if !replace {
-				for _, p := range paths {
+				for _, p := range devIDPaths(base) {
 					if _, err := os.Stat(p); err == nil {
 						return fmt.Errorf("%s exists: a new DevID changes %s's agent ID, use --replace", p, host)
 					}
@@ -72,37 +76,18 @@ it. Only <host>.pem is written, which the server trusts as its own CA.`,
 
 			// A host attesting with x509pop makes a key on its disk instead.
 			x509pop := s.Hosts[host].Attest() == "x509pop"
+			req := devid.Request{CommonName: host, X509Pop: x509pop}
 			var c *devid.Credential
 			err = withSession(ctx, cfg, deployer(cfg), s, host, func(sess *deploy.Session) error {
-				c, err = sess.DevID(ctx, devid.Request{CommonName: host, X509Pop: x509pop})
+				c, err = sess.DevID(ctx, req)
 				return err
 			})
 			if err != nil {
 				return err
 			}
-			fp, err := devid.Fingerprint(c.Certificate)
+			fp, err := saveDevID(base, req, c)
 			if err != nil {
-				return err
-			}
-
-			if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
-				return err
-			}
-			files := [][]byte{c.Certificate, c.Public, c.Private}
-			if x509pop {
-				// The certificate alone: hl reads a .pem without .pub and
-				// .priv as x509pop's.
-				files = files[:1]
-				for _, p := range paths[1:] {
-					if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-						return err
-					}
-				}
-			}
-			for i, data := range files {
-				if err := os.WriteFile(paths[i], data, 0o644); err != nil {
-					return err
-				}
+				return fmt.Errorf("%s: %w", host, err)
 			}
 			if x509pop {
 				fmt.Printf("%s: wrote %s.pem, its key in %s on the host\nfingerprint %s\n", host, base, devid.X509PopKey(fp), fp)
@@ -116,4 +101,46 @@ it. Only <host>.pem is written, which the server trusts as its own CA.`,
 	cmd.Flags().BoolVar(&next, "next", false, "make the DevID replacing the host's, as <host>.next.*")
 	cmd.Flags().BoolVar(&replace, "replace", false, "replace the host's DevID, and so its agent ID")
 	return cmd
+}
+
+// devIDPaths returns the files of the DevID at base: its certificate, then
+// its key's public area and private part.
+func devIDPaths(base string) []string {
+	return []string{base + ".pem", base + ".pub", base + ".priv"}
+}
+
+// saveDevID writes c, which the host returned for r, to base's files, and
+// returns its fingerprint. It touches no file unless c is valid.
+func saveDevID(base string, r devid.Request, c *devid.Credential) (string, error) {
+	cert, err := devid.Validate(r, c)
+	if err != nil {
+		return "", fmt.Errorf("refused the host's DevID: %w", err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	fp, err := devid.Fingerprint(certPEM)
+	if err != nil {
+		return "", err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
+		return "", err
+	}
+	paths := devIDPaths(base)
+	files := [][]byte{certPEM, c.Public, c.Private}
+	if r.X509Pop {
+		// The certificate alone: hl reads a .pem without .pub and .priv as
+		// x509pop's.
+		files = files[:1]
+		for _, p := range paths[1:] {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				return "", err
+			}
+		}
+	}
+	for i, data := range files {
+		if err := os.WriteFile(paths[i], data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	return fp, nil
 }

@@ -65,6 +65,11 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	if name == s.IdentityServer() {
+		if err := checkAgentCertificates(s); err != nil {
+			return nil, fmt.Errorf("service %s: %w", name, err)
+		}
+	}
 	return renderScoped("service", name, m, h)
 }
 

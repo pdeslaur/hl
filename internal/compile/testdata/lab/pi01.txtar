@@ -408,7 +408,9 @@ WantedBy=timers.target
 
 -- /etc/restic-report-env (0600 root:root) --
 RESTIC_REPORT_URL=https://status.example.com
-RESTIC_REPORT_TOKEN=«op op://Lab/Secrets/Status/BACKUP_TOKEN»
+
+-- /etc/restic-report-auth (0600 root:root) --
+Authorization: Bearer «op op://Lab/Secrets/Status/BACKUP_TOKEN»
 
 -- /etc/systemd/system/restic-succeeded@.service (0644 root:root reloads=systemd) --
 [Unit]
@@ -417,7 +419,19 @@ Description=Report a successful restic run of %i
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/restic-report-env
-ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=true"
+# The authorization header, readable by root alone, for this unit alone.
+LoadCredential=auth:/etc/restic-report-auth
+# Pass the header by file name: any local process can read the arguments.
+ExecStart=curl -fsS --retry 3 --retry-max-time 120 --connect-timeout 10 --max-time 30 -X POST -H @${CREDENTIALS_DIRECTORY}/auth "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=true"
+# Longer than curl's worst case: a last attempt of 30s, started within 120s.
+TimeoutStartSec=3min
+
+DynamicUser=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
 
 -- /etc/systemd/system/restic-failed@.service (0644 root:root reloads=systemd) --
 [Unit]
@@ -426,20 +440,31 @@ Description=Report a failed restic run of %i
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/restic-report-env
-ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=false"
+# The authorization header, readable by root alone, for this unit alone.
+LoadCredential=auth:/etc/restic-report-auth
+# Pass the header by file name: any local process can read the arguments.
+ExecStart=curl -fsS --retry 3 --retry-max-time 120 --connect-timeout 10 --max-time 30 -X POST -H @${CREDENTIALS_DIRECTORY}/auth "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success=false"
+# Longer than curl's worst case: a last attempt of 30s, started within 120s.
+TimeoutStartSec=3min
+
+DynamicUser=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
 
 -- /usr/local/bin/spire-agent (0755 root:root unit=spire-agent.service artifact=https://github.com/spiffe/spire/releases/download/v1.16.0/spire-1.16.0-linux-arm64-musl.tar.gz sha256=3333333333333333333333333333333333333333333333333333333333333333 extract=spire-1.16.0/bin/spire-agent) --
 
 -- /etc/spire-agent/devid.pem (0644 root:root unit=spire-agent.service) --
 -----BEGIN CERTIFICATE-----
-MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
-MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
-DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJolDYpf
-/KrF5dFqtRFNLHGpwfr7aWptSesRFg7fOpsFqfuJm/9luAdA1kUhAlDuz31lh4gr
-ESDEjx3JXEgR73ejMjAwMB0GA1UdDgQWBBSv7oF6gBEGgSW+kdLYZpRVzcN4sTAP
-BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIDjEHNiFUVV932zdJRy8
-sLOE/z+u9bH3kd0gLu82mIUoAiAso5plsBfmsc+OrQlB2equdaBXD5W6SoYAlQNG
-QOUGUQ==
+MIIBLzCB1qADAgECAhAx5P+a3Jci7RPMOBIonGCHMAoGCCqGSM49BAMCMA8xDTAL
+BgNVBAMTBHBpMDEwIBcNMjYxMjMwMDU1MjI3WhgPOTk5OTEyMzEyMzU5NTlaMA8x
+DTALBgNVBAMTBHBpMDEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARoKi+wUv2L
+bKhytLaPbAfKa1wkp8q3wOlCknRlw51LQuKSfL/tEENENCRmYCyIc0k4uEK3J2TX
+ih9ZcZLFxqrToxIwEDAOBgNVHQ8BAf8EBAMCB4AwCgYIKoZIzj0EAwIDSAAwRQIh
+APsY45KogMZT6VBtv+9PQpxW25n5ogFPm3e4v8sBIw2kAiADgFb1GS7PufYmBB29
+BsCteCwuu3wzN6LL4gbhdM1ecg==
 -----END CERTIFICATE-----
 
 -- /etc/spire-agent/devid.pub (0644 root:root unit=spire-agent.service) --
