@@ -1,7 +1,6 @@
 package secrets
 
 import (
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
@@ -19,18 +18,18 @@ var bcryptEncoding = base64.NewEncoding("./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk
 
 // Bcrypt returns the bcrypt hash of HMAC(key, name), as dns01proxy's config
 // holds its clients' passwords. golang.org/x/crypto/bcrypt always picks a
-// random salt; this one is salted with the HMAC's first 16 bytes so that the
-// same key and name always give the same hash, and the config only changes
-// when an account does.
+// random salt; this one's comes from name, so that the same key and name always
+// give the same hash, and the config only changes when an account does. The
+// hash shows its salt, so the salt must not depend on key, even through an
+// HMAC: it would let guesses at key be checked without bcrypt's cost.
 func Bcrypt(key, name string) string {
 	return bcryptWithCost(key, name, bcryptCost)
 }
 
 // bcryptWithCost is Bcrypt at the given cost, which tests keep low.
 func bcryptWithCost(key, name string, cost int) string {
-	m := hmac.New(sha256.New, []byte(key))
-	m.Write([]byte(name))
-	salt := m.Sum(nil)[:16]
+	sum := sha256.Sum256([]byte("hl-bcrypt-salt\x00" + name))
+	salt := sum[:16]
 	return fmt.Sprintf("$2b$%02d$", cost) + bcryptEncoding.EncodeToString(salt) + bcryptEncoding.EncodeToString(bcryptHash([]byte(HMAC(key, name)), salt, cost))
 }
 

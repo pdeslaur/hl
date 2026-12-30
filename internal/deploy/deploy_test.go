@@ -580,7 +580,7 @@ func TestRenderBcrypt(t *testing.T) {
 	}
 	// secrets.Bcrypt("test-key", "anki"), written out: computing it again would
 	// double the test's cost.
-	const hash = "$2b$14$G/zqSHrTnWXaNRwE4v0YEeh6ZTzyGTjpu3BV/p6MgksB39B4DSoK."
+	const hash = "$2b$14$tbKhXv9M/T6SjWipPnUkyuIjpp0tM9p4RRwKcBZmpCEuJX02uQM7."
 	if want := "password = \"" + hash + "\"\n"; string(got) != want {
 		t.Errorf("render = %q, want %q", got, want)
 	}
