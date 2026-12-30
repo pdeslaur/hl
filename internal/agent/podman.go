@@ -26,14 +26,19 @@ type secretOp struct {
 // the label, and that user can read the value too.
 const hashLabel = "hash"
 
-// podman returns the command running podman as u, in its home, without a
-// login shell.
-func podman(u bundle.User, args ...string) (string, []string) {
+// asUser returns the command running args as u, in its home, without a login
+// shell. runuser opens a PAM session, which logs to the journal: frequent
+// queries go through asuser.Setpriv instead.
+func asUser(u bundle.User, args ...string) (string, []string) {
 	return "runuser", append([]string{
 		"-u", u.Name, "--",
 		"env", "-C", u.Home, fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", u.UID),
-		"podman",
 	}, args...)
+}
+
+// podman returns the command running podman as u.
+func podman(u bundle.User, args ...string) (string, []string) {
+	return asUser(u, append([]string{"podman"}, args...)...)
 }
 
 // planSecret compares a secret's label with its value's hash. It returns the
