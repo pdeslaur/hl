@@ -144,6 +144,19 @@ func indent(s, prefix string) string {
 // change.
 func Diff(a, b string) string {
 	x, y := lines(a), lines(b)
+	// Set aside the matching start and end, so that a small edit to a large
+	// file stays cheap.
+	start := 0
+	for start < min(len(x), len(y)) && x[start] == y[start] {
+		start++
+	}
+	end := 0
+	for end < min(len(x), len(y))-start && x[len(x)-1-end] == y[len(y)-1-end] {
+		end++
+	}
+	head, tail := x[:start], x[len(x)-end:]
+	x, y = x[start:len(x)-end], y[start:len(y)-end]
+
 	// lcs[i][j] is the length of the longest common subsequence of x[i:] and y[j:].
 	lcs := make([][]int, len(x)+1)
 	for i := range lcs {
@@ -164,6 +177,9 @@ func Diff(a, b string) string {
 		text string
 	}
 	var ops []op
+	for _, l := range head {
+		ops = append(ops, op{' ', l})
+	}
 	i, j := 0, 0
 	for i < len(x) || j < len(y) {
 		switch {
@@ -178,6 +194,9 @@ func Diff(a, b string) string {
 			ops = append(ops, op{'+', y[j]})
 			j++
 		}
+	}
+	for _, l := range tail {
+		ops = append(ops, op{' ', l})
 	}
 
 	const around = 2
