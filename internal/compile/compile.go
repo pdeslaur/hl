@@ -64,6 +64,11 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	if name == s.IdentityServer() {
+		if err := checkAgentCertificates(s); err != nil {
+			return nil, fmt.Errorf("service %s: %w", name, err)
+		}
+	}
 	b := &bundle.Bundle{Host: h.Name, Scope: name, Platform: h.Platform}
 	bld := modules.NewBuilder(b, name, map[string]string{})
 	if err := m.Render(h, bld); err != nil {
