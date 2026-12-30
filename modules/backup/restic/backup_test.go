@@ -125,6 +125,56 @@ func TestExclude(t *testing.T) {
 	}
 }
 
+// TestReport checks that the token the backups report with is only in a file
+// that root alone reads, which the report units load as a credential.
+func TestReport(t *testing.T) {
+	r := &Restic{Report: &Report{URL: "https://status.example.com", Token: modules.Secret{Op: "op://v/i/t"}}}
+	out := &bundle.Bundle{}
+	mb := modules.NewBuilder(out, "restic", map[string]string{})
+	if err := r.Render(modules.Host{Name: "pi"}, mb); err != nil {
+		t.Fatal(err)
+	}
+	if err := mb.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var auth bool
+	for _, f := range out.Files {
+		if f.Path != Auth {
+			if f.Sensitive() {
+				t.Errorf("%s holds a secret", f.Path)
+			}
+			continue
+		}
+		auth = true
+		if f.Owner != modules.RootOwner || f.Mode != 0o600 {
+			t.Errorf("%s is %s %o, want %s 600", f.Path, f.Owner, f.Mode, modules.RootOwner)
+		}
+		if got := f.Redacted(); got != "Authorization: Bearer REDACTED\n" {
+			t.Errorf("%s = %q", f.Path, got)
+		}
+	}
+	if !auth {
+		t.Errorf("no file %s", Auth)
+	}
+	for name, success := range map[string]string{Succeeded: "true", Failed: "false"} {
+		u := file(t, out, "/etc/systemd/system/"+name+".service")
+		for _, want := range []string{
+			"\nLoadCredential=auth:" + Auth + "\n",
+			" -H @${CREDENTIALS_DIRECTORY}/auth ",
+			"/backups_%i/external?success=" + success + "\"\n",
+			"\nTimeoutStartSec=3min\n",
+			"\nDynamicUser=yes\n",
+		} {
+			if !strings.Contains(u, want) {
+				t.Errorf("%s lacks %q:\n%s", name, want, u)
+			}
+		}
+		if strings.Contains(u, "TOKEN") {
+			t.Errorf("%s mentions the token:\n%s", name, u)
+		}
+	}
+}
+
 // TestDecode checks a backup field naming restic: decoded into the concept
 // and restic, rejecting restic's unknown fields.
 func TestDecode(t *testing.T) {
