@@ -31,6 +31,12 @@ import (
 //go:embed bin
 var bins embed.FS
 
+// Where load looks, replaced in tests.
+var (
+	registered       = hl.AgentBins
+	embedded   fs.FS = bins
+)
+
 // Binary is an agent build for one architecture, decompressed.
 type Binary struct {
 	Data []byte
@@ -62,14 +68,14 @@ func load(bin, arch string) ([]byte, error) {
 	name := bin + "-linux-" + arch
 	var data []byte
 	var err error
-	if custom := hl.AgentBins(); custom != nil {
+	if custom := registered(); custom != nil {
 		data, err = read(custom, "bin/"+name)
 		if errors.Is(err, fs.ErrNotExist) {
 			data, err = read(custom, name)
 		}
 	}
 	if len(data) == 0 && (err == nil || errors.Is(err, fs.ErrNotExist)) {
-		data, err = read(bins, "bin/"+name)
+		data, err = read(embedded, "bin/"+name)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("no %s for linux/%s in this hl build: run `go generate ./internal/agentbin` and reinstall hl", bin, arch)
