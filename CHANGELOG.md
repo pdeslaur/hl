@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.8.0](https://github.com/pdeslaur/hl/compare/v0.7.0...v0.8.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **certs:** lego now gets DNS credentials exactly as stored. If you added quotes or backslashes to one to work around the old behavior, remove them. A credential for lego holding a line break, even at its end, is now an error.
+* **certs:** hl check now refuses some certificate settings that worked, such as uppercase domains, or a home with a trailing slash, a double slash or "..". After correcting the spelling of home, run hl host apply twice: the first apply deletes lego's files, and the second restores them.
+
+### Bug Fixes
+
+* **apparmor:** refuse profile names that aren't plain file names ([#188](https://github.com/pdeslaur/hl/issues/188)) ([1d617b7](https://github.com/pdeslaur/hl/commit/1d617b7848b17c59547de5f244c1c7cdec7d7211)), refs [#184](https://github.com/pdeslaur/hl/issues/184)
+* **apparmor:** reload the profile when its rules are removed ([#189](https://github.com/pdeslaur/hl/issues/189)) ([00e15eb](https://github.com/pdeslaur/hl/commit/00e15ebdec7826f8d3f1e68659632a90891aa30b))
+* **backup:** keep each service's restic cache in a private directory ([#230](https://github.com/pdeslaur/hl/issues/230)) ([2ffa40f](https://github.com/pdeslaur/hl/commit/2ffa40f3fabb5635aa8d224c36d69af9e8a94dae)), refs [#214](https://github.com/pdeslaur/hl/issues/214)
+* **backup:** keep the report token out of curl's arguments ([#218](https://github.com/pdeslaur/hl/issues/218)) ([d9c8f26](https://github.com/pdeslaur/hl/commit/d9c8f26ed2d0f4dffa1f411ffeafbafe4d59b85f)), refs [#213](https://github.com/pdeslaur/hl/issues/213)
+* **backup:** list excluded volumes in the backup unit, not marker files ([#231](https://github.com/pdeslaur/hl/issues/231)) ([d05c4db](https://github.com/pdeslaur/hl/commit/d05c4dba8038de1a3a7a0bad54952d192fd39e4f)), refs [#216](https://github.com/pdeslaur/hl/issues/216)
+* **certs:** pass DNS credentials to lego unchanged ([#254](https://github.com/pdeslaur/hl/issues/254)) ([377cdf9](https://github.com/pdeslaur/hl/commit/377cdf9472acfc8ce22a106c0a2ab65b9121e4c8)), refs [#227](https://github.com/pdeslaur/hl/issues/227)
+* **certs:** refuse unsafe values in lego's settings ([#244](https://github.com/pdeslaur/hl/issues/244)) ([ed938e1](https://github.com/pdeslaur/hl/commit/ed938e1e10f96ea34d39916ac556e94148cd3418)), refs [#228](https://github.com/pdeslaur/hl/issues/228)
+* **certs:** stop only lego's own renewal loop on init.d hosts ([#245](https://github.com/pdeslaur/hl/issues/245)) ([c98dc46](https://github.com/pdeslaur/hl/commit/c98dc4634d7b2ea043ca5aa55d2d8c38b73df155))
+* **compile:** let each binary choose its modules ([#239](https://github.com/pdeslaur/hl/issues/239)) ([5747c9f](https://github.com/pdeslaur/hl/commit/5747c9f8c7281d820c9e306cb05f22bf3822459e)), refs [#225](https://github.com/pdeslaur/hl/issues/225)
+* **devid:** refuse host certificates that can sign others ([#187](https://github.com/pdeslaur/hl/issues/187)) ([4a491f1](https://github.com/pdeslaur/hl/commit/4a491f1f7d161aecb4d20382fb2e766e7a5983d1))
+* **restic:** never run a repository's path as shell code ([#232](https://github.com/pdeslaur/hl/issues/232)) ([3fd59da](https://github.com/pdeslaur/hl/commit/3fd59da38fad3c8d894c68b07282b95ea806a75a)), refs [#217](https://github.com/pdeslaur/hl/issues/217)
+* **secrets:** derive the bcrypt salt from the account name alone ([#180](https://github.com/pdeslaur/hl/issues/180)) ([1f9821e](https://github.com/pdeslaur/hl/commit/1f9821eeaaaa8bbe71d9159ff7fe84447063d83b)), refs [#178](https://github.com/pdeslaur/hl/issues/178)
+* **secrets:** reject empty secret values ([#181](https://github.com/pdeslaur/hl/issues/181)) ([fcc0ab9](https://github.com/pdeslaur/hl/commit/fcc0ab95587672a3cf4655036cd9152f82d02822)), refs [#179](https://github.com/pdeslaur/hl/issues/179)
+
 ## [0.7.0](https://github.com/pdeslaur/hl/compare/v0.6.0...v0.7.0) (2026-12-29)
 
 
