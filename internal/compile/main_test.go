@@ -6,6 +6,7 @@ import (
 	"testing/fstest"
 
 	"github.com/pdeslaur/hl"
+	_ "github.com/pdeslaur/hl/modules/standard"
 )
 
 // TestMain registers stand-ins for the hlet builds hosts install, so the

@@ -163,7 +163,6 @@ ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi02 \
   --tag exitnode \
-  --exclude-if-present .nobackup \
   /home/exitnode/.local/share/containers/storage/volumes/ \
   /home/exitnode/.config
 # One repository per service, so its backup prunes it.

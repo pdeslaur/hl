@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,8 +59,8 @@ func file(t *testing.T, b *bundle.Bundle, path string) string {
 }
 
 // TestFinish checks the backup: its repository's environment, its units,
-// the restore of every volume but the excluded ones, which are marked for
-// restic to skip, the offsite copy, and the private cache of all three units.
+// the restore of every volume but the excluded ones, the offsite copy, and the
+// private cache of all three units.
 func TestFinish(t *testing.T) {
 	b := &Backup{
 		Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"},
@@ -79,7 +80,6 @@ func TestFinish(t *testing.T) {
 	if !strings.Contains(restore, "volume create --ignore svc-data\n") || !strings.Contains(restore, "volume create --ignore svc-caddy\n") || strings.Contains(restore, "svc-cache") {
 		t.Errorf("restore unit doesn't restore exactly data and caddy:\n%s", restore)
 	}
-	file(t, out, "/home/svc/.local/share/containers/storage/volumes/svc-cache/.nobackup")
 	if env := file(t, out, "/etc/restic-svc-offsite.env"); !strings.HasPrefix(env, "RESTIC_REPOSITORY=gs:backups:/svc\n") {
 		t.Errorf("offsite env:\n%s", env)
 	}
@@ -101,6 +101,46 @@ func TestFinish(t *testing.T) {
 	}
 	if strings.Join(units, " ") != "svc-backup.timer svc-offsite.timer" {
 		t.Errorf("units = %v", units)
+	}
+}
+
+// TestExclude checks that the backup unit alone, which only root can change,
+// says what the backup skips: exactly the excluded volumes, by their full
+// paths, and no marker file.
+func TestExclude(t *testing.T) {
+	const volumes = "/home/svc/.local/share/containers/storage/volumes/"
+	for _, tt := range []struct {
+		name          string
+		exclude, want []string
+	}{
+		{"none", nil, nil},
+		{"one", []string{"cache"}, []string{"--exclude " + volumes + "svc-cache"}},
+		{"two", []string{"cache", "keys"}, []string{"--exclude " + volumes + "svc-cache", "--exclude " + volumes + "svc-keys"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"}}
+			out, err := finish(t, b, tt.exclude, "data", "cache", "keys")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The whole command, so that a stray line can't end it early.
+			want := "ExecStart=podman unshare restic backup \\\n  " + strings.Join(slices.Concat(
+				[]string{"--retry-lock 1h", "--host pi", "--tag svc"}, tt.want, []string{volumes, "/home/svc/.config"},
+			), " \\\n  ") + "\n#"
+			if u := file(t, out, "/etc/systemd/system/svc-backup.service"); !strings.Contains(u, want) {
+				t.Errorf("backup unit:\n%s\nwant it to hold:\n%s", u, want)
+			}
+			for _, f := range out.Files {
+				if strings.HasPrefix(f.Path, volumes) {
+					t.Errorf("the bundle writes %s into a volume", f.Path)
+				}
+			}
+			for _, d := range out.Dirs {
+				if strings.HasPrefix(d.Path, volumes) {
+					t.Errorf("the bundle manages the volume directory %s", d.Path)
+				}
+			}
+		})
 	}
 }
 

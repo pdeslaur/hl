@@ -11,6 +11,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/spec"
+	_ "github.com/pdeslaur/hl/modules/standard"
 )
 
 func TestOtherServiceHosts(t *testing.T) {

@@ -21,7 +21,9 @@ ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host {{.Host}} \
   --tag {{.Name}} \
-  --exclude-if-present .nobackup \
+{{- range .Excluded}}
+  --exclude {{$.VolumeDir}}/{{.}} \
+{{- end}}
   {{.Home}}/.local/share/containers/storage/volumes/ \
   {{.Config}}
 # One repository per service, so its backup prunes it.

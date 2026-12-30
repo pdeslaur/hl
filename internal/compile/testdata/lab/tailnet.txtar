@@ -44,7 +44,6 @@ ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi02 \
   --tag tailnet \
-  --exclude-if-present .nobackup \
   /home/tailnet/.local/share/containers/storage/volumes/ \
   /home/tailnet/.config
 # One repository per service, so its backup prunes it.
