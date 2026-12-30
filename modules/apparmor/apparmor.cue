@@ -7,7 +7,7 @@ package apparmor
 	// host ships for the app's binary, which confines it in its container
 	// too. Needs a host enforcing AppArmor.
 	apparmor?: {
-		profile: =~"^[a-z0-9_.-]+$"
+		profile: =~"^[a-z0-9_][a-z0-9_.-]*$"
 		local:   string
 	}
 }
