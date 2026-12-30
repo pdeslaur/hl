@@ -723,6 +723,219 @@ func TestTrigger(t *testing.T) {
 	}
 }
 
+// withRules adds AppArmor rules for profile to a service, as the apparmor
+// extension does.
+func withRules(res *wire.Resolved, b *blobs, profile, rules string) {
+	res.Files = append(res.Files, wire.ResolvedFile{
+		Path: "/etc/apparmor.d/local/" + profile, Owner: owner, Mode: 0o644, Unit: "svc-pod.service",
+		Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/" + profile},
+		SHA256:  sum(rules), Size: int64(len(rules)),
+	})
+	b.entries = append(b.entries, [2]string{sum(rules), rules})
+}
+
+// newRulesFixture is a host with the profiles media and other, where svc was
+// applied with rules for media.
+func newRulesFixture(t *testing.T) (*fixture, *fakeSystem) {
+	t.Helper()
+	fx, sys := newSystemdFixture(t)
+	fx.write("/etc/apparmor.d/media", "profile media {}\n", 0o644)
+	fx.write("/etc/apparmor.d/other", "profile other {}\n", 0o644)
+	res, b := svcSpec()
+	withRules(res, b, "media", "/config/ rw,\n")
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	sys.take()
+	return fx, sys
+}
+
+const (
+	mediaRules  = "/etc/apparmor.d/local/media"
+	reloadMedia = "apparmor_parser -r /etc/apparmor.d/media"
+	restartPod  = "systemctl --user -M svc@.host restart svc-pod.service"
+)
+
+// assertEmptied checks that media's rules are an empty file, 0644 and owned by
+// the agent's user, which no manifest entry lists.
+func (fx *fixture) assertEmptied() {
+	fx.t.Helper()
+	st, err := fx.agent.stat(mediaRules)
+	if err != nil {
+		fx.t.Fatal(err)
+	}
+	if !st.Exists || st.SHA256 != sum("") || st.Mode != 0o644 || st.uid != os.Getuid() || st.gid != os.Getgid() {
+		fx.t.Errorf("%s = %+v, want it empty, 0644 and the agent's", mediaRules, st)
+	}
+	fx.assertMissing(mediaRules + tmpSuffix)
+	m, err := fx.agent.Manifest()
+	if err != nil {
+		fx.t.Fatal(err)
+	}
+	if _, ok := m.Files[mediaRules]; ok {
+		fx.t.Errorf("the manifest still lists %s", mediaRules)
+	}
+}
+
+// assertOrder checks that each of want ran exactly once, in that order.
+func assertOrder(t *testing.T, cmds []string, want ...string) {
+	t.Helper()
+	got := slices.DeleteFunc(slices.Clone(cmds), func(c string) bool { return !slices.Contains(want, c) })
+	if !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q once each, in that order", cmds, want)
+	}
+}
+
+func TestAppArmorRulesRemoved(t *testing.T) {
+	fx, sys := newRulesFixture(t)
+	// The file's mode and contents on disk don't matter.
+	fx.write(mediaRules, "/edited/ rw,\n", 0o600)
+	sys.running = func(cmd string) {
+		if cmd == reloadMedia && fx.read(mediaRules) != "" {
+			t.Error("the profile was reloaded before its rules were emptied")
+		}
+	}
+
+	res, _ := svcSpec()
+	dry, err := fx.reconcile(res, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "planned changes", dry.Changes, []wire.Change{{Kind: wire.Remove, Path: mediaRules, Reason: "emptied"}})
+	assertEqual(t, "planned actions", dry.Actions, []wire.Action{
+		{Unit: reloadMedia, Verb: "run"},
+		{Unit: "network-svc.service", Verb: "start"},
+		{Unit: "svc-pod.service", Verb: "restart"},
+		{Unit: "svc-netns-bind.service", Verb: "start"},
+	})
+	assertEqual(t, "rules after the dry run", fx.read(mediaRules), "/edited/ rw,\n")
+	if cmds := sys.take(); slices.Contains(cmds, reloadMedia) || slices.Contains(cmds, restartPod) {
+		t.Errorf("dry run ran %q", cmds)
+	}
+
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadMedia, restartPod)
+	fx.assertEmptied()
+
+	// Once emptied, there's nothing left to do.
+	rep, err := fx.reconcile(res, &blobs{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "changes", len(rep.Changes), 0)
+	if cmds := sys.take(); slices.Contains(cmds, reloadMedia) || slices.Contains(cmds, restartPod) {
+		t.Errorf("a second apply ran %q", cmds)
+	}
+}
+
+func TestAppArmorRulesRemovedWithScope(t *testing.T) {
+	fx, sys := newRulesFixture(t)
+	if _, err := fx.reconcile(&wire.Resolved{Host: "test", Scope: "svc"}, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), "systemctl --user -M svc@.host stop svc-pod.service", reloadMedia)
+	fx.assertEmptied()
+}
+
+func TestAppArmorProfileChanged(t *testing.T) {
+	fx, sys := newRulesFixture(t)
+	res, b := svcSpec()
+	withRules(res, b, "other", "/config/ rw,\n")
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadMedia, "apparmor_parser -r /etc/apparmor.d/other", restartPod)
+	fx.assertEmptied()
+	assertEqual(t, "the other profile's rules", fx.read("/etc/apparmor.d/local/other"), "/config/ rw,\n")
+}
+
+// Without the profile there's nothing to reload: its rules are deleted.
+func TestAppArmorRulesRemovedWithoutProfile(t *testing.T) {
+	fx, sys := newRulesFixture(t)
+	if err := os.Remove(filepath.Join(fx.root, "/etc/apparmor.d/media")); err != nil {
+		t.Fatal(err)
+	}
+	res, _ := svcSpec()
+	rep, err := fx.reconcile(res, &blobs{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "changes", rep.Changes, []wire.Change{{Kind: wire.Remove, Path: mediaRules}})
+	if cmds := sys.take(); slices.Contains(cmds, reloadMedia) || slices.Contains(cmds, restartPod) {
+		t.Errorf("commands = %q, want no reload or restart", cmds)
+	}
+	fx.assertMissing(mediaRules)
+}
+
+// Rules an earlier version of hl deployed are in a manifest without any trace
+// of their trigger.
+func TestAppArmorRulesOfOldManifestRemoved(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	fx.write("/etc/apparmor.d/media", "profile media {}\n", 0o644)
+	fx.write(mediaRules, "/config/ rw,\n", 0o644)
+	fx.write("/state/manifest.json", fmt.Sprintf(`{"version": 1, "files": {%q: {"sha256": %q, "owner": "root:root", "mode": "0644", "unit": "svc-pod.service", "scope": "svc"}}, "units": []}`,
+		mediaRules, sum("/config/ rw,\n")), 0o600)
+	res, b := svcSpec()
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadMedia, restartPod)
+	fx.assertEmptied()
+}
+
+func TestAppArmorReloadFailureIsReported(t *testing.T) {
+	fx, sys := newRulesFixture(t)
+	sys.fail[reloadMedia] = true
+	res, _ := svcSpec()
+	if _, err := fx.reconcile(res, &blobs{}, false); err == nil {
+		t.Error("a failed reload wasn't reported")
+	}
+	assertOrder(t, sys.take(), reloadMedia, restartPod)
+	fx.assertEmptied()
+}
+
+// Rules another bundle of the exchange claims aren't removed.
+func TestAppArmorRulesMoveScope(t *testing.T) {
+	fx, sys := newRulesFixture(t)
+	res, b := svcSpec()
+	host := &wire.Resolved{Host: "test", Scope: wire.ScopeHost}
+	withRules(host, b, "media", "/config/ rw,\n")
+	if _, err := fx.agent.Reconcile(t.Context(), []*wire.Resolved{host, res}, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if cmds := sys.take(); slices.Contains(cmds, reloadMedia) || slices.Contains(cmds, restartPod) {
+		t.Errorf("commands = %q, want no reload or restart", cmds)
+	}
+	assertEqual(t, "rules", fx.read(mediaRules), "/config/ rw,\n")
+}
+
+// Other files' triggers name the file, so they'd fail once it's removed.
+func TestRemovedFileDoesNotTrigger(t *testing.T) {
+	fx, sys := newSystemdFixture(t)
+	res, b := svcSpec()
+	const conf, data = "/etc/sysctl.d/svc.conf", "net.ipv4.ip_forward = 1\n"
+	res.Files = append(res.Files, wire.ResolvedFile{
+		Path: conf, Owner: owner, Mode: 0o644, Unit: "svc-pod.service",
+		Trigger: []string{"sysctl", "-p", conf}, SHA256: sum(data), Size: int64(len(data)),
+	})
+	b.entries = append(b.entries, [2]string{sum(data), data})
+	if _, err := fx.reconcile(res, b, false); err != nil {
+		t.Fatal(err)
+	}
+	sys.take()
+
+	res, _ = svcSpec()
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if cmds := sys.take(); slices.Contains(cmds, "sysctl -p "+conf) || slices.Contains(cmds, restartPod) {
+		t.Errorf("commands = %q, want no trigger or restart", cmds)
+	}
+	fx.assertMissing(conf)
+}
+
 // systemctl answers the queries the systemd driver's Status makes, unrecorded:
 // no failed units it wasn't asked about, and each unit shown in states.
 func (f *fakeSystem) systemctl(_ context.Context, _ string, args ...string) ([]byte, error) {

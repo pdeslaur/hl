@@ -155,7 +155,8 @@ const (
 	// Record updates the manifest's entry of a file that already matches,
 	// e.g. the unit it restarts, without writing it.
 	Record ChangeKind = "record"
-	// Remove deletes a file of the bundle's scope that left the bundle.
+	// Remove deletes a file of the bundle's scope that left the bundle, or
+	// empties it if it holds an AppArmor profile's local rules.
 	Remove ChangeKind = "remove"
 )
 
@@ -177,7 +178,7 @@ func (c Change) Writes() bool { return c.Kind != Adopt && c.Kind != Record }
 type Action struct {
 	Unit string `json:"unit"`
 	// Verb is "start", "restart", "stop" or "disable"; or "run" for a file's
-	// trigger, whose command line is in Unit.
+	// trigger or an AppArmor profile's reload, whose command line is in Unit.
 	Verb string `json:"verb"`
 	// Reason says why a start does something: "failed" for a failed unit.
 	// Without one, a start leaves a running unit as it is and isn't a change.

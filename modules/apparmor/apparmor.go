@@ -21,7 +21,8 @@ type AppArmor struct {
 }
 
 // Extend adds the rules to the profile's local file, which reloads the
-// profile and restarts the pod when it changes.
+// profile and restarts the pod when it changes. The agent does the same when
+// the rules are removed, leaving the file empty.
 func (a *AppArmor) Extend(s modules.Service, _ *pod.Pod, b *modules.Builder) error {
 	if lsm := s.Host.Platform.LSM; lsm != bundle.AppArmor {
 		return fmt.Errorf("apparmor needs a host enforcing AppArmor; %s enforces %q", s.Host.Name, lsm)
