@@ -13,6 +13,7 @@ import (
 	"github.com/chainguard-dev/clog"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/agent/asuser"
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
@@ -41,18 +42,11 @@ func (d Driver) query(ctx context.Context, m bundle.Manager, rest ...string) ([]
 	if m.User == "" {
 		return d.Output(ctx, "systemctl", rest...)
 	}
-	uid, gid, ok, err := d.LookupUser(m.User)
+	cmd, argv, err := asuser.Setpriv(d.LookupUser, m.User, append([]string{"systemctl", "--user"}, rest...)...)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, fmt.Errorf("no user %s", m.User)
-	}
-	return d.Output(ctx, "setpriv", append([]string{
-		"--reuid=" + strconv.Itoa(uid), "--regid=" + strconv.Itoa(gid), "--init-groups", "--reset-env", "--",
-		"env", "-C", "/", fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", uid),
-		"systemctl", "--user",
-	}, rest...)...)
+	return d.Output(ctx, cmd, argv...)
 }
 
 // Run runs `systemctl <verb> <unit>` in the unit's manager. Enabling and
