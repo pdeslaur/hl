@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -228,6 +229,13 @@ type unitAction struct {
 	verb string
 }
 
+// removal is a file an apply removes. With reload, the file is emptied instead
+// of deleted, then reload, a command line, runs.
+type removal struct {
+	path   string
+	reload []string
+}
+
 type plan struct {
 	report         wire.Report
 	packages       []string
@@ -235,7 +243,7 @@ type plan struct {
 	userRemovals   []userRemoval
 	dirs           []dirOp
 	files          []fileOp
-	removals       []string
+	removals       []removal
 	stops          []bundle.Unit
 	reloads        map[bundle.Manager]bool
 	actions        []unitAction
@@ -416,10 +424,23 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 		}
 		sort.Strings(gone)
 		for _, path := range gone {
-			p.removals = append(p.removals, path)
-			change(wire.Change{Kind: wire.Remove, Path: path})
-			if r := m.Files[path].Reloads; r != nil {
-				p.reloads[*r] = true
+			mf := m.Files[path]
+			reload, err := a.profileReload(path)
+			if err != nil {
+				return nil, err
+			}
+			p.removals = append(p.removals, removal{path: path, reload: reload})
+			c := wire.Change{Kind: wire.Remove, Path: path}
+			if reload != nil {
+				c.Reason = "emptied"
+				p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(reload, " "), Verb: "run"})
+				if mf.Unit != "" {
+					changedUnits[mf.Unit] = true
+				}
+			}
+			change(c)
+			if mf.Reloads != nil {
+				p.reloads[*mf.Reloads] = true
 			}
 		}
 	}
@@ -454,6 +475,27 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 		p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: verb})
 	}
 	return p, nil
+}
+
+// appArmorDir holds the host's AppArmor profiles, and their local rules in its
+// local directory.
+const appArmorDir = "/etc/apparmor.d"
+
+// profileReload returns the command reloading the AppArmor profile that p, a
+// file to remove, holds local rules for: the kernel enforces them until then.
+// The profile may include p unconditionally, so p has to stay, empty. It
+// returns nil if p isn't such a file or its profile is gone.
+func (a *Agent) profileReload(p string) ([]string, error) {
+	dir, name := path.Split(p)
+	if dir != appArmorDir+"/local/" {
+		return nil, nil
+	}
+	profile := path.Join(appArmorDir, name)
+	st, err := a.stat(profile)
+	if err != nil || !st.Exists {
+		return nil, err
+	}
+	return []string{"apparmor_parser", "-r", profile}, nil
 }
 
 // markFailedStarts gives a dry run's starts of failed units a reason, so a
@@ -749,12 +791,25 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 				}
 			}
 		}
-		for _, path := range p.removals {
-			if err := a.at(path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		for _, r := range p.removals {
+			if r.reload != nil {
+				// Reloading here, not with the triggers, keeps an early
+				// return from skipping it: the next apply wouldn't retry it.
+				if err := a.empty(r.path); err != nil {
+					errs = append(errs, fmt.Errorf("emptying %s: %w", r.path, err))
+					continue
+				}
+				log.Info("emptied", "path", r.path)
+				if err := a.System.Run(ctx, r.reload[0], r.reload[1:]...); err != nil {
+					errs = append(errs, err)
+				}
+				continue
+			}
+			if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				errs = append(errs, err)
 				continue
 			}
-			log.Info("removed", "path", path)
+			log.Info("removed", "path", r.path)
 		}
 		for _, op := range p.secrets {
 			if err := a.applySecret(ctx, op, values[op.secret.SHA256]); err != nil {
@@ -1092,6 +1147,28 @@ func (a *Agent) create(p string) (*os.File, error) {
 		return err
 	})
 	return f, err
+}
+
+// empty replaces p with an empty file, mode 0644, owned by the agent's user:
+// root on a host.
+func (a *Agent) empty(p string) error {
+	f, err := a.create(p + tmpSuffix)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return a.at(p, false, func(d dirFS, rel string) error {
+		tmp := rel + tmpSuffix
+		if err := d.Chmod(tmp, 0o644); err != nil {
+			return err
+		}
+		if err := d.Lchown(tmp, os.Getuid(), os.Getgid()); err != nil {
+			return err
+		}
+		return d.Rename(tmp, rel)
+	})
 }
 
 func (a *Agent) writeChecked(dest string, r io.Reader, sha string) error {
