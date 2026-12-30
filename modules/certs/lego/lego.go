@@ -50,6 +50,10 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 		return fmt.Errorf("lego doesn't support %s's init, %s", h.Name, h.Platform.Init)
 	}
 
+	// The loop's log is there, which only root may read.
+	if h.Platform.Init == bundle.InitD {
+		b.Dir(bundle.Dir{Path: l.Home, Owner: modules.RootOwner, Mode: 0o700})
+	}
 	b.Dir(bundle.Dir{Path: l.Home + "/bin", Owner: modules.RootOwner, Mode: 0o700})
 
 	release := l.Release

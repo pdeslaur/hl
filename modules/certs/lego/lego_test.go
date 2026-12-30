@@ -1,6 +1,7 @@
 package lego
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,5 +57,26 @@ func TestRefused(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("dns %+v: err = %v, want %q", tc.dns, err, tc.want)
 		}
+	}
+}
+
+// renderInitD renders an instance for a BusyBox init host.
+func renderInitD(t *testing.T, home, initScript string) *bundle.Bundle {
+	t.Helper()
+	l := &Lego{Home: home, InitScript: initScript, Domains: []string{"a.example.com"}, Email: "a@example.com"}
+	l.DNS = certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq"}}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "console", Platform: bundle.Platform{Init: bundle.InitD}}
+	if err := l.Render(h, modules.NewBuilder(b, "lego", map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestInitDHomePrivate(t *testing.T) {
+	b := renderInitD(t, "/userdata/lego", "S99lego-renew")
+	want := bundle.Dir{Path: "/userdata/lego", Owner: modules.RootOwner, Mode: 0o700}
+	if !slices.Contains(b.Dirs, want) {
+		t.Errorf("dirs = %+v, want %+v", b.Dirs, want)
 	}
 }

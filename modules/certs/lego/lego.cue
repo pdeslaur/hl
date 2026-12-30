@@ -10,7 +10,9 @@ import (
 // systemd timer.
 #Lego: {
 	module: "certs.lego"
-	home:   *"/userdata/lego" | =~"^/"
+	// Folder of this instance alone. On a BusyBox init host, it becomes private
+	// to root: don't share it with anything other users need to reach.
+	home: *"/userdata/lego" | =~"^/"
 	// Init script running the renewal loop, on a BusyBox init host.
 	initScript: *"S99lego-renew" | =~"^S[0-9][0-9][a-z0-9-]+$"
 	// Name of the systemd service and timer renewing it, on a systemd host.
