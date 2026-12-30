@@ -34,7 +34,7 @@ User=tailnet
 EnvironmentFile=/etc/restic-tailnet.env
 Environment="XDG_CACHE_HOME=/tmp/tailnet"
 # Creates the service's repository on its first run.
-ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/tailnet/config ] || restic init'
+ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
