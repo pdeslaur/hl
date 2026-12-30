@@ -151,19 +151,7 @@ func (a *Agent) Status(ctx context.Context, scopes []string) ([]*wire.Status, er
 		st := &wire.Status{Scope: scope, Applied: m.Scopes[scope]}
 		statuses[i] = st
 
-		// Each manager is asked once, for its units in manifest order.
-		var managers []bundle.Manager
-		units := map[bundle.Manager][]string{}
-		for _, u := range m.Units {
-			if u.Scope != scope {
-				continue
-			}
-			if _, ok := units[u.Manager]; !ok {
-				managers = append(managers, u.Manager)
-			}
-			units[u.Manager] = append(units[u.Manager], u.Name)
-		}
-
+		managers, units := scopeManagers(m, scope)
 		wg.Go(func() {
 			for _, mgr := range managers {
 				us, err := a.managerStatus(ctx, mgr, units[mgr])
@@ -179,6 +167,34 @@ func (a *Agent) Status(ctx context.Context, scopes []string) ([]*wire.Status, er
 	return statuses, nil
 }
 
+// scopeManagers returns the managers of the scope's units, each once, in the
+// order the manifest first names them, and each one's unit names in manifest
+// order.
+func scopeManagers(m *wire.Manifest, scope string) ([]bundle.Manager, map[bundle.Manager][]string) {
+	var managers []bundle.Manager
+	units := map[bundle.Manager][]string{}
+	for _, u := range m.Units {
+		if u.Scope != scope {
+			continue
+		}
+		if _, ok := units[u.Manager]; !ok {
+			managers = append(managers, u.Manager)
+		}
+		units[u.Manager] = append(units[u.Manager], u.Name)
+	}
+	return managers, units
+}
+
+// managerName names a manager in errors, such as "systemd manager of svc"
+// for a user's, or "systemd" for the system's.
+func managerName(m bundle.Manager) string {
+	name := string(m.Init)
+	if m.User != "" {
+		name += " manager of " + m.User
+	}
+	return name
+}
+
 func (a *Agent) managerStatus(ctx context.Context, m bundle.Manager, units []string) ([]wire.UnitStatus, error) {
 	d, err := a.driver(m.Init)
 	if err != nil {
@@ -186,11 +202,7 @@ func (a *Agent) managerStatus(ctx context.Context, m bundle.Manager, units []str
 	}
 	us, err := d.Status(ctx, m, units)
 	if err != nil {
-		who := string(m.Init)
-		if m.User != "" {
-			who += " manager of " + m.User
-		}
-		return nil, fmt.Errorf("%s: %w", who, err)
+		return nil, fmt.Errorf("%s: %w", managerName(m), err)
 	}
 	return us, nil
 }

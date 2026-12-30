@@ -1,26 +1,42 @@
 #!/bin/sh
 # Daily certificate renewal, see {{.Home}}.
-PIDFILE=/var/run/lego-renew.pid
+
+# The PIDs of this instance's loop, known by its command line: a recorded PID
+# may since belong to another process. Reading the short name first, without
+# forking, keeps the scan fast.
+loops() {
+    for p in /proc/[0-9]*; do
+        read -r comm < "$p/comm" && [ "$comm" = renew-loop ] || continue
+        if [ "$(tr '\0' ' ' < "$p/cmdline")" = "/bin/sh {{.Home}}/renew-loop " ]; then
+            echo "${p#/proc/}"
+        fi
+    done 2>/dev/null
+}
 
 running() {
-    [ -f $PIDFILE ] && kill -0 "$(cat $PIDFILE)" 2>/dev/null
+    [ -n "$(loops)" ]
 }
 
 case "$1" in
 start)
     if ! running; then
-        nohup {{.Home}}/renew-loop > /dev/null 2>&1 < /dev/null &
+        nohup '{{.Home}}/renew-loop' > /dev/null 2>&1 < /dev/null &
     fi
     ;;
 stop)
-    if running; then
-        kill "$(cat $PIDFILE)"
-    fi
-    rm -f $PIDFILE
+    for pid in $(loops); do
+        kill "$pid"
+    done
+    # A loop still ending would keep start from starting another.
+    for _ in 1 2 3 4 5; do
+        running || exit 0
+        sleep 1
+    done
+    echo "{{.Home}}/renew-loop is still running" >&2
+    exit 1
     ;;
 restart)
-    "$0" stop
-    "$0" start
+    "$0" stop && "$0" start
     ;;
 status)
     running

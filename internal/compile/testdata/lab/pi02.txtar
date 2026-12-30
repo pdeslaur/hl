@@ -84,14 +84,14 @@ HTTPREQ_USERNAME=pi02
 -- /var/lib/lego/renew (0755 root:root unit=lego-renew.timer) --
 #!/bin/sh
 # Obtain or renew; lego runs install-cert only on a new certificate.
-exec /var/lib/lego/bin/lego run \
-    --path /var/lib/lego/data \
-    --env-file /var/lib/lego/dns.env \
-    --email admin@example.com \
+exec '/var/lib/lego/bin/lego' run \
+    --path '/var/lib/lego/data' \
+    --env-file '/var/lib/lego/dns.env' \
+    --email 'admin@example.com' \
     --accept-tos \
-    --dns httpreq \
-    --dns.resolvers 1.1.1.1:53 \
-    --domains pi02.example.com --domains console.example.com
+    --dns 'httpreq' \
+    --dns.resolvers '1.1.1.1:53' \
+    --domains 'pi02.example.com' --domains 'console.example.com'
 
 -- /etc/systemd/system/lego-renew.service (0644 root:root unit=lego-renew.timer reloads=systemd) --
 [Unit]
@@ -469,14 +469,13 @@ ExecStart=true
 
 -- /etc/spire-agent/devid.pem (0644 root:root unit=spire-agent.service) --
 -----BEGIN CERTIFICATE-----
-MIIBUjCB+KADAgECAhR3sYuBTFXzAS3SGSo+BzrT9ipHejAKBggqhkjOPQQDAjAP
-MQ0wCwYDVQQDDARwaTAyMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
-DzENMAsGA1UEAwwEcGkwMjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABD48xiFE
-esoohK0fTlIwf+gLTM25PuqywiKPuqbCEzsOd7qTgjSEYM1qWROP75yIkP3IpyN6
-LRutlAiFfVs7kCSjMjAwMB0GA1UdDgQWBBSnOMIXbGUr/w3SsGm/CWBZRlrnZTAP
-BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQDF5m4z3LC6Bz7HT7To
-GyZ2wCx7zFl9UuzZ2Fu4OR1p7gIhAIuwexpmxW9bO7F0tvmPueT95bJ9td6RYkoD
-KglUMQw2
+MIIBMDCB1qADAgECAhBpYfl3XhNpoaZHMS6TrD8ZMAoGCCqGSM49BAMCMA8xDTAL
+BgNVBAMTBHBpMDIwIBcNMjYxMjMwMDU1MjI3WhgPOTk5OTEyMzEyMzU5NTlaMA8x
+DTALBgNVBAMTBHBpMDIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATMsW3R4E6Q
+IBqZOqYANK/7oayi3X8DDAsMO9PDKMHaYslVT3vdE2J8rv4iIHPriPwIp9HVnHTX
+r+qYoq/I3FeboxIwEDAOBgNVHQ8BAf8EBAMCB4AwCgYIKoZIzj0EAwIDSQAwRgIh
+AL8/W63MKjq2rGb+9u66sHDCmvrJPq6KD7RDWiMVeIJsAiEAoAcIilV5YxMoxIUL
+qUCyDfKJnSUHL3M/xyk9r8TZI4M=
 -----END CERTIFICATE-----
 
 -- /etc/spire-agent/devid.pub (0644 root:root unit=spire-agent.service) --

@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/pdeslaur/hl/bundle"
@@ -132,7 +133,16 @@ func TestSymlinkRemovedFileInHome(t *testing.T) {
 	s := symlinkSpec()
 	delete(s.files, "/home/svc/.config/app.conf")
 	s.dirs = nil
-	fx.reconcile(s.resolved(), s.blobs(), false)
+	// Reconcile returns no report when it stops before the removals.
+	rep, err := fx.reconcile(s.resolved(), s.blobs(), false)
+	switch {
+	case err == nil:
+		t.Error("removal succeeded through a symlink leaving the home")
+	case rep == nil:
+		t.Errorf("apply failed before the removal: %v", err)
+	case !strings.Contains(err.Error(), "escapes"):
+		t.Errorf("removal failed for another reason: %v", err)
+	}
 	assertEqual(t, "victim", fx.read("/etc/victim/app.conf"), "root only\n")
 }
 

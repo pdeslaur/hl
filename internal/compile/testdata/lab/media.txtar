@@ -11,8 +11,6 @@ dir: 0755 media:media /home/media/.config/containers
 dir: 0755 media:media /home/media/.config/containers/systemd
 dir: 0755 media:media /home/media/.config/systemd/user/podman-auto-update.timer.d
 dir: 0755 media:media /home/media/.config/systemd/user/podman-auto-update.service.d
-dir: 0700 media:media /home/media/.local/share/containers/storage/volumes/media-inter
-dir: 0700 media:media /home/media/.local/share/containers/storage/volumes/media-vpn
 dir: 0755 media:media /home/media/.config/init
 secret: media/WIREGUARD_KEY unit=media-pod.service value=«op op://Lab/Secrets/Media/WIREGUARD_KEY»
 unit: systemd(media) netns-media.service onChange=start enable=true
@@ -367,16 +365,20 @@ OnFailure=restic-failed@media.service
 Type=oneshot
 User=media
 EnvironmentFile=/etc/restic-media.env
-Environment="XDG_CACHE_HOME=/tmp/media"
+# Only the service's user and root can open the cache.
+CacheDirectory=media-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/media-restic"
 # Creates the service's repository on its first run.
-ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/media/config ] || restic init'
+ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi01 \
   --tag media \
-  --exclude-if-present .nobackup \
+  --exclude /home/media/.local/share/containers/storage/volumes/media-inter \
+  --exclude /home/media/.local/share/containers/storage/volumes/media-vpn \
   /home/media/.local/share/containers/storage/volumes/ \
   /home/media/.config
 # One repository per service, so its backup prunes it.
@@ -413,7 +415,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=media
 EnvironmentFile=/etc/restic-media.env
-Environment="XDG_CACHE_HOME=/tmp/media" "XDG_RUNTIME_DIR=/run/user/2002"
+# Only the service's user and root can open the cache.
+CacheDirectory=media-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/media-restic" "XDG_RUNTIME_DIR=/run/user/2002"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore media-config
 ExecStartPre=podman volume create --ignore media-caddy
@@ -432,10 +437,6 @@ ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/s
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=media-restore
-
--- /home/media/.local/share/containers/storage/volumes/media-inter/.nobackup (0644 media:media) --
-
--- /home/media/.local/share/containers/storage/volumes/media-vpn/.nobackup (0644 media:media) --
 
 -- /home/media/.config/init/downloads.sh (0755 media:media unit=media-pod.service) --
 #!/bin/sh

@@ -3,6 +3,7 @@ package systemd
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,8 +55,8 @@ func TestUserManagerStatus(t *testing.T) {
 		{Name: "podman-auto-update.timer", Manager: user, Active: "active", Sub: "waiting"},
 		{Name: "app.service", Manager: user, Active: "failed", Sub: "failed", Undeclared: true},
 	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("status:\n got %v\nwant %v", got, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("status:\n got %#v\nwant %#v", got, want)
 	}
 }
 
@@ -71,8 +72,8 @@ func TestSystemManagerStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []wire.UnitStatus{{Name: "svc-backup.timer", Manager: system, Active: "active", Sub: "waiting"}}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("status:\n got %v\nwant %v", got, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("status:\n got %#v\nwant %#v", got, want)
 	}
 	if len(f.cmds) != 1 {
 		t.Errorf("commands: %q", f.cmds)
@@ -97,8 +98,8 @@ func TestSnapshot(t *testing.T) {
 		{Name: "svc-backup.timer", Manager: user, Active: "inactive", Sub: "dead", Result: "success"},
 		{Name: "svc-old.service", Manager: user, Active: "failed", Sub: "failed", Since: time.Unix(1765500000, 0).UTC(), Restarts: 5, Result: "exit-code", ExitStatus: 1, Undeclared: true},
 	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("snapshot:\n got %v\nwant %v", got, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("snapshot:\n got %#v\nwant %#v", got, want)
 	}
 }
 
@@ -122,5 +123,16 @@ func TestUserManagerStatusWithoutUser(t *testing.T) {
 	}
 	if len(f.cmds) != 0 {
 		t.Errorf("commands: %q", f.cmds)
+	}
+}
+
+func TestStatusRejectsMissingBlock(t *testing.T) {
+	system := bundle.Manager{Init: bundle.Systemd}
+	f := &fakeOutput{out: map[string]string{
+		"systemctl show --property=Id,ActiveState,SubState -- a.service b.service": "Id=a.service\nActiveState=active\nSubState=running\n",
+	}}
+	_, err := Driver{Output: f.run}.Status(context.Background(), system, []string{"a.service", "b.service"})
+	if err == nil || err.Error() != "systemctl show: 1 blocks for 2 units" {
+		t.Errorf("error = %v, want one about the block count", err)
 	}
 }

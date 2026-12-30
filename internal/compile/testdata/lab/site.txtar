@@ -11,7 +11,6 @@ dir: 0755 site:site /home/site/.config/containers
 dir: 0755 site:site /home/site/.config/containers/systemd
 dir: 0755 site:site /home/site/.config/systemd/user/podman-auto-update.timer.d
 dir: 0755 site:site /home/site/.config/systemd/user/podman-auto-update.service.d
-dir: 0700 site:site /home/site/.local/share/containers/storage/volumes/site-keys
 dir: 0755 site:site /home/site/.config/www
 secret: site/site-tunnel-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN»
 secret: site/site-caddy-dns-cf-dns-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN»
@@ -344,16 +343,19 @@ OnFailure=restic-failed@site.service
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-site.env
-Environment="XDG_CACHE_HOME=/tmp/site"
+# Only the service's user and root can open the cache.
+CacheDirectory=site-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/site-restic"
 # Creates the service's repository on its first run.
-ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/site/config ] || restic init'
+ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi01 \
   --tag site \
-  --exclude-if-present .nobackup \
+  --exclude /home/site/.local/share/containers/storage/volumes/site-keys \
   /home/site/.local/share/containers/storage/volumes/ \
   /home/site/.config
 # One repository per service, so its backup prunes it.
@@ -390,7 +392,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-site.env
-Environment="XDG_CACHE_HOME=/tmp/site" "XDG_RUNTIME_DIR=/run/user/2001"
+# Only the service's user and root can open the cache.
+CacheDirectory=site-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/site-restic" "XDG_RUNTIME_DIR=/run/user/2001"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore site-caddy
 # One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
@@ -438,7 +443,10 @@ OnFailure=restic-failed@site-offsite.service
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-site-offsite.env
-Environment="XDG_CACHE_HOME=/tmp/site"
+# Only the service's user and root can open the cache.
+CacheDirectory=site-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/site-restic"
 # Created on first run with the source's chunker parameters, to deduplicate alike.
 ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-params'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -471,8 +479,6 @@ Persistent=true
 
 [Install]
 WantedBy=timers.target
-
--- /home/site/.local/share/containers/storage/volumes/site-keys/.nobackup (0644 site:site) --
 
 -- /home/site/.config/Caddyfile (0644 site:site unit=site-pod.service) --
 :8080 {
