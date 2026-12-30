@@ -273,8 +273,8 @@ func TestGolden(t *testing.T) {
 }
 
 // TestExamplesCompile loads and compiles every example lab (hosts, services,
-// and warnings), ensuring all examples stay valid without duplicating golden
-// snapshots for each one.
+// and warnings), ensuring all examples stay valid and free of warnings without
+// duplicating golden snapshots for each one.
 func TestExamplesCompile(t *testing.T) {
 	for _, ex := range examples {
 		t.Run(ex, func(t *testing.T) {
@@ -290,8 +290,8 @@ func TestExamplesCompile(t *testing.T) {
 					t.Errorf("service %s: %v", svc, err)
 				}
 			}
-			if _, err := Warnings(s, services); err != nil {
-				t.Errorf("warnings: %v", err)
+			if ws, err := Warnings(s, services); err != nil || len(ws) != 0 {
+				t.Errorf("warnings = %q, %v; want none", ws, err)
 			}
 		})
 	}
