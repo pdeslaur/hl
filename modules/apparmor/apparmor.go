@@ -4,6 +4,7 @@ package apparmor
 
 import (
 	"fmt"
+	"regexp"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -13,6 +14,10 @@ import (
 func init() {
 	modules.Register("service.apparmor", func() any { return new(AppArmor) })
 }
+
+// profileRE is the pattern apparmor.cue sets for a profile's name, checked again
+// for Go code that uses the module directly.
+var profileRE = regexp.MustCompile(`^[a-z0-9_][a-z0-9_.-]*$`)
 
 // AppArmor mirrors a service's apparmor field.
 type AppArmor struct {
@@ -25,6 +30,9 @@ type AppArmor struct {
 func (a *AppArmor) Extend(s modules.Service, _ *pod.Pod, b *modules.Builder) error {
 	if lsm := s.Host.Platform.LSM; lsm != bundle.AppArmor {
 		return fmt.Errorf("apparmor needs a host enforcing AppArmor; %s enforces %q", s.Host.Name, lsm)
+	}
+	if !profileRE.MatchString(a.Profile) {
+		return fmt.Errorf("apparmor.profile %q isn't a profile name: it must match %s", a.Profile, profileRE)
 	}
 	b.File(bundle.File{
 		Path: "/etc/apparmor.d/local/" + a.Profile, Owner: modules.RootOwner, Mode: 0o644, Unit: s.Pod,

@@ -124,6 +124,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-read-only-actions", `services."spire-server".hlet.actions`},
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},
+		{"apparmor-profile", `services.gatus.apparmor.profile: invalid value ".."`},
 		{"nested-package", `package "other", want "homelab"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
