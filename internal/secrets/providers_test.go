@@ -68,6 +68,35 @@ func TestProvidersRejectsUnknownProvider(t *testing.T) {
 	}
 }
 
+// fixed resolves references to the values it holds.
+type fixed map[string]string
+
+func (f fixed) ResolveAll(context.Context, []string) (map[string]string, error) {
+	return f, nil
+}
+
+func TestProvidersRejectsEmptyValues(t *testing.T) {
+	env := map[string]string{"TOKEN": "s3cret", "B": "", "A": ""}
+	p := Providers{
+		"op":  fixed{"op://v/i/full": "hunter2", "op://v/i/empty": ""},
+		"env": Env{Lookup: func(k string) (string, bool) { v, ok := env[k]; return v, ok }},
+	}
+	got, err := p.ResolveAll(context.Background(), []Ref{
+		{Provider: "op", Ref: "op://v/i/full"},
+		{Provider: "op", Ref: "op://v/i/empty"},
+		{Provider: "env", Ref: "TOKEN"},
+		{Provider: "env", Ref: "B"},
+		{Provider: "env", Ref: "A"},
+	})
+	want := "resolving secrets: [env A env B op op://v/i/empty] are empty"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+	if got != nil {
+		t.Errorf("resolved = %v, want no values", got)
+	}
+}
+
 func TestEnv(t *testing.T) {
 	env := map[string]string{"TOKEN": "s3cret", "EMPTY": ""}
 	e := Env{Lookup: func(k string) (string, bool) { v, ok := env[k]; return v, ok }}
