@@ -21,7 +21,7 @@ import (
 // status, exiting 0 when what they start is running: a script without it
 // exits 0 for any verb, and would always look active.
 type Driver struct {
-	// Root prefixes Dir: "/" on a host, a temp dir in tests.
+	// Root prefixes bundle.InitDDir: "/" on a host, a temp dir in tests.
 	Root string
 }
 

@@ -503,7 +503,8 @@ func manifestFile(f wire.ResolvedFile, scope string) wire.ManifestFile {
 }
 
 // sameEntry compares manifest entries by value, but not their redacted
-// contents: the next apply records them, without adopting every sensitive file.
+// contents: a difference in those alone isn't reported as a wire.Record. An
+// apply that runs still saves the new ones in the manifest.
 func sameEntry(a, b wire.ManifestFile) bool {
 	a.Redacted, b.Redacted = "", ""
 	ra, rb := a.Reloads, b.Reloads
