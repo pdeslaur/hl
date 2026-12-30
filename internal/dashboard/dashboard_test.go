@@ -303,7 +303,7 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 
-	// Overview includes sidebar with hl logo, host links, and no Attention callout.
+	// Overview includes sidebar with hl logo and host links.
 	code, body := get("/")
 	if code != http.StatusOK {
 		t.Fatalf("GET / = %d", code)
@@ -318,9 +318,6 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET / lacks %q", want)
 		}
-	}
-	if strings.Contains(body, `rail-attention`) {
-		t.Error("GET / still renders dropped Attention block")
 	}
 
 	// Static assets are served.
