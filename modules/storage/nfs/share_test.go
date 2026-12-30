@@ -4,6 +4,11 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
+
+	"github.com/pdeslaur/hl/modules/moduletest"
 )
 
 func TestPath(t *testing.T) {
@@ -50,6 +55,28 @@ func TestMounts(t *testing.T) {
 	} {
 		if got := nas.Mounts([]string{"backups", "logs"}, map[string][]string{"logs": {"victorialogs"}}, tc.host); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: mounts = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestPathValues checks which paths inside a share #NFSPath and #NFSVolume
+// accept: a line break would add lines to a container's quadlet.
+func TestPathValues(t *testing.T) {
+	for _, name := range []string{"#NFSPath", "#NFSVolume"} {
+		def := moduletest.Definition(t, ".", name)
+		check := func(path string) error {
+			v := cuecontext.New().Encode(map[string]any{"share": "media", "path": path})
+			return def.Unify(v).Validate(cue.Concrete(true))
+		}
+		for _, path := range []string{"a", "TV Shows", "Media/TV Shows", `Bob's "best"`, "Séries", ".hidden"} {
+			if err := check(path); err != nil {
+				t.Errorf("%s: %q refused: %v", name, path, err)
+			}
+		}
+		for _, path := range []string{"", "/a", "a/", "../a", "a/./b", "\na", "a\n", "a\nPodmanArgs=--privileged", "a\rb", "a\tb", "a\x7fb", "a\u0085b"} {
+			if check(path) == nil {
+				t.Errorf("%s: %q accepted", name, path)
+			}
 		}
 	}
 }

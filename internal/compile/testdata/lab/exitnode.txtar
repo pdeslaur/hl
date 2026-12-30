@@ -153,14 +153,13 @@ User=exitnode
 EnvironmentFile=/etc/restic-exitnode.env
 Environment="XDG_CACHE_HOME=/tmp/exitnode"
 # Creates the service's repository on its first run.
-ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/exitnode/config ] || restic init'
+ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi02 \
   --tag exitnode \
-  --exclude-if-present .nobackup \
   /home/exitnode/.local/share/containers/storage/volumes/ \
   /home/exitnode/.config
 # One repository per service, so its backup prunes it.

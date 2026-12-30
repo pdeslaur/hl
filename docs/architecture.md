@@ -134,13 +134,13 @@ A module's options are a CUE definition next to its Go code, its `module` field 
 ```cue
 #Lego: {
 	module:     "certs.lego"
-	home:       *"/userdata/lego" | =~"^/"
+	home:       *"/userdata/lego" | #Path // a plain absolute path
 	initScript: *"S99lego-renew" | =~"^S[0-9][0-9][a-z0-9-]+$"
-	domains: [string, ...string]
-	email: string
+	domains: [#Domain, ...#Domain]
+	email: =~"^[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*$"
 	dns: certs.#ACMEDNS // cloudflare, or generic: a lego provider by its env
 	release: schema.#Artifact
-	deployHook?: =~"^/"
+	deployHook?: #Path
 }
 ```
 
@@ -436,7 +436,7 @@ Reconciliation runs under a single exclusive lock on `stateDir`. Every bundle in
 3. **Plan**: classify each path as `create`, `restore`, `update`, `adopt`, `record`, or `remove` (scoped so a service apply never touches host files, and supporting scope handovers within one exchange).
 4. **Dirs**: create directories and set owner/mode, creating missing parents owned by the target owner.
 5. **Files**: stream blobs to `<path>.hl-tmp` verifying SHA-256; only after all blobs arrive intact are ownership, mode, and atomic rename applied.
-6. **Removals**: stop and disable removed units in scope, then delete removed files. An empty bundle removes the entire scope (`hl remove`).
+6. **Removals**: stop and disable removed units in scope, then delete removed files. A file in `/etc/apparmor.d/local/` is emptied instead, since its profile may fail to load without it, and the profile is reloaded with `apparmor_parser -r` right away; if the profile itself is gone, the file is deleted. An empty bundle removes the entire scope (`hl remove`).
 7. **Podman secrets**: inspect `hash` labels, update changed secrets via `podman secret create --replace` (in memory, never on disk), and prune removed `hl`-managed secrets after units run.
 8. **Manifest**: write `manifest.json` before starting units so failures never leave written files untracked.
 9. **Reload & quadlet check**: run `daemon-reload` once per modified manager, remove purged users (`--purge`), and dry-run the host's `podman-user-generator` before starting units.

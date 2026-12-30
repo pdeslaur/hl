@@ -11,7 +11,6 @@ dir: 0755 site:site /home/site/.config/containers
 dir: 0755 site:site /home/site/.config/containers/systemd
 dir: 0755 site:site /home/site/.config/systemd/user/podman-auto-update.timer.d
 dir: 0755 site:site /home/site/.config/systemd/user/podman-auto-update.service.d
-dir: 0700 site:site /home/site/.local/share/containers/storage/volumes/site-keys
 dir: 0755 site:site /home/site/.config/www
 secret: site/site-tunnel-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_TUNNEL_TOKEN»
 secret: site/site-caddy-dns-cf-dns-token unit=site-pod.service value=«op op://Lab/Secrets/Site/CLOUDFLARE_DNS_TOKEN»
@@ -346,14 +345,14 @@ User=site
 EnvironmentFile=/etc/restic-site.env
 Environment="XDG_CACHE_HOME=/tmp/site"
 # Creates the service's repository on its first run.
-ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/site/config ] || restic init'
+ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi01 \
   --tag site \
-  --exclude-if-present .nobackup \
+  --exclude /home/site/.local/share/containers/storage/volumes/site-keys \
   /home/site/.local/share/containers/storage/volumes/ \
   /home/site/.config
 # One repository per service, so its backup prunes it.
@@ -471,8 +470,6 @@ Persistent=true
 
 [Install]
 WantedBy=timers.target
-
--- /home/site/.local/share/containers/storage/volumes/site-keys/.nobackup (0644 site:site) --
 
 -- /home/site/.config/Caddyfile (0644 site:site unit=site-pod.service) --
 :8080 {

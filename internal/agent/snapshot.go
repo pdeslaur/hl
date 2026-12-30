@@ -8,12 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/agent/asuser"
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
@@ -72,17 +72,7 @@ func (a *Agent) snapshotService(ctx context.Context, m *wire.Manifest, scope str
 	if m.Users[scope] == scope {
 		s.User = scope
 	}
-	var managers []bundle.Manager
-	units := map[bundle.Manager][]string{}
-	for _, u := range m.Units {
-		if u.Scope != scope {
-			continue
-		}
-		if _, ok := units[u.Manager]; !ok {
-			managers = append(managers, u.Manager)
-		}
-		units[u.Manager] = append(units[u.Manager], u.Name)
-	}
+	managers, units := scopeManagers(m, scope)
 	for _, mgr := range managers {
 		us, err := a.managerSnapshot(ctx, mgr, units[mgr])
 		if err != nil {
@@ -118,11 +108,7 @@ func (a *Agent) managerSnapshot(ctx context.Context, m bundle.Manager, units []s
 	}
 	us, err := sn.Snapshot(ctx, m, units)
 	if err != nil {
-		who := string(m.Init)
-		if m.User != "" {
-			who += " manager of " + m.User
-		}
-		return nil, fmt.Errorf("%s: %w", who, err)
+		return nil, fmt.Errorf("%s: %w", managerName(m), err)
 	}
 	return us, nil
 }
@@ -164,14 +150,10 @@ type inspected struct {
 // containers reports the containers of user name, as podman, run as that
 // user, inspects them.
 func (a *Agent) containers(ctx context.Context, name string) ([]wire.ContainerSnapshot, error) {
-	uid, gid, ok, err := a.System.LookupUser(name)
+	cmd, args, err := asuser.Setpriv(a.System.LookupUser, name, "podman", "ps", "--all", "--format", "{{.ID}}")
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, fmt.Errorf("no user %s", name)
-	}
-	cmd, args := snapshotPodman(uid, gid, "ps", "--all", "--format", "{{.ID}}")
 	out, err := a.System.Command(ctx, nil, cmd, args...)
 	if err != nil {
 		return nil, err
@@ -180,7 +162,10 @@ func (a *Agent) containers(ctx context.Context, name string) ([]wire.ContainerSn
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	cmd, args = snapshotPodman(uid, gid, append([]string{"inspect", "--type", "container"}, ids...)...)
+	cmd, args, err = asuser.Setpriv(a.System.LookupUser, name, append([]string{"podman", "inspect", "--type", "container"}, ids...)...)
+	if err != nil {
+		return nil, err
+	}
 	out, err = a.System.Command(ctx, nil, cmd, args...)
 	if err != nil {
 		return nil, err
@@ -275,18 +260,4 @@ func WriteSnapshot(path string, snap *wire.Snapshot) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
-}
-
-// snapshotPodman returns the command running podman as the user with uid
-// and gid, from /, which every user may enter, through setpriv rather than
-// runuser: runuser opens a PAM session, whose two journal lines for each of
-// a snapshot's podman calls, every minute, would outweigh the host's other
-// logs. --reset-env sets HOME, USER and PATH from the user's passwd entry, as
-// rootless podman finds its containers under HOME.
-func snapshotPodman(uid, gid int, args ...string) (string, []string) {
-	return "setpriv", append([]string{
-		"--reuid=" + strconv.Itoa(uid), "--regid=" + strconv.Itoa(gid), "--init-groups", "--reset-env", "--",
-		"env", "-C", "/", fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", uid),
-		"podman",
-	}, args...)
 }
