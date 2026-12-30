@@ -20,7 +20,7 @@ var templateFiles embed.FS
 //go:embed static
 var staticFiles embed.FS
 
-// Server serves the dashboard: the fleet & attention overview at /, a host's
+// Server serves the dashboard: the fleet's overview at /, a host's
 // overview at /hosts/<name>, a service's inspector at /services/<name>, all
 // fetched live from the hosts' hlets, and its static files. Nothing it serves
 // acts on a host.
@@ -126,7 +126,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 }
 
-// formatPercent formats a share of a core: one decimal below 10%, none above.
+// formatPercent formats a share of a core: <1% below 1%, one decimal below 10%,
+// none above.
 func formatPercent(f float64) string {
 	switch {
 	case f < 1:
