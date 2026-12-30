@@ -382,6 +382,25 @@ func TestRemovalsStayInScope(t *testing.T) {
 	}
 }
 
+// TestRemovedFileKeepsDir checks that a directory leaving the bundle with its
+// file, as an excluded volume's did with its .nobackup, stays with the data
+// hl didn't write.
+func TestRemovedFileKeepsDir(t *testing.T) {
+	fx := newFixture(t)
+	s := spec{
+		scope: "svc",
+		dirs:  []bundle.Dir{{Path: "/volumes/svc-cache", Owner: owner, Mode: 0o700}},
+		files: map[string]file{"/volumes/svc-cache/.nobackup": {mode: 0o644}},
+	}
+	fx.apply(s, false)
+	fx.write("/volumes/svc-cache/_data/film", "data", 0o644)
+
+	rep := fx.apply(spec{scope: "svc"}, false)
+	assertEqual(t, "changes", changes(rep), []string{"remove /volumes/svc-cache/.nobackup"})
+	fx.assertMissing("/volumes/svc-cache/.nobackup")
+	assertEqual(t, "data", fx.read("/volumes/svc-cache/_data/film"), "data")
+}
+
 func TestMissingBlobReplacesNothing(t *testing.T) {
 	fx := newFixture(t)
 	s := fx.baseSpec()

@@ -11,7 +11,6 @@ dir: 0755 library:library /home/library/.config/containers
 dir: 0755 library:library /home/library/.config/containers/systemd
 dir: 0755 library:library /home/library/.config/systemd/user/podman-auto-update.timer.d
 dir: 0755 library:library /home/library/.config/systemd/user/podman-auto-update.service.d
-dir: 0700 library:library /home/library/.local/share/containers/storage/volumes/library-internal
 unit: systemd(library) netns-library.service onChange=start enable=true
 unit: systemd(library) library-network-ready.path onChange=start enable=true
 unit: systemd network-library-dmz.service onChange=restart enable=true
@@ -287,7 +286,7 @@ ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi02 \
   --tag library \
-  --exclude-if-present .nobackup \
+  --exclude /home/library/.local/share/containers/storage/volumes/library-internal \
   /home/library/.local/share/containers/storage/volumes/ \
   /home/library/.config
 # One repository per service, so its backup prunes it.
@@ -343,8 +342,6 @@ ExecStart=podman unshare restic restore %i:/home/library/.local/share/containers
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=library-restore
-
--- /home/library/.local/share/containers/storage/volumes/library-internal/.nobackup (0644 library:library) --
 
 -- /home/library/.config/containers/systemd/library.pod (0644 library:library unit=library-pod.service reloads=systemd(library)) --
 [Unit]

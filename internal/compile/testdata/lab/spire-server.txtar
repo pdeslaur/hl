@@ -12,7 +12,6 @@ dir: 0755 spire-server:spire-server /home/spire-server/.config/containers/system
 dir: 0755 spire-server:spire-server /home/spire-server/.config/systemd/user/podman-auto-update.timer.d
 dir: 0755 spire-server:spire-server /home/spire-server/.config/systemd/user/podman-auto-update.service.d
 dir: 0755 root:root /etc/systemd/system/spire-server-netns-bind.service.d
-dir: 0700 spire-server:spire-server /home/spire-server/.local/share/containers/storage/volumes/spire-server-keys
 secret: spire-server/AWS_ACCESS_KEY_ID unit=spire-server-pod.service value=«op op://Lab/Secrets/SPIRE/ACCESS_KEY_ID»
 secret: spire-server/AWS_SECRET_ACCESS_KEY unit=spire-server-pod.service value=«op op://Lab/Secrets/SPIRE/SECRET_ACCESS_KEY»
 unit: systemd(spire-server) netns-spire-server.service onChange=start enable=true
@@ -185,7 +184,7 @@ ExecStart=podman unshare restic backup \
   --retry-lock 1h \
   --host pi02 \
   --tag spire-server \
-  --exclude-if-present .nobackup \
+  --exclude /home/spire-server/.local/share/containers/storage/volumes/spire-server-keys \
   /home/spire-server/.local/share/containers/storage/volumes/ \
   /home/spire-server/.config
 # One repository per service, so its backup prunes it.
@@ -241,8 +240,6 @@ ExecStart=podman unshare restic restore %i:/home/spire-server/.local/share/conta
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=spire-server-restore
-
--- /home/spire-server/.local/share/containers/storage/volumes/spire-server-keys/.nobackup (0644 spire-server:spire-server) --
 
 -- /home/spire-server/.config/devid.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
 -----BEGIN CERTIFICATE-----
