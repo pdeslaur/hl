@@ -72,17 +72,7 @@ func (a *Agent) snapshotService(ctx context.Context, m *wire.Manifest, scope str
 	if m.Users[scope] == scope {
 		s.User = scope
 	}
-	var managers []bundle.Manager
-	units := map[bundle.Manager][]string{}
-	for _, u := range m.Units {
-		if u.Scope != scope {
-			continue
-		}
-		if _, ok := units[u.Manager]; !ok {
-			managers = append(managers, u.Manager)
-		}
-		units[u.Manager] = append(units[u.Manager], u.Name)
-	}
+	managers, units := scopeManagers(m, scope)
 	for _, mgr := range managers {
 		us, err := a.managerSnapshot(ctx, mgr, units[mgr])
 		if err != nil {
@@ -118,11 +108,7 @@ func (a *Agent) managerSnapshot(ctx context.Context, m bundle.Manager, units []s
 	}
 	us, err := sn.Snapshot(ctx, m, units)
 	if err != nil {
-		who := string(m.Init)
-		if m.User != "" {
-			who += " manager of " + m.User
-		}
-		return nil, fmt.Errorf("%s: %w", who, err)
+		return nil, fmt.Errorf("%s: %w", managerName(m), err)
 	}
 	return us, nil
 }
