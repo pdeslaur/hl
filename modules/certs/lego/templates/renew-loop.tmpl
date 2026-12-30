@@ -1,5 +1,5 @@
 #!/bin/sh
 while true; do
-    {{.Home}}/renew > {{.Home}}/renew.log 2>&1
+    '{{.Home}}/renew' > '{{.Home}}/renew.log' 2>&1
     sleep 86400
 done

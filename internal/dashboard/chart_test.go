@@ -60,4 +60,11 @@ func TestAnchoredSparklines(t *testing.T) {
 	if !strings.Contains(got, `points="0.0,12.0 120.0,0.0"`) {
 		t.Errorf("memSparkline = %s", got)
 	}
+	// One value makes no line.
+	if got := cpuSparkline([]float64{1}); got != "" {
+		t.Errorf("cpuSparkline of one value = %q, want nothing", got)
+	}
+	if got := memSparkline([]float64{1}); got != "" {
+		t.Errorf("memSparkline of one value = %q, want nothing", got)
+	}
 }

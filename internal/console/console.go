@@ -86,20 +86,22 @@ var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 
 const tick = 100 * time.Millisecond
 
-// New returns a handler writing to w the records at level or above, in color
-// when color is true.
+// New returns a handler writing to w the records at level or above. When color
+// is true, it writes in color, and Upload and Wait draw live lines.
 func New(w io.Writer, level slog.Leveler, color bool) *Handler {
 	return &Handler{shared: &shared{w: w, width: minWidth}, level: level, color: color}
 }
 
-// IsTerminal reports whether f is a terminal, and color is wanted: NO_COLOR
-// unset.
+// IsTerminal reports whether f is a terminal, whether or not color is wanted.
 func IsTerminal(f *os.File) bool {
-	if os.Getenv("NO_COLOR") != "" {
-		return false
-	}
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// UseColor reports whether to color what is written to f: when it is a
+// terminal, unless NO_COLOR is set (no-color.org).
+func UseColor(f *os.File) bool {
+	return os.Getenv("NO_COLOR") == "" && IsTerminal(f)
 }
 
 func (h *Handler) Enabled(_ context.Context, l slog.Level) bool {
@@ -249,9 +251,9 @@ func (h *Handler) uploadLine(u *upload, now time.Time) string {
 }
 
 // Upload returns r, showing how much of its total bytes is read until done is
-// called. On a terminal, that is a line drawn below everything else;
-// elsewhere, nothing. What is read runs ahead of what the host received by
-// what the connection buffers.
+// called. When log's handler writes in color, that is a line drawn below
+// everything else; otherwise, nothing. What is read runs ahead of what the
+// host received by what the connection buffers.
 func Upload(log *clog.Logger, msg string, r io.Reader, total int64) (_ io.Reader, done func()) {
 	h, ok := log.Handler().(*Handler)
 	if !ok || !h.color {
@@ -299,10 +301,10 @@ func (h *Handler) waitLine() string {
 }
 
 // Wait shows msg until done is called with how the wait ended, a line
-// replacing it, logged as an error when err isn't nil. On a terminal, msg is
-// drawn below everything else, a spinner animating it, and done's line takes
-// its place; elsewhere, msg is logged as a warning, then done's line after
-// it.
+// replacing it, logged as an error when err isn't nil. When log's handler
+// writes in color, msg is drawn below everything else, a spinner animating it,
+// and done's line takes its place; otherwise, msg is logged as a warning, then
+// done's line after it.
 func Wait(log *clog.Logger, msg string) (done func(line string, err error)) {
 	h, ok := log.Handler().(*Handler)
 	if !ok || !h.color {

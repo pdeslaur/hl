@@ -20,7 +20,7 @@ var templateFiles embed.FS
 //go:embed static
 var staticFiles embed.FS
 
-// Server serves the dashboard: the fleet & attention overview at /, a host's
+// Server serves the dashboard: the fleet's overview at /, a host's
 // overview at /hosts/<name>, a service's inspector at /services/<name>, all
 // fetched live from the hosts' hlets, and its static files. Nothing it serves
 // acts on a host.
@@ -37,7 +37,6 @@ type Server struct {
 func (s *Server) Handler() (http.Handler, error) {
 	funcs := template.FuncMap{
 		"bytes":        bytes,
-		"sparkline":    sparkline,
 		"cpuSparkline": cpuSparkline,
 		"memSparkline": memSparkline,
 		"cpuChart":     cpuChart,
@@ -51,7 +50,6 @@ func (s *Server) Handler() (http.Handler, error) {
 		"barWidth":     func(p float64) string { return fmt.Sprintf("%.0f%%", max(0, min(100, p))) },
 		"celsius":      func(milli int64) string { return strconv.FormatInt(milli/1000, 10) + "°C" },
 		"stateClass":   func(st State) string { return strings.ReplaceAll(string(st), " ", "-") },
-		"join":         strings.Join,
 	}
 	t, err := template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.html")
 	if err != nil {
@@ -126,7 +124,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 }
 
-// formatPercent formats a share of a core: one decimal below 10%, none above.
+// formatPercent formats a share of a core: <1% below 1%, one decimal below 10%,
+// none above.
 func formatPercent(f float64) string {
 	switch {
 	case f < 1:

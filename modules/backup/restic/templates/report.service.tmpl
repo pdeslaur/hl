@@ -5,7 +5,19 @@ Description=Report {{if .Success}}a successful{{else}}a failed{{end}} restic run
 Type=oneshot
 {{- if .Report}}
 EnvironmentFile={{.Env}}
-ExecStart=curl -fsS --retry 3 -X POST -H "Authorization: Bearer ${RESTIC_REPORT_TOKEN}" "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success={{.Success}}"
+# The authorization header, readable by root alone, for this unit alone.
+LoadCredential=auth:{{.Auth}}
+# Pass the header by file name: any local process can read the arguments.
+ExecStart=curl -fsS --retry 3 --retry-max-time 120 --connect-timeout 10 --max-time 30 -X POST -H @${CREDENTIALS_DIRECTORY}/auth "${RESTIC_REPORT_URL}/api/v1/endpoints/backups_%i/external?success={{.Success}}"
+# Longer than curl's worst case: a last attempt of 30s, started within 120s.
+TimeoutStartSec=3min
+
+DynamicUser=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
 {{- else}}
 # Nowhere to report to.
 ExecStart=true

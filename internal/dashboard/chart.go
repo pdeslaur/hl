@@ -13,6 +13,12 @@ const (
 	chartHeight = 100
 )
 
+// Sparkline dimensions, in the SVG's own units.
+const (
+	sparkWidth  = 120
+	sparkHeight = 24
+)
+
 // cpuSparkline draws CPU percentages (0..100+, anchored at 0) as an inline SVG.
 func cpuSparkline(values []float64) template.HTML {
 	if len(values) < 2 {
@@ -97,15 +103,16 @@ func memChart(points []Point, limit uint64) template.HTML {
 	return renderChart(points, yMax, "bytes", yTop, yMid, "0")
 }
 
-// niceBytesCeiling rounds a byte count up to a clean binary ceiling (16 MiB,
-// 32 MiB, 64 MiB, 128 MiB, 256 MiB, 512 MiB, 1 GiB, ...).
+// niceBytesCeiling rounds a byte count, plus 15% headroom, up to a clean binary
+// ceiling: a power of two or 1.5 times one, from 16 MiB (16 MiB, 24 MiB, 32 MiB,
+// 48 MiB, 64 MiB, ...).
 func niceBytesCeiling(v float64) float64 {
 	const minCeil = 16 * 1024 * 1024 // 16 MiB
 	if v <= 0 {
 		return minCeil
 	}
 	target := v * 1.15
-	// Step through 1, 1.5, 2, 3, 4, 6, 8, 12, 16... powers of 2 in MiB.
+	// Try 1, 1.5 and 2 times the power of two at or below the target.
 	exp := math.Floor(math.Log2(max(target, minCeil)))
 	base := math.Pow(2, exp)
 	for _, mult := range []float64{1, 1.5, 2} {

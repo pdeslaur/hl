@@ -20,7 +20,7 @@ running() {
 case "$1" in
 start)
     if ! running; then
-        nohup {{.Home}}/renew-loop > /dev/null 2>&1 < /dev/null &
+        nohup '{{.Home}}/renew-loop' > /dev/null 2>&1 < /dev/null &
     fi
     ;;
 stop)

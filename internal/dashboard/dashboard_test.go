@@ -136,20 +136,6 @@ func TestServiceStats(t *testing.T) {
 	}
 }
 
-func TestSparkline(t *testing.T) {
-	if got := sparkline([]float64{1}); got != "" {
-		t.Errorf("sparkline of one value = %q, want nothing", got)
-	}
-	got := string(sparkline([]float64{0, 5, 10}))
-	if !strings.Contains(got, `points="0.0,24.0 60.0,12.0 120.0,0.0"`) {
-		t.Errorf("sparkline = %s", got)
-	}
-	flat := string(sparkline([]float64{3, 3}))
-	if !strings.Contains(flat, `points="0.0,12.0 120.0,12.0"`) {
-		t.Errorf("flat sparkline = %s", flat)
-	}
-}
-
 // fakeReporter reports pi01 from a snapshot, and fails for pi02.
 type fakeReporter struct {
 	mu    sync.Mutex
@@ -303,7 +289,7 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 
-	// Overview includes sidebar with hl logo, host links, and no Attention callout.
+	// Overview includes sidebar with hl logo and host links.
 	code, body := get("/")
 	if code != http.StatusOK {
 		t.Fatalf("GET / = %d", code)
@@ -318,9 +304,6 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET / lacks %q", want)
 		}
-	}
-	if strings.Contains(body, `rail-attention`) {
-		t.Error("GET / still renders dropped Attention block")
 	}
 
 	// Static assets are served.
@@ -372,5 +355,55 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 	}
 	if !strings.Contains(body, `Read-only host`) {
 		t.Errorf("GET /services/cache missing read-only host guardrail")
+	}
+}
+
+// oomReporter reports what fakeReporter does, with two OOM kills in web.
+type oomReporter struct{ fakeReporter }
+
+func (o *oomReporter) Report(ctx context.Context, host string) Report {
+	rep := o.fakeReporter.Report(ctx, host)
+	if rep.Stats != nil {
+		total := rep.Stats.Services["web"].Total
+		total[len(total)-1].OOMKills = 2
+	}
+	return rep
+}
+
+func TestServiceTable(t *testing.T) {
+	spec := testSpec()
+	web := spec.Services["web"]
+	web.MTLS = &SpecMTLS{Callers: []string{"billing"}}
+	spec.Services["web"] = web
+	s := &Server{Spec: spec, Reporter: &oomReporter{}, Now: func() time.Time { return t0 }}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// table returns the first table of services on a page.
+	table := func(path string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		_, rest, _ := strings.Cut(rec.Body.String(), `<table class="data-table svc-table">`)
+		got, _, ok := strings.Cut(rest, "</table>")
+		if rec.Code != http.StatusOK || !ok {
+			t.Fatalf("GET %s = %d, with no whole table of services", path, rec.Code)
+		}
+		return got
+	}
+
+	// pi01 is the first host on the fleet page.
+	fleet, host := table("/"), table("/hosts/pi01")
+	if fleet != host {
+		t.Errorf("the fleet page shows pi01's services as:\n%s\nand its own page as:\n%s", fleet, host)
+	}
+	for _, want := range []string{"CPU (1h)</th>", "Memory (1h)</th>", ">2 OOM kills</div>"} {
+		if !strings.Contains(host, want) {
+			t.Errorf("the table lacks %q", want)
+		}
+	}
+	if strings.Contains(host, "billing") {
+		t.Error("the table lists web's callers")
 	}
 }

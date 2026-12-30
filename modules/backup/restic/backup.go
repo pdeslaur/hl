@@ -53,7 +53,9 @@ type data struct {
 	UID                      int
 	ResticEnv, OffsiteEnv    string
 	Repository, VolumeDir    string
-	Volumes                  []string
+	// Excluded and Volumes are podman's names of the volumes the backup leaves
+	// out and of those it restores.
+	Excluded, Volumes []string
 }
 
 // Back backs the service up every 6 hours, its volumes and ~/.config, into its own repository, <repository>/<name>,
@@ -61,13 +63,17 @@ type data struct {
 // copy. Only the service decrypts its repository: a compromised service reads
 // no other's backups.
 func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules.Builder) error {
-	volumeDir := s.Home + "/.local/share/containers/storage/volumes"
 	d := data{
 		Name: s.Name, Host: s.Host.Name, Home: s.Home, Config: s.Config, UID: s.UID,
 		ResticEnv:  "/etc/restic-" + s.Name + ".env",
 		OffsiteEnv: "/etc/restic-" + s.Name + "-offsite.env",
 		Repository: b.Repository.Dir + "/" + s.Name,
-		VolumeDir:  volumeDir,
+		VolumeDir:  s.Home + "/.local/share/containers/storage/volumes",
+	}
+	// The root-owned unit lists the excluded volumes, by their full paths, so
+	// nothing the service writes decides what its backup skips.
+	for _, v := range excluded {
+		d.Excluded = append(d.Excluded, pod.VolumeName(s.Name, v))
 	}
 	system := bundle.Manager{Init: bundle.Systemd}
 	unit := func(name, tmplName string) error {
@@ -106,13 +112,6 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		if err := b.offsite(s, d, mb, unit); err != nil {
 			return err
 		}
-	}
-
-	// Excluded volumes are marked for restic to skip.
-	for _, v := range excluded {
-		dir := volumeDir + "/" + pod.VolumeName(s.Name, v)
-		mb.Dir(bundle.Dir{Path: dir, Owner: s.Owner, Mode: 0o700})
-		mb.File(bundle.File{Path: dir + "/.nobackup", Owner: s.Owner, Mode: 0o644, Parts: []bundle.Part{bundle.Text("")}})
 	}
 
 	mb.Unit(bundle.Unit{Manager: system, Name: s.Name + "-backup.timer", OnChange: bundle.Start, Enable: true})

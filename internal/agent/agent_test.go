@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -191,8 +192,8 @@ func changes(r *wire.Report) []string {
 
 func assertEqual[T any](t *testing.T, what string, got, want T) {
 	t.Helper()
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("%s:\n got %v\nwant %v", what, got, want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s:\n got %#v\nwant %#v", what, got, want)
 	}
 }
 
@@ -380,6 +381,25 @@ func TestRemovalsStayInScope(t *testing.T) {
 	if _, ok := m.Files["/svc/app.conf"]; !ok {
 		t.Error("manifest lost the other scope's file")
 	}
+}
+
+// TestRemovedFileKeepsDir checks that a directory leaving the bundle with its
+// file, as an excluded volume's did with its .nobackup, stays with the data
+// hl didn't write.
+func TestRemovedFileKeepsDir(t *testing.T) {
+	fx := newFixture(t)
+	s := spec{
+		scope: "svc",
+		dirs:  []bundle.Dir{{Path: "/volumes/svc-cache", Owner: owner, Mode: 0o700}},
+		files: map[string]file{"/volumes/svc-cache/.nobackup": {mode: 0o644}},
+	}
+	fx.apply(s, false)
+	fx.write("/volumes/svc-cache/_data/film", "data", 0o644)
+
+	rep := fx.apply(spec{scope: "svc"}, false)
+	assertEqual(t, "changes", changes(rep), []string{"remove /volumes/svc-cache/.nobackup"})
+	fx.assertMissing("/volumes/svc-cache/.nobackup")
+	assertEqual(t, "data", fx.read("/volumes/svc-cache/_data/film"), "data")
 }
 
 func TestMissingBlobReplacesNothing(t *testing.T) {

@@ -74,56 +74,7 @@
 
   <section class="section">
     <h2 class="section-label">Services on {{.Name}} ({{len .Services}})</h2>
-    <div class="svc-table-wrap">
-      <table class="data-table svc-table">
-        <thead>
-          <tr>
-            <th>Service</th>
-            <th>State</th>
-            <th class="col-metric">CPU (1h)</th>
-            <th class="col-metric">Memory (1h)</th>
-            <th class="col-actions">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{range .Services}}
-          <tr class="svc-row{{if ne .State "running"}} is-issue{{end}}" up-expand>
-            <td>
-              <a class="row-primary" href="/services/{{.Name}}" up-follow up-preload>
-                <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
-                <span class="row-name">{{.Name}}</span>
-              </a>
-              {{if .Problems}}
-                <div class="row-sub warn-text">{{index .Problems 0}}</div>
-              {{else if .OOMKills}}
-                <div class="row-sub warn-text">{{.OOMKills}} OOM kill{{if gt .OOMKills 1}}s{{end}}{{if .Callers}} · callers: {{join .Callers ", "}}{{end}}</div>
-              {{else if .Domains}}
-                <div class="row-sub mono">{{index .Domains 0}}</div>
-              {{end}}
-            </td>
-            <td>{{template "state" .State}}</td>
-            <td class="col-metric">
-              {{if .CPUSeries}}
-                <div class="inline-metric">
-                  <span class="mono metric-num">{{percent .CPU}}</span>
-                  {{cpuSparkline .CPUSeries}}
-                </div>
-              {{else}}<span class="muted">—</span>{{end}}
-            </td>
-            <td class="col-metric">
-              {{if .MemorySeries}}
-                <div class="inline-metric">
-                  <span class="mono metric-num">{{bytes .Memory}}</span>
-                  {{memSparkline .MemorySeries}}
-                </div>
-              {{else}}<span class="muted">—</span>{{end}}
-            </td>
-            <td class="col-actions">{{template "action-buttons" .}}</td>
-          </tr>
-          {{end}}
-        </tbody>
-      </table>
-    </div>
+    {{template "service-table" .Services}}
   </section>
 </div>
 {{end}}

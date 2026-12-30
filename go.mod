@@ -9,6 +9,7 @@ require (
 	github.com/chainguard-dev/clog v1.8.1
 	github.com/google/go-tpm v0.9.8
 	github.com/google/go-tpm-tools v0.4.11
+	github.com/joho/godotenv v1.5.1
 	github.com/kevinburke/ssh_config v1.6.0
 	github.com/oracle/oci-go-sdk/v65 v65.134.1
 	github.com/sethvargo/go-envconfig/v2 v2.0.0

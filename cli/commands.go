@@ -21,6 +21,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
 	"github.com/pdeslaur/hl/internal/compile"
+	"github.com/pdeslaur/hl/internal/console"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/spec"
@@ -547,15 +548,8 @@ func printReports(out io.Writer, ms []*deploy.Materialized, reps []*wire.Report)
 	}
 }
 
-// color reports whether to color output: when it goes to a terminal, unless
-// NO_COLOR is set (no-color.org).
-var color = sync.OnceValue(func() bool {
-	if os.Getenv("NO_COLOR") != "" {
-		return false
-	}
-	fi, err := os.Stdout.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
-})
+// color reports whether to color output.
+var color = sync.OnceValue(func() bool { return console.UseColor(os.Stdout) })
 
 func label(r *wire.Resolved) string {
 	if r.Scope == wire.ScopeHost {

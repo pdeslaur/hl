@@ -18,10 +18,11 @@ package nfs
 }
 
 // #NFSPath is a directory of one of the lab's NAS shares: the share itself,
-// or path inside it.
+// or path inside it, without a leading or trailing /, . or .. segments, or
+// control characters such as line breaks. Spaces and quotes are fine.
 #NFSPath: {
 	share: =~"^[a-z0-9_]+$"
-	path?: =~"^[^/]" & !~"(^|/)\\.\\.?(/|$)" & !~"/$"
+	path?: =~"^[^/\\p{Cc}]\\P{Cc}*$" & !~"(^|/)\\.\\.?(/|$)" & !~"/$"
 }
 
 // #NFSVolume is a directory of a share mounted into a container, read-only
