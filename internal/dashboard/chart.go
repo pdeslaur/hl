@@ -13,6 +13,12 @@ const (
 	chartHeight = 100
 )
 
+// Sparkline dimensions, in the SVG's own units.
+const (
+	sparkWidth  = 120
+	sparkHeight = 24
+)
+
 // cpuSparkline draws CPU percentages (0..100+, anchored at 0) as an inline SVG.
 func cpuSparkline(values []float64) template.HTML {
 	if len(values) < 2 {

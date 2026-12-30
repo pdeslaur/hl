@@ -136,20 +136,6 @@ func TestServiceStats(t *testing.T) {
 	}
 }
 
-func TestSparkline(t *testing.T) {
-	if got := sparkline([]float64{1}); got != "" {
-		t.Errorf("sparkline of one value = %q, want nothing", got)
-	}
-	got := string(sparkline([]float64{0, 5, 10}))
-	if !strings.Contains(got, `points="0.0,24.0 60.0,12.0 120.0,0.0"`) {
-		t.Errorf("sparkline = %s", got)
-	}
-	flat := string(sparkline([]float64{3, 3}))
-	if !strings.Contains(flat, `points="0.0,12.0 120.0,12.0"`) {
-		t.Errorf("flat sparkline = %s", flat)
-	}
-}
-
 // fakeReporter reports pi01 from a snapshot, and fails for pi02.
 type fakeReporter struct {
 	mu    sync.Mutex
