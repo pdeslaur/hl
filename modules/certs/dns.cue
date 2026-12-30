@@ -48,12 +48,13 @@ import "github.com/pdeslaur/hl/schema"
 	options?: [=~"^[a-z][a-z0-9_]*$"]: =~"^[^\\s\"]+$"
 }
 
-// #EnvValue is an environment variable's value: text, or a secret, which
-// hmac replaces with hex(HMAC-SHA256(secret, hmac)) and bcrypt then with its
-// bcrypt hash, such as a password derived per client from one key. Each
-// excludes the other's fields.
+// #EnvValue is an environment variable's value: text, on one line, or a
+// secret, which hmac replaces with hex(HMAC-SHA256(secret, hmac)) and bcrypt
+// then with its bcrypt hash, such as a password derived per client from one
+// key. Each excludes the other's fields. A secret in lego's environment must
+// be on one line too, which hl checks once it resolves it.
 #EnvValue: {
-	text: string
+	text: =~"^[^\\r\\n\\x00]*$"
 	op?:  _|_
 	env?: _|_
 } | {

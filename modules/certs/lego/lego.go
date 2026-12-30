@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/dotenv"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/certs"
 )
@@ -110,7 +111,8 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 			Parts: []bundle.Part{bundle.Text(string(roots))}})
 	}
 
-	// The provider's credentials, lego reading its environment from a file.
+	// The provider's credentials, lego reading its environment from a file,
+	// quoted for its parser: a secret's value once it's resolved.
 	d := l.DNS
 	switch {
 	case d.CloudflareSTS != nil:
@@ -125,11 +127,22 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 	switch {
 	case d.Cloudflare != nil:
 		provider = "cloudflare"
-		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: d.Cloudflare.Token.Bundle()}, bundle.Text("\n")}
+		token := d.Cloudflare.Token.Bundle()
+		token.Dotenv = true
+		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: token}, bundle.Text("\n")}
 	case d.Generic != nil:
 		provider = d.Generic.Provider
 		for _, name := range slices.Sorted(maps.Keys(d.Generic.Env)) {
-			env = append(env, bundle.Text(name+"="), d.Generic.Env[name].Part(), bundle.Text("\n"))
+			v := d.Generic.Env[name].Part()
+			if v.Secret != nil {
+				v.Secret.Dotenv = true
+			} else {
+				var err error
+				if v.Text, err = dotenv.Quote(v.Text); err != nil {
+					return fmt.Errorf("dns.generic.env.%s: %w", name, err)
+				}
+			}
+			env = append(env, bundle.Text(name+"="), v, bundle.Text("\n"))
 		}
 	default:
 		return fmt.Errorf("lego answers DNS-01 challenges through cloudflare or a generic provider")
