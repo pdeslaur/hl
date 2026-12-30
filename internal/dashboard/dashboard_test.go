@@ -374,3 +374,53 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 		t.Errorf("GET /services/cache missing read-only host guardrail")
 	}
 }
+
+// oomReporter reports what fakeReporter does, with two OOM kills in web.
+type oomReporter struct{ fakeReporter }
+
+func (o *oomReporter) Report(ctx context.Context, host string) Report {
+	rep := o.fakeReporter.Report(ctx, host)
+	if rep.Stats != nil {
+		total := rep.Stats.Services["web"].Total
+		total[len(total)-1].OOMKills = 2
+	}
+	return rep
+}
+
+func TestServiceTable(t *testing.T) {
+	spec := testSpec()
+	web := spec.Services["web"]
+	web.MTLS = &SpecMTLS{Callers: []string{"billing"}}
+	spec.Services["web"] = web
+	s := &Server{Spec: spec, Reporter: &oomReporter{}, Now: func() time.Time { return t0 }}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// table returns the first table of services on a page.
+	table := func(path string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		_, rest, _ := strings.Cut(rec.Body.String(), `<table class="data-table svc-table">`)
+		got, _, ok := strings.Cut(rest, "</table>")
+		if rec.Code != http.StatusOK || !ok {
+			t.Fatalf("GET %s = %d, with no whole table of services", path, rec.Code)
+		}
+		return got
+	}
+
+	// pi01 is the first host on the fleet page.
+	fleet, host := table("/"), table("/hosts/pi01")
+	if fleet != host {
+		t.Errorf("the fleet page shows pi01's services as:\n%s\nand its own page as:\n%s", fleet, host)
+	}
+	for _, want := range []string{"CPU (1h)</th>", "Memory (1h)</th>", ">2 OOM kills</div>"} {
+		if !strings.Contains(host, want) {
+			t.Errorf("the table lacks %q", want)
+		}
+	}
+	if strings.Contains(host, "billing") {
+		t.Error("the table lists web's callers")
+	}
+}
