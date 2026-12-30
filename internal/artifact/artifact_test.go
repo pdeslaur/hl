@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -34,6 +35,26 @@ func tarball(t *testing.T, files map[string]string) []byte {
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// truncatedTarball returns a valid gzip stream whose tar ends partway through
+// the named file.
+func truncatedTarball(t *testing.T, name string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: 100, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	// Closing tw would report the missing bytes, so close only gz.
 	if err := gz.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -115,11 +136,43 @@ func TestFetchChecksumMismatch(t *testing.T) {
 	}
 }
 
-func TestFetchMissingMember(t *testing.T) {
-	archive := tarball(t, map[string]string{"README": "x"})
-	srv, _ := server(t, archive)
-	_, err := Fetch(context.Background(), srv.Client(), t.TempDir(), bundle.Artifact{URL: srv.URL + "/x", SHA256: sum(archive), Extract: "lego"})
-	if err == nil || !strings.Contains(err.Error(), "no lego") {
-		t.Fatalf("err = %v, want a missing-member error", err)
+func TestFetchFailureLeavesNoFiles(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   []byte
+		want   string
+	}{
+		{name: "not found", status: http.StatusNotFound, body: []byte("not found"), want: "404 Not Found"},
+		{name: "not gzip", status: http.StatusOK, body: []byte("not a gzip archive"), want: "gzip: invalid header"},
+		{name: "truncated member", status: http.StatusOK, body: truncatedTarball(t, "lego"), want: "unexpected EOF"},
+		{name: "missing member", status: http.StatusOK, body: tarball(t, map[string]string{"README": "x"}), want: "no lego"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				w.Write(tt.body)
+			}))
+			t.Cleanup(srv.Close)
+			cache := t.TempDir()
+			// The checksum matches, so only the check under test can fail.
+			a := bundle.Artifact{URL: srv.URL + "/x.tar.gz", SHA256: sum(tt.body), Extract: "lego"}
+
+			_, err := Fetch(context.Background(), srv.Client(), cache, a)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("err = %v, want it to contain %q", err, tt.want)
+			}
+			err = filepath.WalkDir(cache, func(p string, d fs.DirEntry, err error) error {
+				// A failed extraction may leave its empty folder, an HTTP error nothing.
+				if err == nil && p != cache && (!d.IsDir() || tt.status != http.StatusOK) {
+					t.Errorf("%s is left in the cache", p)
+				}
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
