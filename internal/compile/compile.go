@@ -12,8 +12,6 @@ import (
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/wire"
 	"github.com/pdeslaur/hl/modules"
-	// The modules hl ships, which register themselves.
-	_ "github.com/pdeslaur/hl/modules/standard"
 )
 
 // Host compiles the bundle of the named host. Instances render in the order
