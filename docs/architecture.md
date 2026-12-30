@@ -402,7 +402,7 @@ type File struct {
 
 type Part struct {
 	Text   string
-	Secret *Secret // {Ref, HMAC, Bcrypt}: optional HMAC-SHA256 and deterministic bcrypt
+	Secret *Secret // {Ref, HMAC, Bcrypt, Dotenv}: optional HMAC-SHA256 and deterministic bcrypt, then quoting for lego's env file
 }
 
 type Unit struct {
@@ -480,6 +480,7 @@ internal/dashboard/   dashboard server, views, templates and static files
 internal/transport/   SSH and local command execution
 internal/console/     terminal slog handler
 internal/secrets/     1Password and env providers, HMAC and bcrypt derivation
+internal/dotenv/      quoting for lego's env file
 internal/devid/       TPM DevID key creation and self-signed certificates
 internal/artifact/    download, SHA-256 verification, cache
 internal/deploy/      materialize, agent install, protocol exchanges, report output

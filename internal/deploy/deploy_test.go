@@ -586,6 +586,43 @@ func TestRenderBcrypt(t *testing.T) {
 	}
 }
 
+// TestRenderDotenv checks that a secret for lego's env file is quoted once
+// derived, and that any other is left alone.
+func TestRenderDotenv(t *testing.T) {
+	const multiline = "hunter2\nHTTPS_PROXY=http://evil"
+	values := map[secrets.Ref]string{
+		{Provider: "op", Ref: "KEY"}:       "test-key",
+		{Provider: "op", Ref: "SPECIAL"}:   "pa #$s",
+		{Provider: "op", Ref: "MULTILINE"}: multiline,
+	}
+	for _, tc := range []struct {
+		name   string
+		secret bundle.Secret
+		want   string
+	}{
+		{"plain", bundle.Secret{Ref: "SPECIAL", Dotenv: true}, "'pa #$s'"},
+		{"hmac", bundle.Secret{Ref: "SPECIAL", HMAC: "console", Dotenv: true}, secrets.HMAC("pa #$s", "console")},
+		// TestRenderBcrypt's hash, escaped.
+		{"bcrypt", bundle.Secret{Ref: "KEY", HMAC: "anki", Bcrypt: true, Dotenv: true}, `\$2b\$14\$tbKhXv9M/T6SjWipPnUkyuIjpp0tM9p4RRwKcBZmpCEuJX02uQM7.`},
+		{"unflagged", bundle.Secret{Ref: "MULTILINE"}, multiline},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.secret.Provider = "op"
+			got, err := render([]bundle.Part{{Secret: &tc.secret}}, values)
+			if err != nil || string(got) != tc.want {
+				t.Errorf("render = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+
+	d := &Deployer{Secrets: secrets.Providers{"op": &fakeSecrets{values: map[string]string{"MULTILINE": multiline}}}}
+	_, err := d.Materialize(context.Background(), []*bundle.Bundle{{Files: []bundle.File{{Path: "/opt/lego/dns.env",
+		Parts: []bundle.Part{{Secret: &bundle.Secret{Provider: "op", Ref: "MULTILINE", Dotenv: true}}}}}}})
+	if err == nil || !strings.Contains(err.Error(), "/opt/lego/dns.env: ") || strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "evil") {
+		t.Errorf("Materialize: err = %v, want one naming the file and not the value", err)
+	}
+}
+
 // TestRenderBytes renders bytes that aren't UTF-8, such as a TPM key's
 // blobs, unchanged after the bundle's trip through JSON.
 func TestRenderBytes(t *testing.T) {
