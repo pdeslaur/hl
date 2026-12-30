@@ -7,9 +7,11 @@ import (
 	"embed"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/dotenv"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/certs"
 )
@@ -35,11 +37,53 @@ type Lego struct {
 	DeployHook string          `json:"deployHook,omitempty"`
 }
 
+// The values #Lego accepts, checked again for a caller rendering without CUE.
+var (
+	pathRE     = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)
+	dotsRE     = regexp.MustCompile(`(^|/)\.\.?(/|$)`)
+	domainRE   = regexp.MustCompile(`^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+	emailRE    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*$`)
+	resolverRE = regexp.MustCompile(`^[A-Za-z0-9.:\[][A-Za-z0-9._:\[\]-]*$`)
+)
+
+// validate refuses the values #Lego does in the settings that scripts run as
+// root and systemd units hold.
+func (l *Lego) validate() error {
+	validPath := func(p string) bool { return pathRE.MatchString(p) && !dotsRE.MatchString(p) }
+	if !validPath(l.Home) {
+		return fmt.Errorf("lego's home, %q, isn't a plain absolute path", l.Home)
+	}
+	if l.DeployHook != "" && !validPath(l.DeployHook) {
+		return fmt.Errorf("lego's deployHook, %q, isn't a plain absolute path", l.DeployHook)
+	}
+	if len(l.Domains) == 0 {
+		return fmt.Errorf("lego's domains are empty")
+	}
+	for _, d := range l.Domains {
+		if !domainRE.MatchString(d) {
+			return fmt.Errorf("lego's domains hold %q, which isn't a lowercase domain name", d)
+		}
+	}
+	if !emailRE.MatchString(l.Email) {
+		return fmt.Errorf("lego's email, %q, isn't a plain email address", l.Email)
+	}
+	for _, r := range l.DNS.Resolvers {
+		if !resolverRE.MatchString(r) {
+			return fmt.Errorf("lego's dns.resolvers hold %q, which isn't a nameserver's address", r)
+		}
+	}
+	return nil
+}
+
 // Render adds the lego binary, its credentials and the renew script, run
 // daily by a loop an init script starts or by a systemd timer. A change to
 // any of them restarts the loop or the timer, which renews right away if the
 // certificate is due.
 func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
+	if err := l.validate(); err != nil {
+		return err
+	}
+
 	var unit string
 	switch h.Platform.Init {
 	case bundle.InitD:
@@ -67,7 +111,8 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 			Parts: []bundle.Part{bundle.Text(string(roots))}})
 	}
 
-	// The provider's credentials, lego reading its environment from a file.
+	// The provider's credentials, lego reading its environment from a file,
+	// quoted for its parser: a secret's value once it's resolved.
 	d := l.DNS
 	switch {
 	case d.CloudflareSTS != nil:
@@ -82,11 +127,22 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 	switch {
 	case d.Cloudflare != nil:
 		provider = "cloudflare"
-		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: d.Cloudflare.Token.Bundle()}, bundle.Text("\n")}
+		token := d.Cloudflare.Token.Bundle()
+		token.Dotenv = true
+		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: token}, bundle.Text("\n")}
 	case d.Generic != nil:
 		provider = d.Generic.Provider
 		for _, name := range slices.Sorted(maps.Keys(d.Generic.Env)) {
-			env = append(env, bundle.Text(name+"="), d.Generic.Env[name].Part(), bundle.Text("\n"))
+			v := d.Generic.Env[name].Part()
+			if v.Secret != nil {
+				v.Secret.Dotenv = true
+			} else {
+				var err error
+				if v.Text, err = dotenv.Quote(v.Text); err != nil {
+					return fmt.Errorf("dns.generic.env.%s: %w", name, err)
+				}
+			}
+			env = append(env, bundle.Text(name+"="), v, bundle.Text("\n"))
 		}
 	default:
 		return fmt.Errorf("lego answers DNS-01 challenges through cloudflare or a generic provider")

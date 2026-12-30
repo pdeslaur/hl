@@ -2,8 +2,16 @@ package restic
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -51,8 +59,8 @@ func file(t *testing.T, b *bundle.Bundle, path string) string {
 }
 
 // TestFinish checks the backup: its repository's environment, its units,
-// the restore of every volume but the excluded ones, which are marked for
-// restic to skip, and the offsite copy.
+// the restore of every volume but the excluded ones, the offsite copy, and the
+// private cache of all three units.
 func TestFinish(t *testing.T) {
 	b := &Backup{
 		Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"},
@@ -72,17 +80,67 @@ func TestFinish(t *testing.T) {
 	if !strings.Contains(restore, "volume create --ignore svc-data\n") || !strings.Contains(restore, "volume create --ignore svc-caddy\n") || strings.Contains(restore, "svc-cache") {
 		t.Errorf("restore unit doesn't restore exactly data and caddy:\n%s", restore)
 	}
-	file(t, out, "/home/svc/.local/share/containers/storage/volumes/svc-cache/.nobackup")
 	if env := file(t, out, "/etc/restic-svc-offsite.env"); !strings.HasPrefix(env, "RESTIC_REPOSITORY=gs:backups:/svc\n") {
 		t.Errorf("offsite env:\n%s", env)
 	}
 	file(t, out, "/etc/systemd/system/svc-offsite.timer")
+	for _, path := range []string{"/etc/systemd/system/svc-backup.service", "/etc/systemd/system/svc-offsite.service", backup.RestoreUnitFile("svc")} {
+		u := file(t, out, path)
+		for _, want := range []string{"\nCacheDirectory=svc-restic\n", "\nCacheDirectoryMode=0700\n", `"XDG_CACHE_HOME=/var/cache/svc-restic"`} {
+			if !strings.Contains(u, want) {
+				t.Errorf("%s lacks %q:\n%s", path, want, u)
+			}
+		}
+		if strings.Contains(u, "/tmp") {
+			t.Errorf("%s uses /tmp, where any user can create its files first:\n%s", path, u)
+		}
+	}
 	var units []string
 	for _, u := range out.Units {
 		units = append(units, u.Name)
 	}
 	if strings.Join(units, " ") != "svc-backup.timer svc-offsite.timer" {
 		t.Errorf("units = %v", units)
+	}
+}
+
+// TestExclude checks that the backup unit alone, which only root can change,
+// says what the backup skips: exactly the excluded volumes, by their full
+// paths, and no marker file.
+func TestExclude(t *testing.T) {
+	const volumes = "/home/svc/.local/share/containers/storage/volumes/"
+	for _, tt := range []struct {
+		name          string
+		exclude, want []string
+	}{
+		{"none", nil, nil},
+		{"one", []string{"cache"}, []string{"--exclude " + volumes + "svc-cache"}},
+		{"two", []string{"cache", "keys"}, []string{"--exclude " + volumes + "svc-cache", "--exclude " + volumes + "svc-keys"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"}}
+			out, err := finish(t, b, tt.exclude, "data", "cache", "keys")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The whole command, so that a stray line can't end it early.
+			want := "ExecStart=podman unshare restic backup \\\n  " + strings.Join(slices.Concat(
+				[]string{"--retry-lock 1h", "--host pi", "--tag svc"}, tt.want, []string{volumes, "/home/svc/.config"},
+			), " \\\n  ") + "\n#"
+			if u := file(t, out, "/etc/systemd/system/svc-backup.service"); !strings.Contains(u, want) {
+				t.Errorf("backup unit:\n%s\nwant it to hold:\n%s", u, want)
+			}
+			for _, f := range out.Files {
+				if strings.HasPrefix(f.Path, volumes) {
+					t.Errorf("the bundle writes %s into a volume", f.Path)
+				}
+			}
+			for _, d := range out.Dirs {
+				if strings.HasPrefix(d.Path, volumes) {
+					t.Errorf("the bundle manages the volume directory %s", d.Path)
+				}
+			}
+		})
 	}
 }
 
@@ -164,5 +222,123 @@ func TestNeedsWhatItExports(t *testing.T) {
 		`{"repository": "/srv", "password": {"env": "P"}}`,
 	} {
 		moduletest.CheckSPIFFE(t, def, options, new(Backup))
+	}
+}
+
+// TestValues checks which repository paths, audiences and report URLs
+// #Restic accepts: they're written to files the host's units read.
+func TestValues(t *testing.T) {
+	def := moduletest.Definition(t, ".", "#Restic")
+	const (
+		audience = "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q"
+		url      = "https://status.example.com"
+	)
+	fields := []struct {
+		name    string
+		options func(value string) map[string]any
+		accept  []string
+		prefix  string // starts the refused values
+	}{
+		{
+			"repository",
+			func(v string) map[string]any { return map[string]any{"repository": v} },
+			[]string{"/", "/srv/backups", "/srv/a+b@c,d:e", "/srv/sauvegardes-é", "/srv/$(cmd)"},
+			"/srv/a",
+		},
+		{
+			"repository.nfs.path",
+			func(v string) map[string]any {
+				return map[string]any{"repository": map[string]any{"nfs": map[string]any{"share": "backups", "path": v}}}
+			},
+			[]string{"services", "a/b+c@d,e:f", "é", "$(cmd)"},
+			"a",
+		},
+		{
+			"offsite.audience",
+			func(v string) map[string]any {
+				return map[string]any{"repository": "/srv", "offsite": map[string]any{"bucket": "lab-backups", "audience": v}}
+			},
+			[]string{audience},
+			audience,
+		},
+		{
+			"report.url",
+			func(v string) map[string]any {
+				return map[string]any{"repository": "/srv", "report": map[string]any{"url": v, "token": map[string]any{"env": "T"}}}
+			},
+			[]string{url, url + ":8443/gatus?a=b&c=%20"},
+			url,
+		},
+	}
+	for _, f := range fields {
+		check := func(value string) error {
+			options := f.options(value)
+			options["password"] = map[string]any{"env": "P"}
+			return def.Unify(cuecontext.New().Encode(options)).Validate(cue.Concrete(true))
+		}
+		for _, v := range f.accept {
+			if err := check(v); err != nil {
+				t.Errorf("%s %q refused: %v", f.name, v, err)
+			}
+		}
+		for _, bad := range []string{" ", "\t", "\n", "\r", "\v", `"`, "'", `\`, "\x00", "\x1b", "\x7f", "\u0085"} {
+			for _, v := range []string{f.prefix + bad, f.prefix + bad + "b"} {
+				if check(v) == nil {
+					t.Errorf("%s %q accepted", f.name, v)
+				}
+			}
+		}
+	}
+}
+
+// TestRepositoryIsOnlyAPath runs the backup unit's command creating the
+// repository, on a path holding shell code: the code doesn't run, and only a
+// missing repository is created.
+func TestRepositoryIsOnlyAPath(t *testing.T) {
+	dir := t.TempDir()
+	repository := dir + "/$(touch ran);*&"
+	out, err := finish(t, &Backup{Repository: nfs.Path{Dir: repository}, Password: modules.Secret{Op: "op://v/i/p"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := file(t, out, "/etc/systemd/system/svc-backup.service")
+	if strings.Contains(unit, repository) {
+		t.Errorf("backup unit holds the repository's path:\n%s", unit)
+	}
+	m := regexp.MustCompile(`(?m)^ExecStartPre=sh -c '(.*)'$`).FindStringSubmatch(unit)
+	if m == nil {
+		t.Fatalf("no shell command in the backup unit:\n%s", unit)
+	}
+	// systemd passes $$ on as $.
+	script := strings.ReplaceAll(m[1], "$$", "$")
+
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "restic"), []byte("#!/bin/sh\necho \"restic $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func() string {
+		cmd := exec.Command("/bin/sh", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "RESTIC_REPOSITORY=" + repository + "/svc"}
+		got, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, got)
+		}
+		return string(got)
+	}
+	if got := run(); got != "restic init\n" {
+		t.Errorf("without a repository, ran %q, want restic init", got)
+	}
+	if err := os.MkdirAll(repository+"/svc", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(repository+"/svc/config", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(); got != "" {
+		t.Errorf("with a repository, ran %q, want nothing", got)
+	}
+	if _, err := os.Stat(dir + "/ran"); err == nil {
+		t.Error("the code in the repository's path ran")
 	}
 }

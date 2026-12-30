@@ -216,6 +216,9 @@ type Secret struct {
 	// Bcrypt, with HMAC, replaces the derived password with its bcrypt hash,
 	// salted so that it stays the same; see secrets.Bcrypt.
 	Bcrypt bool `json:"bcrypt,omitempty"`
+	// Dotenv quotes the value, once derived, for lego's env file, and refuses
+	// one the file can't hold, such as one with a line break.
+	Dotenv bool `json:"dotenv,omitempty"`
 }
 
 // Artifact is a file downloaded when hl runs.

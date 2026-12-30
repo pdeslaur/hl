@@ -37,7 +37,6 @@ type Server struct {
 func (s *Server) Handler() (http.Handler, error) {
 	funcs := template.FuncMap{
 		"bytes":        bytes,
-		"sparkline":    sparkline,
 		"cpuSparkline": cpuSparkline,
 		"memSparkline": memSparkline,
 		"cpuChart":     cpuChart,

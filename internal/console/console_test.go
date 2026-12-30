@@ -6,8 +6,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -92,40 +96,198 @@ func TestLevel(t *testing.T) {
 	}
 }
 
-func TestWaitOnATerminal(t *testing.T) {
-	var out bytes.Buffer
-	log := clog.NewLogger(slog.New(New(&out, slog.LevelInfo, true))).With("host", "node02")
-	done := Wait(log, "🔑 Touch your security key")
-	log.Info("installing agent")
-	done("✅ Security key touched", nil)
+// terminal keeps what's written to it. The animation writes while a test reads,
+// so it has a lock.
+type terminal struct {
+	mu  sync.Mutex
+	out bytes.Buffer
+}
 
-	got := out.String()
-	for _, want := range []string{
-		// Drawn, then cleared for a line above, drawn again below it.
-		"node02  " + bold + yellow + "🔑 Touch your security key " + spinner[0],
-		clearLine + dim,
-		"installing agent\n",
-		// Replaced by done's line, and nothing drawn after.
-		"✅ Security key touched\n",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("output %q doesn't contain %q", got, want)
+func (t *terminal) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.out.Write(p)
+}
+
+// take returns what was written since the last take.
+func (t *terminal) take() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	defer t.out.Reset()
+	return t.out.String()
+}
+
+// advance moves a synctest bubble's clock by d, and returns once the animation
+// has drawn what was due by then. A test ends with an advance by a tick after
+// its last line is done: the animation stops at its next tick, and synctest
+// fails a test that leaves it running.
+func advance(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+const touch = "🔑 Touch your security key"
+
+// touchLine is how a host's waiting line ends on a terminal, before the
+// animation's first step.
+func touchLine(host, more string) string {
+	return host + "  " + bold + yellow + touch + " " + spinner[0] + more + reset
+}
+
+func TestWaitOnATerminal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true))).With("host", "node02")
+		done := Wait(log, touch)
+		log.Info("installing agent")
+
+		got := term.take()
+		waiting := "node02  " + bold + yellow + touch + " "
+		for _, want := range []string{
+			// Drawn, then cleared for a line above, drawn again below it.
+			waiting + spinner[0],
+			clearLine + dim,
+			"installing agent\n",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("output %q doesn't contain %q", got, want)
+			}
 		}
-	}
-	if !strings.HasSuffix(got, "✅ Security key touched\n") {
-		t.Errorf("output %q goes on after done's line", got)
-	}
+		if !strings.HasSuffix(got, waiting+spinner[0]+reset) {
+			t.Errorf("output %q doesn't end with the waiting line", got)
+		}
+
+		// The spinner advances every tick, in place.
+		for _, frame := range spinner[1:3] {
+			advance(tick)
+			got := term.take()
+			if !strings.HasPrefix(got, clearLine) || !strings.HasSuffix(got, waiting+frame+reset) {
+				t.Errorf("after a tick, output %q doesn't redraw the line with %q", got, frame)
+			}
+		}
+
+		// Replaced by done's line, and nothing drawn after.
+		done("✅ Security key touched", nil)
+		got = term.take()
+		if !strings.HasPrefix(got, clearLine) || !strings.HasSuffix(got, "✅ Security key touched\n") {
+			t.Errorf("output %q doesn't replace the waiting line with done's", got)
+		}
+		advance(tick)
+		if got := term.take(); got != "" {
+			t.Errorf("drew %q after done's line", got)
+		}
+	})
+}
+
+// The animation stops once nothing is live, and starts again for the next line.
+func TestAnimationRestarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		Wait(log, "first")("done", nil)
+		advance(tick)
+		term.take()
+
+		done := Wait(log, "second")
+		drawn := term.take()
+		advance(tick)
+		if got := term.take(); !strings.Contains(got, "second") || got == clearLine+drawn {
+			t.Errorf("after a tick, output %q doesn't advance the spinner of %q", got, drawn)
+		}
+		done("done", nil)
+		advance(tick)
+	})
+}
+
+// Of several waits, the oldest shows, with how many more there are, and each
+// done ends its own.
+func TestWaitsOnATerminal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		done1 := Wait(log.With("host", "node01"), touch)
+		done2 := Wait(log.With("host", "node02"), touch)
+		done3 := Wait(log.With("host", "node03"), touch)
+		if got := term.take(); !strings.HasSuffix(got, touchLine("node01", " (and 2 more)")) {
+			t.Errorf("output %q doesn't end with node01's wait and 2 more", got)
+		}
+
+		for _, step := range []struct {
+			host string
+			done func(string, error)
+			want string
+		}{
+			{"node02", done2, touchLine("node01", " (and 1 more)")},
+			{"node01", done1, touchLine("node03", "")},
+		} {
+			step.done("✅ Security key touched", nil)
+			got := term.take()
+			_, below, _ := strings.Cut(got, step.host+"  ✅ Security key touched\n")
+			if !strings.HasSuffix(below, step.want) || strings.Contains(below, "\n") {
+				t.Errorf("%s done: output %q doesn't show only %q below done's line", step.host, got, step.want)
+			}
+		}
+
+		// A failed wait's line and error are red.
+		done3("❌ Security key didn't sign", errors.New("timeout"))
+		want := "node03  " + red + "❌ Security key didn't sign" + reset + " " + dim + "error=" + reset + red + "timeout" + reset + "\n"
+		if got := term.take(); !strings.HasSuffix(got, want) {
+			t.Errorf("output %q doesn't end with %q", got, want)
+		}
+		advance(tick)
+	})
+}
+
+// Uploads stay above the waiting line, even those that start after it.
+func TestWaitBelowUploads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		doneWait := Wait(log.With("host", "node02"), touch)
+		_, doneUpload := Upload(log.With("host", "node01"), "uploading agent", strings.NewReader(""), 2e6)
+		const uploadLine = "node01  uploading agent   0% 0.0/2.0 MB"
+		term.take()
+
+		// Both lines are cleared, then drawn again below the one logged.
+		log.Info("something else")
+		got := term.take()
+		if !strings.HasPrefix(got, clearLine+clearUp+dim) {
+			t.Errorf("output %q doesn't clear both lines", got)
+		}
+		_, below, _ := strings.Cut(got, "something else\n")
+		first, second, _ := strings.Cut(below, "\n")
+		if !strings.HasSuffix(first, uploadLine) || !strings.HasSuffix(second, touchLine("node02", "")) {
+			t.Errorf("output %q doesn't show the upload, then the wait, below what's logged", got)
+		}
+
+		doneWait("✅ Security key touched", nil)
+		got = term.take()
+		if !strings.HasPrefix(got, clearLine+clearUp+dim) {
+			t.Errorf("output %q doesn't clear both lines", got)
+		}
+		_, below, _ = strings.Cut(got, "node02  ✅ Security key touched\n")
+		if !strings.HasSuffix(below, uploadLine) || strings.Contains(below, "\n") {
+			t.Errorf("output %q doesn't show only the upload below done's line", got)
+		}
+
+		doneUpload()
+		advance(tick)
+	})
 }
 
 func TestWaitElsewhere(t *testing.T) {
 	got := lines(t, false, func(l *slog.Logger) {
 		log := clog.NewLogger(l).With("host", "node02")
-		done := Wait(log, "🔑 Touch your security key")
+		done := Wait(log, touch)
 		done("❌ Security key didn't sign", errors.New("timeout"))
+		done = Wait(log, touch)
+		done("✅ Security key touched", nil)
 	})
 	want := []string{
-		"node02  🔑 Touch your security key",
+		"node02  " + touch,
 		"node02  ❌ Security key didn't sign error=timeout",
+		"node02  " + touch,
+		"node02  ✅ Security key touched",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got %q, want %q", got, want)
@@ -134,62 +296,92 @@ func TestWaitElsewhere(t *testing.T) {
 
 // Each upload has a line of its own, below what's logged, gone once done.
 func TestUploadsOnATerminal(t *testing.T) {
-	var out bytes.Buffer
-	log := clog.NewLogger(slog.New(New(&out, slog.LevelInfo, true)))
-	s := log.Handler().(*Handler).shared
-	a, doneA := Upload(log.With("host", "node01"), "uploading agent", bytes.NewReader(make([]byte, 2e6)), 2e6)
-	_, doneB := Upload(log.With("host", "node02"), "uploading agent", strings.NewReader(""), 5e6)
-	if _, err := io.ReadFull(a, make([]byte, 5e5)); err != nil {
-		t.Fatal(err)
-	}
-
-	s.mu.Lock()
-	out.Reset()
-	s.mu.Unlock()
-	log.Info("something else")
-	s.mu.Lock()
-	got := out.String()
-	s.mu.Unlock()
-	// Both lines are cleared, then drawn again below the one logged.
-	if !strings.Contains(got, clearLine+clearUp) {
-		t.Errorf("output %q doesn't clear both lines", got)
-	}
-	_, below, _ := strings.Cut(got, "something else\n")
-	for _, want := range []string{"node01  uploading agent  25% 0.5/2.0 MB\n", "node02  uploading agent   0% 0.0/5.0 MB"} {
-		if !strings.Contains(below, want) {
-			t.Errorf("output %q doesn't show %q below what's logged", got, want)
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		a, doneA := Upload(log.With("host", "node01"), "uploading agent", bytes.NewReader(make([]byte, 2e6)), 2e6)
+		_, doneB := Upload(log.With("host", "node02"), "uploading agent", strings.NewReader(""), 5e6)
+		defer func() {
+			doneA()
+			doneB()
+			advance(tick)
+		}()
+		if _, err := io.ReadFull(a, make([]byte, 5e5)); err != nil {
+			t.Fatal(err)
 		}
-	}
+		term.take()
 
-	doneA()
-	doneB()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.drawn != 0 || !strings.HasSuffix(out.String(), clearLine) {
-		t.Errorf("%d lines still drawn: %q", s.drawn, out.String())
-	}
+		// Both lines are cleared, then drawn again with the progress: by
+		// themselves at the next tick, and below a line logged.
+		check := func(got, below string) {
+			t.Helper()
+			if !strings.HasPrefix(got, clearLine+clearUp) {
+				t.Errorf("output %q doesn't clear both lines", got)
+			}
+			for _, want := range []string{"node01  uploading agent  25% 0.5/2.0 MB\n", "node02  uploading agent   0% 0.0/5.0 MB"} {
+				if !strings.Contains(below, want) {
+					t.Errorf("output %q doesn't show %q", got, want)
+				}
+			}
+		}
+		advance(tick)
+		got := term.take()
+		check(got, got)
+		log.Info("something else")
+		got = term.take()
+		_, below, _ := strings.Cut(got, "something else\n")
+		check(got, below)
+
+		doneA()
+		doneB()
+		if got := term.take(); !strings.HasSuffix(got, clearLine) {
+			t.Errorf("output %q doesn't end by clearing the last line", got)
+		}
+		log.Info("all uploaded")
+		if got := term.take(); strings.Contains(got, clearLine) || strings.Contains(got, clearUp) || !strings.HasSuffix(got, "all uploaded\n") {
+			t.Errorf("output %q isn't only the line logged", got)
+		}
+		advance(tick)
+		if got := term.take(); got != "" {
+			t.Errorf("drew %q with no upload left", got)
+		}
+	})
 }
 
 // The speed is the recent one, so a stalled upload shows none.
 func TestUploadSpeed(t *testing.T) {
-	h := New(io.Discard, slog.LevelInfo, true)
-	start := time.Now()
-	u := &upload{msg: "uploading agent", start: start, sampled: start, total: 5e6}
-	for _, step := range []struct {
-		at   time.Duration
-		sent int64
-		want string
-	}{
-		{time.Second, 1e5, "  2% 0.1/5.0 MB"},
-		{4 * time.Second, 4e5, "  8% 0.4/5.0 MB 100 kB/s"},
-		{8 * time.Second, 4e5, "  8% 0.4/5.0 MB 0 kB/s"},
-		{12 * time.Second, 5e6, "100% 5.0/5.0 MB, waiting for the host"},
-	} {
-		u.sent = step.sent
-		if got := h.uploadLine(u, start.Add(step.at)); !strings.HasSuffix(got, "uploading agent "+step.want) {
-			t.Errorf("after %s: %q, want it to end with %q", step.at, got, step.want)
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		r, done := Upload(log, "uploading agent", bytes.NewReader(make([]byte, 5e6)), 5e6)
+		defer func() {
+			done()
+			advance(tick)
+		}()
+		start := time.Now()
+		// Each step reads, then looks at the line at a time since the start.
+		// The speed is sampled every 3 seconds.
+		for _, step := range []struct {
+			read int
+			at   time.Duration
+			want string
+		}{
+			{1e5, time.Second, "  2% 0.1/5.0 MB"},
+			{1e5, 2 * time.Second, "  4% 0.2/5.0 MB"},
+			{1e5, 3 * time.Second, "  6% 0.3/5.0 MB 100 kB/s"},
+			{0, 5 * time.Second, "  6% 0.3/5.0 MB 100 kB/s"},
+			{0, 6 * time.Second, "  6% 0.3/5.0 MB 0 kB/s"},
+			{47e5, 7 * time.Second, "100% 5.0/5.0 MB, waiting for the host"},
+		} {
+			if _, err := io.ReadFull(r, make([]byte, step.read)); err != nil {
+				t.Fatal(err)
+			}
+			advance(step.at - time.Since(start))
+			if got := term.take(); !strings.HasSuffix(got, "uploading agent "+step.want) {
+				t.Errorf("after %s: %q, want it to end with %q", step.at, got, step.want)
+			}
 		}
-	}
+	})
 }
 
 // Off a terminal, uploads show nothing.
@@ -203,5 +395,42 @@ func TestUploadElsewhere(t *testing.T) {
 	})
 	if len(got) != 0 {
 		t.Errorf("got %q, want nothing", got)
+	}
+}
+
+// Prompts ask IsTerminal, so NO_COLOR must not change its answer.
+func TestTerminalAndColor(t *testing.T) {
+	// A character device, which passes for a terminal.
+	device, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	for _, tc := range []struct {
+		name            string
+		f               *os.File
+		noColor         string
+		terminal, color bool
+	}{
+		{"terminal", device, "", true, true},
+		{"terminal with NO_COLOR", device, "1", true, false},
+		{"file", file, "", false, false},
+		{"file with NO_COLOR", file, "1", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NO_COLOR", tc.noColor)
+			if got := IsTerminal(tc.f); got != tc.terminal {
+				t.Errorf("IsTerminal = %v, want %v", got, tc.terminal)
+			}
+			if got := UseColor(tc.f); got != tc.color {
+				t.Errorf("UseColor = %v, want %v", got, tc.color)
+			}
+		})
 	}
 }

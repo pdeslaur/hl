@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pdeslaur/hl/internal/console"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/transport"
 )
@@ -90,6 +91,5 @@ func bootID(ctx context.Context, conn transport.Conn) (string, error) {
 
 // stdinIsTerminal reports whether there is a terminal to ask questions on.
 func stdinIsTerminal() bool {
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return console.IsTerminal(os.Stdin)
 }

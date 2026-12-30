@@ -1,12 +1,19 @@
 package lego
 
 import (
+	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"cuelang.org/go/cue/cuecontext"
+	cueerrors "cuelang.org/go/cue/errors"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/certs"
+	"github.com/pdeslaur/hl/modules/moduletest"
 )
 
 func TestCloudflare(t *testing.T) {
@@ -22,11 +29,11 @@ func TestCloudflare(t *testing.T) {
 		files[f.Path] = f
 	}
 	env := files["/var/lib/lego/dns.env"]
-	if len(env.Parts) != 3 || env.Parts[0].Text != "CLOUDFLARE_DNS_API_TOKEN=" || env.Parts[1].Secret.Ref != "op://Lab/Cloudflare/token" {
+	if len(env.Parts) != 3 || env.Parts[0].Text != "CLOUDFLARE_DNS_API_TOKEN=" || env.Parts[1].Secret.Ref != "op://Lab/Cloudflare/token" || !env.Parts[1].Secret.Dotenv {
 		t.Errorf("dns.env = %+v", env.Parts)
 	}
 	renew := files["/var/lib/lego/renew"].Parts[0].Text
-	for _, want := range []string{"--dns cloudflare \\\n", "--dns.propagation-wait 30s \\\n"} {
+	for _, want := range []string{"--dns 'cloudflare' \\\n", "--dns.propagation-wait '30s' \\\n"} {
 		if !strings.Contains(renew, want) {
 			t.Errorf("renew lacks %q:\n%s", want, renew)
 		}
@@ -41,6 +48,36 @@ func TestCloudflare(t *testing.T) {
 	}
 }
 
+// TestGeneric checks that text is quoted for lego's parser, and that secrets
+// are marked to be once they're resolved.
+func TestGeneric(t *testing.T) {
+	l := &Lego{Home: "/var/lib/lego", Unit: "lego-renew", Domains: []string{"a.example.com"}, Email: "a@example.com"}
+	l.DNS = certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq", Env: map[string]certs.EnvValue{
+		"HTTPREQ_ENDPOINT": {Text: "https://dns.example.com"},
+		"HTTPREQ_PASSWORD": {Env: "KEY", HMAC: "pi01"},
+		"HTTPREQ_USERNAME": {Text: "pa #$s"},
+	}}}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "pi01", Platform: bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}}
+	if err := l.Render(h, modules.NewBuilder(b, "lego", map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Files, func(f bundle.File) bool { return f.Path == "/var/lib/lego/dns.env" })
+	if i < 0 {
+		t.Fatal("no dns.env")
+	}
+	env := b.Files[i]
+	want := "HTTPREQ_ENDPOINT=https://dns.example.com\nHTTPREQ_PASSWORD=REDACTED\nHTTPREQ_USERNAME='pa #$s'\n"
+	if got := env.Redacted(); got != want {
+		t.Errorf("dns.env = %q, want %q", got, want)
+	}
+	for _, p := range env.Parts {
+		if p.Secret != nil && (!p.Secret.Dotenv || p.Secret.HMAC != "pi01") {
+			t.Errorf("secret = %+v, want it derived and quoted", p.Secret)
+		}
+	}
+}
+
 func TestRefused(t *testing.T) {
 	h := modules.Host{Name: "pi01", Platform: bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}}
 	for _, tc := range []struct {
@@ -50,11 +87,113 @@ func TestRefused(t *testing.T) {
 		{certs.ACMEDNS{CloudflareSTS: &struct{}{}}, "lego can't act through cloudflare-sts yet"},
 		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq"}, PropagationTimeout: "5m"}, "not dns.propagationTimeout"},
 		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq", Options: map[string]string{"a": "b"}}}, "by its env alone"},
+		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq", Env: map[string]certs.EnvValue{"A": {Text: "b\nC=d"}}}}, "dns.generic.env.A: the value holds a line break"},
 	} {
-		l := &Lego{Home: "/var/lib/lego", Unit: "lego-renew", Domains: []string{"a.example.com"}, DNS: tc.dns}
+		l := &Lego{Home: "/var/lib/lego", Unit: "lego-renew", Domains: []string{"a.example.com"}, Email: "a@example.com", DNS: tc.dns}
 		err := l.Render(h, modules.NewBuilder(&bundle.Bundle{}, "lego", map[string]string{}))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("dns %+v: err = %v, want %q", tc.dns, err, tc.want)
+		}
+	}
+}
+
+// TestValues checks that #Lego and Render accept the same values in the
+// settings that root scripts and systemd units hold, and that both name the
+// setting they refuse.
+func TestValues(t *testing.T) {
+	def := moduletest.Definition(t, ".", "#Lego")
+	h := modules.Host{Name: "pi01", Platform: bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}}
+	paths := []string{"/data", "/var/lib/lego", "/opt/a..b/.hook_1-x"}
+	badPaths := []string{"relative", "/", "/data/", "//data", "/a//b", "/var/lib/x/../lego", "/a/./b", "/..", "/a b", "/a;id", "/$(id)", "/a'b", "/a\nb", "/a\n"}
+	for _, tc := range []struct {
+		setting  string
+		set      func(l *Lego, v string)
+		accepted []string
+		refused  []string
+	}{
+		{"home", func(l *Lego, v string) { l.Home = v }, paths, append(slices.Clone(badPaths), "")},
+		{"deployHook", func(l *Lego, v string) { l.DeployHook = v }, paths, badPaths},
+		{"domains", func(l *Lego, v string) { l.Domains = []string{"a.example.com", v} },
+			[]string{"example.com", "*.example.com", "a-b.xn--bcher-kva.example", "localhost"},
+			[]string{"", "Example.com", "a..com", "example.com.", ".example.com", "-a.com", "a-.com", "a.*.com", "a b.com", "a;id", "a.com\nExecStart=/x", "a.com\n"}},
+		{"email", func(l *Lego, v string) { l.Email = v },
+			[]string{"a@example.com", "a+b@example.com", "First.Last_1%x@mail.example.com"},
+			[]string{"", "a", "@example.com", "a@", "-a@example.com", "a;id@example.com", "a b@example.com", "$x@example.com", "a'b@example.com", "a@example.com\n"}},
+		{"resolvers", func(l *Lego, v string) { l.DNS.Resolvers = []string{"1.1.1.1", v} },
+			[]string{"1.1.1.1:53", "dns.example.com:53", "::1", "2606:4700:4700::1111", "[2606:4700:4700::1111]:53"},
+			[]string{"", "-x", "1.1.1.1 8.8.8.8", "1.1.1.1 {", "1.1.1.1}", "1.1.1.1\n}", "1.1.1.1;id", "1.1.1.1\n"}},
+	} {
+		check := func(v string, accept bool) {
+			l := &Lego{Home: "/var/lib/lego", Unit: "lego-renew", Domains: []string{"a.example.com"}, Email: "a@example.com",
+				DNS: certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "TOKEN"}}}}
+			tc.set(l, v)
+
+			// Only the settings under test: the others are left unset, as a zero
+			// value such as an empty release is not one a spec could hold.
+			options := map[string]any{"home": l.Home, "domains": l.Domains, "email": l.Email}
+			if l.DeployHook != "" {
+				options["deployHook"] = l.DeployHook
+			}
+			if l.DNS.Resolvers != nil {
+				options["dns"] = map[string]any{"cloudflare": map[string]any{"token": map[string]string{"env": "TOKEN"}}, "resolvers": l.DNS.Resolvers}
+			}
+			data, err := json.Marshal(options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cueErr error
+			if err := def.Unify(cuecontext.New().CompileBytes(data)).Validate(); err != nil {
+				cueErr = errors.New(cueerrors.Details(err, nil)) // as hl check prints it
+			}
+
+			b := &bundle.Bundle{}
+			goErr := l.Render(h, modules.NewBuilder(b, "lego", map[string]string{}))
+			for by, err := range map[string]error{"#Lego": cueErr, "Render": goErr} {
+				if accept && err != nil {
+					t.Errorf("%s refuses %s %q: %v", by, tc.setting, v, err)
+				}
+				if !accept && (err == nil || !strings.Contains(err.Error(), tc.setting)) {
+					t.Errorf("%s with %s %q: err = %v, want one naming the setting", by, tc.setting, v, err)
+				}
+			}
+			if !accept && len(b.Dirs)+len(b.Files)+len(b.Units) > 0 {
+				t.Errorf("Render added to the bundle before refusing %s %q", tc.setting, v)
+			}
+		}
+		for _, v := range tc.accepted {
+			check(v, true)
+		}
+		for _, v := range tc.refused {
+			check(v, false)
+		}
+	}
+}
+
+// TestQuoted checks that the scripts quote the settings they hold.
+func TestQuoted(t *testing.T) {
+	l := &Lego{Home: "/data/lego", InitScript: "S99lego-renew", Domains: []string{"example.com", "*.example.com"}, Email: "a+b@example.com", DeployHook: "/data/hook",
+		DNS: certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "TOKEN"}}, Resolvers: []string{"[::1]:53"}}}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "console", Platform: bundle.Platform{Init: bundle.InitD}}
+	if err := l.Render(h, modules.NewBuilder(b, "lego", map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range b.Files {
+		if len(f.Parts) > 0 {
+			files[f.Path] = f.Parts[0].Text
+		}
+	}
+	for path, wants := range map[string][]string{
+		"/data/lego/renew": {"SSL_CERT_FILE='/data/lego/isrg-roots.pem'\n", "exec '/data/lego/bin/lego' run", "--path '/data/lego/data' ", "--env-file '/data/lego/dns.env' ",
+			"--email 'a+b@example.com' ", "--dns.resolvers '[::1]:53' ", "--domains 'example.com' --domains '*.example.com' ", "--deploy-hook '/data/hook'"},
+		"/data/lego/renew-loop":              {"'/data/lego/renew' > '/data/lego/renew.log' "},
+		bundle.InitDDir + "/" + l.InitScript: {"nohup '/data/lego/renew-loop' "},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(files[path], want) {
+				t.Errorf("%s lacks %q:\n%s", path, want, files[path])
+			}
 		}
 	}
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/pdeslaur/hl/internal/artifact"
 	"github.com/pdeslaur/hl/internal/console"
 	"github.com/pdeslaur/hl/internal/devid"
+	"github.com/pdeslaur/hl/internal/dotenv"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/transport"
 	"github.com/pdeslaur/hl/internal/wire"
@@ -196,6 +197,15 @@ func render(parts []bundle.Part, values map[secrets.Ref]string) ([]byte, error) 
 		}
 	}
 	wg.Wait()
+	for i, p := range parts {
+		if p.Secret == nil || !p.Secret.Dotenv {
+			continue
+		}
+		var err error
+		if out[i], err = dotenv.Quote(out[i]); err != nil {
+			return nil, fmt.Errorf("secret %s %s: %w", p.Secret.Provider, p.Secret.Ref, err)
+		}
+	}
 	return []byte(strings.Join(out, "")), nil
 }
 

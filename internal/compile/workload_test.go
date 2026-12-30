@@ -71,3 +71,49 @@ func TestWorkloadCompileAndWarnings(t *testing.T) {
 		t.Errorf("warnings = %v, want [check config]", ws)
 	}
 }
+
+func TestScopedErrors(t *testing.T) {
+	// Undecodable, so the errors also show that decoding comes last.
+	bad := json.RawMessage(`{"module":"compiletest.missing"}`)
+	_, decodeErr := modules.Decode(bad)
+	if decodeErr == nil {
+		t.Fatal("decoded an unregistered module")
+	}
+	s := &spec.Spec{
+		Hosts: map[string]spec.Host{
+			"mini01": {
+				Services:  []string{"bad", "unlisted"},
+				Workloads: []string{"bad", "unlisted"},
+			},
+		},
+		Services:  map[string]json.RawMessage{"bad": bad, "idle": bad},
+		Workloads: map[string]json.RawMessage{"bad": bad, "idle": bad},
+	}
+
+	service := func(name string) error { _, err := Service(s, name); return err }
+	serviceWarnings := func(name string) error { _, err := Warnings(s, []string{name}); return err }
+	workload := func(name string) error { _, err := Workload(s, name); return err }
+	workloadWarnings := func(name string) error { _, err := WorkloadWarnings(s, []string{name}); return err }
+
+	for _, tt := range []struct {
+		name              string
+		compile, warnings func(string) error
+		arg, want         string
+	}{
+		{"service missing from the spec", service, serviceWarnings, "unlisted", `no service "unlisted" in the spec`},
+		{"service on no host", service, serviceWarnings, "idle", "service idle is not enabled on any host"},
+		{"undecodable service", service, serviceWarnings, "bad", "service bad: " + decodeErr.Error()},
+		{"workload missing from the spec", workload, workloadWarnings, "unlisted", `no workload "unlisted" in the spec`},
+		{"workload on no host", workload, workloadWarnings, "idle", "workload idle is not placed on any host"},
+		{"undecodable workload", workload, workloadWarnings, "bad", "workload bad: " + decodeErr.Error()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.compile(tt.arg); err == nil || err.Error() != tt.want {
+				t.Errorf("compile error = %v, want %s", err, tt.want)
+			}
+			if err := tt.warnings(tt.arg); err == nil || err.Error() != tt.want {
+				t.Errorf("warnings error = %v, want %s", err, tt.want)
+			}
+		})
+	}
+}

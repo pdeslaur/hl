@@ -99,6 +99,9 @@ func TestLoadRejects(t *testing.T) {
 	}{
 		{"initd-services", "_systemd.gatus"},
 		{"bad-domain", "hosts.console.modules.lego.domains.0"},
+		{"multiline-dns-env", "hosts.console.modules.lego.dns.generic: field not allowed"},
+		{"multiline-dns-env-caddy", "services.gatus.https.caddy.acme.dns.generic: field not allowed"},
+		{"lego-shell-email", "hosts.console.modules.lego.email"},
 		{"unknown-field", "hosts.console.sudo"},
 		{"bad-platform", "hosts.console.platform.init"},
 		{"debian-netconfig", "hosts.pi01.platform.netconfig"},

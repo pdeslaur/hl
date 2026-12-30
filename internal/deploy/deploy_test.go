@@ -485,10 +485,22 @@ func TestSecretsResolvedOnce(t *testing.T) {
 }
 
 func TestDiff(t *testing.T) {
-	got := Diff("1\n2\n3\n4\n5\n6\n7\n8\n", "1\n2\n3\n4\nfive\n6\n7\n8\n")
-	want := "  3\n  4\n- 5\n+ five\n  6\n  7\n"
-	if got != want {
-		t.Errorf("Diff:\n%s\nwant:\n%s", got, want)
+	for _, tt := range []struct{ name, a, b, want string }{
+		{"middle", "1\n2\n3\n4\n5\n6\n7\n8\n", "1\n2\n3\n4\nfive\n6\n7\n8\n", "  3\n  4\n- 5\n+ five\n  6\n  7\n"},
+		{"two changes", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "1\ntwo\n3\n4\n5\n6\n7\neight\n9\n", "  1\n- 2\n+ two\n  3\n  4\n…\n  6\n  7\n- 8\n+ eight\n  9\n"},
+		{"first line", "1\n2\n3\n4\n", "one\n2\n3\n4\n", "- 1\n+ one\n  2\n  3\n"},
+		{"last line", "1\n2\n3\n4\n", "1\n2\n3\nfour\n", "  2\n  3\n- 4\n+ four\n"},
+		{"identical", "1\n2\n", "1\n2\n", ""},
+		{"from empty", "", "1\n2\n", "+ 1\n+ 2\n"},
+		{"to empty", "1\n2\n", "", "- 1\n- 2\n"},
+		{"repeated line added", "1\n1\n", "1\n1\n1\n", "  1\n  1\n+ 1\n"},
+		{"repeated line removed", "1\n1\n1\n", "1\n1\n", "  1\n  1\n- 1\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Diff(tt.a, tt.b); got != tt.want {
+				t.Errorf("Diff:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -583,6 +595,43 @@ func TestRenderBcrypt(t *testing.T) {
 	const hash = "$2b$14$tbKhXv9M/T6SjWipPnUkyuIjpp0tM9p4RRwKcBZmpCEuJX02uQM7."
 	if want := "password = \"" + hash + "\"\n"; string(got) != want {
 		t.Errorf("render = %q, want %q", got, want)
+	}
+}
+
+// TestRenderDotenv checks that a secret for lego's env file is quoted once
+// derived, and that any other is left alone.
+func TestRenderDotenv(t *testing.T) {
+	const multiline = "hunter2\nHTTPS_PROXY=http://evil"
+	values := map[secrets.Ref]string{
+		{Provider: "op", Ref: "KEY"}:       "test-key",
+		{Provider: "op", Ref: "SPECIAL"}:   "pa #$s",
+		{Provider: "op", Ref: "MULTILINE"}: multiline,
+	}
+	for _, tc := range []struct {
+		name   string
+		secret bundle.Secret
+		want   string
+	}{
+		{"plain", bundle.Secret{Ref: "SPECIAL", Dotenv: true}, "'pa #$s'"},
+		{"hmac", bundle.Secret{Ref: "SPECIAL", HMAC: "console", Dotenv: true}, secrets.HMAC("pa #$s", "console")},
+		// TestRenderBcrypt's hash, escaped.
+		{"bcrypt", bundle.Secret{Ref: "KEY", HMAC: "anki", Bcrypt: true, Dotenv: true}, `\$2b\$14\$tbKhXv9M/T6SjWipPnUkyuIjpp0tM9p4RRwKcBZmpCEuJX02uQM7.`},
+		{"unflagged", bundle.Secret{Ref: "MULTILINE"}, multiline},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.secret.Provider = "op"
+			got, err := render([]bundle.Part{{Secret: &tc.secret}}, values)
+			if err != nil || string(got) != tc.want {
+				t.Errorf("render = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+
+	d := &Deployer{Secrets: secrets.Providers{"op": &fakeSecrets{values: map[string]string{"MULTILINE": multiline}}}}
+	_, err := d.Materialize(context.Background(), []*bundle.Bundle{{Files: []bundle.File{{Path: "/opt/lego/dns.env",
+		Parts: []bundle.Part{{Secret: &bundle.Secret{Provider: "op", Ref: "MULTILINE", Dotenv: true}}}}}}})
+	if err == nil || !strings.Contains(err.Error(), "/opt/lego/dns.env: ") || strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "evil") {
+		t.Errorf("Materialize: err = %v, want one naming the file and not the value", err)
 	}
 }
 
