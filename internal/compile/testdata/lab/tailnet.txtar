@@ -32,7 +32,10 @@ OnFailure=restic-failed@tailnet.service
 Type=oneshot
 User=tailnet
 EnvironmentFile=/etc/restic-tailnet.env
-Environment="XDG_CACHE_HOME=/tmp/tailnet"
+# Only the service's user and root can open the cache.
+CacheDirectory=tailnet-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/tailnet-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/tailnet/config ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -78,7 +81,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=tailnet
 EnvironmentFile=/etc/restic-tailnet.env
-Environment="XDG_CACHE_HOME=/tmp/tailnet" "XDG_RUNTIME_DIR=/run/user/2007"
+# Only the service's user and root can open the cache.
+CacheDirectory=tailnet-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/tailnet-restic" "XDG_RUNTIME_DIR=/run/user/2007"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore tailnet-state
 # One volume at a time, so --delete stays inside it; podman relabels them for SELinux.

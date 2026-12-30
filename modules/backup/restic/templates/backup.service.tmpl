@@ -9,7 +9,10 @@ OnFailure=restic-failed@{{.Name}}.service
 Type=oneshot
 User={{.Name}}
 EnvironmentFile={{.ResticEnv}}
-Environment="XDG_CACHE_HOME=/tmp/{{.Name}}"
+# Only the service's user and root can open the cache.
+CacheDirectory={{.Name}}-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/{{.Name}}-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e {{.Repository}}/config ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.

@@ -344,7 +344,10 @@ OnFailure=restic-failed@site.service
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-site.env
-Environment="XDG_CACHE_HOME=/tmp/site"
+# Only the service's user and root can open the cache.
+CacheDirectory=site-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/site-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/site/config ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -390,7 +393,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-site.env
-Environment="XDG_CACHE_HOME=/tmp/site" "XDG_RUNTIME_DIR=/run/user/2001"
+# Only the service's user and root can open the cache.
+CacheDirectory=site-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/site-restic" "XDG_RUNTIME_DIR=/run/user/2001"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore site-caddy
 # One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
@@ -438,7 +444,10 @@ OnFailure=restic-failed@site-offsite.service
 Type=oneshot
 User=site
 EnvironmentFile=/etc/restic-site-offsite.env
-Environment="XDG_CACHE_HOME=/tmp/site"
+# Only the service's user and root can open the cache.
+CacheDirectory=site-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/site-restic"
 # Created on first run with the source's chunker parameters, to deduplicate alike.
 ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-params'
 # Removes only locks no live restic holds, such as a killed run's.

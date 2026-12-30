@@ -158,7 +158,10 @@ OnFailure=restic-failed@dns01proxy.service
 Type=oneshot
 User=dns01proxy
 EnvironmentFile=/etc/restic-dns01proxy.env
-Environment="XDG_CACHE_HOME=/tmp/dns01proxy"
+# Only the service's user and root can open the cache.
+CacheDirectory=dns01proxy-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/dns01proxy-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e /mnt/nas/backups/services/dns01proxy/config ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -204,7 +207,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=dns01proxy
 EnvironmentFile=/etc/restic-dns01proxy.env
-Environment="XDG_CACHE_HOME=/tmp/dns01proxy" "XDG_RUNTIME_DIR=/run/user/2000"
+# Only the service's user and root can open the cache.
+CacheDirectory=dns01proxy-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/dns01proxy-restic" "XDG_RUNTIME_DIR=/run/user/2000"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore dns01proxy-data
 # One volume at a time, so --delete stays inside it; podman relabels them for SELinux.

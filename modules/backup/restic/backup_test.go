@@ -52,7 +52,7 @@ func file(t *testing.T, b *bundle.Bundle, path string) string {
 
 // TestFinish checks the backup: its repository's environment, its units,
 // the restore of every volume but the excluded ones, which are marked for
-// restic to skip, and the offsite copy.
+// restic to skip, the offsite copy, and the private cache of all three units.
 func TestFinish(t *testing.T) {
 	b := &Backup{
 		Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"},
@@ -77,6 +77,17 @@ func TestFinish(t *testing.T) {
 		t.Errorf("offsite env:\n%s", env)
 	}
 	file(t, out, "/etc/systemd/system/svc-offsite.timer")
+	for _, path := range []string{"/etc/systemd/system/svc-backup.service", "/etc/systemd/system/svc-offsite.service", backup.RestoreUnitFile("svc")} {
+		u := file(t, out, path)
+		for _, want := range []string{"\nCacheDirectory=svc-restic\n", "\nCacheDirectoryMode=0700\n", `"XDG_CACHE_HOME=/var/cache/svc-restic"`} {
+			if !strings.Contains(u, want) {
+				t.Errorf("%s lacks %q:\n%s", path, want, u)
+			}
+		}
+		if strings.Contains(u, "/tmp") {
+			t.Errorf("%s uses /tmp, where any user can create its files first:\n%s", path, u)
+		}
+	}
 	var units []string
 	for _, u := range out.Units {
 		units = append(units, u.Name)
