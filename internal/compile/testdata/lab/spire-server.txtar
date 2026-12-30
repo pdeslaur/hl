@@ -175,7 +175,10 @@ OnFailure=restic-failed@spire-server.service
 Type=oneshot
 User=spire-server
 EnvironmentFile=/etc/restic-spire-server.env
-Environment="XDG_CACHE_HOME=/tmp/spire-server"
+# Only the service's user and root can open the cache.
+CacheDirectory=spire-server-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/spire-server-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -221,7 +224,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=spire-server
 EnvironmentFile=/etc/restic-spire-server.env
-Environment="XDG_CACHE_HOME=/tmp/spire-server" "XDG_RUNTIME_DIR=/run/user/2004"
+# Only the service's user and root can open the cache.
+CacheDirectory=spire-server-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/spire-server-restic" "XDG_RUNTIME_DIR=/run/user/2004"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore spire-server-data
 ExecStartPre=podman volume create --ignore spire-server-admin

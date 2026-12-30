@@ -277,7 +277,10 @@ OnFailure=restic-failed@library.service
 Type=oneshot
 User=library
 EnvironmentFile=/etc/restic-library.env
-Environment="XDG_CACHE_HOME=/tmp/library"
+# Only the service's user and root can open the cache.
+CacheDirectory=library-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/library-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -323,7 +326,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=library
 EnvironmentFile=/etc/restic-library.env
-Environment="XDG_CACHE_HOME=/tmp/library" "XDG_RUNTIME_DIR=/run/user/2005"
+# Only the service's user and root can open the cache.
+CacheDirectory=library-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/library-restic" "XDG_RUNTIME_DIR=/run/user/2005"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore library-config
 ExecStartPre=podman volume create --ignore library-caddy

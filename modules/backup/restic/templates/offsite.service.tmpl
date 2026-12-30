@@ -10,7 +10,10 @@ OnFailure=restic-failed@{{.Name}}-offsite.service
 Type=oneshot
 User={{.Name}}
 EnvironmentFile={{.OffsiteEnv}}
-Environment="XDG_CACHE_HOME=/tmp/{{.Name}}"
+# Only the service's user and root can open the cache.
+CacheDirectory={{.Name}}-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/{{.Name}}-restic"
 # Created on first run with the source's chunker parameters, to deduplicate alike.
 ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-params'
 # Removes only locks no live restic holds, such as a killed run's.

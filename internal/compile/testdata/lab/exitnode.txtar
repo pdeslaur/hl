@@ -151,7 +151,10 @@ OnFailure=restic-failed@exitnode.service
 Type=oneshot
 User=exitnode
 EnvironmentFile=/etc/restic-exitnode.env
-Environment="XDG_CACHE_HOME=/tmp/exitnode"
+# Only the service's user and root can open the cache.
+CacheDirectory=exitnode-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/exitnode-restic"
 # Creates the service's repository on its first run.
 ExecStartPre=sh -c '[ -e "$$RESTIC_REPOSITORY/config" ] || restic init'
 # Removes only locks no live restic holds, such as a killed run's.
@@ -196,7 +199,10 @@ Requires=mnt-nas-backups.mount
 Type=oneshot
 User=exitnode
 EnvironmentFile=/etc/restic-exitnode.env
-Environment="XDG_CACHE_HOME=/tmp/exitnode" "XDG_RUNTIME_DIR=/run/user/2003"
+# Only the service's user and root can open the cache.
+CacheDirectory=exitnode-restic
+CacheDirectoryMode=0700
+Environment="XDG_CACHE_HOME=/var/cache/exitnode-restic" "XDG_RUNTIME_DIR=/run/user/2003"
 # Podman creates the volumes before restic fills them.
 ExecStartPre=podman volume create --ignore exitnode-state
 # One volume at a time, so --delete stays inside it; podman relabels them for SELinux.
