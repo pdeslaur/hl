@@ -157,9 +157,9 @@ func (s *signer) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) ([]byt
 // Fingerprint is the hex SHA-1 of the certificate's DER: the last segment of
 // the agent's SPIFFE ID, spiffe://<trust domain>/spire/agent/tpm_devid/<fingerprint>.
 func Fingerprint(certPEM []byte) (string, error) {
-	b, _ := pem.Decode(certPEM)
-	if b == nil || b.Type != "CERTIFICATE" {
-		return "", fmt.Errorf("not a PEM certificate")
+	cert, err := parseCertificate(certPEM)
+	if err != nil {
+		return "", err
 	}
-	return fmt.Sprintf("%x", sha1.Sum(b.Bytes)), nil
+	return fmt.Sprintf("%x", sha1.Sum(cert.Raw)), nil
 }
