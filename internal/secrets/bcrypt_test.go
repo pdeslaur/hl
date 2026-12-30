@@ -23,4 +23,14 @@ func TestBcrypt(t *testing.T) {
 	if other := bcryptWithCost("key", "seerr", bcrypt.MinCost); other == h {
 		t.Errorf("anki and seerr share hash %s", h)
 	}
+
+	// The hash shows its salt, which must reveal nothing about the key.
+	const saltEnd = len("$2b$04$") + 22
+	other := bcryptWithCost("other-key", "anki", bcrypt.MinCost)
+	if other[:saltEnd] != h[:saltEnd] {
+		t.Errorf("the salt depends on the key: %s and %s", h, other)
+	}
+	if other == h {
+		t.Errorf("two keys share hash %s", h)
+	}
 }
