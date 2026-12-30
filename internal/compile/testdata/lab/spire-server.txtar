@@ -246,34 +246,31 @@ SyslogIdentifier=spire-server-restore
 
 -- /home/spire-server/.config/devid.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
 -----BEGIN CERTIFICATE-----
-MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
-MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
-DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJolDYpf
-/KrF5dFqtRFNLHGpwfr7aWptSesRFg7fOpsFqfuJm/9luAdA1kUhAlDuz31lh4gr
-ESDEjx3JXEgR73ejMjAwMB0GA1UdDgQWBBSv7oF6gBEGgSW+kdLYZpRVzcN4sTAP
-BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIDjEHNiFUVV932zdJRy8
-sLOE/z+u9bH3kd0gLu82mIUoAiAso5plsBfmsc+OrQlB2equdaBXD5W6SoYAlQNG
-QOUGUQ==
+MIIBLzCB1qADAgECAhAx5P+a3Jci7RPMOBIonGCHMAoGCCqGSM49BAMCMA8xDTAL
+BgNVBAMTBHBpMDEwIBcNMjYxMjMwMDU1MjI3WhgPOTk5OTEyMzEyMzU5NTlaMA8x
+DTALBgNVBAMTBHBpMDEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARoKi+wUv2L
+bKhytLaPbAfKa1wkp8q3wOlCknRlw51LQuKSfL/tEENENCRmYCyIc0k4uEK3J2TX
+ih9ZcZLFxqrToxIwEDAOBgNVHQ8BAf8EBAMCB4AwCgYIKoZIzj0EAwIDSAAwRQIh
+APsY45KogMZT6VBtv+9PQpxW25n5ogFPm3e4v8sBIw2kAiADgFb1GS7PufYmBB29
+BsCteCwuu3wzN6LL4gbhdM1ecg==
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIIBUTCB+KADAgECAhRZSSsHA5J1N7h6YBvDdce5Dntz/jAKBggqhkjOPQQDAjAP
-MQ0wCwYDVQQDDARwaTAxMB4XDTI2MTExODIxNDgwMloXDTI2MTExOTIxNDgwMlow
-DzENMAsGA1UEAwwEcGkwMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDcu6gy2
-JPf3pevVBNYW9DSsG64ZLLRcp4F51tWAU1rA5t2GOZwyzJT5hTkUsG9yD9mMPi8S
-9/E4ll1VDc7jWh6jMjAwMB0GA1UdDgQWBBSU6dZKQOuGHCm2BYjbnFa8BA+gqTAP
-BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIQCR3v87FOx+uIWKmhMS
-HoxShJYs+T9i4F7tdL4bYksXCQIgK9fMVfl594u18TkOS3Ik/iUpdiCXnH3Kame9
-AdGKIGE=
+MIIBLzCB16ADAgECAhEA+3runZupP9G6g/D9D79dJjAKBggqhkjOPQQDAjAPMQ0w
+CwYDVQQDEwRwaTAxMCAXDTI2MTIzMDA1NTIyN1oYDzk5OTkxMjMxMjM1OTU5WjAP
+MQ0wCwYDVQQDEwRwaTAxMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmlm1kY3w
+khQdEAhlMt/gJDQjkz/OaZRL5FviVIZT4l1h7Q1LZ7pJjLH2St1wtVO4gj/bqcGV
+nXhsy86YVzUNwaMSMBAwDgYDVR0PAQH/BAQDAgeAMAoGCCqGSM49BAMCA0cAMEQC
+IDqkl0XQbg9NWq9tsXSvoXyVUtKhbJE/2pOeLl8hwtreAiB9klXxevsWLbOYUWH1
+/AJJSXSVR+G/DWhmYqrYGbkwuw==
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIIBUjCB+KADAgECAhR3sYuBTFXzAS3SGSo+BzrT9ipHejAKBggqhkjOPQQDAjAP
-MQ0wCwYDVQQDDARwaTAyMB4XDTI2MTExODIxMjM1M1oXDTI2MTExOTIxMjM1M1ow
-DzENMAsGA1UEAwwEcGkwMjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABD48xiFE
-esoohK0fTlIwf+gLTM25PuqywiKPuqbCEzsOd7qTgjSEYM1qWROP75yIkP3IpyN6
-LRutlAiFfVs7kCSjMjAwMB0GA1UdDgQWBBSnOMIXbGUr/w3SsGm/CWBZRlrnZTAP
-BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQDF5m4z3LC6Bz7HT7To
-GyZ2wCx7zFl9UuzZ2Fu4OR1p7gIhAIuwexpmxW9bO7F0tvmPueT95bJ9td6RYkoD
-KglUMQw2
+MIIBMDCB1qADAgECAhBpYfl3XhNpoaZHMS6TrD8ZMAoGCCqGSM49BAMCMA8xDTAL
+BgNVBAMTBHBpMDIwIBcNMjYxMjMwMDU1MjI3WhgPOTk5OTEyMzEyMzU5NTlaMA8x
+DTALBgNVBAMTBHBpMDIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATMsW3R4E6Q
+IBqZOqYANK/7oayi3X8DDAsMO9PDKMHaYslVT3vdE2J8rv4iIHPriPwIp9HVnHTX
+r+qYoq/I3FeboxIwEDAOBgNVHQ8BAf8EBAMCB4AwCgYIKoZIzj0EAwIDSQAwRgIh
+AL8/W63MKjq2rGb+9u66sHDCmvrJPq6KD7RDWiMVeIJsAiEAoAcIilV5YxMoxIUL
+qUCyDfKJnSUHL3M/xyk9r8TZI4M=
 -----END CERTIFICATE-----
 
 -- /home/spire-server/.config/ek.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
@@ -286,7 +283,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-dashboard",
     "spiffeID": "spiffe://example.com/svc/dashboard",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:user@2009.service"
     ]
@@ -294,7 +291,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-dashboard-1",
     "spiffeID": "spiffe://example.com/svc/dashboard",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:user@2009.service"
     ]
@@ -302,7 +299,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-dns01proxy",
     "spiffeID": "spiffe://example.com/svc/dns01proxy",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:user@2000.service"
     ]
@@ -310,7 +307,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-dns01proxy-1",
     "spiffeID": "spiffe://example.com/svc/dns01proxy",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:user@2000.service"
     ]
@@ -318,7 +315,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-exitnode",
     "spiffeID": "spiffe://example.com/svc/exitnode",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/84eca5ca2adbdbe79d782d1752f7d90d6dac4ab1",
     "selectors": [
       "systemd:id:user@2003.service"
     ]
@@ -326,7 +323,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-library",
     "spiffeID": "spiffe://example.com/svc/library",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/84eca5ca2adbdbe79d782d1752f7d90d6dac4ab1",
     "selectors": [
       "systemd:id:user@2005.service"
     ]
@@ -337,7 +334,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
     ],
     "id": "hl-svc-media",
     "spiffeID": "spiffe://example.com/svc/media",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:user@2002.service"
     ]
@@ -348,7 +345,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
     ],
     "id": "hl-svc-media-1",
     "spiffeID": "spiffe://example.com/svc/media",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:user@2002.service"
     ]
@@ -356,7 +353,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-notes",
     "spiffeID": "spiffe://example.com/svc/notes",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:user@2008.service"
     ]
@@ -364,7 +361,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-notes-1",
     "spiffeID": "spiffe://example.com/svc/notes",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:user@2008.service"
     ]
@@ -375,7 +372,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
     ],
     "id": "hl-svc-site",
     "spiffeID": "spiffe://example.com/svc/site",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:user@2001.service"
     ]
@@ -386,7 +383,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
     ],
     "id": "hl-svc-site-1",
     "spiffeID": "spiffe://example.com/svc/site",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:user@2001.service"
     ]
@@ -394,7 +391,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-backup-site",
     "spiffeID": "spiffe://example.com/backup/site",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:site-offsite.service"
     ]
@@ -402,7 +399,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-backup-site-1",
     "spiffeID": "spiffe://example.com/backup/site",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:site-offsite.service"
     ]
@@ -410,7 +407,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-svc-spire-server",
     "spiffeID": "spiffe://example.com/svc/spire-server",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/84eca5ca2adbdbe79d782d1752f7d90d6dac4ab1",
     "selectors": [
       "systemd:id:user@2004.service"
     ]
@@ -418,7 +415,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-pi01-hlet",
     "spiffeID": "spiffe://example.com/host/pi01/hlet",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:hlet.service"
     ]
@@ -426,7 +423,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-pi01-hlet-1",
     "spiffeID": "spiffe://example.com/host/pi01/hlet",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:hlet.service"
     ]
@@ -434,7 +431,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-pi01-journal-upload",
     "spiffeID": "spiffe://example.com/host/pi01/journal-upload",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/f7b561e51f74a6a60bdfb82841e2fdcfbfd31ebc",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/ea88c2c850871221fb12e739cc695b7925b3e560",
     "selectors": [
       "systemd:id:systemd-journal-upload.service"
     ]
@@ -442,7 +439,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-pi01-journal-upload-1",
     "spiffeID": "spiffe://example.com/host/pi01/journal-upload",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/8156318636283e801cf008e7a324bbf89095053c",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/7bf5cc21c4fea86ffd60a610a9a77982c228fdb3",
     "selectors": [
       "systemd:id:systemd-journal-upload.service"
     ]
@@ -450,7 +447,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-pi02-hlet",
     "spiffeID": "spiffe://example.com/host/pi02/hlet",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/84eca5ca2adbdbe79d782d1752f7d90d6dac4ab1",
     "selectors": [
       "systemd:id:hlet.service"
     ]
@@ -458,7 +455,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-pi02-journal-upload",
     "spiffeID": "spiffe://example.com/host/pi02/journal-upload",
-    "parentID": "spiffe://example.com/spire/agent/tpm_devid/bcc1a037e11540481ca8f4480493b2ab3f60835d",
+    "parentID": "spiffe://example.com/spire/agent/tpm_devid/84eca5ca2adbdbe79d782d1752f7d90d6dac4ab1",
     "selectors": [
       "systemd:id:systemd-journal-upload.service"
     ]
@@ -466,7 +463,7 @@ MIIBUDCB+KADAgECAhQxiKcfv7v/ZGsJaGOUz/iCUXkiUTAKBggqhkjOPQQDAjAP
   {
     "id": "hl-host-relay-journal-upload",
     "spiffeID": "spiffe://example.com/host/relay/journal-upload",
-    "parentID": "spiffe://example.com/spire/agent/x509pop/80edbd08a5f707278a6100b9499693e49cd06a51",
+    "parentID": "spiffe://example.com/spire/agent/x509pop/a783fda11c47047e27383a2bd97742a4c1f6ab6e",
     "selectors": [
       "systemd:id:systemd-journal-upload.service"
     ]
@@ -540,14 +537,13 @@ health_checks {
 
 -- /home/spire-server/.config/x509pop.pem (0644 spire-server:spire-server unit=spire-server-pod.service) --
 -----BEGIN CERTIFICATE-----
-MIIBZjCCAQygAwIBAgIUSPbhtR1Re1xlJizUQbc4FAqMhx0wCgYIKoZIzj0EAwIw
-EDEOMAwGA1UEAwwFcmVsYXkwIBcNMjYxMTMwMTkyNjAxWhgPMjEyNjExMDYxOTI2
-MDFaMBAxDjAMBgNVBAMMBXJlbGF5MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE
-cQvx1wdwKTjLHGZXO7Uk+ameYU/b/F9x3XR32yEWghCWE+RZSC/Ky6e4kH6HN3kN
-1KyS9lBPu4Y9DZai6aHD1qNCMEAwHQYDVR0OBBYEFGgZouluyrj7VxlwR8fAVRTY
-iFIFMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgeAMAoGCCqGSM49BAMC
-A0gAMEUCIEGCELgHxAK1UH6DqlXgyf0sjPQ6QM/+qS5gfvQ864T8AiEAyO9IkekK
-9m4XR9uN/eNHPLN8rGEftCC7XI56H0VnRrk=
+MIIBMjCB2aADAgECAhEA/NiIp5WIh69nnHEmjibu+zAKBggqhkjOPQQDAjAQMQ4w
+DAYDVQQDEwVyZWxheTAgFw0yNjEyMzAwNTUyMjdaGA85OTk5MTIzMTIzNTk1OVow
+EDEOMAwGA1UEAxMFcmVsYXkwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATEqgok
+kAqcvpCGungwCM3T6e0GxNSnlftK3J6p1U0QFl/fxzzpAUi8kE5oU7loEImsUUB7
+xPMWkemnv/UIQLHEoxIwEDAOBgNVHQ8BAf8EBAMCB4AwCgYIKoZIzj0EAwIDSAAw
+RQIhAOxwMj+1v7ClNAauUrMwzDypcrvMOh9/u8bn500S8SavAiAvsUh1EkDe2Fw1
+miryzsx4+gyLE/HYfBxIF+8VnBPnJw==
 -----END CERTIFICATE-----
 
 -- /home/spire-server/.config/containers/systemd/spire-server.pod (0644 spire-server:spire-server unit=spire-server-pod.service reloads=systemd(spire-server)) --
