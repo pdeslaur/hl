@@ -2,8 +2,15 @@ package restic
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -114,5 +121,123 @@ func TestNeedsWhatItExports(t *testing.T) {
 		`{"repository": "/srv", "password": {"env": "P"}}`,
 	} {
 		moduletest.CheckSPIFFE(t, def, options, new(Backup))
+	}
+}
+
+// TestValues checks which repository paths, audiences and report URLs
+// #Restic accepts: they're written to files the host's units read.
+func TestValues(t *testing.T) {
+	def := moduletest.Definition(t, ".", "#Restic")
+	const (
+		audience = "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q"
+		url      = "https://status.example.com"
+	)
+	fields := []struct {
+		name    string
+		options func(value string) map[string]any
+		accept  []string
+		prefix  string // starts the refused values
+	}{
+		{
+			"repository",
+			func(v string) map[string]any { return map[string]any{"repository": v} },
+			[]string{"/", "/srv/backups", "/srv/a+b@c,d:e", "/srv/sauvegardes-é", "/srv/$(cmd)"},
+			"/srv/a",
+		},
+		{
+			"repository.nfs.path",
+			func(v string) map[string]any {
+				return map[string]any{"repository": map[string]any{"nfs": map[string]any{"share": "backups", "path": v}}}
+			},
+			[]string{"services", "a/b+c@d,e:f", "é", "$(cmd)"},
+			"a",
+		},
+		{
+			"offsite.audience",
+			func(v string) map[string]any {
+				return map[string]any{"repository": "/srv", "offsite": map[string]any{"bucket": "lab-backups", "audience": v}}
+			},
+			[]string{audience},
+			audience,
+		},
+		{
+			"report.url",
+			func(v string) map[string]any {
+				return map[string]any{"repository": "/srv", "report": map[string]any{"url": v, "token": map[string]any{"env": "T"}}}
+			},
+			[]string{url, url + ":8443/gatus?a=b&c=%20"},
+			url,
+		},
+	}
+	for _, f := range fields {
+		check := func(value string) error {
+			options := f.options(value)
+			options["password"] = map[string]any{"env": "P"}
+			return def.Unify(cuecontext.New().Encode(options)).Validate(cue.Concrete(true))
+		}
+		for _, v := range f.accept {
+			if err := check(v); err != nil {
+				t.Errorf("%s %q refused: %v", f.name, v, err)
+			}
+		}
+		for _, bad := range []string{" ", "\t", "\n", "\r", "\v", `"`, "'", `\`, "\x00", "\x1b", "\x7f", "\u0085"} {
+			for _, v := range []string{f.prefix + bad, f.prefix + bad + "b"} {
+				if check(v) == nil {
+					t.Errorf("%s %q accepted", f.name, v)
+				}
+			}
+		}
+	}
+}
+
+// TestRepositoryIsOnlyAPath runs the backup unit's command creating the
+// repository, on a path holding shell code: the code doesn't run, and only a
+// missing repository is created.
+func TestRepositoryIsOnlyAPath(t *testing.T) {
+	dir := t.TempDir()
+	repository := dir + "/$(touch ran);*&"
+	out, err := finish(t, &Backup{Repository: nfs.Path{Dir: repository}, Password: modules.Secret{Op: "op://v/i/p"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := file(t, out, "/etc/systemd/system/svc-backup.service")
+	if strings.Contains(unit, repository) {
+		t.Errorf("backup unit holds the repository's path:\n%s", unit)
+	}
+	m := regexp.MustCompile(`(?m)^ExecStartPre=sh -c '(.*)'$`).FindStringSubmatch(unit)
+	if m == nil {
+		t.Fatalf("no shell command in the backup unit:\n%s", unit)
+	}
+	// systemd passes $$ on as $.
+	script := strings.ReplaceAll(m[1], "$$", "$")
+
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "restic"), []byte("#!/bin/sh\necho \"restic $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func() string {
+		cmd := exec.Command("/bin/sh", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "RESTIC_REPOSITORY=" + repository + "/svc"}
+		got, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, got)
+		}
+		return string(got)
+	}
+	if got := run(); got != "restic init\n" {
+		t.Errorf("without a repository, ran %q, want restic init", got)
+	}
+	if err := os.MkdirAll(repository+"/svc", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(repository+"/svc/config", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(); got != "" {
+		t.Errorf("with a repository, ran %q, want nothing", got)
+	}
+	if _, err := os.Stat(dir + "/ran"); err == nil {
+		t.Error("the code in the repository's path ran")
 	}
 }
