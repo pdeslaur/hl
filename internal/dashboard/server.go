@@ -51,7 +51,6 @@ func (s *Server) Handler() (http.Handler, error) {
 		"barWidth":     func(p float64) string { return fmt.Sprintf("%.0f%%", max(0, min(100, p))) },
 		"celsius":      func(milli int64) string { return strconv.FormatInt(milli/1000, 10) + "°C" },
 		"stateClass":   func(st State) string { return strings.ReplaceAll(string(st), " ", "-") },
-		"join":         strings.Join,
 	}
 	t, err := template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.html")
 	if err != nil {
