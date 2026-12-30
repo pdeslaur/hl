@@ -124,3 +124,14 @@ func TestUserManagerStatusWithoutUser(t *testing.T) {
 		t.Errorf("commands: %q", f.cmds)
 	}
 }
+
+func TestStatusRejectsMissingBlock(t *testing.T) {
+	system := bundle.Manager{Init: bundle.Systemd}
+	f := &fakeOutput{out: map[string]string{
+		"systemctl show --property=Id,ActiveState,SubState -- a.service b.service": "Id=a.service\nActiveState=active\nSubState=running\n",
+	}}
+	_, err := Driver{Output: f.run}.Status(context.Background(), system, []string{"a.service", "b.service"})
+	if err == nil || err.Error() != "systemctl show: 1 blocks for 2 units" {
+		t.Errorf("error = %v, want one about the block count", err)
+	}
+}
