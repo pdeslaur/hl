@@ -61,7 +61,7 @@ func Main() {
 			}
 			// Not clog.New, which wraps the handler: console.Wait looks for its
 			// own, to animate a line in place.
-			log := clog.NewLogger(slog.New(console.New(os.Stderr, level, console.IsTerminal(os.Stderr))))
+			log := clog.NewLogger(slog.New(console.New(os.Stderr, level, console.UseColor(os.Stderr))))
 			cmd.SetContext(clog.WithLogger(cmd.Context(), log))
 		},
 	}

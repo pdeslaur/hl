@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -203,5 +205,42 @@ func TestUploadElsewhere(t *testing.T) {
 	})
 	if len(got) != 0 {
 		t.Errorf("got %q, want nothing", got)
+	}
+}
+
+// Prompts ask IsTerminal, so NO_COLOR must not change its answer.
+func TestTerminalAndColor(t *testing.T) {
+	// A character device, which passes for a terminal.
+	device, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	for _, tc := range []struct {
+		name            string
+		f               *os.File
+		noColor         string
+		terminal, color bool
+	}{
+		{"terminal", device, "", true, true},
+		{"terminal with NO_COLOR", device, "1", true, false},
+		{"file", file, "", false, false},
+		{"file with NO_COLOR", file, "1", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NO_COLOR", tc.noColor)
+			if got := IsTerminal(tc.f); got != tc.terminal {
+				t.Errorf("IsTerminal = %v, want %v", got, tc.terminal)
+			}
+			if got := UseColor(tc.f); got != tc.color {
+				t.Errorf("UseColor = %v, want %v", got, tc.color)
+			}
+		})
 	}
 }
