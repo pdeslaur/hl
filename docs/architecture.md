@@ -134,13 +134,13 @@ A module's options are a CUE definition next to its Go code, its `module` field 
 ```cue
 #Lego: {
 	module:     "certs.lego"
-	home:       *"/userdata/lego" | =~"^/"
+	home:       *"/userdata/lego" | #Path // a plain absolute path
 	initScript: *"S99lego-renew" | =~"^S[0-9][0-9][a-z0-9-]+$"
-	domains: [string, ...string]
-	email: string
+	domains: [#Domain, ...#Domain]
+	email: =~"^[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*$"
 	dns: certs.#ACMEDNS // cloudflare, or generic: a lego provider by its env
 	release: schema.#Artifact
-	deployHook?: =~"^/"
+	deployHook?: #Path
 }
 ```
 
