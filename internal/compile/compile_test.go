@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -21,6 +22,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
+	"github.com/pdeslaur/hl/modules"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
@@ -326,15 +328,86 @@ func TestHostErrors(t *testing.T) {
 	}
 }
 
-func TestPackagesNeedPackageManager(t *testing.T) {
-	b := &bundle.Bundle{Host: "kvm", Platform: bundle.Platform{Init: bundle.InitD}, Packages: []string{"restic"}}
-	if err := checkPackages(b); err == nil || !strings.Contains(err.Error(), "need a package manager") {
-		t.Errorf("checkPackages without a package manager = %v, want an error", err)
+// testRender is a module that renders what its options say, or fails.
+type testRender struct {
+	Packages []string `json:"packages,omitempty"`
+	Files    []string `json:"files,omitempty"`
+	Fail     string   `json:"fail,omitempty"`
+}
+
+func (m *testRender) Render(_ modules.Host, b *modules.Builder) error {
+	b.Package(m.Packages...)
+	for _, path := range m.Files {
+		b.File(bundle.File{Path: path, Owner: modules.RootOwner, Mode: 0o644})
 	}
-	for _, pm := range []bundle.PackageManager{bundle.Apt, bundle.Transactional} {
-		b.Platform.Packages = pm
-		if err := checkPackages(b); err != nil {
-			t.Errorf("checkPackages with %s = %v", pm, err)
+	if m.Fail != "" {
+		return errors.New(m.Fail)
+	}
+	return nil
+}
+
+func init() {
+	modules.Register("compiletest.render", func() any { return new(testRender) })
+}
+
+// TestRender compiles one module as a host's, a service's and a workload's,
+// which must accept and refuse the same things.
+func TestRender(t *testing.T) {
+	const (
+		restic   = `{"module": "compiletest.render", "packages": ["restic"]}`
+		fails    = `{"module": "compiletest.render", "fail": "render failed"}`
+		conflict = `{"module": "compiletest.render", "files": ["/etc/render", "/etc/render"]}`
+	)
+	for _, kind := range []struct {
+		name string
+		// compile compiles the module x, on the host h.
+		compile func(h spec.Host, x map[string]json.RawMessage) (*bundle.Bundle, error)
+		// renderErr prefixes the errors Render returns, and bundleErr those
+		// about what it added.
+		renderErr, bundleErr string
+	}{
+		{"host", func(h spec.Host, x map[string]json.RawMessage) (*bundle.Bundle, error) {
+			h.Modules = x
+			return Host(&spec.Spec{Hosts: map[string]spec.Host{"h": h}}, "h")
+		}, "host h, module x: ", "host h: "},
+		{"service", func(h spec.Host, x map[string]json.RawMessage) (*bundle.Bundle, error) {
+			h.Services = []string{"x"}
+			return Service(&spec.Spec{Hosts: map[string]spec.Host{"h": h}, Services: x}, "x")
+		}, "service x: ", "service x: "},
+		{"workload", func(h spec.Host, x map[string]json.RawMessage) (*bundle.Bundle, error) {
+			h.Workloads = []string{"x"}
+			return Workload(&spec.Spec{Hosts: map[string]spec.Host{"h": h}, Workloads: x}, "x")
+		}, "workload x: ", "workload x: "},
+	} {
+		for _, tt := range []struct {
+			name, module string
+			packages     bundle.PackageManager
+			wantPackages []string
+			wantErr      string
+		}{
+			{name: "packages with apt", module: restic, packages: bundle.Apt, wantPackages: []string{"restic"}},
+			{name: "packages with transactional-update", module: restic, packages: bundle.Transactional, wantPackages: []string{"restic"}},
+			{name: "packages without a package manager", module: restic,
+				wantErr: kind.bundleErr + "packages [restic] need a package manager, which h's platform doesn't have"},
+			{name: "render error", module: fails, wantErr: kind.renderErr + "render failed"},
+			{name: "file conflict", module: conflict, wantErr: kind.bundleErr + "/etc/render is added by both x and x"},
+		} {
+			t.Run(kind.name+"/"+tt.name, func(t *testing.T) {
+				h := spec.Host{Platform: bundle.Platform{Packages: tt.packages}}
+				b, err := kind.compile(h, map[string]json.RawMessage{"x": json.RawMessage(tt.module)})
+				if tt.wantErr != "" {
+					if err == nil || err.Error() != tt.wantErr {
+						t.Errorf("error = %v, want %s", err, tt.wantErr)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(b.Packages, tt.wantPackages) {
+					t.Errorf("packages = %v, want %v", b.Packages, tt.wantPackages)
+				}
+			})
 		}
 	}
 }
