@@ -150,7 +150,7 @@ go test -race ./...
 What it covers:
 
 - **Spec (`internal/spec`)**: loads `testdata/lab/` and verifies negative fixtures in `internal/spec/testdata/` fail validation (services on initd hosts, duplicate UIDs, colliding host/service names, one-sided mTLS edges, host port conflicts, unknown fields).
-- **Modules & Bastions (`modules/standard`, `bastions`)**: verifies 1:1 Go struct ↔ CUE schema parity in both directions, facet registration, SPIFFE export/needs consistency, and service reference validation.
+- **Modules & Bastions (`modules/standard`, `bastions`)**: verifies 1:1 Go struct ↔ CUE schema parity in both directions, facet registration, SPIFFE export/needs consistency, service reference validation, and what the capability providers answer to hosts' requests.
 - **Compiler (`internal/compile`)**: compares `testdata/lab/` against compact `.txtar` golden snapshots in `internal/compile/testdata/lab/` (one per host and service, with secrets as placeholders and verbatim static assets referenced by path) and compiles the example labs in `examples/`. Update snapshots with:
   ```bash
   go test ./internal/compile -update
