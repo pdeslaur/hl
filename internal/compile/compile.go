@@ -4,6 +4,7 @@
 package compile
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -64,16 +65,32 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	return renderScoped("service", name, m, h)
+}
+
+// Workload compiles the bundle of a workload, scoped to it, for the host it
+// names.
+func Workload(s *spec.Spec, name string) (*bundle.Bundle, error) {
+	m, h, err := workload(s, name)
+	if err != nil {
+		return nil, err
+	}
+	return renderScoped("workload", name, m, h)
+}
+
+// renderScoped renders the bundle of a service or workload, as kind says,
+// scoped to it, for the host it runs on.
+func renderScoped(kind, name string, m modules.Module, h modules.Host) (*bundle.Bundle, error) {
 	b := &bundle.Bundle{Host: h.Name, Scope: name, Platform: h.Platform}
 	bld := modules.NewBuilder(b, name, map[string]string{})
 	if err := m.Render(h, bld); err != nil {
-		return nil, fmt.Errorf("service %s: %w", name, err)
+		return nil, fmt.Errorf("%s %s: %w", kind, name, err)
 	}
 	if err := bld.Err(); err != nil {
-		return nil, fmt.Errorf("service %s: %w", name, err)
+		return nil, fmt.Errorf("%s %s: %w", kind, name, err)
 	}
 	if err := checkPackages(b); err != nil {
-		return nil, fmt.Errorf("service %s: %w", name, err)
+		return nil, fmt.Errorf("%s %s: %w", kind, name, err)
 	}
 	return b, nil
 }
@@ -81,17 +98,29 @@ func Service(s *spec.Spec, name string) (*bundle.Bundle, error) {
 // service decodes the named service, and returns it with the host it runs
 // on, as it renders for it.
 func service(s *spec.Spec, name string) (modules.Module, modules.Host, error) {
-	raw, ok := s.Services[name]
+	return decodeScoped(s, "service", name, s.Services, HostOf(s, name), "enabled")
+}
+
+// workload decodes the named workload, and returns it with the host it runs
+// on, as it renders for it.
+func workload(s *spec.Spec, name string) (modules.Module, modules.Host, error) {
+	return decodeScoped(s, "workload", name, s.Workloads, WorkloadHostOf(s, name), "placed")
+}
+
+// decodeScoped decodes the named service or workload, as kind says, from
+// specs, and returns it with host, as it renders for it. placed is the word
+// for running on a host, "enabled" or "placed", in the error for an empty host.
+func decodeScoped(s *spec.Spec, kind, name string, specs map[string]json.RawMessage, host, placed string) (modules.Module, modules.Host, error) {
+	raw, ok := specs[name]
 	if !ok {
-		return nil, modules.Host{}, fmt.Errorf("no service %q in the spec", name)
+		return nil, modules.Host{}, fmt.Errorf("no %s %q in the spec", kind, name)
 	}
-	host := HostOf(s, name)
 	if host == "" {
-		return nil, modules.Host{}, fmt.Errorf("service %s is not enabled on any host", name)
+		return nil, modules.Host{}, fmt.Errorf("%s %s is not %s on any host", kind, name, placed)
 	}
 	m, err := modules.Decode(raw)
 	if err != nil {
-		return nil, modules.Host{}, fmt.Errorf("service %s: %w", name, err)
+		return nil, modules.Host{}, fmt.Errorf("%s %s: %w", kind, name, err)
 	}
 	h := s.Hosts[host]
 	return m, modules.Host{Name: host, Platform: h.Platform, Link: h.Link}, nil
@@ -108,59 +137,19 @@ func checkPackages(b *bundle.Bundle) error {
 
 // HostOf returns the host the service names, or "".
 func HostOf(s *spec.Spec, service string) string {
-	for _, name := range s.HostNames() {
-		if slices.Contains(s.Hosts[name].Services, service) {
-			return name
-		}
-	}
-	return ""
-}
-
-// Workload compiles the bundle of a workload, scoped to it, for the host it
-// names.
-func Workload(s *spec.Spec, name string) (*bundle.Bundle, error) {
-	m, h, err := workload(s, name)
-	if err != nil {
-		return nil, err
-	}
-	b := &bundle.Bundle{Host: h.Name, Scope: name, Platform: h.Platform}
-	bld := modules.NewBuilder(b, name, map[string]string{})
-	if err := m.Render(h, bld); err != nil {
-		return nil, fmt.Errorf("workload %s: %w", name, err)
-	}
-	if err := bld.Err(); err != nil {
-		return nil, fmt.Errorf("workload %s: %w", name, err)
-	}
-	if err := checkPackages(b); err != nil {
-		return nil, fmt.Errorf("workload %s: %w", name, err)
-	}
-	return b, nil
-}
-
-// workload decodes the named workload, and returns it with the host it runs
-// on, as it renders for it.
-func workload(s *spec.Spec, name string) (modules.Module, modules.Host, error) {
-	raw, ok := s.Workloads[name]
-	if !ok {
-		return nil, modules.Host{}, fmt.Errorf("no workload %q in the spec", name)
-	}
-	host := WorkloadHostOf(s, name)
-	if host == "" {
-		return nil, modules.Host{}, fmt.Errorf("workload %s is not placed on any host", name)
-	}
-	m, err := modules.Decode(raw)
-	if err != nil {
-		return nil, modules.Host{}, fmt.Errorf("workload %s: %w", name, err)
-	}
-	h := s.Hosts[host]
-	return m, modules.Host{Name: host, Platform: h.Platform, Link: h.Link}, nil
+	return hostListing(s, service, func(h spec.Host) []string { return h.Services })
 }
 
 // WorkloadHostOf returns the host the workload names, or "".
 func WorkloadHostOf(s *spec.Spec, workload string) string {
-	for _, name := range s.HostNames() {
-		if slices.Contains(s.Hosts[name].Workloads, workload) {
-			return name
+	return hostListing(s, workload, func(h spec.Host) []string { return h.Workloads })
+}
+
+// hostListing returns the first host, by name, whose list has name, or "".
+func hostListing(s *spec.Spec, name string, list func(spec.Host) []string) string {
+	for _, host := range s.HostNames() {
+		if slices.Contains(list(s.Hosts[host]), name) {
+			return host
 		}
 	}
 	return ""
