@@ -126,15 +126,23 @@ func advance(d time.Duration) {
 	synctest.Wait()
 }
 
+const touch = "🔑 Touch your security key"
+
+// touchLine is how a host's waiting line ends on a terminal, before the
+// animation's first step.
+func touchLine(host, more string) string {
+	return host + "  " + bold + yellow + touch + " " + spinner[0] + more + reset
+}
+
 func TestWaitOnATerminal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var term terminal
 		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true))).With("host", "node02")
-		done := Wait(log, "🔑 Touch your security key")
+		done := Wait(log, touch)
 		log.Info("installing agent")
 
 		got := term.take()
-		waiting := "node02  " + bold + yellow + "🔑 Touch your security key "
+		waiting := "node02  " + bold + yellow + touch + " "
 		for _, want := range []string{
 			// Drawn, then cleared for a line above, drawn again below it.
 			waiting + spinner[0],
@@ -191,15 +199,95 @@ func TestAnimationRestarts(t *testing.T) {
 	})
 }
 
+// Of several waits, the oldest shows, with how many more there are, and each
+// done ends its own.
+func TestWaitsOnATerminal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		done1 := Wait(log.With("host", "node01"), touch)
+		done2 := Wait(log.With("host", "node02"), touch)
+		done3 := Wait(log.With("host", "node03"), touch)
+		if got := term.take(); !strings.HasSuffix(got, touchLine("node01", " (and 2 more)")) {
+			t.Errorf("output %q doesn't end with node01's wait and 2 more", got)
+		}
+
+		for _, step := range []struct {
+			host string
+			done func(string, error)
+			want string
+		}{
+			{"node02", done2, touchLine("node01", " (and 1 more)")},
+			{"node01", done1, touchLine("node03", "")},
+		} {
+			step.done("✅ Security key touched", nil)
+			got := term.take()
+			_, below, _ := strings.Cut(got, step.host+"  ✅ Security key touched\n")
+			if !strings.HasSuffix(below, step.want) || strings.Contains(below, "\n") {
+				t.Errorf("%s done: output %q doesn't show only %q below done's line", step.host, got, step.want)
+			}
+		}
+
+		// A failed wait's line and error are red.
+		done3("❌ Security key didn't sign", errors.New("timeout"))
+		want := "node03  " + red + "❌ Security key didn't sign" + reset + " " + dim + "error=" + reset + red + "timeout" + reset + "\n"
+		if got := term.take(); !strings.HasSuffix(got, want) {
+			t.Errorf("output %q doesn't end with %q", got, want)
+		}
+		advance(tick)
+	})
+}
+
+// Uploads stay above the waiting line, even those that start after it.
+func TestWaitBelowUploads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var term terminal
+		log := clog.NewLogger(slog.New(New(&term, slog.LevelInfo, true)))
+		doneWait := Wait(log.With("host", "node02"), touch)
+		_, doneUpload := Upload(log.With("host", "node01"), "uploading agent", strings.NewReader(""), 2e6)
+		const uploadLine = "node01  uploading agent   0% 0.0/2.0 MB"
+		term.take()
+
+		// Both lines are cleared, then drawn again below the one logged.
+		log.Info("something else")
+		got := term.take()
+		if !strings.HasPrefix(got, clearLine+clearUp+dim) {
+			t.Errorf("output %q doesn't clear both lines", got)
+		}
+		_, below, _ := strings.Cut(got, "something else\n")
+		first, second, _ := strings.Cut(below, "\n")
+		if !strings.HasSuffix(first, uploadLine) || !strings.HasSuffix(second, touchLine("node02", "")) {
+			t.Errorf("output %q doesn't show the upload, then the wait, below what's logged", got)
+		}
+
+		doneWait("✅ Security key touched", nil)
+		got = term.take()
+		if !strings.HasPrefix(got, clearLine+clearUp+dim) {
+			t.Errorf("output %q doesn't clear both lines", got)
+		}
+		_, below, _ = strings.Cut(got, "node02  ✅ Security key touched\n")
+		if !strings.HasSuffix(below, uploadLine) || strings.Contains(below, "\n") {
+			t.Errorf("output %q doesn't show only the upload below done's line", got)
+		}
+
+		doneUpload()
+		advance(tick)
+	})
+}
+
 func TestWaitElsewhere(t *testing.T) {
 	got := lines(t, false, func(l *slog.Logger) {
 		log := clog.NewLogger(l).With("host", "node02")
-		done := Wait(log, "🔑 Touch your security key")
+		done := Wait(log, touch)
 		done("❌ Security key didn't sign", errors.New("timeout"))
+		done = Wait(log, touch)
+		done("✅ Security key touched", nil)
 	})
 	want := []string{
-		"node02  🔑 Touch your security key",
+		"node02  " + touch,
 		"node02  ❌ Security key didn't sign error=timeout",
+		"node02  " + touch,
+		"node02  ✅ Security key touched",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got %q, want %q", got, want)
