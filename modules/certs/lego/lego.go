@@ -7,6 +7,7 @@ import (
 	"embed"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/pdeslaur/hl/bundle"
@@ -36,11 +37,53 @@ type Lego struct {
 	DeployHook string          `json:"deployHook,omitempty"`
 }
 
+// The values #Lego accepts, checked again for a caller rendering without CUE.
+var (
+	pathRE     = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)
+	dotsRE     = regexp.MustCompile(`(^|/)\.\.?(/|$)`)
+	domainRE   = regexp.MustCompile(`^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+	emailRE    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*$`)
+	resolverRE = regexp.MustCompile(`^[A-Za-z0-9.:\[][A-Za-z0-9._:\[\]-]*$`)
+)
+
+// validate refuses the values #Lego does in the settings that scripts run as
+// root and systemd units hold.
+func (l *Lego) validate() error {
+	validPath := func(p string) bool { return pathRE.MatchString(p) && !dotsRE.MatchString(p) }
+	if !validPath(l.Home) {
+		return fmt.Errorf("lego's home, %q, isn't a plain absolute path", l.Home)
+	}
+	if l.DeployHook != "" && !validPath(l.DeployHook) {
+		return fmt.Errorf("lego's deployHook, %q, isn't a plain absolute path", l.DeployHook)
+	}
+	if len(l.Domains) == 0 {
+		return fmt.Errorf("lego's domains are empty")
+	}
+	for _, d := range l.Domains {
+		if !domainRE.MatchString(d) {
+			return fmt.Errorf("lego's domains hold %q, which isn't a lowercase domain name", d)
+		}
+	}
+	if !emailRE.MatchString(l.Email) {
+		return fmt.Errorf("lego's email, %q, isn't a plain email address", l.Email)
+	}
+	for _, r := range l.DNS.Resolvers {
+		if !resolverRE.MatchString(r) {
+			return fmt.Errorf("lego's dns.resolvers hold %q, which isn't a nameserver's address", r)
+		}
+	}
+	return nil
+}
+
 // Render adds the lego binary, its credentials and the renew script, run
 // daily by a loop an init script starts or by a systemd timer. A change to
 // any of them restarts the loop or the timer, which renews right away if the
 // certificate is due.
 func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
+	if err := l.validate(); err != nil {
+		return err
+	}
+
 	var unit string
 	switch h.Platform.Init {
 	case bundle.InitD:

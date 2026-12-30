@@ -485,10 +485,22 @@ func TestSecretsResolvedOnce(t *testing.T) {
 }
 
 func TestDiff(t *testing.T) {
-	got := Diff("1\n2\n3\n4\n5\n6\n7\n8\n", "1\n2\n3\n4\nfive\n6\n7\n8\n")
-	want := "  3\n  4\n- 5\n+ five\n  6\n  7\n"
-	if got != want {
-		t.Errorf("Diff:\n%s\nwant:\n%s", got, want)
+	for _, tt := range []struct{ name, a, b, want string }{
+		{"middle", "1\n2\n3\n4\n5\n6\n7\n8\n", "1\n2\n3\n4\nfive\n6\n7\n8\n", "  3\n  4\n- 5\n+ five\n  6\n  7\n"},
+		{"two changes", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "1\ntwo\n3\n4\n5\n6\n7\neight\n9\n", "  1\n- 2\n+ two\n  3\n  4\n…\n  6\n  7\n- 8\n+ eight\n  9\n"},
+		{"first line", "1\n2\n3\n4\n", "one\n2\n3\n4\n", "- 1\n+ one\n  2\n  3\n"},
+		{"last line", "1\n2\n3\n4\n", "1\n2\n3\nfour\n", "  2\n  3\n- 4\n+ four\n"},
+		{"identical", "1\n2\n", "1\n2\n", ""},
+		{"from empty", "", "1\n2\n", "+ 1\n+ 2\n"},
+		{"to empty", "1\n2\n", "", "- 1\n- 2\n"},
+		{"repeated line added", "1\n1\n", "1\n1\n1\n", "  1\n  1\n+ 1\n"},
+		{"repeated line removed", "1\n1\n1\n", "1\n1\n", "  1\n  1\n- 1\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Diff(tt.a, tt.b); got != tt.want {
+				t.Errorf("Diff:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
 	}
 }
 

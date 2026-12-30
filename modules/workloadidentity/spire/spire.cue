@@ -154,6 +154,10 @@ import (
 	attest:      *"tpm_devid" | "x509pop"
 	// The certificate, in PEM.
 	certificate: string
-	_body: strings.Join([for l in strings.Split(strings.TrimSpace(certificate), "\n") if !strings.HasPrefix(l, "-----") {l}], "")
+	// What follows "-----BEGIN CERTIFICATE-----", in the first block alone. hl
+	// refuses a certificate with more when it compiles the server, not here:
+	// hl host devid, which replaces it, evaluates this first.
+	let _parts = strings.Split(strings.Split(certificate, "-----END")[0], "-----")
+	_body: strings.Join([for l in strings.Split(_parts[len(_parts)-1], "\n") if !strings.Contains(l, ":") {l}], "")
 	id: "spiffe://\(trustDomain)/spire/agent/\(attest)/\(hex.Encode(sha1.Sum(base64.Decode(null, _body))))"
 }

@@ -101,6 +101,7 @@ func TestLoadRejects(t *testing.T) {
 		{"bad-domain", "hosts.console.modules.lego.domains.0"},
 		{"multiline-dns-env", "hosts.console.modules.lego.dns.generic: field not allowed"},
 		{"multiline-dns-env-caddy", "services.gatus.https.caddy.acme.dns.generic: field not allowed"},
+		{"lego-shell-email", "hosts.console.modules.lego.email"},
 		{"unknown-field", "hosts.console.sudo"},
 		{"bad-platform", "hosts.console.platform.init"},
 		{"debian-netconfig", "hosts.pi01.platform.netconfig"},
@@ -126,6 +127,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-read-only-actions", `services."spire-server".hlet.actions`},
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},
+		{"apparmor-profile", `services.gatus.apparmor.profile: invalid value ".."`},
 		{"nested-package", `package "other", want "homelab"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {

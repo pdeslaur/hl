@@ -1,18 +1,18 @@
 #!/bin/sh
 # Obtain or renew; lego runs install-cert only on a new certificate.
 {{- if .ISRGRoots}}
-export SSL_CERT_FILE={{.Home}}/isrg-roots.pem
+export SSL_CERT_FILE='{{.Home}}/isrg-roots.pem'
 {{- end}}
-exec {{.Home}}/bin/lego run \
-    --path {{.Home}}/data \
-    --env-file {{.Home}}/dns.env \
-    --email {{.Email}} \
+exec '{{.Home}}/bin/lego' run \
+    --path '{{.Home}}/data' \
+    --env-file '{{.Home}}/dns.env' \
+    --email '{{.Email}}' \
     --accept-tos \
-    --dns {{.Provider}} \
+    --dns '{{.Provider}}' \
 {{- range .DNS.Resolvers}}
-    --dns.resolvers {{.}} \
+    --dns.resolvers '{{.}}' \
 {{- end}}{{if .DNS.PropagationDelay}}
-    --dns.propagation-wait {{.DNS.PropagationDelay}} \
+    --dns.propagation-wait '{{.DNS.PropagationDelay}}' \
 {{- end}}
-    {{range $i, $d := .Domains}}{{if $i}} {{end}}--domains {{$d}}{{end}}{{if .DeployHook}} \
-    --deploy-hook {{.DeployHook}}{{end}}
+    {{range $i, $d := .Domains}}{{if $i}} {{end}}--domains '{{$d}}'{{end}}{{if .DeployHook}} \
+    --deploy-hook '{{.DeployHook}}'{{end}}

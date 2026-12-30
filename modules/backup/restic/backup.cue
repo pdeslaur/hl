@@ -12,8 +12,10 @@ import (
 // service's backup.restic.
 #Restic: {
 	// Directory the service's user creates its repository in: a path, or a
-	// directory of one of the lab's NAS shares, which the host mounts.
-	repository: =~"^/" | {"nfs": nfs.#NFSPath}
+	// directory of one of the lab's NAS shares, which the host mounts. Without
+	// whitespace, quotes, backslashes or control characters, as it's written
+	// to an environment file.
+	repository: =~#"^/[^\s"'\\\p{Cc}]*$"# | {"nfs": nfs.#NFSPath & {path?: =~#"^[^\s"'\\\p{Cc}]+$"#}}
 	password: schema.#Secret
 	// Copies the repository daily to the managed folder <name>/ of bucket,
 	// with the same password, authenticating to Cloud Storage as
@@ -24,7 +26,7 @@ import (
 		bucket: =~"^[a-z0-9][a-z0-9_.-]+$"
 		// The workload identity provider, as credential configurations
 		// name it: //iam.googleapis.com/projects/<number>/locations/...
-		audience: =~"^//iam\\.googleapis\\.com/"
+		audience: =~"^//iam\\.googleapis\\.com/[A-Za-z0-9._/-]+$"
 	}
 	if offsite != _|_ {
 		#exports: schema.#Exports & {spiffe: units: offsite: {path: "backup", unit: "offsite.service"}}
@@ -37,7 +39,7 @@ import (
 	// backups_<name>. Every service on a host that sets it must agree: the
 	// host's report units are shared.
 	report?: {
-		url:   =~"^https://"
+		url:   =~#"^https://[^\s"'\\\p{Cc}]+$"#
 		token: schema.#Secret
 	}
 }
