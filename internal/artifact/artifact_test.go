@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -81,12 +82,20 @@ func TestFetchExtractsAndCaches(t *testing.T) {
 func TestFetchPlainFile(t *testing.T) {
 	body := []byte("plain")
 	srv, _ := server(t, body)
-	p, err := Fetch(context.Background(), srv.Client(), t.TempDir(), bundle.Artifact{URL: srv.URL + "/x.pem", SHA256: sum(body)})
+	cache := t.TempDir()
+	p, err := Fetch(context.Background(), srv.Client(), cache, bundle.Artifact{URL: srv.URL + "/x.pem", SHA256: sum(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(p, "x.pem") {
-		t.Errorf("path = %s, want it to end in x.pem", p)
+	if want := filepath.Join(cache, "artifacts", sum(body), "x.pem"); p != want {
+		t.Errorf("path = %s, want %s", p, want)
+	}
+	got, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "plain" {
+		t.Errorf("contents = %q, want %q", got, "plain")
 	}
 }
 
@@ -97,7 +106,10 @@ func TestFetchChecksumMismatch(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("err = %v, want a checksum error", err)
 	}
-	entries, _ := os.ReadDir(cache)
+	entries, err := os.ReadDir(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(entries) != 0 {
 		t.Errorf("cache has %d entries after a failed download, want none", len(entries))
 	}
