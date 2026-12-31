@@ -175,6 +175,9 @@ const (
 	// maxQueryStderr is how much of the end of a query's stderr its error
 	// keeps.
 	maxQueryStderr = 4 << 10
+	// maxQueryArgs is how much of the start of a query's arguments its error
+	// keeps.
+	maxQueryArgs = 1 << 10
 )
 
 var (
@@ -203,10 +206,14 @@ func (OS) Query(ctx context.Context, name string, args ...string) ([]byte, error
 	case errors.Is(err, exec.ErrWaitDelay):
 		err = fmt.Errorf("a process it left behind holds its output open: %w", err)
 	}
-	if s := strings.TrimSpace(string(stderr.b)); s != "" {
-		return nil, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, s)
+	joined := strings.Join(args, " ")
+	if len(joined) > maxQueryArgs {
+		joined = joined[:maxQueryArgs] + "..."
 	}
-	return nil, fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+	if s := strings.TrimSpace(string(stderr.b)); s != "" {
+		return nil, fmt.Errorf("%s %s: %w: %s", name, joined, err, s)
+	}
+	return nil, fmt.Errorf("%s %s: %w", name, joined, err)
 }
 
 // limitedBuffer keeps up to maxQueryOutput bytes, and calls exceeded, then

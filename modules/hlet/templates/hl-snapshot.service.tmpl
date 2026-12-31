@@ -10,8 +10,8 @@ ExecStart={{.Agent}} snapshot --state {{.State}} --out {{.Snapshot}}
 TimeoutStartSec=50s
 # What a query leaves behind when the agent exits mustn't delay the next run.
 TimeoutStopSec=5s
-# Room for a podman per service at once. Reaching it kills one process, whose
-# service alone gets an error, not the whole unit.
+# Room for a podman per service at once. Reaching it kills the largest process,
+# usually the one at fault, not the whole unit.
 MemoryMax=50%
 OOMPolicy=continue
 RuntimeDirectory=hlet

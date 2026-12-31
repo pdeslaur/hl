@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,18 @@ func TestQuery(t *testing.T) {
 	_, err = OS{}.Query(t.Context(), "sh", "-c", "echo why >&2; exit 3")
 	if err == nil || !strings.HasSuffix(err.Error(), ": exit status 3: why") {
 		t.Errorf("err = %v, want the exit status and stderr", err)
+	}
+}
+
+// podman inspect's arguments are IDs that the service's user may make up.
+func TestQueryLimitsArgumentsInError(t *testing.T) {
+	args := append([]string{"-c", "echo why >&2; exit 3"}, slices.Repeat([]string{"0123456"}, 10_000)...)
+	_, err := OS{}.Query(t.Context(), "sh", args...)
+	if err == nil || !strings.HasPrefix(err.Error(), "sh -c echo why") || !strings.HasSuffix(err.Error(), "...: exit status 3: why") {
+		t.Fatalf("err = %.200v, want the command's start, the exit status and stderr", err)
+	}
+	if n := len(err.Error()); n > maxQueryArgs+100 {
+		t.Errorf("the error is %d bytes long", n)
 	}
 }
 
