@@ -1,0 +1,9 @@
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == {{.User}} &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == {{.Unit}}) {
+		return polkit.Result.YES;
+	}
+});

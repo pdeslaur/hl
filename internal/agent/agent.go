@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -80,8 +81,11 @@ func (a *Agent) path(p string) string { return filepath.Join(a.Root, p) }
 
 func (a *Agent) manifestPath() string { return a.path(filepath.Join(a.StateDir, "manifest.json")) }
 
+// ErrLocked is another hl-agent holding the lock.
+var ErrLocked = errors.New("try again once it's done")
+
 // lock takes an exclusive lock on the state directory, so two applies can't
-// interleave.
+// interleave. It fails with ErrLocked at once if another agent holds it.
 func (a *Agent) lock() (func(), error) {
 	dir := a.path(a.StateDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -93,7 +97,10 @@ func (a *Agent) lock() (func(), error) {
 	}
 	if err := lockFile(f); err != nil {
 		f.Close()
-		return nil, fmt.Errorf("another hl-agent holds %s: %w", f.Name(), err)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("another hl-agent holds %s: %w", f.Name(), ErrLocked)
+		}
+		return nil, fmt.Errorf("locking %s: %w", f.Name(), err)
 	}
 	return func() { f.Close() }, nil
 }
@@ -225,11 +232,13 @@ type unitAction struct {
 }
 
 // removal is a file an apply deletes or, with empty, empties. Then reload, a
-// command line, runs if set.
+// command line, runs if set. A file with a rule, hlet's to start it, stays if
+// removing that rule failed.
 type removal struct {
 	path   string
 	empty  bool
 	reload []string
+	rule   string
 }
 
 type plan struct {
@@ -425,9 +434,12 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 			if err != nil {
 				return nil, err
 			}
-			r := removal{path: path, empty: reload != nil, reload: reload}
-			if path == renderRule {
+			r := removal{path: path, empty: reload != nil, reload: reload, rule: actionRule(path)}
+			switch {
+			case path == renderRule:
 				r.reload = renderReload
+			case isActionRule(path):
+				r.reload = polkitReload
 			}
 			p.removals = append(p.removals, r)
 			c := wire.Change{Kind: wire.Remove, Path: path}
@@ -507,6 +519,35 @@ const renderRule = "/etc/udev/rules.d/70-hl-render.rules"
 // renderReload is gpu.udev's trigger. Run once renderRule is deleted, it has
 // udev give the render nodes present the distribution's mode again.
 var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"}
+
+// actionRules and actionUnits start the paths of the polkit rules letting hlet
+// start a unit, and of those units, which modules/hlet writes: the rest of
+// both names is <action>@<service>, then an extension.
+const (
+	actionRules = "/etc/polkit-1/rules.d/50-hl-"
+	actionUnits = "/etc/systemd/system/hl-"
+)
+
+func isActionRule(p string) bool { return strings.HasPrefix(p, actionRules) }
+
+// actionRule returns the path of the rule letting hlet start the unit whose
+// file is p, or "" if p isn't such a unit's. The rule sorts before the unit, so
+// it's removed first.
+func actionRule(p string) string {
+	name, ok := strings.CutPrefix(p, actionUnits)
+	if !ok || !strings.Contains(name, "@") {
+		return ""
+	}
+	return actionRules + strings.TrimSuffix(name, ".service") + ".rules"
+}
+
+// polkitReload has polkit forget a rule just deleted, before its unit's file
+// goes: once that's gone, the rule would let hlet create a root unit of that
+// name with a command of its own. polkit notices deleted rules by itself, but
+// only some time later. D-Bus starts it again when it's next asked, however
+// often it's stopped, where restarts are rate limited. systemctl exits 5
+// when polkit isn't installed.
+var polkitReload = []string{"sh", "-c", "systemctl stop polkit.service || [ $? -eq 5 ]"}
 
 // markFailedStarts gives a dry run's starts of failed units a reason, so a
 // plan changing nothing else still has the apply start them: one whose
@@ -795,6 +836,9 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 
 	var errs []error
 	reloads := map[bundle.Manager]bool{}
+	// Rules that may still be in effect, and the units they allow, stay in the
+	// manifest for the next apply to remove.
+	kept := map[string]bool{}
 	for _, p := range plans {
 		for _, u := range p.stops {
 			if err := a.run(ctx, u, "stop"); err != nil {
@@ -809,6 +853,10 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			}
 		}
 		for _, r := range p.removals {
+			if kept[r.rule] {
+				kept[r.path] = true
+				continue
+			}
 			if r.empty {
 				if err := a.empty(r.path); err != nil {
 					errs = append(errs, fmt.Errorf("emptying %s: %w", r.path, err))
@@ -818,6 +866,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			} else {
 				if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					errs = append(errs, err)
+					kept[r.path] = isActionRule(r.path)
 					continue
 				}
 				log.Info("removed", "path", r.path)
@@ -827,6 +876,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			if r.reload != nil {
 				if err := a.System.Run(ctx, r.reload[0], r.reload[1:]...); err != nil {
 					errs = append(errs, err)
+					kept[r.path] = isActionRule(r.path)
 				}
 			}
 		}
@@ -841,6 +891,11 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	// The manifest records the files before units run, so a failing unit
 	// doesn't leave written files unaccounted for.
 	next := a.nextManifest(m, bundles)
+	for p, keep := range kept {
+		if keep {
+			next.Files[p] = m.Files[p]
+		}
+	}
 	// A user to remove may be known only by the files its scope loses here.
 	for _, p := range plans {
 		for _, op := range p.userRemovals {

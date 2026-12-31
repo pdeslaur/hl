@@ -100,6 +100,7 @@ func (b *Builder) claim(path string) bool {
 var zypperNames = map[string]string{
 	"isc-dhcp-client": "dhcp-client",
 	"nfs-common":      "nfs-client",
+	"polkitd":         "polkit",
 	// openSUSE's udev rules already give /dev/tpmrm0 to tss.
 	"tpm-udev": "",
 }

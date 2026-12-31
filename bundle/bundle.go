@@ -296,3 +296,7 @@ func (m *Mode) UnmarshalJSON(b []byte) error {
 // a snapshot the host boots into next, and stopped there: the apply goes on
 // once the host reboots.
 const ExitReboot = 75
+
+// ExitLocked is hl-agent's exit status when it did nothing, as another
+// hl-agent holds the host's lock.
+const ExitLocked = 76

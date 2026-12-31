@@ -213,6 +213,30 @@ ExecStop=-/bin/bash -c '\
 [Install]
 WantedBy=multi-user.target
 
+-- /etc/systemd/system/hl-restart@media.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media.service") {
+		return polkit.Result.YES;
+	}
+});
+
 -- /home/media/.config/Caddyfile.proxy (0644 media:media unit=media-proxy.service) --
 {
     # No admin API: the pod shares localhost.

@@ -1,6 +1,6 @@
 host: pi02  scope: host
 platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=transactional lsm=selinux netconfig=networkmanager
-packages: systemd-journal-remote chrony podman dhcp-client nfs-client restic jq
+packages: systemd-journal-remote chrony podman dhcp-client polkit nfs-client restic jq
 require: podman>=5.7.0
 user: lego-renew uid=1992 gid=1992 home=/var/lib/lego/data shell=/usr/sbin/nologin
 user: hlet uid=1991 gid=1991 home=/var/lib/hlet shell=/usr/sbin/nologin

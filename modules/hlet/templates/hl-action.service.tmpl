@@ -1,0 +1,11 @@
+[Unit]
+Description=hl {{.Action}} {{.Service}}, for hlet
+
+[Service]
+Type=oneshot
+ExecStart={{.Agent}} {{.Action}} --state {{.State}} --scope {{.Service}}
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service

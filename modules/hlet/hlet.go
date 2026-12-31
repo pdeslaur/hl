@@ -5,6 +5,11 @@
 package hlet
 
 import (
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/pod"
 )
@@ -21,9 +26,45 @@ type HLet struct {
 	Host *Host `json:"host,omitempty"`
 }
 
-// Extend adds nothing to the service: its actions are the dashboard's to
-// read, from spec.json, and its host end is the host's (Needs).
-func (h *HLet) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }
+// Extend adds, for each of the service's actions, a root unit running it,
+// hl-<action>@<service>.service, and a polkit rule letting hlet start that
+// unit. Both are the service's, not the host's, so that a rule never comes
+// without its unit's file, nor outlives it: without the file, the rule would
+// let hlet create a root unit of that name with a command of its own, which
+// systemd asks polkit about in the same words. The agent writes files in the
+// order they're added, and removes a rule before its unit (actionRule in
+// internal/agent).
+func (h *HLet) Extend(s modules.Service, _ *pod.Pod, b *modules.Builder) error {
+	system := bundle.Manager{Init: bundle.Systemd}
+	for _, action := range slices.Compact(slices.Sorted(slices.Values(h.Actions))) {
+		name := fmt.Sprintf("hl-%s@%s", action, s.Name)
+		unit := name + ".service"
+		if err := b.Template(bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Reloads: &system},
+			tmpl, "hl-action.service.tmpl", map[string]string{
+				"Agent":   s.Host.Platform.AgentLink(),
+				"State":   s.Host.Platform.StateDir,
+				"Action":  action,
+				"Service": s.Name,
+			}); err != nil {
+			return err
+		}
+		data := map[string]string{}
+		for k, v := range map[string]string{"User": user, "Unit": unit} {
+			js, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			data[k] = string(js)
+		}
+		// Before 90-default-privs.rules, which answers for every user on
+		// openSUSE: the first rule to answer wins.
+		if err := b.Template(bundle.File{Path: "/etc/polkit-1/rules.d/50-" + name + ".rules", Owner: modules.RootOwner, Mode: 0o644},
+			tmpl, "hl-action.rules.tmpl", data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // Needs asks for hlet on the service's host, and for the SPIRE agent, which
 // gives hlet its SVID.

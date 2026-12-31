@@ -1,6 +1,6 @@
 host: pi01  scope: host
 platform: arch=arm64 stateDir=/var/lib/hl init=systemd sudo=true packages=apt lsm=apparmor netconfig=netplan
-packages: systemd-journal-remote chrony podman isc-dhcp-client nfs-common restic curl tpm-udev jq
+packages: systemd-journal-remote chrony podman isc-dhcp-client polkitd nfs-common restic curl tpm-udev jq
 require: podman>=5.7.0
 user: lego-renew uid=1992 gid=1992 home=/var/lib/lego/data shell=/usr/sbin/nologin
 user: hlet uid=1991 gid=1991 home=/var/lib/hlet shell=/usr/sbin/nologin
