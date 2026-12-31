@@ -69,6 +69,16 @@ import "github.com/pdeslaur/hl/schema"
 	// copy of the header is removed from every request, authenticated or
 	// not, so the service can trust it wherever it reads it.
 	forwardClaims: [string]: =~"^[A-Za-z0-9-]+$"
+	// Scopes to ask the issuer for besides openid, email and profile, such as
+	// groups. Users already signed in get them once they sign in again. Needs
+	// caddy-pocketid 0.6.0.
+	scopes?: [=~"^[A-Za-z0-9:/._-]+$", ...=~"^[A-Za-z0-9:/._-]+$"]
+	// The header set to the user's ID token on authenticated requests, for a
+	// service proving to another one who is signed in. As with forwardClaims, a
+	// client's own copy is removed from every request. Whoever holds the token
+	// can pass for the user until it expires: only for a service that needs it.
+	// Needs caddy-pocketid 0.6.0.
+	forwardIDToken?: =~"^[A-Za-z0-9-]+$"
 	// Where the issuer returns the browser after signing in, when the
 	// service serves the default, /auth/callback, itself: the client's
 	// callback URL.

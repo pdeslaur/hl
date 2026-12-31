@@ -1,7 +1,8 @@
 // Command dashboard is the lab's dashboard: a card for each service of the
 // spec.json hl fills it in with, live from each host's hlet, which it reaches
 // over mTLS with the SVID the SPIRE agent's Workload API gives it. It serves
-// plain HTTP on localhost, behind its pod's Caddy, which signs users in.
+// plain HTTP on localhost, behind its pod's Caddy, which signs users in
+// and passes it their ID token, for hlet to act on services for the admins.
 package main
 
 import (
@@ -31,7 +32,10 @@ type config struct {
 	// where it signs them out. hl sets both when Caddy signs users in.
 	UserHeader string `env:"DASHBOARD_USER_HEADER"`
 	LogoutPath string `env:"DASHBOARD_LOGOUT_PATH"`
-	// Timeout bounds each request to an hlet.
+	// TokenHeader is the header Caddy passes the user's ID token in, which hl
+	// also sets once the lab names its admins.
+	TokenHeader string `env:"DASHBOARD_TOKEN_HEADER"`
+	// Timeout bounds each request to an hlet, but not the actions.
 	Timeout time.Duration `env:"DASHBOARD_HLET_TIMEOUT, default=3s"`
 	// PollInterval is how often the dashboard refreshes host snapshots and stats
 	// in the background so page navigation renders from memory.
@@ -79,11 +83,13 @@ func run(ctx context.Context, cfg config) error {
 	go cache.Run(ctx)
 
 	s := &dashboard.Server{
-		Spec:       spec,
-		Reporter:   cache,
-		Now:        time.Now,
-		UserHeader: cfg.UserHeader,
-		LogoutPath: cfg.LogoutPath,
+		Spec:        spec,
+		Reporter:    cache,
+		Actor:       hlets,
+		Now:         time.Now,
+		UserHeader:  cfg.UserHeader,
+		LogoutPath:  cfg.LogoutPath,
+		TokenHeader: cfg.TokenHeader,
 	}
 	h, err := s.Handler()
 	if err != nil {

@@ -102,6 +102,14 @@ import (
 				https?: auth?: {
 					forwardClaims: preferred_username: *"X-Remote-User" | _
 					logoutPath: *"/logout" | _
+
+					// Once the lab names its admins, the dashboard gets the user's
+					// ID token, with their groups when the admins are one: hlet
+					// checks it before acting on a service.
+					if _hlet.adminClaims != _|_ {
+						if _hlet.adminClaims.groups != _|_ {scopes: *["groups"] | _}
+						forwardIDToken: *"X-Id-Token" | _
+					}
 				}
 			}
 		}
@@ -237,6 +245,7 @@ import (
 				readOnly: list.Contains(hlet.readOnly, h)
 			}}}
 			port: hlet.port
+			if hlet.adminClaims != _|_ {adminClaims: hlet.adminClaims}
 			"services": {for n, s in services {(n): {
 				host: s.host
 				uid:  s.uid
@@ -302,6 +311,9 @@ import (
 					if services[hlet.dashboard].https.auth != _|_ {
 						env: DASHBOARD_USER_HEADER: services[hlet.dashboard].https.auth.forwardClaims.preferred_username
 						env: DASHBOARD_LOGOUT_PATH: services[hlet.dashboard].https.auth.logoutPath
+						if hlet.adminClaims != _|_ {
+							env: DASHBOARD_TOKEN_HEADER: services[hlet.dashboard].https.auth.forwardIDToken
+						}
 					}
 				}
 			}
