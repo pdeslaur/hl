@@ -242,33 +242,29 @@ func build(dir string, reg *registry, devidDir string) (cue.Value, error) {
 
 // place fills in each host's services and workloads from their host fields.
 func (s *Spec) place() error {
-	for _, name := range slices.Sorted(maps.Keys(s.Services)) {
-		var svc struct {
-			Host string `json:"host"`
-		}
-		if err := json.Unmarshal(s.Services[name], &svc); err != nil {
-			return fmt.Errorf("service %s: %w", name, err)
-		}
-		h, ok := s.Hosts[svc.Host]
-		if !ok {
-			return fmt.Errorf("service %s: no host %q in the spec", name, svc.Host)
-		}
-		h.Services = append(h.Services, name)
-		s.Hosts[svc.Host] = h
+	if err := s.placeAll("service", s.Services, func(h *Host) *[]string { return &h.Services }); err != nil {
+		return err
 	}
-	for _, name := range slices.Sorted(maps.Keys(s.Workloads)) {
-		var w struct {
+	return s.placeAll("workload", s.Workloads, func(h *Host) *[]string { return &h.Workloads })
+}
+
+// placeAll adds each name in all, sorted, to the list that field selects on the
+// host its options name. kind is what errors call it: service or workload.
+func (s *Spec) placeAll(kind string, all map[string]json.RawMessage, field func(*Host) *[]string) error {
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		var opts struct {
 			Host string `json:"host"`
 		}
-		if err := json.Unmarshal(s.Workloads[name], &w); err != nil {
-			return fmt.Errorf("workload %s: %w", name, err)
+		if err := json.Unmarshal(all[name], &opts); err != nil {
+			return fmt.Errorf("%s %s: %w", kind, name, err)
 		}
-		h, ok := s.Hosts[w.Host]
+		h, ok := s.Hosts[opts.Host]
 		if !ok {
-			return fmt.Errorf("workload %s: no host %q in the spec", name, w.Host)
+			return fmt.Errorf("%s %s: no host %q in the spec", kind, name, opts.Host)
 		}
-		h.Workloads = append(h.Workloads, name)
-		s.Hosts[w.Host] = h
+		list := field(&h)
+		*list = append(*list, name)
+		s.Hosts[opts.Host] = h
 	}
 	return nil
 }

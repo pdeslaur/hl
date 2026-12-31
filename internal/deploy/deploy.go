@@ -122,7 +122,7 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 				m.text[f.Path] = data
 			}
 		}
-		rf.SHA256, rf.Size = blob.SHA256, blob.Size
+		rf.SHA256 = blob.SHA256
 		m.blobs[blob.SHA256] = blob
 		m.Resolved.Files = append(m.Resolved.Files, rf)
 	}
@@ -134,7 +134,7 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 		blob := bytesBlob(data)
 		m.blobs[blob.SHA256] = blob
 		m.Resolved.Secrets = append(m.Resolved.Secrets, wire.ResolvedSecret{
-			User: ps.User, Name: ps.Name, Unit: ps.Unit, SHA256: blob.SHA256, Size: blob.Size,
+			User: ps.User, Name: ps.Name, Unit: ps.Unit, SHA256: blob.SHA256,
 		})
 	}
 	return m, nil

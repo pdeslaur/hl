@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"cuelang.org/go/cue"
 
 	"github.com/pdeslaur/hl"
 )
@@ -54,6 +57,62 @@ func checkChrony(t *testing.T, s *Spec) {
 	}
 	if chrony.Module != "time.chrony" || strings.Join(chrony.Servers, ",") != "time.example.com" {
 		t.Errorf("chrony = %+v", chrony)
+	}
+}
+
+// extraModule returns a third-party CUE module, such as a custom hl binary
+// passes to hl.RegisterCUE.
+func extraModule() fs.FS {
+	return fstest.MapFS{
+		"cue.mod/module.cue": {Data: []byte(`module: "example.com/extra@v0"
+language: version: "v0.9.0"
+`)},
+		"greet/greet.cue": {Data: []byte(`package greet
+
+Server: "hello.example.com"
+`)},
+	}
+}
+
+// TestBuildThirdPartyModule checks that a spec with no module file imports the
+// packages of a third-party module served next to hl's. It gives the modules to
+// newRegistry, because hl.RegisterCUE would leak its module into other tests.
+func TestBuildThirdPartyModule(t *testing.T) {
+	// Fail, rather than reach for the network, if hl doesn't serve the module.
+	t.Setenv("CUE_REGISTRY", "none")
+	dir := t.TempDir()
+	lab := `package lab
+
+import "example.com/extra/greet"
+
+server: greet.Server
+`
+	if err := os.WriteFile(filepath.Join(dir, "lab.cue"), []byte(lab), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := newRegistry([]fs.FS{hl.CUE, extraModule()}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := build(dir, reg, defaultDevIDDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.LookupPath(cue.ParsePath("server")).String()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "hello.example.com"; got != want {
+		t.Errorf("server = %q, want %q", got, want)
+	}
+}
+
+// TestDuplicateModule checks that a CUE module can't be registered twice.
+func TestDuplicateModule(t *testing.T) {
+	extra := extraModule()
+	_, err := newRegistry([]fs.FS{hl.CUE, extra, extra}, t.TempDir())
+	if want := "example.com/extra@v0 registered twice"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("newRegistry = %v, want an error containing %q", err, want)
 	}
 }
 

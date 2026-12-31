@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -37,18 +38,20 @@ func fakeHost(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	cgroup := func(dir string, usage int) {
+	cgroup := func(dir string, usage int, memoryMax string) {
 		d := "/sys/fs/cgroup" + dir
 		write(d+"/cpu.stat", fmt.Sprintf("usage_usec %d\nuser_usec 1\nnr_throttled 2\n", usage))
 		write(d+"/memory.current", "1048576\n")
 		write(d+"/memory.stat", "anon 524288\nfile 524288\ninactive_file 262144\n")
-		write(d+"/memory.max", "max\n")
+		write(d+"/memory.max", memoryMax+"\n")
 		write(d+"/memory.events", "low 0\noom 1\noom_kill 1\n")
+		write(d+"/cpu.pressure", "some avg10=1.25 avg60=0.50 avg300=0.10 total=2200\nfull avg10=0.75 avg60=0.20 avg300=0.05 total=1100\n")
 		write(d+"/memory.pressure", "some avg10=0.18 avg60=0.03 avg300=0.00 total=13435006\nfull avg10=0.10 avg60=0.03 avg300=0.00 total=11336347\n")
+		write(d+"/io.pressure", "some avg10=3.50 avg60=1.50 avg300=0.40 total=4400\nfull avg10=2.50 avg60=1.00 avg300=0.30 total=3300\n")
 		write(d+"/pids.current", "7\n")
 	}
-	cgroup("/user.slice/user-2000.slice/user@2000.service", 5000)
-	cgroup(appCgroup, 3000)
+	cgroup("/user.slice/user-2000.slice/user@2000.service", 5000, "max")
+	cgroup(appCgroup, 3000, "2097152")
 	write("/proc/uptime", "1234.5 4000.0\n")
 	write("/proc/loadavg", "0.50 0.40 0.30 1/200 999\n")
 	write("/proc/meminfo", "MemTotal:        8000000 kB\nMemFree:  1 kB\nMemAvailable:    6000000 kB\n")
@@ -129,36 +132,56 @@ func TestSample(t *testing.T) {
 	}
 	wantTotal := CgroupSample{
 		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 524288, Cache: 524288, OOMKills: 1,
-		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006}, Pids: 7,
+		CPUPressure:    Pressure{Avg10: 1.25, Total: 2200},
+		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006},
+		IOPressure:     Pressure{Avg10: 3.5, Total: 4400},
+		Pids:           7,
 	}
 	if svc.Total[1] != wantTotal {
 		t.Errorf("svc's total:\n got %+v\nwant %+v", svc.Total[1], wantTotal)
 	}
-	if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 2 || svc.Containers["svc-app"][1].CPUUsec != 3000 {
-		t.Errorf("svc's containers = %+v, want svc-app's 2 samples alone", svc.Containers)
+	if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 2 {
+		t.Fatalf("svc's containers = %+v, want svc-app's 2 samples alone", svc.Containers)
+	}
+	// Unlike the total, the container has a memory limit.
+	wantApp := wantTotal
+	wantApp.CPUUsec, wantApp.MemoryMax = 3000, 2097152
+	if got := svc.Containers["svc-app"][1]; got != wantApp {
+		t.Errorf("svc-app's sample:\n got %+v\nwant %+v", got, wantApp)
+	}
+}
+
+// Lines of mountinfo for a host whose /var has its own disk.
+const (
+	rootMount = "30 1 0:27 /@/.snapshots/21/snapshot / ro,relatime shared:1 - btrfs /dev/mapper/cr_root rw\n"
+	varMount  = "50 30 0:45 / /var rw,relatime shared:2 - btrfs /dev/mapper/cr_var rw\n"
+)
+
+// writeMounts gives the fake host at root a /var directory and a mountinfo.
+func writeMounts(t *testing.T, root, mounts string) {
+	t.Helper()
+	for _, d := range []string{"/proc/self", "/var"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "/proc/self/mountinfo"), []byte(mounts), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestSampleVarDisk(t *testing.T) {
-	const root = "30 1 0:27 /@/.snapshots/21/snapshot / ro,relatime shared:1 - btrfs /dev/mapper/cr_root rw\n"
 	for _, tc := range []struct {
 		name, mounts string
 		want         bool
 	}{
-		{"own disk", root + "50 30 0:45 / /var rw,relatime shared:2 - btrfs /dev/mapper/cr_var rw\n", true},
-		{"subvolume of the root's disk", root + "50 30 0:45 /@/var /var rw,relatime shared:2 - btrfs /dev/mapper/cr_root rw\n", false},
-		{"not a mount", root, false},
+		{"own disk", rootMount + varMount, true},
+		{"subvolume of the root's disk", rootMount + "50 30 0:45 /@/var /var rw,relatime shared:2 - btrfs /dev/mapper/cr_root rw\n", false},
+		{"not a mount", rootMount, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := fakeHost(t)
-			for _, d := range []string{"/proc/self", "/var"} {
-				if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := os.WriteFile(filepath.Join(dir, "/proc/self/mountinfo"), []byte(tc.mounts), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			writeMounts(t, dir, tc.mounts)
 			h, err := sampler(dir).sampleHost(time.Unix(1000, 0))
 			if err != nil {
 				t.Fatal(err)
@@ -187,6 +210,33 @@ func TestRunLogsDisks(t *testing.T) {
 	if got.Msg != "disk usage" || got.Mount != "/" || got.UsedPercent == nil {
 		t.Errorf("logs = %s, want the root disk's usage", logs.String())
 	}
+}
+
+// Run samples on every tick, but logs each disk's usage once a minute.
+func TestRunRepeats(t *testing.T) {
+	root := fakeHost(t)
+	writeMounts(t, root, rootMount+varMount)
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		ctx := clog.WithLogger(t.Context(), clog.New(slog.NewJSONHandler(&logs, nil)))
+		ctx, cancel := context.WithTimeout(ctx, 61*time.Second)
+		defer cancel()
+		s := sampler(root)
+		s.Keep = 100 // more than Run takes
+		s.Run(ctx, 5*time.Second)
+
+		// At 0, 5, ..., 60 seconds.
+		if got := len(s.Stats(time.Time{}).Host); got != 13 {
+			t.Errorf("host samples = %d, want 13", got)
+		}
+		// At 0 and 60 seconds.
+		for _, mount := range []string{"/", "/var"} {
+			line := fmt.Sprintf(`"msg":"disk usage","mount":%q,`, mount)
+			if got := strings.Count(logs.String(), line); got != 2 {
+				t.Errorf("%s's usage was logged %d times, want 2; logs:\n%s", mount, got, logs.String())
+			}
+		}
+	})
 }
 
 func TestSampleForgetsServices(t *testing.T) {
@@ -226,6 +276,77 @@ func TestSampleUnknownUser(t *testing.T) {
 	}
 	if _, ok := s.Stats(time.Time{}).Services["svc"]; !ok {
 		t.Error("svc wasn't sampled")
+	}
+}
+
+// A container whose cgroup isn't in its service's user's slice is refused,
+// and the rest of its service still sampled.
+func TestSampleForeignCgroup(t *testing.T) {
+	for _, tc := range []struct{ name, path string }{
+		{"another user's slice", "/user.slice/user-3000.slice/user@3000.service/x"},
+		{"a uid the service's is a prefix of", "/user.slice/user-20001.slice/user@20001.service/x"},
+		{"from its own slice into another's", "/user.slice/user-2000.slice/../user-3000.slice/x"},
+		{"the host's", "/system.slice/sshd.service"},
+		{"the whole slice", "/user.slice/user-2000.slice"},
+		{"out of the cgroups", "/../../../dev/shm/x"},
+		{"relative", "../../../dev/shm/x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fakeHost(t)
+			writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{
+				"svc": {User: "svc", Containers: []wire.ContainerSnapshot{
+					{Name: "forged", State: "running", CgroupPath: tc.path},
+					{Name: "svc-app", State: "running", CgroupPath: appCgroup},
+				}},
+			}})
+			s := sampler(root)
+			err := s.Sample(time.Unix(1000, 0))
+			if err == nil || !strings.Contains(err.Error(), `service svc: container "forged": cgroup`) {
+				t.Errorf("error = %v, want one naming svc and its container", err)
+			}
+			st := s.Stats(time.Time{})
+			svc := st.Services["svc"]
+			if len(st.Host) != 1 || len(svc.Total) != 1 {
+				t.Errorf("%d host, %d svc samples; want 1, 1", len(st.Host), len(svc.Total))
+			}
+			if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 1 {
+				t.Errorf("svc's containers = %+v, want svc-app's sample alone", svc.Containers)
+			}
+		})
+	}
+}
+
+// Whatever path it's given, cgroupText stays in its root and reads no more
+// than maxCgroupFile.
+func TestCgroupText(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "cgroup"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"outside":        "1",
+		"cgroup/largest": strings.Repeat("1", maxCgroupFile),
+		"cgroup/larger":  strings.Repeat("1", maxCgroupFile+1),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(filepath.Join(dir, "cgroup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for name, want := range map[string]int{
+		"largest":    maxCgroupFile,
+		"larger":     0,
+		"../outside": 0,
+		".":          0,
+		"missing":    0,
+	} {
+		if got := len(cgroupText(root, name)); got != want {
+			t.Errorf("cgroupText(%q) read %d bytes, want %d", name, got, want)
+		}
 	}
 }
 

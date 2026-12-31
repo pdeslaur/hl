@@ -10,15 +10,29 @@ import (
 // systemd timer. Its home, domains, email, deployHook and dns.resolvers go
 // into scripts run as root and systemd units, so they are limited to
 // characters neither interprets, here and in lego.go's validate.
+//
+// On a systemd host, the renewal is stopped if it takes more than an hour, plus
+// dns.propagationDelay for each domain. Without a deployHook, it runs as its
+// own user in a sandbox: it writes only to home's data folder, and can't read
+// /home, /root or what only root may. That holds for a program lego's exec
+// provider runs, and for a credentials file dns.generic.env names, too. With a
+// deployHook, it runs as root, unconfined.
 #Lego: {
 	module: "certs.lego"
-	// Folder of this instance alone. On a BusyBox init host, it becomes private
-	// to root: don't share it with anything other users need to reach.
+	// Folder of this instance alone. It becomes private to root and the
+	// renewal's user: don't share it with anything other users need to reach.
+	// On a systemd host without a deployHook, hl check refuses one under
+	// /home, /root, /run/user, /tmp or /var/tmp, which the sandbox hides.
 	home: *"/userdata/lego" | #Path
 	// Init script running the renewal loop, on a BusyBox init host.
 	initScript: *"S99lego-renew" | =~"^S[0-9][0-9][a-z0-9-]+$"
-	// Name of the systemd service and timer renewing it, on a systemd host.
+	// Name of the systemd service and timer renewing it, on a systemd host, and
+	// of the user it runs as without a deployHook: hl check then refuses one
+	// that doesn't start with a letter or is longer than 32 characters.
 	unit: *"lego-renew" | =~"^[a-z0-9-]+$"
+	// That user and its group's id, below the services' uids. A second instance
+	// on a host needs its own, as it does its own home and unit.
+	uid: *1992 | int & >=1000 & <2000
 	// Lowercase names, or wildcards such as *.example.com.
 	domains: [#Domain, ...#Domain]
 	email: =~"^[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*$"
@@ -34,7 +48,8 @@ import (
 
 	// The lego release for the host's architecture.
 	release: schema.#Artifact
-	// Script lego runs after issuing a certificate.
+	// Script lego runs after issuing a certificate. On a systemd host, setting
+	// it runs the whole renewal as root, without the sandbox.
 	deployHook?: #Path
 }
 

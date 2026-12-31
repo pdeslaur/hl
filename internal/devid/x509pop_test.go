@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestProvisionX509Pop(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "x509pop")
+	before := time.Now()
 	c, err := ProvisionX509Pop(dir, Request{CommonName: "srv01", X509Pop: true})
 	if err != nil {
 		t.Fatal(err)
@@ -25,6 +27,11 @@ func TestProvisionX509Pop(t *testing.T) {
 	}
 	if cert.Subject.CommonName != "srv01" {
 		t.Errorf("common name %q, want srv01", cert.Subject.CommonName)
+	}
+	// The certificate is backdated, so that the server accepts it even when
+	// the host's clock runs ahead.
+	if cert.NotBefore.After(before.Add(-30 * time.Minute)) {
+		t.Errorf("valid from %v, want at least 30 minutes before %v", cert.NotBefore, before)
 	}
 	// The server trusts the certificate itself: it must verify against
 	// itself alone.
