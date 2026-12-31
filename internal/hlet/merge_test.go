@@ -19,7 +19,7 @@ func TestMergeMatchesFullStats(t *testing.T) {
 	root := fakeHost(t)
 	s := sampler(root)
 	s.Keep = 3
-	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), s))
+	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), s, nil))
 	defer srv.Close()
 	fetch := func(since time.Time) Stats {
 		t.Helper()
@@ -114,7 +114,7 @@ func TestMergeWithoutOldest(t *testing.T) {
 
 func TestStatsBadSince(t *testing.T) {
 	root := fakeHost(t)
-	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), sampler(root)))
+	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), sampler(root), nil))
 	defer srv.Close()
 	resp, err := http.Get(srv.URL + "/stats?since=yesterday")
 	if err != nil {

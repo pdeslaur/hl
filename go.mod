@@ -7,6 +7,8 @@ require (
 	github.com/1password/onepassword-sdk-go v0.5.0
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/chainguard-dev/clog v1.8.1
+	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/go-tpm v0.9.8
 	github.com/google/go-tpm-tools v0.4.11
 	github.com/joho/godotenv v1.5.1
@@ -26,7 +28,6 @@ require (
 	github.com/dylibso/observe-sdk/go v0.0.0-20240828172851-9145d8ad07e1 // indirect
 	github.com/emicklei/proto v1.14.3 // indirect
 	github.com/extism/go-sdk v1.7.1 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/gobwas/glob v0.2.3 // indirect
 	github.com/goccy/go-yaml v1.19.3-0.20260407131736-edee2f91616c // indirect
 	github.com/gofrs/flock v0.10.0 // indirect

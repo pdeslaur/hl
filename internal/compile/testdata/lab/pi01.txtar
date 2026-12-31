@@ -263,7 +263,8 @@ Restart=always
 RestartSec=30s
 # A share, as hosts with more services have more memory: hlet's grows with their number.
 MemoryMax=25%
-# It reads world-readable files and serves them: it needs nothing more.
+# It reads world-readable files, and asks systemd over D-Bus for what needs root:
+# it needs nothing more.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

@@ -371,7 +371,7 @@ func TestSampleServiceWithoutUser(t *testing.T) {
 func TestHandler(t *testing.T) {
 	root := fakeHost(t)
 	s := sampler(root)
-	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), s))
+	srv := httptest.NewServer(Handler(filepath.Join(root, "/run/hlet/snapshot.json"), s, nil))
 	defer srv.Close()
 	get := func(path string) (int, string) {
 		t.Helper()

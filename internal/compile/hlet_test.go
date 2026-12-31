@@ -92,6 +92,37 @@ func TestDashboardSignIn(t *testing.T) {
 	}
 }
 
+// TestHletAdmins checks that hlet learns whose requests to accept from the
+// lab's hlet.adminGroup and the dashboard's https.auth, and that without them
+// it's told nothing, so it refuses every action.
+func TestHletAdmins(t *testing.T) {
+	const unit = "/etc/systemd/system/hlet.service"
+	lab := loadSpec(t, filepath.Join("..", "..", "testdata", "lab"))
+	signIn := loadSpec(t, filepath.Join("testdata", "sign-in"))
+	// Rendering a host needs its agent's certificate: the test lab's.
+	pi01 := signIn.Hosts["pi01"]
+	pi01.Identity = lab.Hosts["pi01"].Identity
+	signIn.Hosts["pi01"] = pi01
+	b, err := Host(signIn, "pi01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "Environment=HLET_ISSUER=https://id.example.com\n" +
+		"Environment=HLET_CLIENT_ID=00000000-0000-4000-8000-000000000007\n" +
+		"Environment=\"HLET_ADMIN_GROUP=lab admins\"\n"
+	if text := fileText(t, b, unit); !strings.Contains(text, want) {
+		t.Errorf("%s lacks %q:\n%s", unit, want, text)
+	}
+
+	b, err = Host(lab, "pi01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := fileText(t, b, unit); strings.Contains(text, "HLET_ISSUER") || strings.Contains(text, "HLET_ADMIN_GROUP") {
+		t.Errorf("hlet accepts admins without the lab's hlet.adminGroup:\n%s", text)
+	}
+}
+
 // dashboardSpec returns text, a rendered spec.json, as the dashboard loads it.
 // LoadSpec ignores a field it doesn't know, so dashboardSpec also decodes text
 // strictly, to fail on one.

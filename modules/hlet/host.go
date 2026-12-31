@@ -6,11 +6,13 @@ import (
 	"path"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
+	"github.com/pdeslaur/hl/pod"
 )
 
 //go:embed templates/*.tmpl
@@ -52,6 +54,30 @@ type Host struct {
 	Port      int    `json:"port"`
 	// UID is hlet's user and group's.
 	UID int `json:"uid"`
+	// Admins is whose requests to act on services hlet accepts; nil to refuse
+	// them all.
+	Admins *Admins `json:"admins,omitempty"`
+}
+
+// Admins are the members of Group whom Issuer signs in to the dashboard, its
+// client ClientID.
+type Admins struct {
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"clientID"`
+	Group    string `json:"group"`
+}
+
+// env returns the lines of hlet's unit setting what it checks tokens against.
+func (a *Admins) env() []string {
+	if a == nil {
+		return nil
+	}
+	var lines []string
+	for _, e := range []string{"HLET_ISSUER=" + a.Issuer, "HLET_CLIENT_ID=" + a.ClientID, "HLET_ADMIN_GROUP=" + a.Group} {
+		// systemd expands specifiers, such as %h.
+		lines = append(lines, "Environment="+strings.ReplaceAll(pod.QuoteEnv(e), "%", "%%"))
+	}
+	return lines
 }
 
 // Render adds the hlet user and its binary; hlet.service, fetching its SVID
@@ -88,7 +114,7 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	b.User(bundle.User{Name: user, UID: h.UID, GID: h.UID, Home: "/var/lib/hlet", Shell: "/usr/sbin/nologin"})
 	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Parts: []bundle.Part{bundle.Bytes(bin)}})
 
-	data := map[string]string{
+	data := map[string]any{
 		"Agent":       host.Platform.AgentLink(),
 		"State":       host.Platform.StateDir,
 		"Snapshot":    Snapshot,
@@ -104,6 +130,7 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 		"Port":        strconv.Itoa(h.Port),
 		"Dashboard":   h.Dashboard,
 		"Link":        host.Link,
+		"AdminEnv":    h.Admins.env(),
 	}
 	for _, f := range []bundle.File{
 		{Path: "/etc/systemd/system/" + unit, Unit: unit},
