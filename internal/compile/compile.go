@@ -98,6 +98,46 @@ func renderScoped(kind, name string, m modules.Module, h modules.Host) (*bundle.
 	return b, nil
 }
 
+// CheckHost compiles the bundles of the named host, its services and its
+// workloads, and refuses two that add the same file. Each is applied on its
+// own, so the last one applied would silently replace the other's file.
+func CheckHost(s *spec.Spec, name string) error {
+	b, err := Host(s, name)
+	if err != nil {
+		return err
+	}
+	bundles := []*bundle.Bundle{b}
+	for _, svc := range s.Hosts[name].Services {
+		b, err := Service(s, svc)
+		if err != nil {
+			return err
+		}
+		bundles = append(bundles, b)
+	}
+	for _, w := range s.Hosts[name].Workloads {
+		b, err := Workload(s, w)
+		if err != nil {
+			return err
+		}
+		bundles = append(bundles, b)
+	}
+
+	owners := map[string]string{}
+	for _, b := range bundles {
+		owner := b.Scope
+		if owner == wire.ScopeHost {
+			owner = "the host's own layer"
+		}
+		for _, f := range b.Files {
+			if other, ok := owners[f.Path]; ok {
+				return fmt.Errorf("host %s: %s is added by both %s and %s", name, f.Path, other, owner)
+			}
+			owners[f.Path] = owner
+		}
+	}
+	return nil
+}
+
 // service decodes the named service, and returns it with the host it runs
 // on, as it renders for it.
 func service(s *spec.Spec, name string) (modules.Module, modules.Host, error) {

@@ -25,6 +25,7 @@ func (w *cliTestWorkload) Render(_ modules.Host, b *modules.Builder) error {
 
 func init() {
 	modules.Register("clitest.agent", func() any { return new(cliTestWorkload) })
+	modules.Register("clitest.other", func() any { return new(cliTestWorkload) })
 }
 
 func TestWorkloadFilteringAndResolution(t *testing.T) {
@@ -32,7 +33,7 @@ func TestWorkloadFilteringAndResolution(t *testing.T) {
 	s := &spec.Spec{
 		Hosts: map[string]spec.Host{
 			"mini01": {
-				Platform:  bundle.Platform{Arch: "amd64", StateDir: "/var/lib/hl", Init: bundle.Systemd},
+				Platform:  bundle.Platform{Arch: "amd64", StateDir: "/var/lib/hl", Init: bundle.Systemd, Packages: bundle.Apt},
 				Services:  []string{"jellyfin"},
 				Workloads: []string{"issue-worker", "other"},
 			},

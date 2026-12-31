@@ -289,6 +289,9 @@ func resolveWorkloads(s *spec.Spec, k modules.WorkloadKind, args []string) (map[
 		}
 		targets[b.Host] = append(targets[b.Host], b)
 	}
+	if err := checkHosts(s, slices.Sorted(maps.Keys(targets))); err != nil {
+		return nil, err
+	}
 	return targets, nil
 }
 
