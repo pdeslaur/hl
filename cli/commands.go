@@ -544,19 +544,12 @@ one, for ssh to speak over. In ~/.ssh/config:
 // failed before reporting.
 func printReports(out io.Writer, ms []*deploy.Materialized, reps []*wire.Report) {
 	for i, rep := range reps {
-		deploy.Print(out, label(ms[i].Resolved), ms[i], rep, color())
+		deploy.Print(out, ms[i].Resolved.Host, ms[i], rep, color())
 	}
 }
 
 // color reports whether to color output.
 var color = sync.OnceValue(func() bool { return console.UseColor(os.Stdout) })
-
-func label(r *wire.Resolved) string {
-	if r.Scope == wire.ScopeHost {
-		return r.Host
-	}
-	return r.Scope + " on " + r.Host
-}
 
 func serviceNames(s *spec.Spec) []string {
 	return slices.Sorted(maps.Keys(s.Services))

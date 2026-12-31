@@ -58,6 +58,15 @@ func paintDiff(diff string) string {
 	return b.String()
 }
 
+// scopeLabel names a scope on a host in output: the host for its own layer,
+// or "<service> on <host>".
+func scopeLabel(scope, host string) string {
+	if scope == wire.ScopeHost {
+		return host
+	}
+	return scope + " on " + host
+}
+
 // Print writes a human-readable report, colored with ANSI escapes when color
 // is set. Starting a unit that is already running is not shown: only
 // restarts and stops are.
@@ -108,11 +117,12 @@ func Print(w io.Writer, host string, m *Materialized, rep *wire.Report, color bo
 	if rep.DryRun {
 		verb = "planned"
 	}
+	name := scopeLabel(rep.Scope, host)
 	switch {
 	case writes == 0 && actions == 0:
-		fmt.Fprintf(w, "%s: no changes", host)
+		fmt.Fprintf(w, "%s: no changes", name)
 	default:
-		fmt.Fprintf(w, "%s: %d changes, %d unit actions %s", host, writes, actions, verb)
+		fmt.Fprintf(w, "%s: %d changes, %d unit actions %s", name, writes, actions, verb)
 	}
 	if adopts > 0 {
 		fmt.Fprintf(w, " (%d files adopted)", adopts)
@@ -242,10 +252,7 @@ func PrintStatus(w io.Writer, host string, st *wire.Status, all, color bool) {
 		}
 		return paint(s, c)
 	}
-	name := host
-	if st.Scope != wire.ScopeHost {
-		name = st.Scope + " on " + host
-	}
+	name := scopeLabel(st.Scope, host)
 	var down int
 	for _, u := range st.Units {
 		if !u.OK() {
