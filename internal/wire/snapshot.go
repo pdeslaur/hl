@@ -75,6 +75,7 @@ type ContainerSnapshot struct {
 	// revision, source and creation time.
 	Labels map[string]string `json:"labels,omitempty"`
 	// CgroupPath is its cgroup, under /sys/fs/cgroup, which hlet samples.
+	// It's what the service's user reports, who can forge it.
 	CgroupPath string `json:"cgroupPath,omitempty"`
 	// User, CapAdd, CapDrop and ReadOnly confirm what the spec asked for.
 	// podman reports capabilities against its default set: DropCapability=ALL

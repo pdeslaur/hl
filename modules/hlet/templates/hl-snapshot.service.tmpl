@@ -6,6 +6,14 @@ Type=oneshot
 # /run/hlet and the snapshot, root's and readable by the hlet group.
 Group={{.User}}
 ExecStart={{.Agent}} snapshot --state {{.State}} --out {{.Snapshot}}
+# Backstops: the agent gives up on a service's queries after 25 seconds.
+TimeoutStartSec=50s
+# What a query leaves behind when the agent exits mustn't delay the next run.
+TimeoutStopSec=5s
+# Room for a podman per service at once. Reaching it kills the largest process,
+# usually the one at fault, not the whole unit.
+MemoryMax=50%
+OOMPolicy=continue
 RuntimeDirectory=hlet
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes

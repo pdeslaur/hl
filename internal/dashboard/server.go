@@ -70,7 +70,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	reps := reports(r.Context(), s.Reporter, s.Spec.HletHosts())
-	data := pageData(s.Spec, reps, "Fleet", "fleet")
+	data := pageData(s.Spec, reps, s.Now(), "Fleet", "fleet")
 	s.render(w, r, "overview.html", data)
 }
 
@@ -81,7 +81,7 @@ func (s *Server) host(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reps := reports(r.Context(), s.Reporter, s.Spec.HletHosts())
-	data := pageData(s.Spec, reps, name, "host:"+name)
+	data := pageData(s.Spec, reps, s.Now(), name, "host:"+name)
 	for i := range data.Hosts {
 		if data.Hosts[i].Name == name {
 			data.Host = &data.Hosts[i]
@@ -99,7 +99,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reps := reports(r.Context(), s.Reporter, s.Spec.HletHosts())
-	data := pageData(s.Spec, reps, name, "service:"+name)
+	data := pageData(s.Spec, reps, s.Now(), name, "service:"+name)
 	if rep := reps[ss.Host]; rep.Err != nil {
 		data.HostErr = rep.Err.Error()
 	}

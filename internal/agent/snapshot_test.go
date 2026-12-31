@@ -4,21 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
-// cannedSystem answers commands with canned output keyed by the command.
+// cannedSystem answers queries with canned output keyed by the command.
 type cannedSystem struct {
+	System
 	users map[string]int
 	out   map[string]string
+	// hang holds the queries that block until their context is done, and
+	// stuck those that block until the channel closes, whatever their context.
+	hang  map[string]bool
+	stuck map[string]chan struct{}
 }
 
 func (c cannedSystem) LookupUser(name string) (int, int, bool, error) {
@@ -26,10 +31,16 @@ func (c cannedSystem) LookupUser(name string) (int, int, bool, error) {
 	return uid, uid, ok, nil
 }
 
-func (c cannedSystem) Run(context.Context, string, ...string) error { return nil }
-
-func (c cannedSystem) Command(_ context.Context, _ io.Reader, name string, args ...string) ([]byte, error) {
+func (c cannedSystem) Query(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := strings.Join(append([]string{name}, args...), " ")
+	if c.hang[cmd] {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if ch := c.stuck[cmd]; ch != nil {
+		<-ch
+		return nil, fmt.Errorf("stuck")
+	}
 	out, ok := c.out[cmd]
 	if !ok {
 		return nil, fmt.Errorf("unexpected command %s", cmd)
@@ -110,7 +121,7 @@ func TestSnapshot(t *testing.T) {
 	}
 	fx.write("/state/manifest.json", string(b), 0o600)
 
-	podman := "setpriv --reuid=2000 --regid=2000 --init-groups --reset-env -- env -C / XDG_RUNTIME_DIR=/run/user/2000 podman"
+	podman := podmanAs(2000)
 	fx.agent.System = cannedSystem{
 		users: map[string]int{"svc": 2000},
 		out: map[string]string{
@@ -173,6 +184,87 @@ func TestSnapshot(t *testing.T) {
 	}
 	if strings.Contains(string(out), "LEAKED") {
 		t.Errorf("snapshot holds what it must leave out:\n%s", out)
+	}
+}
+
+// podmanAs is how the snapshot runs podman as the user with uid.
+func podmanAs(uid int) string {
+	return fmt.Sprintf("setpriv --reuid=%[1]d --regid=%[1]d --init-groups --reset-env -- env -C / XDG_RUNTIME_DIR=/run/user/%[1]d podman", uid)
+}
+
+// A service whose podman misbehaves gets an error, and the others their
+// report, before hl-snapshot.service's TimeoutStartSec.
+func TestSnapshotLimitsEachService(t *testing.T) {
+	const ps, inspect = " ps --all --format {{.ID}}", " inspect --type container abc"
+	bad := podmanAs(2001)
+	for _, tt := range []struct {
+		name    string
+		system  cannedSystem
+		took    time.Duration
+		wantErr string
+		// units is whether the service's units are still reported.
+		units bool
+	}{
+		{"hangs", cannedSystem{hang: map[string]bool{bad + ps: true}},
+			serviceTimeout, "containers of bad: context deadline exceeded", true},
+		{"outlives its kill", cannedSystem{stuck: map[string]chan struct{}{bad + ps: make(chan struct{})}},
+			serviceTimeout + serviceGrace, "timed out: a query didn't end when killed", false},
+		{"makes up containers", cannedSystem{out: map[string]string{bad + ps: "abc\n", bad + inspect: "[{},{},{}]"}},
+			0, "containers of bad: podman inspect: 3 containers for 1 ids", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newFixture(t)
+			applied := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+			m := wire.Manifest{
+				Version: wire.ManifestVersion,
+				Scopes:  map[string]time.Time{"svc": applied, "bad": applied},
+				Units: []wire.ManifestUnit{
+					{Name: "svc-pod.service", Manager: bundle.Manager{Init: bundle.Systemd, User: "svc"}, Scope: "svc"},
+					{Name: "bad-pod.service", Manager: bundle.Manager{Init: bundle.Systemd, User: "bad"}, Scope: "bad"},
+				},
+				Users: map[string]string{"svc": "svc", "bad": "bad"},
+			}
+			b, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fx.write("/state/manifest.json", string(b), 0o600)
+			sys := tt.system
+			sys.users = map[string]int{"svc": 2000, "bad": 2001}
+			if sys.out == nil {
+				sys.out = map[string]string{}
+			}
+			sys.out[podmanAs(2000)+ps] = "abc\n"
+			sys.out[podmanAs(2000)+inspect] = inspectSvc
+			fx.agent.Drivers[bundle.Systemd] = snapshotDriver{}
+
+			synctest.Test(t, func(t *testing.T) {
+				// Channels a bubble waits on must be made in it.
+				for cmd := range sys.stuck {
+					ch := make(chan struct{})
+					sys.stuck[cmd] = ch
+					defer close(ch)
+				}
+				fx.agent.System = sys
+				start := time.Now()
+				snap, err := fx.agent.Snapshot(t.Context(), start)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if took := time.Since(start); took != tt.took {
+					t.Errorf("took %s, want %s", took, tt.took)
+				}
+				svc := snap.Services["svc"]
+				if len(svc.Units) != 1 || len(svc.Containers) != 1 || len(svc.Errors) != 0 {
+					t.Errorf("svc = %+v, want its unit and container, and no error", svc)
+				}
+				want := wire.ServiceSnapshot{Applied: applied, User: "bad", Errors: []string{tt.wantErr}}
+				if tt.units {
+					want.Units = []wire.UnitSnapshot{{Name: "bad-pod.service", Manager: m.Units[1].Manager, Active: "active"}}
+				}
+				assertJSON(t, "bad", snap.Services["bad"], want)
+			})
+		})
 	}
 }
 

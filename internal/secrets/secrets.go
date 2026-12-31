@@ -56,7 +56,12 @@ func (o OnePassword) ResolveAll(ctx context.Context, refs []string) (map[string]
 	if err != nil {
 		return nil, fmt.Errorf("resolving secrets: %w", err)
 	}
+	return secretValues(refs, resp)
+}
 
+// secretValues returns the value of every reference in 1Password's response,
+// or no values and one error that lists each reference that failed, and why.
+func secretValues(refs []string, resp onepassword.ResolveAllResponse) (map[string]string, error) {
 	out := make(map[string]string, len(refs))
 	var failed []string
 	for _, r := range refs {

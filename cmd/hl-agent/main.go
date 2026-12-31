@@ -1,13 +1,18 @@
 // Command hl-agent runs on a host as root and applies what hl sends it.
 //
 //	hl-agent manifest --state DIR   stdin: JSON list of paths; stdout: wire.Observed
-//	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of wire.Report
+//	hl-agent apply --state DIR [--dry-run]  stdin: tar of bundles; stdout: JSON list of wire.Report
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of wire.Status
 //	hl-agent restart --state DIR    stdin: JSON list of scopes
 //	hl-agent stop --state DIR       stdin: JSON list of scopes
 //	hl-agent run-stopped --state DIR  stdin: wire.StoppedRun
 //	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
 //	hl-agent snapshot --state DIR [--out FILE]  stdout or FILE: wire.Snapshot
+//
+// Every command also takes --root DIR, which prefixes the files the agent
+// manages, the state directory included. It isn't isolation: it doesn't
+// cover the TPM, snapshot's --out or what the programs the agent runs change,
+// such as systemctl, podman and useradd.
 //
 // Logs go to stderr as JSON lines, which hl relays.
 package main

@@ -10,6 +10,7 @@
           <span class="state state-unknown">unreachable</span>
         {{else}}
           <span class="state state-running">online</span>
+          {{if .Stale}}<span class="tag tag-warn">old report</span>{{end}}
         {{end}}
         {{if .ReadOnly}}<span class="tag">read-only</span>{{end}}
         {{if and .Latest .Latest.RebootNeeded}}<span class="tag tag-warn">reboot needed</span>{{end}}
@@ -31,6 +32,9 @@
 <div class="pane-body">
   {{if .Err}}
     <div class="callout callout-bad">hlet unreachable: {{.Err}}</div>
+  {{end}}
+  {{if .Stale}}
+    <div class="callout callout-warn">{{.Name}}'s last report is too old: {{ago .Taken}}. Its services' states are unknown.</div>
   {{end}}
   {{if and .Latest .Latest.RebootNeeded}}
     <div class="callout callout-warn">A transactional update is waiting for a reboot on {{.Name}}.</div>

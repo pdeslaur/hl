@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/pdeslaur/hl/bundle"
@@ -25,7 +26,7 @@ import (
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|stop|run-stopped|devid|snapshot --state DIR [--root DIR] [--dry-run] [--out FILE]")
+	return fmt.Errorf("usage: hl-agent manifest|status|restart|stop|run-stopped|devid --state DIR [--root DIR], hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
 }
 
 // Run runs the command that args, hl-agent's arguments, name. When a host needs
@@ -37,13 +38,22 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	cmd := args[0]
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	state := fs.String("state", "", "state directory, e.g. /userdata/hl")
-	root := fs.String("root", "/", "prefix for every path")
-	dryRun := fs.Bool("dry-run", false, "report changes without applying them")
-	out := fs.String("out", "", "snapshot: the file to write, replaced whole, instead of stdout")
+	root := fs.String("root", "/", "prefix for the files the agent manages, but not for the TPM, snapshot's --out or what the programs it runs change")
+	// Only the command that obeys an option takes it: the others refuse it.
+	var dryRun bool
+	var out string
+	switch cmd {
+	case "apply":
+		fs.BoolVar(&dryRun, "dry-run", false, "report changes without applying them")
+	case "snapshot":
+		fs.StringVar(&out, "out", "", "the file to write, replaced whole, instead of stdout")
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	if *state == "" {
+	// Parsing stops at the first argument that isn't an option, which would
+	// leave the options after it ignored.
+	if *state == "" || fs.NArg() > 0 {
 		return usage()
 	}
 
@@ -56,7 +66,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		StateDir: *state,
 		Drivers: map[bundle.Init]agent.Driver{
 			bundle.InitD:   initd.Driver{Root: *root},
-			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: output, LookupUser: agent.OS{}.LookupUser},
+			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: agent.OS{}.Query, LookupUser: agent.OS{}.LookupUser},
 		},
 		System: agent.OS{},
 		SHA256: self,
@@ -82,8 +92,8 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 
 	case "snapshot":
 		snap, err := a.Snapshot(ctx, time.Now())
-		if err == nil && *out != "" {
-			return agent.WriteSnapshot(*out, snap)
+		if err == nil && out != "" {
+			return agent.WriteSnapshot(out, snap)
 		}
 		return encode(stdout, snap, err)
 
@@ -109,10 +119,10 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return a.RunStopped(ctx, r)
 
 	case "devid":
-		return provisionDevID(stdin, stdout)
+		return provisionDevID(*root, stdin, stdout)
 
 	case "apply":
-		return apply(ctx, a, stdin, stdout, *dryRun)
+		return apply(ctx, a, stdin, stdout, dryRun)
 
 	default:
 		return usage()
@@ -138,15 +148,15 @@ func encode(w io.Writer, v any, err error) error {
 	return json.NewEncoder(w).Encode(v)
 }
 
-// provisionDevID provisions the host's DevID, for x509pop or in its TPM, as
-// the request on stdin asks.
-func provisionDevID(stdin io.Reader, stdout io.Writer) error {
+// provisionDevID provisions the host's DevID, for x509pop below root or in its
+// TPM, as the request on stdin asks.
+func provisionDevID(root string, stdin io.Reader, stdout io.Writer) error {
 	r, err := decode[devid.Request](stdin, "the DevID request")
 	if err != nil {
 		return err
 	}
 	if r.X509Pop {
-		c, err := devid.ProvisionX509Pop(devid.X509PopDir, r)
+		c, err := devid.ProvisionX509Pop(filepath.Join(root, devid.X509PopDir), r)
 		return encode(stdout, c, err)
 	}
 	tpm, err := openTPM(tpmDevice)
@@ -192,8 +202,4 @@ func selfSHA256() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-func output(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return agent.OS{}.Command(ctx, nil, name, args...)
 }

@@ -218,3 +218,127 @@ func TestInitDHomePrivate(t *testing.T) {
 		t.Errorf("dirs = %+v, want %+v", b.Dirs, want)
 	}
 }
+
+// renderSystemd renders l, at /var/lib/lego unless it sets its home, for a
+// systemd host.
+func renderSystemd(l *Lego) (*bundle.Bundle, error) {
+	if l.Home == "" {
+		l.Home = "/var/lib/lego"
+	}
+	if l.Unit == "" {
+		l.Unit = "lego-renew"
+	}
+	l.UID, l.Email = 1992, "a@example.com"
+	if l.Domains == nil {
+		l.Domains = []string{"a.example.com"}
+	}
+	l.DNS.Generic = &certs.Generic{Provider: "httpreq"}
+	b := &bundle.Bundle{}
+	h := modules.Host{Name: "pi01", Platform: bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}}
+	return b, l.Render(h, modules.NewBuilder(b, "lego", map[string]string{}))
+}
+
+// file returns the bundle's file at path.
+func file(t *testing.T, b *bundle.Bundle, path string) bundle.File {
+	t.Helper()
+	i := slices.IndexFunc(b.Files, func(f bundle.File) bool { return f.Path == path })
+	if i < 0 {
+		t.Fatalf("no %s", path)
+	}
+	return b.Files[i]
+}
+
+// TestSystemdConfined checks that a renewal without a deploy hook runs as its
+// own user, which writes only to the data folder, and that one with a hook
+// runs as root. Both have a time limit and a private folder.
+func TestSystemdConfined(t *testing.T) {
+	const group = "root:lego-renew"
+	sandbox := []string{"User=lego-renew\n", "Group=lego-renew\n", "ExecStartPre=+chown -hR -P lego-renew:lego-renew /var/lib/lego/data\n",
+		"ReadWritePaths=/var/lib/lego/data\n", "InaccessiblePaths=/dev/shm\n", "ProtectSystem=strict\n", "ProtectHome=yes\n", "CapabilityBoundingSet=\n", "NoNewPrivileges=yes\n"}
+	for _, tc := range []struct {
+		name, hook string
+		users      []bundle.User
+		dirs       []bundle.Dir
+		envOwner   string
+		envMode    bundle.Mode
+	}{
+		{"no hook", "",
+			[]bundle.User{{Name: "lego-renew", UID: 1992, GID: 1992, Home: "/var/lib/lego/data", Shell: "/usr/sbin/nologin"}},
+			[]bundle.Dir{{Path: "/var/lib/lego", Owner: group, Mode: 0o750}, {Path: "/var/lib/lego/bin", Owner: group, Mode: 0o750},
+				{Path: "/var/lib/lego/data", Owner: "lego-renew:lego-renew", Mode: 0o700}},
+			group, 0o640},
+		{"hook", "/opt/hook", nil,
+			[]bundle.Dir{{Path: "/var/lib/lego", Owner: modules.RootOwner, Mode: 0o700}, {Path: "/var/lib/lego/bin", Owner: modules.RootOwner, Mode: 0o700},
+				{Path: "/var/lib/lego/data", Owner: modules.RootOwner, Mode: 0o700}},
+			modules.RootOwner, 0o600},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := renderSystemd(&Lego{DeployHook: tc.hook})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(b.Users, tc.users) {
+				t.Errorf("users = %+v, want %+v", b.Users, tc.users)
+			}
+			if !slices.Equal(b.Dirs, tc.dirs) {
+				t.Errorf("dirs = %+v, want %+v", b.Dirs, tc.dirs)
+			}
+			if env := file(t, b, "/var/lib/lego/dns.env"); env.Owner != tc.envOwner || env.Mode != tc.envMode {
+				t.Errorf("dns.env is %s %s, want %s %s", env.Mode, env.Owner, tc.envMode, tc.envOwner)
+			}
+			unit := file(t, b, "/etc/systemd/system/lego-renew.service").Parts[0].Text
+			if !strings.Contains(unit, "TimeoutStartSec=3600\n") {
+				t.Errorf("the unit has no time limit:\n%s", unit)
+			}
+			for _, line := range sandbox {
+				if got, want := strings.Contains(unit, line), tc.hook == ""; got != want {
+					t.Errorf("the unit has %q: %t, want %t:\n%s", line, got, want, unit)
+				}
+			}
+		})
+	}
+}
+
+func TestSystemdTimeout(t *testing.T) {
+	b, err := renderSystemd(&Lego{Domains: []string{"a.example.com", "b.example.com"}, DNS: certs.ACMEDNS{PropagationDelay: "10m"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unit := file(t, b, "/etc/systemd/system/lego-renew.service").Parts[0].Text; !strings.Contains(unit, "TimeoutStartSec=4800\n") {
+		t.Errorf("the unit doesn't wait an hour and 10 minutes per domain:\n%s", unit)
+	}
+}
+
+// TestSandboxRefused checks the settings refused only when the renewal is
+// sandboxed.
+func TestSandboxRefused(t *testing.T) {
+	for _, tc := range []struct{ home, unit, want string }{
+		{"/home/lego", "", "lego's home"},
+		{"/home", "", "lego's home"},
+		{"/root/lego", "", "lego's home"},
+		{"/run/user/lego", "", "lego's home"},
+		{"/tmp/lego", "", "lego's home"},
+		{"/var/tmp/lego", "", "lego's home"},
+		{"/homes/lego", "", ""},
+		{"", "1lego", "lego's unit"},
+		{"", strings.Repeat("a", 33), "lego's unit"},
+		{"", strings.Repeat("a", 32), ""},
+	} {
+		b, err := renderSystemd(&Lego{Home: tc.home, Unit: tc.unit})
+		if tc.want == "" {
+			if err != nil {
+				t.Errorf("home %q, unit %q: %v", tc.home, tc.unit, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("home %q, unit %q: err = %v, want %q", tc.home, tc.unit, err, tc.want)
+		}
+		if len(b.Users)+len(b.Dirs)+len(b.Files)+len(b.Units) > 0 {
+			t.Errorf("home %q, unit %q: Render added to the bundle before refusing", tc.home, tc.unit)
+		}
+		if _, err := renderSystemd(&Lego{Home: tc.home, Unit: tc.unit, DeployHook: "/opt/hook"}); err != nil {
+			t.Errorf("home %q, unit %q, with a hook: %v", tc.home, tc.unit, err)
+		}
+	}
+}

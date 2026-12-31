@@ -11,7 +11,7 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<div id="shell" class="shell{{if ne .ActiveNav "fleet"}} shell-detail{{end}}" up-main up-poll up-interval="10000">
+<div id="shell" class="shell" up-main up-poll up-interval="10000">
   <aside class="rail" aria-label="Fleet navigation">
     <div class="rail-head">
       <a class="brand{{if eq .ActiveNav "fleet"}} is-active{{end}}" href="/" up-follow up-preload>

@@ -1,8 +1,11 @@
 #!/bin/sh
 # forwarder-firewall load|save|reset: the ruleset, keeping the egress count across reloads and reboots.
+# A failed load keeps the live ruleset or, when there is none, as at boot, loads a fallback.
 set -eu
 
 ruleset=/etc/forwarder/ruleset.nft
+fallback=/etc/forwarder/fallback.nft
+ssh_from=/etc/forwarder/ssh-from
 state=/var/lib/forwarder/egress-used
 
 # live prints the quota's count in bytes, nothing while it isn't loaded.
@@ -13,18 +16,55 @@ live() {
 
 store() {
 	mkdir -p "${state%/*}"
-	echo "$1" >"$state.tmp"
-	mv "$state.tmp" "$state"
+	# Its own name, as loads can overlap; synced, for a crash not to leave it empty.
+	new=$(mktemp "$state.XXXXXX")
+	echo "$1" >"$new"
+	sync "$new"
+	mv "$new" "$state"
+}
+
+# load_fallback accepts only SSH from ssh_from, ping and DHCP. nft refuses it while a ruleset is live.
+load_fallback() {
+	if ! err=$(nft -f "$fallback" 2>&1); then
+		if ! nft list table inet forwarder >/dev/null 2>&1; then
+			echo "$0: the fallback didn't load: $err" >&2
+		fi
+		return
+	fi
+	echo "$0: loaded the fallback, which forwards nothing" >&2
+	# One by one, for a refused address not to refuse the others.
+	while read -r from; do
+		nft add rule inet forwarder fallback_ssh ip saddr "$from" accept || true
+	done <"$ssh_from"
+}
+
+# finish_load exits with the load's status, for the unit to fail and retry.
+finish_load() {
+	status=$?
+	rm -f "$tmp"
+	if [ "$status" -ne 0 ]; then
+		load_fallback || true
+	fi
+	exit "$status"
 }
 
 case "${1:-}" in
 load)
+	tmp=
+	trap finish_load EXIT
 	used=$(live)
 	if [ -z "$used" ]; then
 		used=$(cat "$state" 2>/dev/null || echo 0)
+		# Unreadable, such as empty after a crash. nft reads a leading zero as
+		# octal, and no more than 64 bits.
+		case "$used" in
+		'' | *[!0-9]* | 0?* | ????????????????????*)
+			echo "$0: $state isn't a byte count, starting at 0" >&2
+			used=0
+			;;
+		esac
 	fi
 	tmp=$(mktemp /run/forwarder-ruleset.XXXXXX)
-	trap 'rm -f "$tmp"' EXIT
 	sed "s/@USED@/$used/" "$ruleset" >"$tmp"
 	nft -f "$tmp"
 	# Another unit flushing the ruleset meanwhile leaves no table: check it.
