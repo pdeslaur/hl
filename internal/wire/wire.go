@@ -143,9 +143,11 @@ type Observed struct {
 type ChangeKind string
 
 const (
-	// Create writes a file or directory that doesn't exist.
+	// Create writes a file or directory that doesn't exist, creates a user or
+	// podman secret that doesn't, or installs a package.
 	Create ChangeKind = "create"
-	// Update rewrites a file, or fixes its owner or mode.
+	// Update rewrites a file, fixes the owner or mode of a file or directory,
+	// enables lingering for an existing user, or replaces a podman secret.
 	Update ChangeKind = "update"
 	// Restore rewrites a file the manifest lists but that is missing, e.g.
 	// after a JetKVM firmware update.
@@ -156,15 +158,19 @@ const (
 	// e.g. the unit it restarts, without writing it.
 	Record ChangeKind = "record"
 	// Remove deletes a file of the bundle's scope that left the bundle, or
-	// empties it if it holds an AppArmor profile's local rules.
+	// empties it if it holds an AppArmor profile's local rules. It also deletes
+	// a podman secret hl wrote that its user's bundle no longer declares, or a
+	// user in the bundle's RemoveUsers, with its group and home.
 	Remove ChangeKind = "remove"
 )
 
 // Change is one difference between the bundle and the host.
 type Change struct {
-	Kind   ChangeKind `json:"kind"`
-	Path   string     `json:"path"`
-	Reason string     `json:"reason,omitempty"`
+	Kind ChangeKind `json:"kind"`
+	// Path is the path of a file or directory, or a label for what has none:
+	// "user <name>", "podman secret <user>/<name>" or "package <name>".
+	Path   string `json:"path"`
+	Reason string `json:"reason,omitempty"`
 	// Old holds the previous contents of a changed text file that is small,
 	// so hl can show a diff. For a sensitive file, it's the redacted contents
 	// the agent last wrote, and only if the file hasn't changed on the host since.
