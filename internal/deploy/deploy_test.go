@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
+	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/transport"
 	"github.com/pdeslaur/hl/internal/wire"
@@ -729,6 +731,21 @@ func TestRestart(t *testing.T) {
 	}
 }
 
+func TestStop(t *testing.T) {
+	h := newHarness(t)
+	h.b.Units[0].Main = true
+	h.apply()
+	h.units()
+
+	s, _ := h.session()
+	if err := s.Stop(context.Background(), []string{wire.ScopeHost}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.units(); got != "S99tool stop" {
+		t.Errorf("units = %q, want S99tool stop", got)
+	}
+}
+
 // An empty bundle stops a scope's units and deletes its files, and the scope
 // is no longer applied: what hl remove sends.
 func TestEmptyBundleRemovesScope(t *testing.T) {
@@ -976,6 +993,80 @@ func TestPodmanSecretErrors(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// A move prepares the new host with the bundle's packages alone, marked so
+// that the agent doesn't take the rest for removed.
+func TestPackagesOnly(t *testing.T) {
+	systemd := bundle.Manager{Init: bundle.Systemd}
+	b := &bundle.Bundle{
+		Host:       "test",
+		Scope:      "svc",
+		Platform:   bundle.Platform{Arch: "amd64", StateDir: "/var/lib/hl", Init: bundle.Systemd, Sudo: true},
+		Packages:   []string{"podman", "nftables"},
+		Users:      []bundle.User{{Name: "svc", UID: 2000, GID: 2000, Home: "/var/lib/svc"}},
+		Dirs:       []bundle.Dir{{Path: "/etc/svc", Owner: "root:root", Mode: 0o755}},
+		Files:      []bundle.File{{Path: "/etc/svc/conf", Owner: "root:root", Mode: 0o644, Parts: []bundle.Part{bundle.Text("a=1\n")}}},
+		Secrets:    []bundle.PodmanSecret{{User: "svc", Name: "svc-db", Parts: []bundle.Part{{Secret: &bundle.Secret{Provider: "op", Ref: "DB"}}}}},
+		Units:      []bundle.Unit{{Manager: systemd, Name: "svc.service", OnChange: bundle.Restart, Main: true}},
+		Requires:   []bundle.Requirement{{Program: "podman", MinVersion: "5.7.0"}},
+		PublicKeys: []bundle.PublicKey{{Name: "wg", Kind: bundle.WireGuard, Path: "/etc/svc/wg.key"}},
+	}
+	m := PackagesOnly(b)
+	want := &wire.Resolved{Host: b.Host, Scope: b.Scope, Platform: b.Platform, Packages: b.Packages, PackagesOnly: true}
+	if !reflect.DeepEqual(m.Resolved, want) {
+		t.Errorf("resolved:\n got %+v\nwant %+v", m.Resolved, want)
+	}
+	if len(m.blobs) != 0 {
+		t.Errorf("%d blobs, want none", len(m.blobs))
+	}
+}
+
+// replyConn is a host whose agent answers a command with reply, and records
+// the command and its input.
+type replyConn struct {
+	reply, cmd string
+	stdin      []byte
+}
+
+func (c *replyConn) Run(_ context.Context, cmd string, stdin io.Reader, stdout, _ io.Writer) error {
+	c.cmd = cmd
+	var err error
+	if c.stdin, err = io.ReadAll(stdin); err != nil {
+		return err
+	}
+	_, err = io.WriteString(stdout, c.reply)
+	return err
+}
+
+func (*replyConn) Close() error { return nil }
+
+func TestDevID(t *testing.T) {
+	want := &devid.Credential{Certificate: []byte("cert"), Public: []byte("public"), Private: []byte("private")}
+	reply, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := &replyConn{reply: string(reply)}
+	s := &Session{conn: conn, host: "test", exe: "hl-agent", asRoot: func(c string) string { return c }}
+	req := devid.Request{CommonName: "test.example", X509Pop: true}
+	got, err := s.DevID(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conn.cmd != "hl-agent devid" {
+		t.Errorf("command = %q, want hl-agent devid", conn.cmd)
+	}
+	var sent devid.Request
+	if err := json.Unmarshal(conn.stdin, &sent); err != nil {
+		t.Fatalf("decoding the request %q: %v", conn.stdin, err)
+	}
+	if sent != req {
+		t.Errorf("request = %+v, want %+v", sent, req)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("credential = %+v, want %+v", got, want)
 	}
 }
 
