@@ -3,7 +3,6 @@
 package main
 
 import (
-	_ "github.com/pdeslaur/hl/bastions/oci"
 	"github.com/pdeslaur/hl/cli"
 	_ "github.com/pdeslaur/hl/modules/standard"
 )
