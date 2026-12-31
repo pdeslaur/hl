@@ -136,11 +136,24 @@ func TestLoginName(t *testing.T) {
 	}
 }
 
-// TestAgentSocket replaces ssh_config.DefaultUserSettings, which is global, so
-// it can't run in parallel with tests that read the SSH configuration.
-func TestAgentSocket(t *testing.T) {
+// useSSHConfig makes content the SSH configuration for the test. ssh_config
+// finds the home folder without $HOME, and caches what it reads, so this
+// replaces its settings. They're global: the test can't run in parallel with
+// others that read the SSH configuration.
+func useSSHConfig(t *testing.T, content string) {
+	t.Helper()
 	config := filepath.Join(t.TempDir(), "config")
-	content := `Host unset
+	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := ssh_config.DefaultUserSettings
+	t.Cleanup(func() { ssh_config.DefaultUserSettings = old })
+	ssh_config.DefaultUserSettings = &ssh_config.UserSettings{}
+	ssh_config.DefaultUserSettings.ConfigFinder(func() string { return config })
+}
+
+func TestAgentSocket(t *testing.T) {
+	useSSHConfig(t, `Host unset
   User alice
 Host env
   IdentityAgent SSH_AUTH_SOCK
@@ -152,14 +165,7 @@ Host quoted
   IdentityAgent "/run/quoted agent.sock"
 Host variable
   IdentityAgent ${HL_TEST_AGENT_DIR}/agent.sock
-`
-	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	old := ssh_config.DefaultUserSettings
-	t.Cleanup(func() { ssh_config.DefaultUserSettings = old })
-	ssh_config.DefaultUserSettings = &ssh_config.UserSettings{}
-	ssh_config.DefaultUserSettings.ConfigFinder(func() string { return config })
+`)
 	t.Setenv("HL_TEST_AGENT_DIR", "/run/expanded")
 
 	home := t.TempDir()
@@ -248,15 +254,7 @@ func setupSSH(t *testing.T, knownHosts string) (envSock string, key ssh.PublicKe
 		t.Fatal(err)
 	}
 
-	// ssh_config finds the home folder without $HOME, and caches what it reads.
-	config := filepath.Join(home, ".ssh", "config")
-	if err := os.WriteFile(config, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	old := ssh_config.DefaultUserSettings
-	t.Cleanup(func() { ssh_config.DefaultUserSettings = old })
-	ssh_config.DefaultUserSettings = &ssh_config.UserSettings{}
-	ssh_config.DefaultUserSettings.ConfigFinder(func() string { return config })
+	useSSHConfig(t, "")
 
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
