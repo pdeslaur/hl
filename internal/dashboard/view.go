@@ -23,9 +23,19 @@ const (
 	Stopped State = "stopped"
 	// NotApplied: its host reports no such service.
 	NotApplied State = "not applied"
-	// Unknown: its host's hlet couldn't be reached.
+	// Unknown: its host's hlet couldn't be reached, or its snapshot is too old.
 	Unknown State = "unknown"
 )
+
+// staleAfter is how old a host's snapshot can be before its states aren't
+// trusted. Hosts take one every minute, so it leaves room for a few late or
+// slow ones, and for the host's clock differing from the dashboard's.
+const staleAfter = 5 * time.Minute
+
+// stale reports whether a snapshot taken at taken is too old to trust.
+func stale(now, taken time.Time) bool {
+	return now.Sub(taken) > staleAfter
+}
 
 // PageData is the shared shell data for every page: the live fleet tree for
 // the sidebar and active navigation marker.
@@ -49,8 +59,10 @@ type HostView struct {
 	ReadOnly bool
 	Err      string
 	// Latest is the host's last sample; nil without one.
-	Latest   *hlet.HostSample
-	Taken    time.Time
+	Latest *hlet.HostSample
+	Taken  time.Time
+	// Stale is whether its snapshot is too old to trust.
+	Stale    bool
 	Services []ServiceView
 }
 
@@ -183,8 +195,8 @@ type ContainerView struct {
 }
 
 // pageData builds the shared fleet shell (sidebar hosts and counts).
-func pageData(spec *Spec, reps map[string]Report, title, activeNav string) PageData {
-	hvs := hosts(spec, reps)
+func pageData(spec *Spec, reps map[string]Report, now time.Time, title, activeNav string) PageData {
+	hvs := hosts(spec, reps, now)
 	pd := PageData{
 		Title:     title,
 		ActiveNav: activeNav,
@@ -205,7 +217,7 @@ func pageData(spec *Spec, reps map[string]Report, title, activeNav string) PageD
 }
 
 // hosts builds every host's section from the spec and the hosts' reports.
-func hosts(spec *Spec, reps map[string]Report) []HostView {
+func hosts(spec *Spec, reps map[string]Report, now time.Time) []HostView {
 	var out []HostView
 	for _, name := range spec.HletHosts() {
 		rep := reps[name]
@@ -216,12 +228,13 @@ func hosts(spec *Spec, reps map[string]Report) []HostView {
 		}
 		if rep.Snapshot != nil {
 			hv.Taken = rep.Snapshot.Taken
+			hv.Stale = stale(now, hv.Taken)
 		}
 		if rep.Stats != nil && len(rep.Stats.Host) > 0 {
 			hv.Latest = &rep.Stats.Host[len(rep.Stats.Host)-1]
 		}
 		for _, svc := range spec.ServicesOn(name) {
-			hv.Services = append(hv.Services, service(spec, svc, rep))
+			hv.Services = append(hv.Services, service(spec, svc, rep, now))
 		}
 		out = append(out, hv)
 	}
@@ -229,7 +242,7 @@ func hosts(spec *Spec, reps map[string]Report) []HostView {
 }
 
 // service builds a service's view from the spec and its host's report.
-func service(spec *Spec, name string, rep Report) ServiceView {
+func service(spec *Spec, name string, rep Report, now time.Time) ServiceView {
 	ss := spec.Services[name]
 	v := ServiceView{
 		Name:     name,
@@ -252,6 +265,11 @@ func service(spec *Spec, name string, rep Report) ServiceView {
 	}
 	if rep.Err != nil || rep.Snapshot == nil {
 		v.State = Unknown
+		return v
+	}
+	if stale(now, rep.Snapshot.Taken) {
+		v.State = Unknown
+		v.Problems = []string{fmt.Sprintf("%s's last report is too old: %s", ss.Host, ago(now, rep.Snapshot.Taken))}
 		return v
 	}
 	snap, ok := rep.Snapshot.Services[name]
