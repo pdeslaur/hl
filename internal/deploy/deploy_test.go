@@ -1012,6 +1012,37 @@ func TestApplyReboot(t *testing.T) {
 	}
 }
 
+// The agent's own exit status tells hl that the host needs a reboot.
+func TestAgentExitsForReboot(t *testing.T) {
+	h := newHarness(t)
+	h.b.Platform.Packages = bundle.Transactional
+	h.b.Packages = []string{"made-up"}
+	if err := os.MkdirAll(filepath.Join(h.root, "run"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A snapshot already waiting for a reboot stops the agent before it runs
+	// transactional-update.
+	if err := os.WriteFile(filepath.Join(h.root, "run", "reboot-needed"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// An rpm that lists no installed packages.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "rpm"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	s, m := h.session()
+	ms := []*Materialized{m}
+	obs, err := s.Observe(context.Background(), ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply(context.Background(), ms, obs); !errors.Is(err, ErrReboot) {
+		t.Errorf("apply = %v, want ErrReboot", err)
+	}
+}
+
 // applyConn is a host whose agent keeps what the last apply sent it, and
 // changes nothing.
 type applyConn struct {
