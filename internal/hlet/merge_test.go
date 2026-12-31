@@ -67,19 +67,19 @@ func TestMergeMatchesFullStats(t *testing.T) {
 		services map[string]wire.ServiceSnapshot
 		polls    int
 	}{
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 1},
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 2},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 1},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 2},
 		// Polls missed while the container stops.
-		{services: map[string]wire.ServiceSnapshot{"svc": {}}, polls: 0},
-		{services: map[string]wire.ServiceSnapshot{"svc": {}}, polls: 1},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}}, polls: 0},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}}, polls: 1},
 		{services: map[string]wire.ServiceSnapshot{}, polls: 1},
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 1},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 1},
 		// More missed than kept.
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
-		{services: map[string]wire.ServiceSnapshot{"svc": {Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
-		{services: map[string]wire.ServiceSnapshot{"svc": {}}, polls: 1},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc", Containers: []wire.ContainerSnapshot{app}}}, polls: 0},
+		{services: map[string]wire.ServiceSnapshot{"svc": {User: "svc"}}, polls: 1},
 	}
 	t0 := time.Unix(1000, 0).UTC()
 	for i, step := range steps {
@@ -89,6 +89,10 @@ func TestMergeMatchesFullStats(t *testing.T) {
 		}
 		for range step.polls {
 			poll()
+		}
+		// Without these samples, the steps would only merge the host's.
+		if svc := held.Services["svc"]; i == 0 && (len(svc.Total) == 0 || len(svc.Containers["svc-app"]) == 0) {
+			t.Fatalf("svc's samples after the first poll = %+v, want its own and svc-app's", svc)
 		}
 	}
 	if got := fetch(held.Host[len(held.Host)-1].Time); len(got.Host) != 0 || len(got.Services) != 0 {
