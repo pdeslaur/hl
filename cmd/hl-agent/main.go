@@ -95,100 +95,116 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 
 	switch cmd {
 	case "manifest":
-		var paths []string
-		if err := json.NewDecoder(stdin).Decode(&paths); err != nil && err != io.EOF {
-			return fmt.Errorf("decoding paths: %w", err)
+		paths, err := decode[[]string](stdin, "paths")
+		if err != nil {
+			return err
 		}
 		obs, err := a.Observe(ctx, paths)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(stdout).Encode(obs)
+		return encode(stdout, obs, err)
 
 	case "status":
-		var scopes []string
-		if err := json.NewDecoder(stdin).Decode(&scopes); err != nil {
-			return fmt.Errorf("decoding scopes: %w", err)
-		}
-		statuses, err := a.Status(ctx, scopes)
+		scopes, err := decode[[]string](stdin, "scopes")
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(stdout).Encode(statuses)
+		statuses, err := a.Status(ctx, scopes)
+		return encode(stdout, statuses, err)
 
 	case "snapshot":
 		snap, err := a.Snapshot(ctx, time.Now())
-		if err != nil {
-			return err
-		}
-		if *out != "" {
+		if err == nil && *out != "" {
 			return agent.WriteSnapshot(*out, snap)
 		}
-		return json.NewEncoder(stdout).Encode(snap)
+		return encode(stdout, snap, err)
 
 	case "restart":
-		var scopes []string
-		if err := json.NewDecoder(stdin).Decode(&scopes); err != nil {
-			return fmt.Errorf("decoding scopes: %w", err)
+		scopes, err := decode[[]string](stdin, "scopes")
+		if err != nil {
+			return err
 		}
 		return a.Restart(ctx, scopes)
 
 	case "stop":
-		var scopes []string
-		if err := json.NewDecoder(stdin).Decode(&scopes); err != nil {
-			return fmt.Errorf("decoding scopes: %w", err)
+		scopes, err := decode[[]string](stdin, "scopes")
+		if err != nil {
+			return err
 		}
 		return a.Stop(ctx, scopes)
 
 	case "run-stopped":
-		var r wire.StoppedRun
-		if err := json.NewDecoder(stdin).Decode(&r); err != nil {
-			return fmt.Errorf("decoding the unit to run: %w", err)
+		r, err := decode[wire.StoppedRun](stdin, "the unit to run")
+		if err != nil {
+			return err
 		}
 		return a.RunStopped(ctx, r)
 
 	case "devid":
-		var r devid.Request
-		if err := json.NewDecoder(stdin).Decode(&r); err != nil {
-			return fmt.Errorf("decoding the DevID request: %w", err)
-		}
-		if r.X509Pop {
-			c, err := devid.ProvisionX509Pop(devid.X509PopDir, r)
-			if err != nil {
-				return err
-			}
-			return json.NewEncoder(stdout).Encode(c)
-		}
-		tpm, err := openTPM(tpmDevice)
-		if err != nil {
-			return fmt.Errorf("opening the TPM: %w", err)
-		}
-		defer tpm.Close()
-		c, err := devid.Provision(tpm, r)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(stdout).Encode(c)
+		return provisionDevID(stdin, stdout)
 
 	case "apply":
-		bundles, blobs, err := wire.ReadApply(stdin)
-		if err != nil {
-			return err
-		}
-		reps, applyErr := a.Reconcile(ctx, bundles, blobs, *dryRun)
-		if err := blobs.Drain(); err != nil && applyErr == nil {
-			applyErr = err
-		}
-		if reps != nil {
-			if err := json.NewEncoder(stdout).Encode(reps); err != nil {
-				return err
-			}
-		}
-		return applyErr
+		return apply(ctx, a, stdin, stdout, *dryRun)
 
 	default:
 		return usage()
 	}
+}
+
+// decode reads a command's JSON request, which what names in errors. An empty
+// request is an error.
+func decode[T any](r io.Reader, what string) (T, error) {
+	var v T
+	if err := json.NewDecoder(r).Decode(&v); err != nil {
+		return v, fmt.Errorf("decoding %s: %w", what, err)
+	}
+	return v, nil
+}
+
+// encode writes a command's result as JSON, unless the command failed with
+// err, which it returns.
+func encode(w io.Writer, v any, err error) error {
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(w).Encode(v)
+}
+
+// provisionDevID provisions the host's DevID, for x509pop or in its TPM, as
+// the request on stdin asks.
+func provisionDevID(stdin io.Reader, stdout io.Writer) error {
+	r, err := decode[devid.Request](stdin, "the DevID request")
+	if err != nil {
+		return err
+	}
+	if r.X509Pop {
+		c, err := devid.ProvisionX509Pop(devid.X509PopDir, r)
+		return encode(stdout, c, err)
+	}
+	tpm, err := openTPM(tpmDevice)
+	if err != nil {
+		return fmt.Errorf("opening the TPM: %w", err)
+	}
+	defer tpm.Close()
+	c, err := devid.Provision(tpm, r)
+	return encode(stdout, c, err)
+}
+
+// apply reconciles the host with the bundles on stdin. It prints the reports
+// even when that fails, if there are any.
+func apply(ctx context.Context, a *agent.Agent, stdin io.Reader, stdout io.Writer, dryRun bool) error {
+	bundles, blobs, err := wire.ReadApply(stdin)
+	if err != nil {
+		return err
+	}
+	reps, applyErr := a.Reconcile(ctx, bundles, blobs, dryRun)
+	if err := blobs.Drain(); err != nil && applyErr == nil {
+		applyErr = err
+	}
+	if reps != nil {
+		if err := json.NewEncoder(stdout).Encode(reps); err != nil {
+			return err
+		}
+	}
+	return applyErr
 }
 
 func selfSHA256() (string, error) {
