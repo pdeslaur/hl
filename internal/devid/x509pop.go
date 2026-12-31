@@ -19,7 +19,12 @@ const X509PopDir = "/etc/spire-agent/x509pop"
 // X509PopKey returns the path of the key of the x509pop certificate whose
 // fingerprint is fp.
 func X509PopKey(fp string) string {
-	return X509PopDir + "/" + fp + ".key"
+	return filepath.Join(X509PopDir, keyFile(fp))
+}
+
+// keyFile returns the name of the key's file, in the directory of the keys.
+func keyFile(fp string) string {
+	return fp + ".key"
 }
 
 // ProvisionX509Pop makes a key for SPIRE's x509pop node attestor on a host
@@ -51,7 +56,7 @@ func ProvisionX509Pop(dir string, r Request) (*Credential, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, fp+".key")
+	path := filepath.Join(dir, keyFile(fp))
 	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
 		return nil, err
 	}
