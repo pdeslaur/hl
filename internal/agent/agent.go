@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -124,20 +125,10 @@ func (a *Agent) writeManifest(m *wire.Manifest) error {
 	return os.Rename(tmp, a.manifestPath())
 }
 
-// Observe returns the manifest and the state on disk of its paths and paths.
+// Observe returns the state on disk of paths.
 func (a *Agent) Observe(ctx context.Context, paths []string) (*wire.Observed, error) {
-	m, err := a.Manifest()
-	if err != nil {
-		return nil, err
-	}
-	all := append([]string(nil), paths...)
-	if m != nil {
-		for p := range m.Files {
-			all = append(all, p)
-		}
-	}
-	obs := &wire.Observed{Manifest: m, Files: map[string]wire.FileState{}}
-	for _, p := range all {
+	obs := &wire.Observed{Files: map[string]wire.FileState{}}
+	for _, p := range paths {
 		if _, ok := obs.Files[p]; ok {
 			continue
 		}
@@ -229,10 +220,11 @@ type unitAction struct {
 	verb string
 }
 
-// removal is a file an apply removes. With reload, the file is emptied instead
-// of deleted, then reload, a command line, runs.
+// removal is a file an apply deletes or, with empty, empties. Then reload, a
+// command line, runs if set.
 type removal struct {
 	path   string
+	empty  bool
 	reload []string
 }
 
@@ -429,14 +421,20 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 			if err != nil {
 				return nil, err
 			}
-			p.removals = append(p.removals, removal{path: path, reload: reload})
+			r := removal{path: path, empty: reload != nil, reload: reload}
+			if path == renderRule {
+				r.reload = renderReload
+			}
+			p.removals = append(p.removals, r)
 			c := wire.Change{Kind: wire.Remove, Path: path}
-			if reload != nil {
+			if r.empty {
 				c.Reason = "emptied"
-				p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(reload, " "), Verb: "run"})
 				if mf.Unit != "" {
 					changedUnits[mf.Unit] = true
 				}
+			}
+			if r.reload != nil {
+				p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(r.reload, " "), Verb: "run"})
 			}
 			change(c)
 			if mf.Reloads != nil {
@@ -498,6 +496,14 @@ func (a *Agent) profileReload(p string) ([]string, error) {
 	return []string{"apparmor_parser", "-r", profile}, nil
 }
 
+// renderRule is the udev rule gpu.udev writes, recognized by its path since
+// the manifest doesn't record triggers.
+const renderRule = "/etc/udev/rules.d/70-hl-render.rules"
+
+// renderReload is gpu.udev's trigger. Run once renderRule is deleted, it has
+// udev give the render nodes present the distribution's mode again.
+var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"}
+
 // markFailedStarts gives a dry run's starts of failed units a reason, so a
 // plan changing nothing else still has the apply start them: one whose
 // start failed, waiting for something that came up since, stays failed
@@ -555,16 +561,23 @@ func sameEntry(a, b wire.ManifestFile) bool {
 }
 
 // ownerLookup resolves "user:group" to ids, using the bundle's users first:
-// they may not exist yet during a dry run.
+// they don't exist yet when an apply creating them is planned. Either side may
+// be one of them, as in root:<user>.
 func ownerLookup(users []bundle.User) func(string) (int, int, error) {
 	return func(owner string) (int, int, error) {
-		u, g, _ := strings.Cut(owner, ":")
+		u, g, ok := strings.Cut(owner, ":")
+		if !ok {
+			return lookupOwner(owner)
+		}
 		for _, bu := range users {
-			if bu.Name == u && bu.Name == g {
-				return bu.UID, bu.GID, nil
+			if bu.Name == u {
+				u = strconv.Itoa(bu.UID)
+			}
+			if bu.Name == g {
+				g = strconv.Itoa(bu.GID)
 			}
 		}
-		return lookupOwner(owner)
+		return lookupOwner(u + ":" + g)
 	}
 }
 
@@ -792,24 +805,26 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			}
 		}
 		for _, r := range p.removals {
-			if r.reload != nil {
-				// Reloading here, not with the triggers, keeps an early
-				// return from skipping it: the next apply wouldn't retry it.
+			if r.empty {
 				if err := a.empty(r.path); err != nil {
 					errs = append(errs, fmt.Errorf("emptying %s: %w", r.path, err))
 					continue
 				}
 				log.Info("emptied", "path", r.path)
+			} else {
+				if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, err)
+					continue
+				}
+				log.Info("removed", "path", r.path)
+			}
+			// Reloading here, not with the triggers, keeps an early return
+			// from skipping it: the next apply wouldn't retry it.
+			if r.reload != nil {
 				if err := a.System.Run(ctx, r.reload[0], r.reload[1:]...); err != nil {
 					errs = append(errs, err)
 				}
-				continue
 			}
-			if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				errs = append(errs, err)
-				continue
-			}
-			log.Info("removed", "path", r.path)
 		}
 		for _, op := range p.secrets {
 			if err := a.applySecret(ctx, op, values[op.secret.SHA256]); err != nil {

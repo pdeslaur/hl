@@ -42,7 +42,7 @@ services: [string]: {
 
 ### Offsite backups
 
-Each repository is copied daily to a Cloud Storage bucket, which the service reaches with its identity, through workload identity federation.
+Each repository is copied daily to a Cloud Storage bucket, which the service reaches with its identity, through workload identity federation. The copy keeps every snapshot of the last year, even if a compromised service adds fake ones to its repository. Older ones are thinned out to monthly, then yearly.
 
 ```cue
 services: [string]: backup: restic: offsite: {

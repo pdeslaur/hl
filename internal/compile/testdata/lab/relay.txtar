@@ -92,6 +92,36 @@ table inet forwarder {
 # forwarder-countries' list; a wildcard matching nothing isn't an error.
 include "/var/lib/forwarder/countries/*.nft"
 
+-- /etc/forwarder/fallback.nft (0644 root:root unit=forwarder-firewall.service) --
+# The host's firewall while ruleset.nft fails to load and no other is live; it forwards nothing.
+# create refuses this whole file when the table exists, so it never touches a live ruleset.
+create table inet forwarder
+
+table inet forwarder {
+	# forwarder-firewall adds each of /etc/forwarder/ssh-from's addresses here.
+	# The normal ruleset has no such chain, so they can't end up in it.
+	chain fallback_ssh {
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		ct state invalid drop
+		iifname "lo" accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		udp sport 67 udp dport 68 accept comment "DHCP"
+		udp sport 547 udp dport 546 accept comment "DHCPv6"
+		tcp dport 22 jump fallback_ssh
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+}
+
+-- /etc/forwarder/ssh-from (0644 root:root unit=forwarder-firewall.service) --
+10.20.0.0/24
+
 -- /usr/local/sbin/forwarder-firewall (0755 root:root unit=forwarder-firewall.service static=modules/edge/wireguard/forwarder-firewall) --
 
 -- /etc/systemd/system/forwarder-firewall.service (0644 root:root unit=forwarder-firewall.service reloads=systemd) --
