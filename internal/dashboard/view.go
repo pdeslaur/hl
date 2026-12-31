@@ -45,7 +45,11 @@ type PageData struct {
 	// User is who is signed in, or "" when unknown.
 	User string
 	// LogoutPath is where User signs out.
-	LogoutPath   string
+	LogoutPath string
+	// ViewOnly is why the user can't act on services, or "" when they can.
+	ViewOnly string
+	// PollInterval is how often the page refreshes itself, in milliseconds.
+	PollInterval int
 	Hosts        []HostView
 	RunningCount int
 	ServiceCount int
@@ -163,7 +167,22 @@ type ServiceView struct {
 	Callers        []string
 	Actions        []string
 	Backup         string
+	// ViewOnly is why the user can't act on it, or "" when they can.
+	ViewOnly string
+	// Action is the action running on it, or that last failed, if any.
+	Action *ActionStatus
 }
+
+// RestartLabel is what the button restarting the service says.
+func (v ServiceView) RestartLabel() string {
+	if v.State == Stopped {
+		return "Start"
+	}
+	return "Restart"
+}
+
+// Busy reports whether an action is running on the service.
+func (v ServiceView) Busy() bool { return v.Action != nil && v.Action.Running() }
 
 // CanRestart reports whether the spec allows restarting this service.
 func (v ServiceView) CanRestart() bool {

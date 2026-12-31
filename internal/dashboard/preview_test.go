@@ -14,7 +14,7 @@ func TestPreview(t *testing.T) {
 	if addr == "" {
 		t.Skip("PREVIEW_ADDR isn't set")
 	}
-	s := &Server{Spec: testSpec(), Reporter: &fakeReporter{}, Now: func() time.Time { return t0 }}
+	s := &Server{Spec: testSpec(), Reporter: &fakeReporter{}, Actor: &fakeActor{}, Now: func() time.Time { return t0 }}
 	h, err := s.Handler()
 	if err != nil {
 		t.Fatal(err)

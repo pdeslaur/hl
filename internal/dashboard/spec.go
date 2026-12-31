@@ -16,6 +16,9 @@ type Spec struct {
 	Hosts    map[string]SpecHost    `json:"hosts"`
 	Port     int                    `json:"port"`
 	Services map[string]SpecService `json:"services"`
+	// AdminClaims are what the ID token of a user who may act on services
+	// holds: each claim is the value here, or a list with it.
+	AdminClaims map[string]string `json:"adminClaims,omitempty"`
 }
 
 // SpecHost is a host of the lab.

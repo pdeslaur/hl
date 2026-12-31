@@ -369,7 +369,7 @@ a:hover { text-decoration: underline; }
 .callout-warn { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn); }
 .callout-bad { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad); }
 
-/* Action Buttons (Spec-Derived, Disabled Until hlet Actions Land) */
+/* Action Buttons (Spec-Derived, for Admins) */
 .btn-group { display: inline-flex; align-items: center; gap: 0.4rem; }
 
 .btn {
@@ -387,9 +387,18 @@ a:hover { text-decoration: underline; }
   cursor: pointer;
   white-space: nowrap;
 }
+.btn[aria-busy="true"] { cursor: progress; }
 .btn-quiet { background: transparent; color: var(--muted); }
 .btn:disabled { opacity: 0.52; cursor: not-allowed; }
 .btn:hover:not(:disabled) { background: var(--surface-hover); text-decoration: none; }
+
+.view-only {
+  margin: 0;
+  padding: 0.5rem 1.75rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
 
 .cap-note {
   font-size: 0.74rem;
@@ -534,6 +543,9 @@ a:hover { text-decoration: underline; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Why an action wasn't done, in full. */
+.row-error { color: var(--bad); white-space: normal; overflow-wrap: anywhere; }
 
 .col-actions { text-align: right; }
 .data-table th.col-actions { text-align: right; }
@@ -740,6 +752,7 @@ a:hover { text-decoration: underline; }
   .mobile-brand-icon { display: block; }
 
   .pane-header { min-height: 0; padding: 0.85rem 1rem; }
+  .view-only { padding: 0.5rem 1rem; }
   .pane-body { padding: 1rem 1rem 2.5rem; gap: 1.25rem; }
   .pane-body.has-mobile-bar { padding-bottom: 5rem; }
   .pane-actions { display: none; }

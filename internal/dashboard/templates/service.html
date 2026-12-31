@@ -25,6 +25,9 @@
   {{if $.HostErr}}
     <div class="callout callout-bad">hlet on {{.Host}} unreachable: {{$.HostErr}}</div>
   {{end}}
+  {{if and .Action (not .Busy)}}
+    <div class="callout callout-bad" role="alert">{{template "action-error" .Action}}</div>
+  {{end}}
   {{range .Problems}}
     <div class="callout callout-warn">{{.}}</div>
   {{end}}

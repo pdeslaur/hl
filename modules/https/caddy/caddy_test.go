@@ -210,6 +210,29 @@ func TestCallbackPath(t *testing.T) {
 	}
 }
 
+// TestForwardIDToken checks that the service gets the ID token from the plugin
+// alone, whether or not some requests skip auth: a client's own copy of the
+// header is removed first.
+func TestForwardIDToken(t *testing.T) {
+	for _, bypass := range [][]string{nil, {"/api/*"}} {
+		h := &https.HTTPS{
+			Port: 8080, Domains: []string{"svc.example"},
+			Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", BypassPaths: bypass, Scopes: []string{"groups", "a"}, ForwardIDToken: "X-Id-Token"},
+			Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+		}
+		b, _, err := extend(t, h, service())
+		if err != nil {
+			t.Fatal(err)
+		}
+		caddyfile := b.Files[0].Parts[0].Text
+		for _, want := range []string{"\n    request_header -X-Id-Token\n", " scope groups a\n", " forward_id_token X-Id-Token\n"} {
+			if !strings.Contains(caddyfile, want) {
+				t.Errorf("with bypass paths %v, the Caddyfile lacks %q:\n%s", bypass, want, caddyfile)
+			}
+		}
+	}
+}
+
 // TestBearer checks the pocketid_bearer block, and refusals beside it.
 func TestBearer(t *testing.T) {
 	bearer := &https.Bearer{

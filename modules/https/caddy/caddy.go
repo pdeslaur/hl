@@ -190,6 +190,9 @@ type caddyAuth struct {
 	Paths string
 	// Claims are forward_claim's arguments, the claim then the header.
 	Claims []caddyHeader
+	// Scopes are scope's arguments, and ForwardIDToken the header taking the
+	// user's ID token, when set.
+	Scopes, ForwardIDToken string
 	// CallbackPath takes the issuer's redirect, when not the default.
 	CallbackPath string
 	// LogoutPath signs the user out, when set.
@@ -233,6 +236,8 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 			ClientID:        a.ClientID,
 			ClientAssertion: a.ClientAssertion,
 			CookieDomain:    a.CookieDomain,
+			Scopes:          strings.Join(a.Scopes, " "),
+			ForwardIDToken:  a.ForwardIDToken,
 			CallbackPath:    a.CallbackPath,
 			LogoutPath:      a.LogoutPath,
 			Refresh:         a.Refresh,

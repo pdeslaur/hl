@@ -164,12 +164,21 @@ func (a *Actions) authorize(ctx context.Context, header string) (admin, error) {
 	if err := t.Claims(&claims); err != nil {
 		return who, fmt.Errorf("the user's token has claims that can't be read: %w", err)
 	}
-	for _, name := range slices.Sorted(maps.Keys(a.Claims)) {
-		if !holds(claims[name], a.Claims[name]) {
-			return who, fmt.Errorf("the user isn't an admin: their token's %s claim isn't %q, nor a list with it", name, a.Claims[name])
-		}
+	if name, missing := MissingClaim(claims, a.Claims); missing {
+		return who, fmt.Errorf("the user isn't an admin: their token's %s claim isn't %q, nor a list with it", name, a.Claims[name])
 	}
 	return who, nil
+}
+
+// MissingClaim returns the first of the admins' claims, by name, that a
+// token's claims don't hold, and whether there is one.
+func MissingClaim(claims map[string]any, admins map[string]string) (string, bool) {
+	for _, name := range slices.Sorted(maps.Keys(admins)) {
+		if !holds(claims[name], admins[name]) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // holds reports whether claim, as JSON decodes it, is want or a list with it.

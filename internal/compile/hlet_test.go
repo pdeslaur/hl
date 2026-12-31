@@ -57,8 +57,9 @@ func TestDashboardListsEveryContainer(t *testing.T) {
 }
 
 // TestDashboardSignIn checks that a dashboard behind Caddy's sign-in reads the
-// user from the header Caddy sets and signs out where Caddy does, and that one
-// without it, whose clients could set the header, reads none.
+// user and their ID token from the headers Caddy sets, signs out where Caddy
+// does and knows the lab's admins, and that one without it, whose clients could
+// set the headers, reads none.
 func TestDashboardSignIn(t *testing.T) {
 	b, err := Service(loadSpec(t, filepath.Join("testdata", "sign-in")), "gatus")
 	if err != nil {
@@ -68,11 +69,15 @@ func TestDashboardSignIn(t *testing.T) {
 		"/home/gatus/.config/containers/systemd/gatus-app.container": {
 			"Environment=DASHBOARD_USER_HEADER=X-Remote-User\n",
 			"Environment=DASHBOARD_LOGOUT_PATH=/logout\n",
+			"Environment=DASHBOARD_TOKEN_HEADER=X-Id-Token\n",
 		},
 		"/home/gatus/.config/Caddyfile.proxy": {
 			"request_header -X-Remote-User\n",
 			"forward_claim preferred_username X-Remote-User\n",
 			"logout_path /logout\n",
+			"request_header -X-Id-Token\n",
+			"forward_id_token X-Id-Token\n",
+			"scope groups\n",
 		},
 	} {
 		text := fileText(t, b, p)
@@ -83,12 +88,17 @@ func TestDashboardSignIn(t *testing.T) {
 		}
 	}
 
+	spec := dashboardSpec(t, fileText(t, b, "/home/gatus/.config/spec.json"))
+	if want := map[string]string{"groups": "lab admins"}; !maps.Equal(spec.AdminClaims, want) {
+		t.Errorf("spec.json's admin claims = %v, want %v", spec.AdminClaims, want)
+	}
+
 	open, err := Service(loadSpec(t, filepath.Join("..", "..", "testdata", "lab")), "dashboard")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := fileText(t, open, "/home/dashboard/.config/containers/systemd/dashboard-app.container"); strings.Contains(q, "DASHBOARD_USER_HEADER") {
-		t.Errorf("a dashboard without sign-in reads a user header:\n%s", q)
+	if q := fileText(t, open, "/home/dashboard/.config/containers/systemd/dashboard-app.container"); strings.Contains(q, "DASHBOARD_USER_HEADER") || strings.Contains(q, "DASHBOARD_TOKEN_HEADER") {
+		t.Errorf("a dashboard without sign-in reads a header any client can set:\n%s", q)
 	}
 }
 

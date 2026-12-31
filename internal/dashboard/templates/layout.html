@@ -11,7 +11,7 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<div id="shell" class="shell" up-main up-poll up-interval="10000">
+<div id="shell" class="shell" up-main up-poll up-interval="{{.PollInterval}}">
   <aside class="rail" aria-label="Fleet navigation">
     <div class="rail-head">
       <a class="brand{{if eq .ActiveNav "fleet"}} is-active{{end}}" href="/" up-follow up-preload>
@@ -59,6 +59,7 @@
 
   <main class="workspace">
     {{template "account" .}}
+    {{with .ViewOnly}}<p class="view-only">View-only: {{.}}</p>{{end}}
 {{end}}
 
 {{define "account"}}
@@ -86,17 +87,33 @@
   <span class="cap-note" title="No dashboard actions enabled in spec">Actions disabled by spec</span>
 {{- else -}}
   <div class="btn-group">
-    {{- if .CanRestart -}}
-      <button type="button" class="btn" disabled title="Allowed by spec — hlet write actions coming soon">{{if eq .State "stopped"}}Start{{else}}Restart{{end}}</button>
+    {{- if and .Busy (ne .Action.Label "Stop") -}}
+      <button type="button" class="btn" disabled aria-busy="true">{{.Action.Progress}}</button>
+    {{- else if .CanRestart -}}
+      {{- if or .ViewOnly .Busy -}}
+        <button type="button" class="btn" disabled{{with .ViewOnly}} title="View-only: {{.}}"{{end}}>{{.RestartLabel}}</button>
+      {{- else -}}
+        <form method="post" action="/services/{{.Name}}/restart" up-submit up-target="#shell" up-scroll="false" up-disable>
+          <button type="submit" class="btn">{{.RestartLabel}}</button>
+        </form>
+      {{- end -}}
     {{- end -}}
-    {{- if .CanStop -}}
-      <button type="button" class="btn btn-quiet" disabled title="Allowed by spec — hlet write actions coming soon">Stop</button>
-    {{- else -}}
+    {{- if and .Busy (eq .Action.Label "Stop") -}}
+      <button type="button" class="btn btn-quiet" disabled aria-busy="true">{{.Action.Progress}}</button>
+    {{- else if not .CanStop -}}
       <button type="button" class="btn btn-quiet" disabled title="Stop is disabled by spec">Stop</button>
+    {{- else if or .ViewOnly .Busy (eq .State "stopped") -}}
+      <button type="button" class="btn btn-quiet" disabled{{with .ViewOnly}} title="View-only: {{.}}"{{end}}>Stop</button>
+    {{- else -}}
+      <form method="post" action="/services/{{.Name}}/stop" up-submit up-target="#shell" up-scroll="false" up-disable up-confirm="Stop {{.Name}}? It stays down until it's started again.">
+        <button type="submit" class="btn btn-quiet">Stop</button>
+      </form>
     {{- end -}}
   </div>
 {{- end -}}
 {{end}}
+
+{{define "action-error"}}{{.Label}} not done, {{ago .Ended}}: {{.Err}}{{end}}
 
 {{define "service-table"}}
 <div class="svc-table-wrap">
@@ -118,6 +135,9 @@
             <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>
             <span class="row-name">{{.Name}}</span>
           </a>
+          {{if and .Action (not .Busy)}}
+            <div class="row-sub row-error">{{template "action-error" .Action}}</div>
+          {{end}}
           {{if .Problems}}
             <div class="row-sub warn-text">{{index .Problems 0}}</div>
           {{else if .OOMKills}}

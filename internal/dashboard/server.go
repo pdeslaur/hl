@@ -22,11 +22,14 @@ var staticFiles embed.FS
 
 // Server serves the dashboard: the fleet's overview at /, a host's
 // overview at /hosts/<name>, a service's inspector at /services/<name>, all
-// fetched live from the hosts' hlets, and its static files. Nothing it serves
-// acts on a host.
+// fetched live from the hosts' hlets, and its static files. POST
+// /services/<name>/<action> alone acts on a host: it has the service's hlet
+// restart or stop it, for an admin.
 type Server struct {
 	Spec     *Spec
 	Reporter Reporter
+	// Actor acts on services, for the admins.
+	Actor Actor
 	// Now returns the time pages are rendered at.
 	Now func() time.Time
 	// UserHeader is the request header naming the signed-in user, which the
@@ -34,8 +37,12 @@ type Server struct {
 	UserHeader string
 	// LogoutPath is where the proxy signs the user out.
 	LogoutPath string
+	// TokenHeader is the request header with the user's ID token, which the
+	// proxy sets like UserHeader; "" when the lab names no admins.
+	TokenHeader string
 
-	tmpl *template.Template
+	tmpl    *template.Template
+	actions actionLog
 }
 
 // Handler returns the dashboard's handler.
@@ -70,7 +77,14 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.overview)
 	mux.HandleFunc("GET /hosts/{name}", s.host)
 	mux.HandleFunc("GET /services/{name}", s.service)
-	return mux, nil
+	mux.HandleFunc("POST /services/{name}/{action}", s.act)
+	// Another site can neither send an action from an admin's browser nor get
+	// a click on a button by framing the page.
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		protected.ServeHTTP(w, r)
+	}), nil
 }
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +140,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	if s.UserHeader != "" {
 		data.User = r.Header.Get(s.UserHeader)
 		data.LogoutPath = s.LogoutPath
+	}
+	_, data.ViewOnly = s.admin(r)
+	data.PollInterval = 10_000
+	for i := range data.Hosts {
+		for j := range data.Hosts[i].Services {
+			svc := &data.Hosts[i].Services[j]
+			svc.ViewOnly = data.ViewOnly
+			svc.Action = s.actions.get(svc.Name, s.Now())
+			if svc.Busy() {
+				data.PollInterval = 2_000
+			}
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {

@@ -57,6 +57,8 @@ images: {
 // Every service may be restarted from it unless it says otherwise.
 hlet: {
 	dashboard: "dashboard"
+	// Who may: the members of PocketID's admins group.
+	adminClaims: groups: "admins"
 	// The identity host gets hlet read-only: a snapshot, no actions.
 	readOnly: ["srv02"]
 }

@@ -21,7 +21,8 @@ import (
 	// their ID token, e.g. groups: "admins". Each claim named here must be that
 	// value, or a list with it. Name only claims that users can't set for
 	// themselves. Also needs the dashboard's https.auth: without both, hlet
-	// refuses every action.
+	// refuses every action, and the dashboard is view-only. Caddy then passes
+	// the dashboard its users' ID tokens, which needs caddy-pocketid 0.6.0.
 	adminClaims?: struct.MinFields(1) & {[=~"^[^\\p{Cc}]+$"]: =~"^[^\\p{Cc}]+$"}
 	// The port hlet listens on, on every address of its host: the firewall
 	// lets the dashboard's address alone reach it.
@@ -73,6 +74,9 @@ import (
 		readOnly: bool
 	}
 	port: int
+	// The lab's hlet.adminClaims: the dashboard shows the other users as
+	// view-only. hlet has its own copy, and decides.
+	adminClaims?: [string]: string
 	services: [string]: {
 		host:     string
 		uid:      int

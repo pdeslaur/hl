@@ -58,11 +58,12 @@ images: {
 
 ### hlet
 
-In `operations.cue`. A dashboard with a card per service, through a small unprivileged agent on each host. Any service can be restarted from it; a service's `hlet.actions` changes that, and hosts in `readOnly` show their services without acting on them. The dashboard is a service hl fills in, like the SPIRE server. Its `https.auth` signs users in through Caddy, which passes it the user's name to show. Its **Sign out** button uses `/logout`: add `https://dash.example.com/` to the logout callback URLs of its client in PocketID, or PocketID asks the user instead of returning them.
+In `operations.cue`. A dashboard with a card per service, through a small unprivileged agent on each host. Members of PocketID's `admins` group, which `adminClaims` names, can restart any service from it, and anyone else who signs in only views; a service's `hlet.actions` changes that, and hosts in `readOnly` show their services without acting on them. The dashboard is a service hl fills in, like the SPIRE server. Its `https.auth` signs users in through Caddy, which passes it the user's name to show and their ID token, which the agent checks before acting. After you add `adminClaims`, or someone to the group, they have to sign out and in again. Its **Sign out** button uses `/logout`: add `https://dash.example.com/` to the logout callback URLs of its client in PocketID, or PocketID asks the user instead of returning them.
 
 ```cue
 hlet: {
 	dashboard: "dashboard"
+	adminClaims: groups: "admins"
 	readOnly: ["srv02"]
 }
 services: pocketid: hlet: actions: ["restart"]
@@ -89,6 +90,5 @@ hl apply victorialogs dashboard
 The labs record their design choices in [DECISIONS.md](../DECISIONS.md).
 
 - `images`, the approver, its OpenTofu modules (decision 06.2).
-- hlet's actions: hlet runs read-only on every host with services, and the dashboard shows them (decision 06.3).
 - Limited mTLS callers sharing a listener (decision 06.4).
 - The platform's `lsm`, which journal's upload follows on MicroOS (decision 01.6).

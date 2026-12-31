@@ -53,6 +53,8 @@
 {{- end}}
 {{- if .Auth}}{{range .Auth.Claims}}
     request_header -{{.Value}}
+{{- end}}{{with .Auth.ForwardIDToken}}
+    request_header -{{.}}
 {{- end}}{{if .Auth.Bypass}}
 {{- if .Auth.TouchIcon}}
     @touchIcon path {{.Auth.TouchIconPaths}}
@@ -93,6 +95,10 @@
             set_header {{.Name}} "{{.Value}}"
 {{- end}}{{range .Auth.Claims}}
             forward_claim {{.Name}} {{.Value}}
+{{- end}}{{with .Auth.Scopes}}
+            scope {{.}}
+{{- end}}{{with .Auth.ForwardIDToken}}
+            forward_id_token {{.}}
 {{- end}}
         }
         reverse_proxy localhost:{{.Port}}
@@ -124,6 +130,10 @@
         set_header {{.Name}} "{{.Value}}"
 {{- end}}{{range .Auth.Claims}}
         forward_claim {{.Name}} {{.Value}}
+{{- end}}{{with .Auth.Scopes}}
+        scope {{.}}
+{{- end}}{{with .Auth.ForwardIDToken}}
+        forward_id_token {{.}}
 {{- end}}
     }
     reverse_proxy localhost:{{.Port}}
