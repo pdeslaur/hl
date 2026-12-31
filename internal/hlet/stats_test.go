@@ -37,18 +37,20 @@ func fakeHost(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	cgroup := func(dir string, usage int) {
+	cgroup := func(dir string, usage int, memoryMax string) {
 		d := "/sys/fs/cgroup" + dir
 		write(d+"/cpu.stat", fmt.Sprintf("usage_usec %d\nuser_usec 1\nnr_throttled 2\n", usage))
 		write(d+"/memory.current", "1048576\n")
 		write(d+"/memory.stat", "anon 524288\nfile 524288\ninactive_file 262144\n")
-		write(d+"/memory.max", "max\n")
+		write(d+"/memory.max", memoryMax+"\n")
 		write(d+"/memory.events", "low 0\noom 1\noom_kill 1\n")
+		write(d+"/cpu.pressure", "some avg10=1.25 avg60=0.50 avg300=0.10 total=2200\nfull avg10=0.75 avg60=0.20 avg300=0.05 total=1100\n")
 		write(d+"/memory.pressure", "some avg10=0.18 avg60=0.03 avg300=0.00 total=13435006\nfull avg10=0.10 avg60=0.03 avg300=0.00 total=11336347\n")
+		write(d+"/io.pressure", "some avg10=3.50 avg60=1.50 avg300=0.40 total=4400\nfull avg10=2.50 avg60=1.00 avg300=0.30 total=3300\n")
 		write(d+"/pids.current", "7\n")
 	}
-	cgroup("/user.slice/user-2000.slice/user@2000.service", 5000)
-	cgroup(appCgroup, 3000)
+	cgroup("/user.slice/user-2000.slice/user@2000.service", 5000, "max")
+	cgroup(appCgroup, 3000, "2097152")
 	write("/proc/uptime", "1234.5 4000.0\n")
 	write("/proc/loadavg", "0.50 0.40 0.30 1/200 999\n")
 	write("/proc/meminfo", "MemTotal:        8000000 kB\nMemFree:  1 kB\nMemAvailable:    6000000 kB\n")
@@ -129,13 +131,22 @@ func TestSample(t *testing.T) {
 	}
 	wantTotal := CgroupSample{
 		Time: t0.Add(10 * time.Second), CPUUsec: 5000, Throttled: 2, Memory: 524288, Cache: 524288, OOMKills: 1,
-		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006}, Pids: 7,
+		CPUPressure:    Pressure{Avg10: 1.25, Total: 2200},
+		MemoryPressure: Pressure{Avg10: 0.18, Total: 13435006},
+		IOPressure:     Pressure{Avg10: 3.5, Total: 4400},
+		Pids:           7,
 	}
 	if svc.Total[1] != wantTotal {
 		t.Errorf("svc's total:\n got %+v\nwant %+v", svc.Total[1], wantTotal)
 	}
-	if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 2 || svc.Containers["svc-app"][1].CPUUsec != 3000 {
-		t.Errorf("svc's containers = %+v, want svc-app's 2 samples alone", svc.Containers)
+	if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 2 {
+		t.Fatalf("svc's containers = %+v, want svc-app's 2 samples alone", svc.Containers)
+	}
+	// Unlike the total, the container has a memory limit.
+	wantApp := wantTotal
+	wantApp.CPUUsec, wantApp.MemoryMax = 3000, 2097152
+	if got := svc.Containers["svc-app"][1]; got != wantApp {
+		t.Errorf("svc-app's sample:\n got %+v\nwant %+v", got, wantApp)
 	}
 }
 
