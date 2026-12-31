@@ -159,7 +159,7 @@ func TestActions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var started []string
 			a := &Actions{
-				Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Group: "admins",
+				Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Claims: map[string]string{"groups": "admins"},
 				Client: &http.Client{Transport: &fakeIssuer{key: key}},
 				Start: func(_ context.Context, unit string) error {
 					started = append(started, unit)
@@ -192,6 +192,32 @@ func TestActions(t *testing.T) {
 	}
 }
 
+// TestAdminClaims checks that any claim can tell an admin, as a value or as a
+// list with it, and that a token with every claim asked for is accepted.
+func TestAdminClaims(t *testing.T) {
+	key := newKey(t)
+	token := sign(t, key, map[string]any{"hd": "example.com", "https://example.com/roles": []string{"dev", "ops"}})
+	for _, tc := range []struct {
+		name   string
+		claims map[string]string
+	}{
+		{"a value", map[string]string{"hd": "example.com"}},
+		{"a list", map[string]string{"https://example.com/roles": "ops"}},
+		{"several", map[string]string{"groups": "admins", "hd": "example.com", "https://example.com/roles": "ops"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &Actions{
+				Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Claims: tc.claims,
+				Client: &http.Client{Transport: &fakeIssuer{key: key}},
+				Start:  func(context.Context, string) error { return nil },
+			}
+			if w, _ := post(t, a, "/services/radarr/restart", token); w.Code != http.StatusNoContent {
+				t.Errorf("status = %d, want 204: %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
 // TestActionsRefused checks every reason to refuse an action: none starts a
 // unit, and each is logged.
 func TestActionsRefused(t *testing.T) {
@@ -217,13 +243,18 @@ func TestActionsRefused(t *testing.T) {
 		{name: "signed by another key", url: restart, token: sign(t, newKey(t), nil), want: "isn't valid"},
 		{name: "another client", url: restart, token: sign(t, key, map[string]any{"aud": []string{"other"}}), want: "isn't valid"},
 		{name: "an access token", url: restart, token: sign(t, key, map[string]any{"aud": []string{testClientID, testIssuer}}), want: "isn't an ID token"},
-		{name: "outside the group", url: restart, token: sign(t, key, map[string]any{"groups": []string{"family"}}), want: `"user":"alice"`},
-		{name: "no groups", url: restart, token: sign(t, key, map[string]any{"groups": nil}), want: "isn't in the admins' group"},
-		{name: "groups of the wrong type", url: restart, token: sign(t, key, map[string]any{"groups": "admins"}), want: "wrong type"},
+		{name: "without the claim's value", url: restart, token: sign(t, key, map[string]any{"groups": []string{"family"}}), want: `"user":"alice"`},
+		{name: "without the claim", url: restart, token: sign(t, key, map[string]any{"groups": nil}), want: "their token's groups claim isn't"},
+		{name: "a claim containing the value", url: restart, token: sign(t, key, map[string]any{"groups": "not admins"}), want: "their token's groups claim isn't"},
+		{name: "a claim of another type", url: restart, token: sign(t, key, map[string]any{"groups": map[string]any{"admins": "admins"}}), want: "their token's groups claim isn't"},
+		{name: "a list of other types", url: restart, token: sign(t, key, map[string]any{"groups": []any{1, nil, []string{"admins"}}}), want: "their token's groups claim isn't"},
+		{name: "one claim of two", url: restart, token: valid, want: "their token's hd claim isn't",
+			change: func(a *Actions, _ *fakeIssuer) { a.Claims = map[string]string{"groups": "admins", "hd": "example.com"} }},
+		{name: "a name of the wrong type", url: restart, token: sign(t, key, map[string]any{"preferred_username": 1}), want: "wrong type"},
 		{name: "issuer down", url: restart, token: valid, want: "can't be asked",
 			change: func(_ *Actions, f *fakeIssuer) { f.down = true }},
-		{name: "no group set", url: restart, token: sign(t, key, map[string]any{"groups": []string{""}}), want: "hlet.adminGroup",
-			change: func(a *Actions, _ *fakeIssuer) { a.Group = "" }},
+		{name: "no claims set", url: restart, token: valid, want: "hlet.adminClaims",
+			change: func(a *Actions, _ *fakeIssuer) { a.Claims = map[string]string{} }},
 		{name: "no client set", url: restart, token: valid, want: "https.auth",
 			change: func(a *Actions, _ *fakeIssuer) { a.ClientID = "" }},
 		{name: "no issuer set", url: restart, token: valid, want: "https.auth",
@@ -232,7 +263,7 @@ func TestActionsRefused(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			issuer := &fakeIssuer{key: key}
 			a := &Actions{
-				Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Group: "admins",
+				Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Claims: map[string]string{"groups": "admins"},
 				Client: &http.Client{Transport: issuer},
 				Start: func(_ context.Context, unit string) error {
 					t.Errorf("started %s", unit)
@@ -259,7 +290,7 @@ func TestActionOutlivesRequest(t *testing.T) {
 	key := newKey(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	a := &Actions{
-		Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Group: "admins",
+		Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Claims: map[string]string{"groups": "admins"},
 		Client: &http.Client{Transport: &fakeIssuer{key: key}},
 		Start: func(ctx context.Context, _ string) error {
 			cancel()

@@ -2,6 +2,7 @@ package hlet
 
 import (
 	"embed"
+	"encoding/json"
 	"fmt"
 	"path"
 	"regexp"
@@ -59,25 +60,29 @@ type Host struct {
 	Admins *Admins `json:"admins,omitempty"`
 }
 
-// Admins are the members of Group whom Issuer signs in to the dashboard, its
-// client ClientID.
+// Admins are the users with every one of Claims, whom Issuer signs in to the
+// dashboard, its client ClientID.
 type Admins struct {
-	Issuer   string `json:"issuer"`
-	ClientID string `json:"clientID"`
-	Group    string `json:"group"`
+	Issuer   string            `json:"issuer"`
+	ClientID string            `json:"clientID"`
+	Claims   map[string]string `json:"claims"`
 }
 
 // env returns the lines of hlet's unit setting what it checks tokens against.
-func (a *Admins) env() []string {
+func (a *Admins) env() ([]string, error) {
 	if a == nil {
-		return nil
+		return nil, nil
+	}
+	claims, err := json.Marshal(a.Claims)
+	if err != nil {
+		return nil, err
 	}
 	var lines []string
-	for _, e := range []string{"HLET_ISSUER=" + a.Issuer, "HLET_CLIENT_ID=" + a.ClientID, "HLET_ADMIN_GROUP=" + a.Group} {
+	for _, e := range []string{"HLET_ISSUER=" + a.Issuer, "HLET_CLIENT_ID=" + a.ClientID, "HLET_ADMIN_CLAIMS=" + string(claims)} {
 		// systemd expands specifiers, such as %h.
 		lines = append(lines, "Environment="+strings.ReplaceAll(pod.QuoteEnv(e), "%", "%%"))
 	}
-	return lines
+	return lines, nil
 }
 
 // Render adds the hlet user and its binary; hlet.service, fetching its SVID
@@ -108,6 +113,10 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	if err != nil {
 		return err
 	}
+	adminEnv, err := h.Admins.env()
+	if err != nil {
+		return err
+	}
 
 	b.Package("polkitd")
 	system := bundle.Manager{Init: bundle.Systemd}
@@ -130,7 +139,7 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 		"Port":        strconv.Itoa(h.Port),
 		"Dashboard":   h.Dashboard,
 		"Link":        host.Link,
-		"AdminEnv":    h.Admins.env(),
+		"AdminEnv":    adminEnv,
 	}
 	for _, f := range []bundle.File{
 		{Path: "/etc/systemd/system/" + unit, Unit: unit},

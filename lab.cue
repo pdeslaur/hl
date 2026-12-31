@@ -111,14 +111,14 @@ import (
 
 	let _hlet = hlet
 
-	// Whose requests to act on services hlet accepts: the members of the
-	// admins' group, signed in to the dashboard by Caddy.
+	// Whose requests to act on services hlet accepts: the users with
+	// the admins' claims, signed in to the dashboard by Caddy.
 	_hletAdmins: {
-		if hlet.adminGroup != _|_ if services[hlet.dashboard].https.auth != _|_ {
+		if hlet.adminClaims != _|_ if services[hlet.dashboard].https.auth != _|_ {
 			admins: {
 				issuer:   services[hlet.dashboard].https.auth.issuer
 				clientID: services[hlet.dashboard].https.auth.clientID
-				group:    hlet.adminGroup
+				claims:   hlet.adminClaims
 			}
 		}
 	}

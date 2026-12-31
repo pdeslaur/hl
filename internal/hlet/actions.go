@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -45,9 +46,12 @@ type Actions struct {
 	// hl-<action>@<service>.service, which comes and goes with the service's
 	// bundle.
 	Units string
-	// Issuer signs the dashboard's users in, as its client ClientID, and Group
-	// names the admins' group. Without any of them, every action is refused.
-	Issuer, ClientID, Group string
+	// Issuer signs the dashboard's users in, as its client ClientID. Without
+	// either, every action is refused.
+	Issuer, ClientID string
+	// Claims are what an admin's token holds: each claim is the value here, or
+	// a list with it. Without any, every action is refused.
+	Claims map[string]string
 	// Client makes the requests to Issuer; http.DefaultClient if nil.
 	Client *http.Client
 	// Start starts a unit and waits for it to end. Its error is ErrBusy, or
@@ -57,9 +61,8 @@ type Actions struct {
 
 // admin is who a token says is signed in.
 type admin struct {
-	Subject string   `json:"sub"`
-	Name    string   `json:"preferred_username"`
-	Groups  []string `json:"groups"`
+	Subject string `json:"sub"`
+	Name    string `json:"preferred_username"`
 }
 
 // serve runs an action once every check passes. It answers 204 when the
@@ -128,8 +131,8 @@ func (a *Actions) allowed(service, action string) (string, error) {
 // accepted while the issuer can't be reached, nor under a key it withdrew.
 func (a *Actions) authorize(ctx context.Context, header string) (admin, error) {
 	var who admin
-	if a.Issuer == "" || a.ClientID == "" || a.Group == "" {
-		return who, errors.New("the lab needs hlet.adminGroup and the dashboard's https.auth")
+	if a.Issuer == "" || a.ClientID == "" || len(a.Claims) == 0 {
+		return who, errors.New("the lab needs hlet.adminClaims and the dashboard's https.auth")
 	}
 	token, ok := strings.CutPrefix(header, "Bearer ")
 	if !ok || token == "" {
@@ -157,10 +160,24 @@ func (a *Actions) authorize(ctx context.Context, header string) (admin, error) {
 	if err := t.Claims(&who); err != nil {
 		return who, errors.New("the user's token has claims of the wrong type")
 	}
-	if !slices.Contains(who.Groups, a.Group) {
-		return who, fmt.Errorf("the user isn't in the admins' group, %s, by their token", a.Group)
+	var claims map[string]any
+	if err := t.Claims(&claims); err != nil {
+		return who, fmt.Errorf("the user's token has claims that can't be read: %w", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(a.Claims)) {
+		if !holds(claims[name], a.Claims[name]) {
+			return who, fmt.Errorf("the user isn't an admin: their token's %s claim isn't %q, nor a list with it", name, a.Claims[name])
+		}
 	}
 	return who, nil
+}
+
+// holds reports whether claim, as JSON decodes it, is want or a list with it.
+func holds(claim any, want string) bool {
+	if list, ok := claim.([]any); ok {
+		return slices.Contains(list, any(want))
+	}
+	return claim == want
 }
 
 // StartUnit has systemd start unit, a oneshot, and waits for it to end.

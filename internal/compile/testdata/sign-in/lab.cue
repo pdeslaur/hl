@@ -28,7 +28,7 @@ services: gatus: {
 }
 
 sso: {issuer: "https://id.example.com", kind: "pocketid"}
-hlet: {dashboard: "gatus", adminGroup: "lab admins"}
+hlet: {dashboard: "gatus", adminClaims: groups: "lab admins"}
 services: gatus: https: {
 	port: 8080
 	domains: ["gatus.example.com"]

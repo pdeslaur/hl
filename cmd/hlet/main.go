@@ -9,7 +9,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -45,11 +47,12 @@ type config struct {
 	// on starting, if set.
 	Samples string `env:"HLET_SAMPLES"`
 	// Issuer signs the dashboard's users in, as its client ClientID, and
-	// AdminGroup names the group whose members may act on services. hl sets the
-	// three together: without them, hlet refuses every action.
-	Issuer     string `env:"HLET_ISSUER"`
-	ClientID   string `env:"HLET_CLIENT_ID"`
-	AdminGroup string `env:"HLET_ADMIN_GROUP"`
+	// AdminClaims is a JSON object of the claims of the users who may act on
+	// services. hl sets the three together: without them, hlet refuses every
+	// action.
+	Issuer      string `env:"HLET_ISSUER"`
+	ClientID    string `env:"HLET_CLIENT_ID"`
+	AdminClaims string `env:"HLET_ADMIN_CLAIMS"`
 	// SVIDDir holds what spire-agent api fetch x509 -write wrote: svid.0.pem,
 	// svid.0.key and bundle.0.pem.
 	SVIDDir string `env:"HLET_SVID_DIR, default=/run/hlet-svid"`
@@ -72,6 +75,12 @@ func run(ctx context.Context, cfg config) error {
 	dashboard, err := spiffeid.FromString(cfg.Dashboard)
 	if err != nil {
 		return err
+	}
+	var claims map[string]string
+	if cfg.AdminClaims != "" {
+		if err := json.Unmarshal([]byte(cfg.AdminClaims), &claims); err != nil {
+			return fmt.Errorf("reading HLET_ADMIN_CLAIMS: %w", err)
+		}
 	}
 	svid, err := x509svid.Load(filepath.Join(cfg.SVIDDir, "svid.0.pem"), filepath.Join(cfg.SVIDDir, "svid.0.key"))
 	if err != nil {
@@ -104,7 +113,7 @@ func run(ctx context.Context, cfg config) error {
 		Units:    "/etc/systemd/system",
 		Issuer:   cfg.Issuer,
 		ClientID: cfg.ClientID,
-		Group:    cfg.AdminGroup,
+		Claims:   claims,
 		Start:    hlet.StartUnit,
 	}
 

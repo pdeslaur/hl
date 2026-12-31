@@ -93,7 +93,7 @@ func TestDashboardSignIn(t *testing.T) {
 }
 
 // TestHletAdmins checks that hlet learns whose requests to accept from the
-// lab's hlet.adminGroup and the dashboard's https.auth, and that without them
+// lab's hlet.adminClaims and the dashboard's https.auth, and that without them
 // it's told nothing, so it refuses every action.
 func TestHletAdmins(t *testing.T) {
 	const unit = "/etc/systemd/system/hlet.service"
@@ -109,7 +109,7 @@ func TestHletAdmins(t *testing.T) {
 	}
 	const want = "Environment=HLET_ISSUER=https://id.example.com\n" +
 		"Environment=HLET_CLIENT_ID=00000000-0000-4000-8000-000000000007\n" +
-		"Environment=\"HLET_ADMIN_GROUP=lab admins\"\n"
+		`Environment="HLET_ADMIN_CLAIMS={\"groups\":\"lab admins\"}"` + "\n"
 	if text := fileText(t, b, unit); !strings.Contains(text, want) {
 		t.Errorf("%s lacks %q:\n%s", unit, want, text)
 	}
@@ -118,8 +118,8 @@ func TestHletAdmins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := fileText(t, b, unit); strings.Contains(text, "HLET_ISSUER") || strings.Contains(text, "HLET_ADMIN_GROUP") {
-		t.Errorf("hlet accepts admins without the lab's hlet.adminGroup:\n%s", text)
+	if text := fileText(t, b, unit); strings.Contains(text, "HLET_ISSUER") || strings.Contains(text, "HLET_ADMIN_CLAIMS") {
+		t.Errorf("hlet accepts admins without the lab's hlet.adminClaims:\n%s", text)
 	}
 }
 

@@ -124,6 +124,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-without-lab", "services.gatus.hlet: hlet.actions needs the lab's hlet"},
 		{"hlet-without-identity", "hlet needs the lab's identity"},
 		{"hlet-unknown-read-only", "_hletReadOnly.pi09"},
+		{"hlet-empty-admin-claims", "hlet.adminClaims"},
 		{"hlet-read-only-actions", `services."spire-server".hlet.actions`},
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},

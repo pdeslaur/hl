@@ -1,6 +1,10 @@
 package hlet
 
-import "github.com/pdeslaur/hl/schema"
+import (
+	"struct"
+
+	"github.com/pdeslaur/hl/schema"
+)
 
 // #Lab is the lab's hlet: a dashboard with a card for each service, and on
 // each host with services hlet, an unprivileged agent the dashboard reads the
@@ -13,11 +17,12 @@ import "github.com/pdeslaur/hl/schema"
 	// Hosts whose services the dashboard shows without acting on them, such
 	// as the identity host: their services' actions are [].
 	readOnly: *[] | [...string]
-	// The group whose members may restart and stop services from the
-	// dashboard, as the issuer writes it in the groups claim of their ID token.
-	// Also needs the dashboard's https.auth: without both, hlet refuses every
-	// action.
-	adminGroup?: =~"^[^\\p{Cc}]+$"
+	// Who may restart and stop services from the dashboard, by the claims of
+	// their ID token, e.g. groups: "admins". Each claim named here must be that
+	// value, or a list with it. Name only claims that users can't set for
+	// themselves. Also needs the dashboard's https.auth: without both, hlet
+	// refuses every action.
+	adminClaims?: struct.MinFields(1) & {[=~"^[^\\p{Cc}]+$"]: =~"^[^\\p{Cc}]+$"}
 	// The port hlet listens on, on every address of its host: the firewall
 	// lets the dashboard's address alone reach it.
 	port: *9450 | int & >=1024 & <65536
@@ -43,7 +48,8 @@ import "github.com/pdeslaur/hl/schema"
 		// hlet on the service's host, as the lab's hlet sets it: the
 		// dashboard's SPIFFE ID, the only client it serves, its port and its
 		// uid, and whose requests to act on services it accepts: those of the
-		// members of group, signed in by issuer as the dashboard's clientID.
+		// users with every one of claims, signed in by issuer as the
+		// dashboard's clientID.
 		host?: {
 			dashboard: =~"^spiffe://"
 			port:      int
@@ -51,7 +57,7 @@ import "github.com/pdeslaur/hl/schema"
 			admins?: {
 				issuer:   string
 				clientID: string
-				group:    string
+				claims: [string]: string
 			}
 		}
 	}
