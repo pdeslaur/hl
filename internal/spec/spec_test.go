@@ -371,6 +371,33 @@ workloads: mini01: {
 	}
 }
 
+// TestPlaceRejects calls place directly, since the CUE schema rejects these
+// specs before Load reaches it.
+func TestPlaceRejects(t *testing.T) {
+	type options = map[string]json.RawMessage
+	unknown := json.RawMessage(`{"host": "nowhere"}`)
+	undecodable := json.RawMessage(`{"host": 1}`)
+	for _, tc := range []struct {
+		name                string
+		services, workloads options
+		want                string // the start of the error
+	}{
+		{"service on an unknown host", options{"web": unknown}, nil, `service web: no host "nowhere" in the spec`},
+		{"workload on an unknown host", nil, options{"job": unknown}, `workload job: no host "nowhere" in the spec`},
+		{"service that doesn't decode", options{"web": undecodable}, nil, "service web: json: cannot unmarshal number"},
+		{"workload that doesn't decode", nil, options{"job": undecodable}, "workload job: json: cannot unmarshal number"},
+		{"services first, sorted", options{"web": unknown, "dns": unknown}, options{"api": unknown}, `service dns: no host "nowhere" in the spec`},
+		{"workloads sorted", nil, options{"job": unknown, "api": unknown}, `workload api: no host "nowhere" in the spec`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Spec{Hosts: map[string]Host{"console": {}}, Services: tc.services, Workloads: tc.workloads}
+			if err := s.place(); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+				t.Errorf("place() = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestLoadDelegated checks the SPIRE entries of the delegated identities that
 // host modules and workloads export, in the test lab with a file adding them.
 func TestLoadDelegated(t *testing.T) {
