@@ -108,27 +108,37 @@ func Provision(rw io.ReadWriter, r Request) (*Credential, error) {
 		return nil, err
 	}
 
+	cert, err := selfSign(r.CommonName, &signer{rw: rw, key: key, pub: pk})
+	if err != nil {
+		return nil, fmt.Errorf("self-signing the DevID certificate: %w", err)
+	}
+	return &Credential{
+		Certificate: cert,
+		Public:      pub,
+		Private:     priv,
+	}, nil
+}
+
+// selfSign returns a PEM certificate for commonName, signed by its own key.
+func selfSign(commonName string, key crypto.Signer) ([]byte, error) {
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		return nil, err
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: r.CommonName},
+		Subject:      pkix.Name{CommonName: commonName},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     NotAfter,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}
-	// CreateCertificate checks the TPM's signature against pk.
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pk, &signer{rw: rw, key: key, pub: pk})
+	// CreateCertificate checks the signature, which may come from a TPM,
+	// against the public key.
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
 	if err != nil {
-		return nil, fmt.Errorf("self-signing the DevID certificate: %w", err)
+		return nil, err
 	}
-	return &Credential{
-		Certificate: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
-		Public:      pub,
-		Private:     priv,
-	}, nil
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 }
 
 // signer signs digests with a key loaded in the TPM.
