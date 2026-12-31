@@ -136,6 +136,60 @@ func TestLoginName(t *testing.T) {
 	}
 }
 
+// useSSHConfig makes content the SSH configuration for the test. ssh_config
+// finds the home folder without $HOME, and caches what it reads, so this
+// replaces its settings. They're global: the test can't run in parallel with
+// others that read the SSH configuration.
+func useSSHConfig(t *testing.T, content string) {
+	t.Helper()
+	config := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := ssh_config.DefaultUserSettings
+	t.Cleanup(func() { ssh_config.DefaultUserSettings = old })
+	ssh_config.DefaultUserSettings = &ssh_config.UserSettings{}
+	ssh_config.DefaultUserSettings.ConfigFinder(func() string { return config })
+}
+
+func TestAgentSocket(t *testing.T) {
+	useSSHConfig(t, `Host unset
+  User alice
+Host env
+  IdentityAgent SSH_AUTH_SOCK
+Host none
+  IdentityAgent none
+Host home
+  IdentityAgent ~/agent.sock
+Host quoted
+  IdentityAgent "/run/quoted agent.sock"
+Host variable
+  IdentityAgent ${HL_TEST_AGENT_DIR}/agent.sock
+`)
+	t.Setenv("HL_TEST_AGENT_DIR", "/run/expanded")
+
+	home := t.TempDir()
+	const envSock = "/run/env.sock"
+	for _, tt := range []struct {
+		name, host, envSock, want string
+	}{
+		{"not set", "unset", envSock, envSock},
+		{"SSH_AUTH_SOCK", "env", envSock, envSock},
+		// Unlike ssh, which then uses no agent.
+		{"none", "none", envSock, envSock},
+		{"not set, without envSock", "unset", "", defaultAgent},
+		{"under the home folder", "home", envSock, filepath.Join(home, "agent.sock")},
+		{"quoted", "quoted", envSock, "/run/quoted agent.sock"},
+		{"with a variable", "variable", envSock, "/run/expanded/agent.sock"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := agentSocket(home, tt.host, tt.envSock); got != tt.want {
+				t.Errorf("agentSocket(%q, %q, %q) = %q, want %q", home, tt.host, tt.envSock, got, tt.want)
+			}
+		})
+	}
+}
+
 // testHost is the host the tests connect to. No packet reaches it: listener
 // takes the connection to a server in the test instead.
 const testHost = "10.0.1.10"
@@ -200,15 +254,7 @@ func setupSSH(t *testing.T, knownHosts string) (envSock string, key ssh.PublicKe
 		t.Fatal(err)
 	}
 
-	// ssh_config finds the home folder without $HOME, and caches what it reads.
-	config := filepath.Join(home, ".ssh", "config")
-	if err := os.WriteFile(config, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	old := ssh_config.DefaultUserSettings
-	t.Cleanup(func() { ssh_config.DefaultUserSettings = old })
-	ssh_config.DefaultUserSettings = &ssh_config.UserSettings{}
-	ssh_config.DefaultUserSettings.ConfigFinder(func() string { return config })
+	useSSHConfig(t, "")
 
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

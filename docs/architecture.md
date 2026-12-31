@@ -436,7 +436,7 @@ Reconciliation runs under a single exclusive lock on `stateDir`. Every bundle in
 3. **Plan**: classify each path as `create`, `restore`, `update`, `adopt`, `record`, or `remove` (scoped so a service apply never touches host files, and supporting scope handovers within one exchange).
 4. **Dirs**: create directories and set owner/mode, creating missing parents owned by the target owner.
 5. **Files**: stream blobs to `<path>.hl-tmp` verifying SHA-256; only after all blobs arrive intact are ownership, mode, and atomic rename applied.
-6. **Removals**: stop and disable removed units in scope, then delete removed files. A file in `/etc/apparmor.d/local/` is emptied instead, since its profile may fail to load without it, and the profile is reloaded with `apparmor_parser -r` right away; if the profile itself is gone, the file is deleted. An empty bundle removes the entire scope (`hl remove`).
+6. **Removals**: stop and disable removed units in scope, then delete removed files. A file in `/etc/apparmor.d/local/` is emptied instead, since its profile may fail to load without it, and the profile is reloaded with `apparmor_parser -r` right away; if the profile itself is gone, the file is deleted. Deleting `gpu.udev`'s rule reloads udev right away and has it reapply the distribution's mode to the render nodes; programs that already have one open keep their access until they close it. An empty bundle removes the entire scope (`hl remove`).
 7. **Podman secrets**: inspect `hash` labels, update changed secrets via `podman secret create --replace` (in memory, never on disk), and prune removed `hl`-managed secrets after units run.
 8. **Manifest**: write `manifest.json` before starting units so failures never leave written files untracked.
 9. **Reload & quadlet check**: run `daemon-reload` once per modified manager, remove purged users (`--purge`), and dry-run the host's `podman-user-generator` before starting units.
@@ -456,7 +456,7 @@ facets.cue            hl.#Service: service.#Service plus facets and extensions
 pod/                  a service's pod, rendered as quadlets
 cli/                  CLI (cobra), which custom hl binaries also call
 cmd/hl/               thin entrypoint: imports modules and bastions, calls cli.Main
-cmd/hl-agent/         on-host agent (stdlib flag)
+cmd/hl-agent/         on-host agent's thin entrypoint: calls command.Run
 cmd/hlet/             serves its host's snapshot and live samples to the dashboard
 cmd/dashboard/        the lab's dashboard, live from each host's hlet
 schema/               core CUE schema (host.cue, types.cue, exports.cue)
@@ -474,6 +474,8 @@ internal/spec/        spec structs, CUE loading and validation
 internal/compile/     host/service compilation and .txtar golden snapshots
 internal/wire/        agent protocol: Resolved, Manifest, Report, tar (stdlib only)
 internal/agent/       reconcile, fs, users, units, packages, initd/systemd drivers
+internal/agent/command/
+                      hl-agent's commands (stdlib flag)
 internal/agentbin/    embedded cross-compiled agent binaries
 internal/hlet/        hlet's server and live sampling of the host and its services
 internal/dashboard/   dashboard server, views, templates and static files
