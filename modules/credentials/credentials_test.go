@@ -50,7 +50,7 @@ func newDecrypter(t *testing.T) decrypter {
 // run decrypts the credential name for a container running as root.
 func (d decrypter) run(t *testing.T, name string, env ...string) {
 	t.Helper()
-	cmd := exec.Command("bash", "-c", script, "hl-credentials", "svc", d.dir, "0", "0", name)
+	cmd := exec.Command("/bin/sh", "-c", script, "hl-credentials", "svc", d.dir, "0", "0", name)
 	cmd.Env = append([]string{"PATH=" + d.bin + ":/usr/bin:/bin", "CALLS=" + d.calls}, env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("hl-credentials %s: %v, output %q", name, err, out)
