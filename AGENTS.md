@@ -32,6 +32,7 @@ CI runs these on every pull request. Run them before you push, after `go generat
 ```bash
 go test -race ./...
 go vet ./...
+GOOS=windows CGO_ENABLED=0 go vet ./internal/transport                  # compiles the Windows-only tests
 go mod tidy -diff
 gofmt -l .                                                              # must print nothing
 go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go')    # must print nothing
