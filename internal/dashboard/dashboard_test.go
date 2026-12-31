@@ -103,7 +103,10 @@ func TestServiceState(t *testing.T) {
 		{"unreachable", Report{Err: errors.New("dial: refused")}, Unknown, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			v := service(spec, "web", tc.rep)
+			if tc.rep.Snapshot != nil {
+				tc.rep.Snapshot.Taken = t0
+			}
+			v := service(spec, "web", tc.rep, t0)
 			if v.State != tc.want {
 				t.Errorf("state = %s, want %s", v.State, tc.want)
 			}
@@ -114,16 +117,46 @@ func TestServiceState(t *testing.T) {
 	}
 }
 
+func TestStaleSnapshot(t *testing.T) {
+	reps := map[string]Report{"pi01": {Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}}}}
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		web, db State
+		running int
+	}{
+		{"host's clock ahead", -time.Minute, Running, NotApplied, 1},
+		{"late", 3 * time.Minute, Running, NotApplied, 1},
+		{"at the limit", staleAfter, Running, NotApplied, 1},
+		{"over the limit", staleAfter + time.Second, Unknown, Unknown, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pd := pageData(testSpec(), reps, t0.Add(tc.age), "", "")
+			pi01 := pd.Hosts[0]
+			got := map[string]State{}
+			for _, svc := range pi01.Services {
+				got[svc.Name] = svc.State
+			}
+			if got["web"] != tc.web || got["db"] != tc.db {
+				t.Errorf("states = %v, want web %s and db %s", got, tc.web, tc.db)
+			}
+			if pi01.OKCount != tc.running || pd.RunningCount != tc.running {
+				t.Errorf("running = %d on the host and %d in all, want %d", pi01.OKCount, pd.RunningCount, tc.running)
+			}
+		})
+	}
+}
+
 func TestServiceStats(t *testing.T) {
 	rep := Report{
-		Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}},
+		Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}},
 		Stats: &hlet.Stats{Services: map[string]hlet.ServiceStats{"web": {Total: []hlet.CgroupSample{
 			{Time: t0, CPUUsec: 1_000_000, Memory: 100},
 			{Time: t0.Add(5 * time.Second), CPUUsec: 2_000_000, Memory: 200, OOMKills: 1},
 			{Time: t0.Add(10 * time.Second), CPUUsec: 2_500_000, Memory: 300, OOMKills: 1},
 		}}}},
 	}
-	v := service(testSpec(), "web", rep)
+	v := service(testSpec(), "web", rep, t0)
 	// 1s of CPU in 5s, then 0.5s in 5s.
 	if !slices.Equal(v.CPUSeries, []float64{20, 10}) || v.CPU != 10 {
 		t.Errorf("CPU = %v, series %v; want 10, [20 10]", v.CPU, v.CPUSeries)
@@ -355,6 +388,34 @@ func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 	}
 	if !strings.Contains(body, `Read-only host`) {
 		t.Errorf("GET /services/cache missing read-only host guardrail")
+	}
+}
+
+func TestStalePages(t *testing.T) {
+	s := &Server{Spec: testSpec(), Reporter: &fakeReporter{}, Now: func() time.Time { return t0.Add(42 * time.Minute) }}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/hosts/pi01", "/services/web"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", path, rec.Code)
+		}
+		if !strings.Contains(body, `last report is too old: 42m ago`) {
+			t.Errorf("GET %s doesn't say that the report is old", path)
+		}
+		if !strings.Contains(body, `<span class="state state-unknown">unknown</span>`) {
+			t.Errorf("GET %s doesn't show the state as unknown", path)
+		}
+		if strings.Contains(body, "unreachable") {
+			t.Errorf("GET %s says that the host is unreachable", path)
+		}
+		if path == "/hosts/pi01" && !strings.Contains(body, `>old report</span>`) {
+			t.Errorf("GET %s shows the host as online without saying its report is old", path)
+		}
 	}
 }
 
