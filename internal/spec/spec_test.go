@@ -269,6 +269,45 @@ func TestLoadNested(t *testing.T) {
 	}
 }
 
+// Files and folders whose names start with "." or "_" aren't part of the spec,
+// so their package, which would be refused, doesn't matter.
+func TestLoadNestedSkips(t *testing.T) {
+	for _, path := range []string{"_drafts/x.cue", ".hidden/x.cue", "sub/_x.cue", "sub/.x.cue"} {
+		t.Run(path, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, body := range map[string]string{
+				"lab.cue": `
+package lab
+
+import (
+	"github.com/pdeslaur/hl"
+	"github.com/pdeslaur/hl/schema"
+)
+
+hl.#Lab
+
+hosts: mini01: {
+	platform: schema.#MicroOS & {arch: "amd64"}
+	ssh: host: "mini01.example.com"
+}
+`,
+				path: "package other\n",
+			} {
+				file := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := Load(context.Background(), dir, t.TempDir()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 func TestLoadWorkloads(t *testing.T) {
 	writeSpec := func(t *testing.T, body string) string {
 		t.Helper()
