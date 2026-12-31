@@ -22,6 +22,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"
+	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/internal/secrets"
 	"github.com/pdeslaur/hl/internal/transport"
 	"github.com/pdeslaur/hl/internal/wire"
@@ -505,16 +506,114 @@ func TestDiff(t *testing.T) {
 	}
 }
 
-func TestSudoWrapsWholeCommand(t *testing.T) {
-	s := &Session{
-		exe:    "'/var/lib/hl/bin/hl-agent-x'",
-		flags:  []string{"--state", "'/var/lib/hl'"},
-		asRoot: func(cmd string) string { return "sudo -n sh -c " + transport.Quote(cmd) },
+// scriptedConn records the commands run and answers each with the next reply.
+type scriptedConn struct {
+	replies []string
+	cmds    []string
+}
+
+func (c *scriptedConn) Run(_ context.Context, cmd string, stdin io.Reader, stdout, _ io.Writer) error {
+	c.cmds = append(c.cmds, cmd)
+	if len(c.cmds) > len(c.replies) {
+		return fmt.Errorf("unexpected command: %s", cmd)
 	}
-	got := s.command("apply", "--dry-run")
-	want := `sudo -n sh -c ''\''/var/lib/hl/bin/hl-agent-x'\'' apply --state '\''/var/lib/hl'\'' --dry-run'`
-	if got != want {
-		t.Errorf("command:\n got %s\nwant %s", got, want)
+	if stdin != nil {
+		if _, err := io.Copy(io.Discard, stdin); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(stdout, c.replies[len(c.cmds)-1])
+	return err
+}
+
+func (c *scriptedConn) Close() error { return nil }
+
+// realHostDeployer has no Root, as on real hosts, and a fake agent.
+func realHostDeployer() *Deployer {
+	return &Deployer{Agent: func(string) (agentbin.Binary, error) {
+		return agentbin.Binary{Data: []byte("agent"), SHA256: strings.Repeat("a", 64)}, nil
+	}}
+}
+
+// Every command of a session goes through sudo, whole, on a platform that
+// needs it, and none does on others.
+func TestSudoWrapsEveryCommand(t *testing.T) {
+	ctx := context.Background()
+	ms := []*Materialized{{Resolved: &wire.Resolved{}}}
+	steps := []struct {
+		name, reply string
+		run         func(*Session) error
+	}{
+		{"Observe", "{}", func(s *Session) error { _, err := s.Observe(ctx, ms); return err }},
+		{"Plan", "[{}]", func(s *Session) error { _, err := s.Plan(ctx, ms); return err }},
+		{"Apply", "[{}]", func(s *Session) error { _, err := s.Apply(ctx, ms, &wire.Observed{}); return err }},
+		{"Status", "[{}]", func(s *Session) error { _, err := s.Status(ctx, []string{"svc"}); return err }},
+		{"Restart", "", func(s *Session) error { return s.Restart(ctx, []string{"svc"}) }},
+		{"Stop", "", func(s *Session) error { return s.Stop(ctx, []string{"svc"}) }},
+		{"RunStopped", "", func(s *Session) error { return s.RunStopped(ctx, wire.StoppedRun{}) }},
+		{"DevID", "{}", func(s *Session) error { _, err := s.DevID(ctx, devid.Request{}); return err }},
+	}
+	names := []string{"check", "install"}
+	replies := []string{"x86_64\n", ""}
+	for _, step := range steps {
+		names = append(names, step.name)
+		replies = append(replies, step.reply)
+	}
+	commands := func(sudo bool) []string {
+		t.Helper()
+		conn := &scriptedConn{replies: replies}
+		s, err := realHostDeployer().Connect(ctx, conn, "test", bundle.Platform{Arch: "amd64", StateDir: "/var/lib/hl", Sudo: sudo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range steps {
+			if err := step.run(s); err != nil {
+				t.Fatalf("%s: %v", step.name, err)
+			}
+		}
+		if len(conn.cmds) != len(names) {
+			t.Fatalf("ran %d commands, want %d:\n%s", len(conn.cmds), len(names), strings.Join(conn.cmds, "\n"))
+		}
+		return conn.cmds
+	}
+
+	plain, wrapped := commands(false), commands(true)
+	for i, name := range names {
+		if strings.Contains(plain[i], "sudo") {
+			t.Errorf("%s uses sudo on a platform without it: %s", name, plain[i])
+		}
+		if want := "sudo -n sh -c " + transport.Quote(plain[i]); wrapped[i] != want {
+			t.Errorf("%s:\n got %s\nwant %s", name, wrapped[i], want)
+		}
+	}
+}
+
+func TestConnectChecksArch(t *testing.T) {
+	for _, tt := range []struct {
+		name, arch, reply string
+		ok                bool
+	}{
+		{"arm", "arm", "armv7l\n", true},
+		{"arm64", "arm64", "aarch64\n", true},
+		{"amd64", "amd64", "x86_64\n", true},
+		{"mismatch", "arm64", "x86_64\n", false},
+		{"mismatch with the agent installed", "arm64", "x86_64\ninstalled\n", false},
+		{"empty", "arm64", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			conn := &scriptedConn{replies: []string{tt.reply, ""}}
+			_, err := realHostDeployer().Connect(context.Background(), conn, "test", bundle.Platform{Arch: tt.arch, StateDir: "/var/lib/hl"})
+			want := 1 // the check
+			if tt.ok {
+				want = 2 // the check and the install
+			}
+			if (err == nil) != tt.ok {
+				t.Errorf("Connect: %v, want success %t", err, tt.ok)
+			}
+			if len(conn.cmds) != want {
+				t.Errorf("ran %d commands, want %d:\n%s", len(conn.cmds), want, strings.Join(conn.cmds, "\n"))
+			}
+		})
 	}
 }
 
