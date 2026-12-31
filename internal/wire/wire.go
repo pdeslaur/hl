@@ -70,7 +70,6 @@ type ResolvedFile struct {
 	Reloads   *bundle.Manager `json:"reloads,omitempty"`
 	Trigger   []string        `json:"trigger,omitempty"`
 	SHA256    string          `json:"sha256"`
-	Size      int64           `json:"size"`
 	Sensitive bool            `json:"sensitive,omitempty"`
 	// Redacted is a sensitive file's contents with its secrets replaced, for
 	// diffs: the agent keeps it in its manifest.
@@ -83,7 +82,6 @@ type ResolvedSecret struct {
 	Name   string `json:"name"`
 	Unit   string `json:"unit,omitempty"`
 	SHA256 string `json:"sha256"`
-	Size   int64  `json:"size"`
 }
 
 // Manifest is what the agent applied last, kept in its state directory.
