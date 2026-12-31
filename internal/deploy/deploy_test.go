@@ -1086,11 +1086,11 @@ func TestApplySendsPodmanSecrets(t *testing.T) {
 	}
 	want := [][]wire.ResolvedSecret{
 		{
-			{User: "svc", Name: "svc-db", Unit: "svc-db.service", SHA256: db.sha256, Size: 11},
-			{User: "svc", Name: "svc-oidc", Unit: "svc-app.service", SHA256: oidc.sha256, Size: 10},
-			{User: "svc", Name: "svc-app-db", Unit: "svc-app.service", SHA256: db.sha256, Size: 11},
+			{User: "svc", Name: "svc-db", Unit: "svc-db.service", SHA256: db.sha256},
+			{User: "svc", Name: "svc-oidc", Unit: "svc-app.service", SHA256: oidc.sha256},
+			{User: "svc", Name: "svc-app-db", Unit: "svc-app.service", SHA256: db.sha256},
 		},
-		{{User: "backup", Name: "backup-db", Unit: "backup.service", SHA256: db.sha256, Size: 11}},
+		{{User: "backup", Name: "backup-db", Unit: "backup.service", SHA256: db.sha256}},
 	}
 	if len(conn.bundles) != len(want) {
 		t.Fatalf("the host received %d bundles, want %d", len(conn.bundles), len(want))

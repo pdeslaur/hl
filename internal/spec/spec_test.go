@@ -128,6 +128,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},
 		{"apparmor-profile", `services.gatus.apparmor.profile: invalid value ".."`},
+		{"forwarder-ssh-from", "hosts.relay.modules.forwarder.sshFrom.1"},
 		{"nested-package", `package "other", want "homelab"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
@@ -162,11 +163,14 @@ func TestLoadDevIDs(t *testing.T) {
 			Public      []byte `json:"public"`
 			Private     []byte `json:"private"`
 		} `json:"devid"`
+		X509POP *struct {
+			Certificate string `json:"certificate"`
+		} `json:"x509pop"`
 		Next *struct {
 			Certificate string `json:"certificate"`
 		} `json:"next"`
 	}
-	var a, b hostIdentity
+	var a, b, c hostIdentity
 	if err := json.Unmarshal(s.Hosts["a"].Identity, &a); err != nil {
 		t.Fatal(err)
 	}
@@ -185,9 +189,67 @@ func TestLoadDevIDs(t *testing.T) {
 	if b.Next != nil {
 		t.Errorf("b's next DevID = %+v, want none", b.Next)
 	}
+	if err := json.Unmarshal(s.Hosts["c"].Identity, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.X509POP == nil || c.X509POP.Certificate == read("c.pem") {
+		t.Errorf("c's x509pop = %+v, want the spec's over certs/c.pem", c.X509POP)
+	}
+	if c.Next == nil || c.Next.Certificate == read("c.next.pem") {
+		t.Errorf("c's next certificate = %+v, want the spec's over certs/c.next.pem", c.Next)
+	}
 	if _, ok := s.Hosts["ghost"]; ok {
 		t.Error("certs/ghost.* added a host")
 	}
+}
+
+// TestLoadWireGuardKeys checks that wireguard/<name>.pub files supply the
+// keys the lab doesn't set, and don't turn WireGuard on by themselves.
+func TestLoadWireGuardKeys(t *testing.T) {
+	const (
+		fileKey = "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
+		specKey = "WIAVJVKsQ2xTzD4BA0K1GtBOFMGkdktNDCVfRHh4mx0="
+	)
+	load := func(t *testing.T, body string) *Spec {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "wireguard"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range map[string]string{
+			"lab.cue":             "package lab\n\nimport \"github.com/pdeslaur/hl\"\n\nhl.#Lab\n" + body,
+			"wireguard/relay.pub": fileKey + "\n",
+			"wireguard/media.pub": fileKey + "\n",
+		} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s, err := Load(context.Background(), dir, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	t.Run("spec over file", func(t *testing.T) {
+		s := load(t, fmt.Sprintf("wireguard: {ipv6: \"fd00:99\", keys: media: %q}\n", specKey))
+		var wg struct {
+			Keys map[string]string `json:"keys"`
+		}
+		if err := json.Unmarshal(s.WireGuard, &wg); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]string{"relay": fileKey, "media": specKey}; !reflect.DeepEqual(wg.Keys, want) {
+			t.Errorf("keys = %v, want %v", wg.Keys, want)
+		}
+	})
+
+	t.Run("files alone", func(t *testing.T) {
+		if s := load(t, ""); len(s.WireGuard) != 0 {
+			t.Errorf("WireGuard = %s, want none", s.WireGuard)
+		}
+	})
 }
 
 func TestLoadMTLSCalls(t *testing.T) {
@@ -266,6 +328,45 @@ func TestLoadNested(t *testing.T) {
 	}
 	if got := web.Files["index.html"]; got != "<h1>web</h1>\n" {
 		t.Errorf("index.html = %q, want the embedded file", got)
+	}
+}
+
+// Files and folders whose names start with "." or "_" aren't part of the spec,
+// so their package, which would be refused, doesn't matter.
+func TestLoadNestedSkips(t *testing.T) {
+	for _, path := range []string{"_drafts/x.cue", ".hidden/x.cue", "sub/_x.cue", "sub/.x.cue"} {
+		t.Run(path, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, body := range map[string]string{
+				"lab.cue": `
+package lab
+
+import (
+	"github.com/pdeslaur/hl"
+	"github.com/pdeslaur/hl/schema"
+)
+
+hl.#Lab
+
+hosts: mini01: {
+	platform: schema.#MicroOS & {arch: "amd64"}
+	ssh: host: "mini01.example.com"
+}
+`,
+				path: "package other\n",
+			} {
+				file := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := Load(context.Background(), dir, t.TempDir()); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 
@@ -368,6 +469,33 @@ workloads: mini01: {
 `)
 	if _, err := Load(context.Background(), collision, t.TempDir()); err == nil || !strings.Contains(err.Error(), "_names.mini01") {
 		t.Errorf("name collision err = %v, want _names.mini01", err)
+	}
+}
+
+// TestPlaceRejects calls place directly, since the CUE schema rejects these
+// specs before Load reaches it.
+func TestPlaceRejects(t *testing.T) {
+	type options = map[string]json.RawMessage
+	unknown := json.RawMessage(`{"host": "nowhere"}`)
+	undecodable := json.RawMessage(`{"host": 1}`)
+	for _, tc := range []struct {
+		name                string
+		services, workloads options
+		want                string // the start of the error
+	}{
+		{"service on an unknown host", options{"web": unknown}, nil, `service web: no host "nowhere" in the spec`},
+		{"workload on an unknown host", nil, options{"job": unknown}, `workload job: no host "nowhere" in the spec`},
+		{"service that doesn't decode", options{"web": undecodable}, nil, "service web: json: cannot unmarshal number"},
+		{"workload that doesn't decode", nil, options{"job": undecodable}, "workload job: json: cannot unmarshal number"},
+		{"services first, sorted", options{"web": unknown, "dns": unknown}, options{"api": unknown}, `service dns: no host "nowhere" in the spec`},
+		{"workloads sorted", nil, options{"job": unknown, "api": unknown}, `workload api: no host "nowhere" in the spec`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Spec{Hosts: map[string]Host{"console": {}}, Services: tc.services, Workloads: tc.workloads}
+			if err := s.place(); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+				t.Errorf("place() = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

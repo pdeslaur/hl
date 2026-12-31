@@ -104,6 +104,59 @@ func TestFinish(t *testing.T) {
 	}
 }
 
+// TestOffsiteIsolation checks what keeps a compromised service, whose user the
+// offsite copy runs as, out of the copy's identity and its history: the
+// capability the kernel's check needs, the sandbox and the retention.
+func TestOffsiteIsolation(t *testing.T) {
+	for _, tt := range []struct{ name, dir, bind string }{
+		{"path", "/srv/backups", "/srv/backups/svc"},
+		{"home", "/home/backups", "/home/backups/svc"},
+		{"special characters", "/srv/50%h:a", `/srv/50%%h\:a/svc`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &Backup{
+				Repository: nfs.Path{Dir: tt.dir}, Password: modules.Secret{Op: "op://v/i/p"},
+				Offsite: &Offsite{Bucket: "backups", Audience: "//iam.googleapis.com/x"},
+			}
+			out, err := finish(t, b, nil, "data")
+			if err != nil {
+				t.Fatal(err)
+			}
+			u := file(t, out, "/etc/systemd/system/svc-offsite.service")
+			lines := strings.Split(u, "\n")
+			for _, want := range []string{
+				"User=svc",
+				"AmbientCapabilities=CAP_BLOCK_SUSPEND",
+				"CapabilityBoundingSet=CAP_BLOCK_SUSPEND",
+				"LimitCORE=0",
+				"NoNewPrivileges=yes",
+				"ProtectSystem=strict",
+				"ProtectHome=tmpfs",
+				"BindPaths=" + tt.bind,
+				"PrivateTmp=yes",
+				"RestrictNamespaces=yes",
+			} {
+				if !slices.Contains(lines, want) {
+					t.Errorf("offsite unit lacks %q:\n%s", want, u)
+				}
+			}
+			const forget = `ExecStartPost=restic forget \
+  --retry-lock 1h \
+  --tag svc \
+  --group-by tags \
+  --keep-within 1y \
+  --keep-daily 7 \
+  --keep-weekly 8 \
+  --keep-monthly 24 \
+  --keep-yearly 10
+`
+			if !strings.Contains(u, forget) {
+				t.Errorf("offsite unit:\n%s\nwant it to hold:\n%s", u, forget)
+			}
+		})
+	}
+}
+
 // TestExclude checks that the backup unit alone, which only root can change,
 // says what the backup skips: exactly the excluded volumes, by their full
 // paths, and no marker file.

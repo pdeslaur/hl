@@ -64,7 +64,6 @@ type HostView struct {
 	// Stale is whether its snapshot is too old to trust.
 	Stale    bool
 	Services []ServiceView
-	OKCount  int
 }
 
 // MemUsed returns used memory in bytes, or 0 if unknown.
@@ -235,11 +234,7 @@ func hosts(spec *Spec, reps map[string]Report, now time.Time) []HostView {
 			hv.Latest = &rep.Stats.Host[len(rep.Stats.Host)-1]
 		}
 		for _, svc := range spec.ServicesOn(name) {
-			sv := service(spec, svc, rep, now)
-			if sv.State == Running {
-				hv.OKCount++
-			}
-			hv.Services = append(hv.Services, sv)
+			hv.Services = append(hv.Services, service(spec, svc, rep, now))
 		}
 		out = append(out, hv)
 	}
@@ -289,31 +284,60 @@ func service(spec *Spec, name string, rep Report, now time.Time) ServiceView {
 	if rep.Stats != nil {
 		if st, ok := rep.Stats.Services[name]; ok {
 			cStats = st.Containers
-			v.CPUPoints = cpuPoints(st.Total)
-			v.MemoryPoints = memoryPoints(st.Total)
-			v.CPUSeries = pointValues(v.CPUPoints)
-			v.MemorySeries = pointValues(v.MemoryPoints)
-			if n := len(st.Total); n > 0 {
-				last := st.Total[n-1]
-				v.HasStats = true
-				v.Memory = last.Memory
-				v.Cache = last.Cache
-				for _, s := range st.Total {
-					v.MemoryPeak = max(v.MemoryPeak, s.Memory)
-				}
-				v.MemoryMax = last.MemoryMax
-				v.OOMKills = last.OOMKills
-				v.CPUPressure = last.CPUPressure.Avg10
-				v.MemoryPressure = last.MemoryPressure.Avg10
-				v.IOPressure = last.IOPressure.Avg10
-				v.Pids = last.Pids
-			}
-			if n := len(v.CPUSeries); n > 0 {
-				v.CPU = v.CPUSeries[n-1]
-			}
+			applyServiceStats(&v, st)
 		}
 	}
 
+	containers, problems := buildContainers(name, ss, snap, cStats)
+	v.Containers = containers
+	v.Problems = append(v.Problems, problems...)
+
+	podActive, since, problems := checkUnits(name, snap.Units)
+	v.Since = since
+	v.Problems = append(v.Problems, problems...)
+
+	switch {
+	case !podActive:
+		v.State = Stopped
+	case len(v.Problems) > 0:
+		v.State = Degraded
+	default:
+		v.State = Running
+	}
+	return v
+}
+
+// applyServiceStats sets a service's CPU, memory and pressure figures from
+// its samples.
+func applyServiceStats(v *ServiceView, st hlet.ServiceStats) {
+	v.CPUPoints = cpuPoints(st.Total)
+	v.MemoryPoints = memoryPoints(st.Total)
+	v.CPUSeries = pointValues(v.CPUPoints)
+	v.MemorySeries = pointValues(v.MemoryPoints)
+	if n := len(st.Total); n > 0 {
+		last := st.Total[n-1]
+		v.HasStats = true
+		v.Memory = last.Memory
+		v.Cache = last.Cache
+		for _, s := range st.Total {
+			v.MemoryPeak = max(v.MemoryPeak, s.Memory)
+		}
+		v.MemoryMax = last.MemoryMax
+		v.OOMKills = last.OOMKills
+		v.CPUPressure = last.CPUPressure.Avg10
+		v.MemoryPressure = last.MemoryPressure.Avg10
+		v.IOPressure = last.IOPressure.Avg10
+		v.Pids = last.Pids
+	}
+	if n := len(v.CPUSeries); n > 0 {
+		v.CPU = v.CPUSeries[n-1]
+	}
+}
+
+// buildContainers compares a service's containers with its spec. It returns a
+// row for each, by name, and the problems found, in the same order. cStats
+// holds each container's samples.
+func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cStats map[string][]hlet.CgroupSample) ([]ContainerView, []string) {
 	found := map[string]wire.ContainerSnapshot{}
 	for _, c := range snap.Containers {
 		found[c.Name] = c
@@ -328,6 +352,8 @@ func service(spec *Spec, name string, rep Report, now time.Time) ServiceView {
 			names[n] = true
 		}
 	}
+	var containers []ContainerView
+	var problems []string
 	for _, n := range slices.Sorted(maps.Keys(names)) {
 		sc, expected := ss.Containers[n]
 		fc, ok := found[n]
@@ -361,41 +387,37 @@ func service(spec *Spec, name string, rep Report, now time.Time) ServiceView {
 		}
 		switch {
 		case !expected:
-			v.Problems = append(v.Problems, fmt.Sprintf("%s runs but isn't in the spec", n))
+			problems = append(problems, fmt.Sprintf("%s runs but isn't in the spec", n))
 		case !ok && sc.Oneshot:
-			// A failed run fails its unit, a problem of its own below.
+			// A failed run fails its unit, a problem checkUnits reports.
 		case !ok:
-			v.Problems = append(v.Problems, fmt.Sprintf("%s isn't on the host", n))
+			problems = append(problems, fmt.Sprintf("%s isn't on the host", n))
 		case sc.Oneshot && !oneshotOK(fc):
-			v.Problems = append(v.Problems, fmt.Sprintf("%s exited with %d", n, fc.ExitCode))
+			problems = append(problems, fmt.Sprintf("%s exited with %d", n, fc.ExitCode))
 		case !sc.Oneshot && fc.State != "running":
-			v.Problems = append(v.Problems, fmt.Sprintf("%s is %s", n, fc.State))
+			problems = append(problems, fmt.Sprintf("%s is %s", n, fc.State))
 		case cv.Health != "" && cv.Health != "healthy" && cv.Health != "starting":
-			v.Problems = append(v.Problems, fmt.Sprintf("%s is %s", n, cv.Health))
+			problems = append(problems, fmt.Sprintf("%s is %s", n, cv.Health))
 		}
-		v.Containers = append(v.Containers, cv)
+		containers = append(containers, cv)
 	}
+	return containers, problems
+}
 
+// checkUnits reports whether a service's pod is active and since when it has
+// been in that state, and returns a problem for each failed unit.
+func checkUnits(name string, units []wire.UnitSnapshot) (podActive bool, since time.Time, problems []string) {
 	pod := name + "-pod.service"
-	podActive := false
-	for _, u := range snap.Units {
+	for _, u := range units {
 		if u.Name == pod {
 			podActive = u.Active == "active"
-			v.Since = u.Since
+			since = u.Since
 		}
 		if u.Active == "failed" {
-			v.Problems = append(v.Problems, fmt.Sprintf("%s failed (%s)", u.Name, u.Result))
+			problems = append(problems, fmt.Sprintf("%s failed (%s)", u.Name, u.Result))
 		}
 	}
-	switch {
-	case !podActive:
-		v.State = Stopped
-	case len(v.Problems) > 0:
-		v.State = Degraded
-	default:
-		v.State = Running
-	}
-	return v
+	return podActive, since, problems
 }
 
 // cpuPoints returns timestamped CPU shares of one core used between each two

@@ -83,6 +83,17 @@ func TestServiceState(t *testing.T) {
 	migrated.Units = append(migrated.Units, wire.UnitSnapshot{Name: "web-migrate.service", Active: "active", Sub: "exited"})
 	leftover := healthyWeb()
 	leftover.Units = append(leftover.Units, wire.UnitSnapshot{Name: "web-old.service", Active: "failed", Result: "exit-code", Undeclared: true})
+	exited := healthyWeb()
+	exited.Containers[0].State = "exited"
+	unread := healthyWeb()
+	unread.Errors = []string{"podman: timed out"}
+	// The fleet and host pages show only the first problem.
+	several := healthyWeb()
+	several.Units[1].Active, several.Units[1].Result = "failed", "exit-code"
+	several.Containers[0].State = "exited"
+	several.Containers[1].ExitCode = 1
+	slices.Reverse(several.Containers)
+	several.Errors = []string{"systemd: timed out", "podman: timed out"}
 
 	for _, tc := range []struct {
 		name     string
@@ -98,6 +109,11 @@ func TestServiceState(t *testing.T) {
 		{"missing container", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": missing}}}, Degraded, []string{"web-app isn't on the host"}},
 		{"one-shot removed", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": migrated}}}, Running, nil},
 		{"undeclared failed unit", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": leftover}}}, Degraded, []string{"web-old.service failed (exit-code)"}},
+		{"exited container", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": exited}}}, Degraded, []string{"web-app is exited"}},
+		{"snapshot error", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": unread}}}, Degraded, []string{"podman: timed out"}},
+		{"several problems", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": several}}}, Degraded, []string{
+			"systemd: timed out", "podman: timed out", "web-app is exited", "web-migrate exited with 1", "web-backup.timer failed (exit-code)",
+		}},
 		{"stopped", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{"web": stopped}}}, Stopped, nil},
 		{"not applied", Report{Snapshot: &wire.Snapshot{Services: map[string]wire.ServiceSnapshot{}}}, NotApplied, nil},
 		{"unreachable", Report{Err: errors.New("dial: refused")}, Unknown, nil},
@@ -132,16 +148,15 @@ func TestStaleSnapshot(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pd := pageData(testSpec(), reps, t0.Add(tc.age), "", "")
-			pi01 := pd.Hosts[0]
 			got := map[string]State{}
-			for _, svc := range pi01.Services {
+			for _, svc := range pd.Hosts[0].Services {
 				got[svc.Name] = svc.State
 			}
 			if got["web"] != tc.web || got["db"] != tc.db {
 				t.Errorf("states = %v, want web %s and db %s", got, tc.web, tc.db)
 			}
-			if pi01.OKCount != tc.running || pd.RunningCount != tc.running {
-				t.Errorf("running = %d on the host and %d in all, want %d", pi01.OKCount, pd.RunningCount, tc.running)
+			if pd.RunningCount != tc.running {
+				t.Errorf("running = %d, want %d", pd.RunningCount, tc.running)
 			}
 		})
 	}
@@ -153,7 +168,8 @@ func TestServiceStats(t *testing.T) {
 		Stats: &hlet.Stats{Services: map[string]hlet.ServiceStats{"web": {Total: []hlet.CgroupSample{
 			{Time: t0, CPUUsec: 1_000_000, Memory: 100},
 			{Time: t0.Add(5 * time.Second), CPUUsec: 2_000_000, Memory: 200, OOMKills: 1},
-			{Time: t0.Add(10 * time.Second), CPUUsec: 2_500_000, Memory: 300, OOMKills: 1},
+			{Time: t0.Add(10 * time.Second), CPUUsec: 2_500_000, Memory: 300, OOMKills: 1,
+				CPUPressure: hlet.Pressure{Avg10: 1.5}, MemoryPressure: hlet.Pressure{Avg10: 2.5}, IOPressure: hlet.Pressure{Avg10: 3.5}},
 		}}}},
 	}
 	v := service(testSpec(), "web", rep, t0)
@@ -164,8 +180,34 @@ func TestServiceStats(t *testing.T) {
 	if v.Memory != 300 || v.OOMKills != 1 || len(v.MemorySeries) != 3 {
 		t.Errorf("memory = %d, OOM kills %d, series %v", v.Memory, v.OOMKills, v.MemorySeries)
 	}
+	if v.CPUPressure != 1.5 || v.MemoryPressure != 2.5 || v.IOPressure != 3.5 {
+		t.Errorf("pressure = CPU %v, memory %v, I/O %v; want 1.5, 2.5, 3.5", v.CPUPressure, v.MemoryPressure, v.IOPressure)
+	}
 	if v.Backup != "local and offsite" || !v.Since.Equal(t0.Add(-2*time.Hour)) {
 		t.Errorf("backup %q, since %v", v.Backup, v.Since)
+	}
+}
+
+func TestServiceContainers(t *testing.T) {
+	web := healthyWeb()
+	web.Containers[0].Restarts = 3
+	// Quadlet removed web-migrate once it exited.
+	web.Containers = slices.Delete(web.Containers, 1, 2)
+	web.Units = append(web.Units, wire.UnitSnapshot{Name: "web-migrate.service", Active: "active", Sub: "exited"})
+	v := service(testSpec(), "web", Report{Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": web}}}, t0)
+
+	var names []string
+	for _, c := range v.Containers {
+		names = append(names, c.Name)
+	}
+	if want := []string{"web-app", "web-migrate", "web-proxy"}; !slices.Equal(names, want) {
+		t.Fatalf("containers = %q, want %q", names, want)
+	}
+	if app := v.Containers[0]; app.Restarts != 3 {
+		t.Errorf("web-app restarts = %d, want 3", app.Restarts)
+	}
+	if migrate := v.Containers[1]; migrate.Found || migrate.State != "exited" {
+		t.Errorf("web-migrate found = %v, state = %q; want its unit's state, exited", migrate.Found, migrate.State)
 	}
 }
 

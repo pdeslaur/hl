@@ -15,7 +15,7 @@ identity: {
 	agent: trustBundleURL: "https://oidc.example.com/bundle"
 }
 
-for h in ["a", "b"] {
+for h in ["a", "b", "c"] {
 	hosts: (h): {platform: schema.#Ubuntu & {arch: "arm64"}, ssh: host: "\(h).example.com"}
 }
 
@@ -35,6 +35,13 @@ hosts: b: identity: devid: {
 		"""
 	public:  'p'
 	private: 'q'
+}
+
+// c's certificate and the one replacing it are set here, replacing its files'.
+hosts: c: identity: {
+	attest: "x509pop"
+	x509pop: certificate: hosts.b.identity.devid.certificate
+	next: certificate:    hosts.b.identity.devid.certificate
 }
 
 services: "spire-server": {host: "a", uid: 2000}
