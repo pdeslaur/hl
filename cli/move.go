@@ -74,6 +74,9 @@ a public key the new host replaced, such as a forwarder's WireGuard peer.`,
 			if err != nil {
 				return err
 			}
+			if err := compile.CheckHost(s, to); err != nil {
+				return err
+			}
 			unbacked, err := compile.Unbacked(s, name)
 			if err != nil {
 				return err

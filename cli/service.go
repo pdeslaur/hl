@@ -253,6 +253,9 @@ the last two on every apply.`,
 			if err != nil {
 				return err
 			}
+			if err := compile.CheckHost(s, host); err != nil {
+				return err
+			}
 			if !compile.HasBackupData(b) {
 				return fmt.Errorf("%s has no volumes that backups hold", name)
 			}

@@ -64,6 +64,9 @@ func checkCmd(cfg *config) *cobra.Command {
 				}
 				fmt.Fprintf(out, "%s on %s: %d files, %d units\n", name, b.Host, len(b.Files), len(b.Units))
 			}
+			if err := checkHosts(s, s.HostNames()); err != nil {
+				return err
+			}
 			warnings, err := compile.Warnings(s, serviceNames(s))
 			if err != nil {
 				return err
@@ -276,6 +279,9 @@ func hostTargets(s *spec.Spec, names []string) (map[string][]*bundle.Bundle, err
 		}
 		targets[a] = []*bundle.Bundle{b}
 	}
+	if err := checkHosts(s, names); err != nil {
+		return nil, err
+	}
 	return targets, nil
 }
 
@@ -382,7 +388,21 @@ func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
 		}
 		targets[b.Host] = append(targets[b.Host], b)
 	}
+	if err := checkHosts(s, slices.Sorted(maps.Keys(targets))); err != nil {
+		return nil, err
+	}
 	return targets, nil
+}
+
+// checkHosts refuses hosts where two bundles add the same file, including
+// those of services and workloads that aren't being applied.
+func checkHosts(s *spec.Spec, hosts []string) error {
+	for _, h := range hosts {
+		if err := compile.CheckHost(s, h); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // forEachHost resolves every host's secrets with one call, then connects to
