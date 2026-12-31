@@ -163,11 +163,14 @@ func TestLoadDevIDs(t *testing.T) {
 			Public      []byte `json:"public"`
 			Private     []byte `json:"private"`
 		} `json:"devid"`
+		X509POP *struct {
+			Certificate string `json:"certificate"`
+		} `json:"x509pop"`
 		Next *struct {
 			Certificate string `json:"certificate"`
 		} `json:"next"`
 	}
-	var a, b hostIdentity
+	var a, b, c hostIdentity
 	if err := json.Unmarshal(s.Hosts["a"].Identity, &a); err != nil {
 		t.Fatal(err)
 	}
@@ -186,9 +189,67 @@ func TestLoadDevIDs(t *testing.T) {
 	if b.Next != nil {
 		t.Errorf("b's next DevID = %+v, want none", b.Next)
 	}
+	if err := json.Unmarshal(s.Hosts["c"].Identity, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.X509POP == nil || c.X509POP.Certificate == read("c.pem") {
+		t.Errorf("c's x509pop = %+v, want the spec's over certs/c.pem", c.X509POP)
+	}
+	if c.Next == nil || c.Next.Certificate == read("c.next.pem") {
+		t.Errorf("c's next certificate = %+v, want the spec's over certs/c.next.pem", c.Next)
+	}
 	if _, ok := s.Hosts["ghost"]; ok {
 		t.Error("certs/ghost.* added a host")
 	}
+}
+
+// TestLoadWireGuardKeys checks that wireguard/<name>.pub files supply the
+// keys the lab doesn't set, and don't turn WireGuard on by themselves.
+func TestLoadWireGuardKeys(t *testing.T) {
+	const (
+		fileKey = "mQ0Y3S8B1x2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7rs="
+		specKey = "WIAVJVKsQ2xTzD4BA0K1GtBOFMGkdktNDCVfRHh4mx0="
+	)
+	load := func(t *testing.T, body string) *Spec {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "wireguard"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range map[string]string{
+			"lab.cue":             "package lab\n\nimport \"github.com/pdeslaur/hl\"\n\nhl.#Lab\n" + body,
+			"wireguard/relay.pub": fileKey + "\n",
+			"wireguard/media.pub": fileKey + "\n",
+		} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s, err := Load(context.Background(), dir, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	t.Run("spec over file", func(t *testing.T) {
+		s := load(t, fmt.Sprintf("wireguard: {ipv6: \"fd00:99\", keys: media: %q}\n", specKey))
+		var wg struct {
+			Keys map[string]string `json:"keys"`
+		}
+		if err := json.Unmarshal(s.WireGuard, &wg); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]string{"relay": fileKey, "media": specKey}; !reflect.DeepEqual(wg.Keys, want) {
+			t.Errorf("keys = %v, want %v", wg.Keys, want)
+		}
+	})
+
+	t.Run("files alone", func(t *testing.T) {
+		if s := load(t, ""); len(s.WireGuard) != 0 {
+			t.Errorf("WireGuard = %s, want none", s.WireGuard)
+		}
+	})
 }
 
 func TestLoadMTLSCalls(t *testing.T) {
