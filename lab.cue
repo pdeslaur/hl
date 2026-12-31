@@ -92,6 +92,7 @@ import (
 				dashboard: (spire.#ServiceID & {trustDomain: _identity.trustDomain, service: _hlet.dashboard}).id
 				port: _hlet.port
 				uid:  _hlet.uid
+				if _hletAdmins.admins != _|_ {admins: _hletAdmins.admins}
 			}}
 			if list.Contains(_hlet.readOnly, S.host) {hlet: actions: []}
 			if Name == _hlet.dashboard {
@@ -109,6 +110,18 @@ import (
 	let _sidecars = sidecars
 
 	let _hlet = hlet
+
+	// Whose requests to act on services hlet accepts: the users with
+	// the admins' claims, signed in to the dashboard by Caddy.
+	_hletAdmins: {
+		if hlet.adminClaims != _|_ if services[hlet.dashboard].https.auth != _|_ {
+			admins: {
+				issuer:   services[hlet.dashboard].https.auth.issuer
+				clientID: services[hlet.dashboard].https.auth.clientID
+				claims:   hlet.adminClaims
+			}
+		}
+	}
 
 	let _networks = networks
 

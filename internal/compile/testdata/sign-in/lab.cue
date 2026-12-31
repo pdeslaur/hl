@@ -13,7 +13,7 @@ identity: {
 	trustDomain: "example.com"
 	domain:      "example.com"
 	version:     "1.16.0"
-	agent: trustBundleURL: "https://oidc.example.com/bundle"
+	agent: {trustBundleURL: "https://oidc.example.com/bundle", sha256: arm64: "0000000000000000000000000000000000000000000000000000000000000000"}
 }
 
 services: [string]: workloadidentity?: spire: {}
@@ -28,7 +28,7 @@ services: gatus: {
 }
 
 sso: {issuer: "https://id.example.com", kind: "pocketid"}
-hlet: dashboard: "gatus"
+hlet: {dashboard: "gatus", adminClaims: groups: "lab admins"}
 services: gatus: https: {
 	port: 8080
 	domains: ["gatus.example.com"]

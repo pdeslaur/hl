@@ -1,13 +1,17 @@
 // Command hlet serves its host's snapshot and live samples to the lab's
-// dashboard, over mTLS with the SVID its unit fetched from the host's SPIRE
+// dashboard, and restarts and stops the host's services when an admin asks
+// through it, over mTLS with the SVID its unit fetched from the host's SPIRE
 // agent before it started, accepting the dashboard's SPIFFE ID alone. It
 // reads the SVID once: its unit restarts it before the SVID expires. It runs unprivileged, as the
-// hlet system user, and acts on nothing.
+// hlet system user: to act on a service, it has systemd start the root unit the
+// spec allows for it.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -42,6 +46,13 @@ type config struct {
 	// Samples is where it saves its samples on stopping and reads them back
 	// on starting, if set.
 	Samples string `env:"HLET_SAMPLES"`
+	// Issuer signs the dashboard's users in, as its client ClientID, and
+	// AdminClaims is a JSON object of the claims of the users who may act on
+	// services. hl sets the three together: without them, hlet refuses every
+	// action.
+	Issuer      string `env:"HLET_ISSUER"`
+	ClientID    string `env:"HLET_CLIENT_ID"`
+	AdminClaims string `env:"HLET_ADMIN_CLAIMS"`
 	// SVIDDir holds what spire-agent api fetch x509 -write wrote: svid.0.pem,
 	// svid.0.key and bundle.0.pem.
 	SVIDDir string `env:"HLET_SVID_DIR, default=/run/hlet-svid"`
@@ -64,6 +75,12 @@ func run(ctx context.Context, cfg config) error {
 	dashboard, err := spiffeid.FromString(cfg.Dashboard)
 	if err != nil {
 		return err
+	}
+	var claims map[string]string
+	if cfg.AdminClaims != "" {
+		if err := json.Unmarshal([]byte(cfg.AdminClaims), &claims); err != nil {
+			return fmt.Errorf("reading HLET_ADMIN_CLAIMS: %w", err)
+		}
 	}
 	svid, err := x509svid.Load(filepath.Join(cfg.SVIDDir, "svid.0.pem"), filepath.Join(cfg.SVIDDir, "svid.0.key"))
 	if err != nil {
@@ -92,9 +109,17 @@ func run(ctx context.Context, cfg config) error {
 		s.Run(ctx, cfg.Interval)
 	}()
 
+	actions := &hlet.Actions{
+		Units:    "/etc/systemd/system",
+		Issuer:   cfg.Issuer,
+		ClientID: cfg.ClientID,
+		Claims:   claims,
+		Start:    hlet.StartUnit,
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           hlet.Handler(cfg.Snapshot, s),
+		Handler:           hlet.Handler(cfg.Snapshot, s, actions),
 		TLSConfig:         tlsconfig.MTLSServerConfig(svid, bundle, tlsconfig.AuthorizeID(dashboard)),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },

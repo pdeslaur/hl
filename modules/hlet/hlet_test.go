@@ -85,3 +85,18 @@ polkit.addRule(function(action, subject) {
 		t.Errorf("rule = %s, want %s", got, want)
 	}
 }
+
+func TestAdminsEnv(t *testing.T) {
+	a := &Admins{Issuer: "https://id.example.com", ClientID: "dash", Claims: map[string]string{"https://example.com/roles": "ops", "groups": `100% "lab" admins`}}
+	want := []string{
+		"Environment=HLET_ISSUER=https://id.example.com",
+		"Environment=HLET_CLIENT_ID=dash",
+		`Environment="HLET_ADMIN_CLAIMS={\"groups\":\"100%% \\\"lab\\\" admins\",\"https://example.com/roles\":\"ops\"}"`,
+	}
+	if got, err := a.env(); err != nil || !slices.Equal(got, want) {
+		t.Errorf("env = %q, %v, want %q", got, err, want)
+	}
+	if got, err := (*Admins)(nil).env(); err != nil || got != nil {
+		t.Errorf("env without admins = %q, %v, want none", got, err)
+	}
+}
