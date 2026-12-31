@@ -896,6 +896,39 @@ func TestHoldMainThenRunStopped(t *testing.T) {
 	}
 }
 
+// A reply that isn't one result for each bundle or scope is an error naming
+// the host: callers index the results without checking their number.
+func TestWrongReplies(t *testing.T) {
+	const host = "pi01.example"
+	for _, call := range []struct {
+		name, few, many, invalid string
+		run                      func(*Session) error
+	}{
+		{"Plan", "0 reports for 1 bundles", "2 reports for 1 bundles", "decoding the reports: ", func(s *Session) error {
+			_, err := s.Plan(t.Context(), []*Materialized{{Resolved: &wire.Resolved{}}})
+			return err
+		}},
+		{"Status", "0 statuses for 1 scopes", "2 statuses for 1 scopes", "decoding the output of hl-agent status: ", func(s *Session) error {
+			_, err := s.Status(t.Context(), []string{"svc"})
+			return err
+		}},
+	} {
+		for _, tc := range []struct{ name, reply, want string }{
+			{"too few", "[]", call.few},
+			{"too many", "[{},{}]", call.many},
+			{"invalid JSON", "{", call.invalid},
+		} {
+			t.Run(call.name+"/"+tc.name, func(t *testing.T) {
+				s := &Session{conn: &scriptedConn{replies: []string{tc.reply}}, host: host, exe: "hl-agent", asRoot: func(c string) string { return c }}
+				err := call.run(s)
+				if want := host + ": " + tc.want; err == nil || !strings.HasPrefix(err.Error(), want) {
+					t.Errorf("err = %v, want %q", err, want)
+				}
+			})
+		}
+	}
+}
+
 func TestPaintDiff(t *testing.T) {
 	got := paintDiff(Diff("a\nb\nc\n", "a\nB\nc\n"))
 	want := "  a\n\x1b[31m- b\x1b[0m\n\x1b[32m+ B\x1b[0m\n  c\n"
