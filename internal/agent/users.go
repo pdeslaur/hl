@@ -164,3 +164,81 @@ func (OS) Command(ctx context.Context, stdin io.Reader, name string, args ...str
 	}
 	return stdout.Bytes(), nil
 }
+
+const (
+	// queryWaitDelay is how long a query's children may hold its output open
+	// once it exits or is killed.
+	queryWaitDelay = 2 * time.Second
+	// maxQueryOutput is far above what podman inspect prints for a service's
+	// containers, about 15 KiB each.
+	maxQueryOutput = 1 << 20
+	// maxQueryStderr is how much of the end of a query's stderr its error
+	// keeps.
+	maxQueryStderr = 4 << 10
+	// maxQueryArgs is how much of the start of a query's arguments its error
+	// keeps.
+	maxQueryArgs = 1 << 10
+)
+
+var (
+	errQueryTimeout = errors.New("timed out")
+	errQueryOutput  = fmt.Errorf("too much output: over %d bytes", maxQueryOutput)
+)
+
+func (OS) Query(ctx context.Context, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = queryWaitDelay
+	stdout := limitedBuffer{exceeded: func() { cancel(errQueryOutput) }}
+	var stderr tailBuffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if err == nil {
+		return stdout.b, nil
+	}
+	// Run says how the command ended, such as "signal: killed", not why.
+	switch cause := context.Cause(ctx); {
+	case errors.Is(cause, context.DeadlineExceeded):
+		err = errQueryTimeout
+	case cause != nil:
+		err = cause
+	case errors.Is(err, exec.ErrWaitDelay):
+		err = fmt.Errorf("a process it left behind holds its output open: %w", err)
+	}
+	joined := strings.Join(args, " ")
+	if len(joined) > maxQueryArgs {
+		joined = joined[:maxQueryArgs] + "..."
+	}
+	if s := strings.TrimSpace(string(stderr.b)); s != "" {
+		return nil, fmt.Errorf("%s %s: %w: %s", name, joined, err, s)
+	}
+	return nil, fmt.Errorf("%s %s: %w", name, joined, err)
+}
+
+// limitedBuffer keeps up to maxQueryOutput bytes, and calls exceeded, then
+// fails, on a write past them.
+type limitedBuffer struct {
+	b        []byte
+	exceeded func()
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	if len(l.b)+len(p) > maxQueryOutput {
+		l.exceeded()
+		return 0, errQueryOutput
+	}
+	l.b = append(l.b, p...)
+	return len(p), nil
+}
+
+// tailBuffer keeps the last maxQueryStderr bytes written to it.
+type tailBuffer struct{ b []byte }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if n := len(t.b) - maxQueryStderr; n > 0 {
+		t.b = append(t.b[:0], t.b[n:]...)
+	}
+	return len(p), nil
+}
