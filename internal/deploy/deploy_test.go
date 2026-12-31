@@ -150,6 +150,7 @@ func newHarness(t *testing.T) *harness {
 		},
 		b: &bundle.Bundle{
 			Host:     "test",
+			Scope:    wire.ScopeHost,
 			Platform: bundle.Platform{Arch: "test", StateDir: "/state", Init: bundle.InitD},
 			Dirs:     []bundle.Dir{{Path: "/opt/tool/bin", Owner: owner, Mode: 0o700}},
 			Files: []bundle.File{
@@ -803,8 +804,27 @@ func TestPaintDiff(t *testing.T) {
 	}
 }
 
+func TestPrintNamesScope(t *testing.T) {
+	changes := []wire.Change{{Kind: wire.Create, Path: "/a"}}
+	for _, tc := range []struct {
+		rep  wire.Report
+		want string
+	}{
+		{wire.Report{Scope: wire.ScopeHost}, "pi01: no changes\n"},
+		{wire.Report{Scope: "jellyfin"}, "jellyfin on pi01: no changes\n"},
+		{wire.Report{Scope: wire.ScopeHost, Changes: changes}, "pi01: 1 changes, 0 unit actions applied\n  + create  /a\n"},
+		{wire.Report{Scope: "jellyfin", Changes: changes}, "jellyfin on pi01: 1 changes, 0 unit actions applied\n  + create  /a\n"},
+	} {
+		var out bytes.Buffer
+		Print(&out, "pi01", nil, &tc.rep, false)
+		if out.String() != tc.want {
+			t.Errorf("output = %q, want %q", out.String(), tc.want)
+		}
+	}
+}
+
 func TestPrintColors(t *testing.T) {
-	rep := &wire.Report{Changes: []wire.Change{
+	rep := &wire.Report{Scope: wire.ScopeHost, Changes: []wire.Change{
 		{Kind: wire.Create, Path: "/a"},
 		{Kind: wire.Remove, Path: "/b"},
 		{Kind: wire.Adopt, Path: "/c"},
