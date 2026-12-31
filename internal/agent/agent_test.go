@@ -467,21 +467,18 @@ func TestObserve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if obs.Manifest != nil {
-		t.Errorf("manifest = %+v before any apply", obs.Manifest)
-	}
 	assertEqual(t, "tool.conf", obs.Files["/data/tool.conf"].SHA256, sum("a=1\n"))
 	if obs.Files["/data/missing"].Exists {
 		t.Error("/data/missing reported as existing")
 	}
 
 	fx.apply(s, false)
-	obs, err = fx.agent.Observe(context.Background(), nil)
+	obs, err = fx.agent.Observe(context.Background(), []string{"/data/tool.conf"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if obs.Manifest == nil || len(obs.Files) != len(s.files) {
-		t.Errorf("observed %d files and manifest %v, want %d files", len(obs.Files), obs.Manifest != nil, len(s.files))
+	if _, ok := obs.Files["/data/tool.conf"]; !ok || len(obs.Files) != 1 {
+		t.Errorf("observed %v after an apply, want only /data/tool.conf", obs.Files)
 	}
 }
 

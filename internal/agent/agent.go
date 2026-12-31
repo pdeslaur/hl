@@ -124,20 +124,10 @@ func (a *Agent) writeManifest(m *wire.Manifest) error {
 	return os.Rename(tmp, a.manifestPath())
 }
 
-// Observe returns the manifest and the state on disk of its paths and paths.
+// Observe returns the state on disk of paths.
 func (a *Agent) Observe(ctx context.Context, paths []string) (*wire.Observed, error) {
-	m, err := a.Manifest()
-	if err != nil {
-		return nil, err
-	}
-	all := append([]string(nil), paths...)
-	if m != nil {
-		for p := range m.Files {
-			all = append(all, p)
-		}
-	}
-	obs := &wire.Observed{Manifest: m, Files: map[string]wire.FileState{}}
-	for _, p := range all {
+	obs := &wire.Observed{Files: map[string]wire.FileState{}}
+	for _, p := range paths {
 		if _, ok := obs.Files[p]; ok {
 			continue
 		}
