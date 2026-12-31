@@ -68,7 +68,8 @@ func TestRequiresInstalledPackage(t *testing.T) {
 
 // The host's quadlet generator checks each bundle user's units; one it
 // can't convert stops the apply before any unit runs, again on the next
-// apply though nothing changed.
+// apply though nothing changed. The managers reload first: the next apply
+// wouldn't retry a reload the failure skipped.
 func TestQuadletGenerator(t *testing.T) {
 	fx, sys := newSystemdFixture(t)
 	fx.write(userGenerator, "", 0o755)
@@ -81,8 +82,14 @@ func TestQuadletGenerator(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	cmds := sys.take()
-	if !slices.Contains(cmds, gen) {
+	check := slices.Index(cmds, gen)
+	if check < 0 {
 		t.Errorf("commands %q lack the generator", cmds)
+	}
+	for _, reload := range []string{"systemctl daemon-reload", "systemctl --user -M svc@.host daemon-reload"} {
+		if i := slices.Index(cmds, reload); i < 0 || i > check {
+			t.Errorf("commands %q: want %q before the generator", cmds, reload)
+		}
 	}
 	if slices.ContainsFunc(cmds, func(c string) bool { return strings.Contains(c, "restart") || strings.Contains(c, " start ") }) {
 		t.Errorf("commands %q started units", cmds)
