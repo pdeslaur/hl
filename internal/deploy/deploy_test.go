@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -860,6 +861,121 @@ func TestApplyReboot(t *testing.T) {
 		case tc.want == nil && (err == nil || errors.Is(err, ErrReboot)):
 			t.Errorf("exit %d: err = %v, want the agent's failure", tc.status, err)
 		}
+	}
+}
+
+// applyConn is a host whose agent keeps what the last apply sent it, and
+// changes nothing.
+type applyConn struct {
+	bundles []*wire.Resolved
+	blobs   []sentBlob
+}
+
+type sentBlob struct{ sha256, data string }
+
+func (c *applyConn) Run(_ context.Context, _ string, stdin io.Reader, stdout, _ io.Writer) error {
+	bundles, r, err := wire.ReadApply(stdin)
+	if err != nil {
+		return err
+	}
+	c.bundles, c.blobs = bundles, nil
+	for {
+		sha, blob, err := r.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(blob)
+		if err != nil {
+			return err
+		}
+		c.blobs = append(c.blobs, sentBlob{sha, string(data)})
+	}
+	reps := make([]wire.Report, len(bundles))
+	for i, b := range bundles {
+		reps[i].Scope = b.Scope
+	}
+	return json.NewEncoder(stdout).Encode(reps)
+}
+
+func (*applyConn) Close() error { return nil }
+
+// Every apply sends the podman secrets' values, since Observe doesn't cover
+// them, each once however many secrets and bundles share it.
+func TestApplySendsPodmanSecrets(t *testing.T) {
+	d := &Deployer{Secrets: secrets.Providers{"op": &fakeSecrets{values: map[string]string{"DB": "hunter2", "OIDC": "s3cret"}}}}
+	parts := func(ref string) []bundle.Part {
+		return []bundle.Part{bundle.Text("key="), {Secret: &bundle.Secret{Provider: "op", Ref: ref}}}
+	}
+	ms, err := d.Materialize(t.Context(), []*bundle.Bundle{
+		{Scope: "svc", Secrets: []bundle.PodmanSecret{
+			{User: "svc", Name: "svc-db", Unit: "svc-db.service", Parts: parts("DB")},
+			{User: "svc", Name: "svc-oidc", Unit: "svc-app.service", Parts: parts("OIDC")},
+			{User: "svc", Name: "svc-app-db", Unit: "svc-app.service", Parts: parts("DB")},
+		}},
+		{Scope: "backup", Secrets: []bundle.PodmanSecret{
+			{User: "backup", Name: "backup-db", Unit: "backup.service", Parts: parts("DB")},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := &applyConn{}
+	s := &Session{conn: conn, host: "test", exe: "hl-agent", asRoot: func(c string) string { return c }}
+	if _, err := s.Apply(t.Context(), ms, &wire.Observed{}); err != nil {
+		t.Fatal(err)
+	}
+
+	sum := func(v string) string {
+		h := sha256.Sum256([]byte(v))
+		return hex.EncodeToString(h[:])
+	}
+	db, oidc := sentBlob{sum("key=hunter2"), "key=hunter2"}, sentBlob{sum("key=s3cret"), "key=s3cret"}
+	if want := []sentBlob{db, oidc}; !slices.Equal(conn.blobs, want) {
+		t.Errorf("blobs = %q, want %q", conn.blobs, want)
+	}
+	want := [][]wire.ResolvedSecret{
+		{
+			{User: "svc", Name: "svc-db", Unit: "svc-db.service", SHA256: db.sha256, Size: 11},
+			{User: "svc", Name: "svc-oidc", Unit: "svc-app.service", SHA256: oidc.sha256, Size: 10},
+			{User: "svc", Name: "svc-app-db", Unit: "svc-app.service", SHA256: db.sha256, Size: 11},
+		},
+		{{User: "backup", Name: "backup-db", Unit: "backup.service", SHA256: db.sha256, Size: 11}},
+	}
+	if len(conn.bundles) != len(want) {
+		t.Fatalf("the host received %d bundles, want %d", len(conn.bundles), len(want))
+	}
+	for i, b := range conn.bundles {
+		if !slices.Equal(b.Secrets, want[i]) {
+			t.Errorf("%s's secrets = %+v, want %+v", b.Scope, b.Secrets, want[i])
+		}
+	}
+}
+
+// A podman secret that can't be materialized is an error that shows no value,
+// neither its own nor another's. One its provider doesn't resolve names only
+// the provider's reference, as for a file.
+func TestPodmanSecretErrors(t *testing.T) {
+	values := map[string]string{"GOOD": "s3cret", "MULTILINE": "hunter2\nevil", "EMPTY": ""}
+	for _, tc := range []struct{ name, ref, want string }{
+		{"line break", "MULTILINE", "podman secret svc-oidc: secret op MULTILINE: the value holds a line break"},
+		{"missing", "MISSING", "no secret MISSING"},
+		{"empty", "EMPTY", "resolving secrets: [op EMPTY] are empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &Deployer{Secrets: secrets.Providers{"op": &fakeSecrets{values: values}}}
+			_, err := d.Materialize(t.Context(), []*bundle.Bundle{{Secrets: []bundle.PodmanSecret{
+				{User: "svc", Name: "svc-oidc", Unit: "svc.service", Parts: []bundle.Part{
+					{Secret: &bundle.Secret{Provider: "op", Ref: "GOOD", Dotenv: true}},
+					{Secret: &bundle.Secret{Provider: "op", Ref: tc.ref, Dotenv: true}},
+				}},
+			}}})
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
