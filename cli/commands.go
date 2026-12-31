@@ -16,7 +16,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/pdeslaur/hl/bastions"
-	// The bastion providers hl ships, which register themselves.
+	// The bastion providers hl ships, which register themselves. Only cli imports
+	// them, so every hl binary gets them.
 	_ "github.com/pdeslaur/hl/bastions/oci"
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agentbin"

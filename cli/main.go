@@ -31,7 +31,8 @@ type config struct {
 }
 
 // Main runs the hl CLI. Custom hl binaries can blank-import third-party
-// modules and bastions, then call cli.Main().
+// modules and bastions, then call cli.Main(). The built-in bastions come with
+// this package; the standard modules don't.
 func Main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

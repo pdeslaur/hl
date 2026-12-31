@@ -447,6 +447,7 @@ is a working template, with a host module (`motd`) and an extension
   spec imports its packages without a CUE registry.
 - **A custom binary registers it.** A `main` package blank-imports
   `hl/modules/standard` and the module's packages, then calls `cli.Main()`.
+  The built-in bastions come with `cli`, so it doesn't import them.
   To copy `hl-agent` and `hlet` to hosts, it embeds their builds with
   `hl.RegisterAgentBins`.
 - **The spec adds its extensions.** In place of an edit to `facets.cue`, the
