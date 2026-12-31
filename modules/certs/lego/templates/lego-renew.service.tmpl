@@ -5,4 +5,38 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# A hung renewal would keep the timer from starting the next one.
+TimeoutStartSec={{.Timeout}}
+{{- if .User}}
+User={{.User}}
+Group={{.User}}
+# As root: what a renewal running as root left there becomes the user's.
+ExecStartPre=+chown -hR -P {{.User}}:{{.User}} {{.Home}}/data
+{{- end}}
 ExecStart={{.Home}}/renew
+{{- if .User}}
+# It talks to the CA and DNS, and writes only its account and certificates.
+ReadWritePaths={{.Home}}/data
+InaccessiblePaths=/dev/shm
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+{{- end}}

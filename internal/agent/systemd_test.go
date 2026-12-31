@@ -15,6 +15,8 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agent/systemd"
 	"github.com/pdeslaur/hl/internal/wire"
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/gpu/udev"
 )
 
 // fakeSystem records commands and knows a fixed set of users. Units of
@@ -211,7 +213,7 @@ func namedSvcSpec(name string) (*wire.Resolved, *blobs) {
 	for _, f := range files {
 		res.Files = append(res.Files, wire.ResolvedFile{
 			Path: f.path, Owner: f.owner, Mode: 0o644, Unit: f.unit, Reloads: f.reloads,
-			SHA256: sum(f.data), Size: int64(len(f.data)),
+			SHA256: sum(f.data),
 		})
 		b.entries = append(b.entries, [2]string{sum(f.data), f.data})
 	}
@@ -251,6 +253,27 @@ func TestServiceFirstApply(t *testing.T) {
 		"systemctl enable --no-reload svc-netns-bind.service",
 		"systemctl start svc-netns-bind.service",
 	})
+}
+
+// A bundle's user may own a path along with root, as in root:<user>, before
+// it exists: an apply is planned before it creates users.
+func TestOwnerLookupBundleUsers(t *testing.T) {
+	lookup := ownerLookup([]bundle.User{{Name: "hl-new", UID: 1992, GID: 1993}})
+	for owner, want := range map[string][2]int{
+		"hl-new:hl-new": {1992, 1993},
+		"root:hl-new":   {0, 1993},
+		"hl-new:root":   {1992, 0},
+	} {
+		uid, gid, err := lookup(owner)
+		if err != nil || [2]int{uid, gid} != want {
+			t.Errorf("%s = %d:%d, %v, want %d:%d", owner, uid, gid, err, want[0], want[1])
+		}
+	}
+	for _, owner := range []string{"hl-new", "root:hl-missing"} {
+		if _, _, err := lookup(owner); err == nil {
+			t.Errorf("%s resolved, want an error", owner)
+		}
+	}
 }
 
 // A unit that fails to start fails the apply, which still reports its changes.
@@ -323,7 +346,7 @@ func TestServiceNoopThenChange(t *testing.T) {
 
 	// A quadlet change reloads only the user manager and restarts the pod.
 	res, _ = svcSpec()
-	res.Files[1].SHA256, res.Files[1].Size = sum("[Container]\nImage=x\n"), 20
+	res.Files[1].SHA256 = sum("[Container]\nImage=x\n")
 	changed := &blobs{entries: [][2]string{{sum("[Container]\nImage=x\n"), "[Container]\nImage=x\n"}}}
 	if _, err := fx.reconcile(res, changed, false); err != nil {
 		t.Fatal(err)
@@ -617,7 +640,7 @@ func TestUserWithOtherUID(t *testing.T) {
 // withSecret adds a podman secret restarting the pod to a service bundle.
 func withSecret(res *wire.Resolved, b *blobs, value string) {
 	res.Secrets = []wire.ResolvedSecret{{
-		User: "svc", Name: "svc-oidc", Unit: "svc-pod.service", SHA256: sum(value), Size: int64(len(value)),
+		User: "svc", Name: "svc-oidc", Unit: "svc-pod.service", SHA256: sum(value),
 	}}
 	b.entries = append(b.entries, [2]string{sum(value), value})
 }
@@ -743,7 +766,7 @@ func TestTrigger(t *testing.T) {
 		res.Files = append(res.Files, wire.ResolvedFile{
 			Path: p, Owner: owner, Mode: 0o644, Unit: "svc-pod.service",
 			Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/svc"},
-			SHA256:  sum(profile), Size: int64(len(profile)),
+			SHA256:  sum(profile),
 		})
 	}
 	b.entries = append(b.entries, [2]string{sum(profile), profile})
@@ -780,7 +803,7 @@ func withRules(res *wire.Resolved, b *blobs, profile, rules string) {
 	res.Files = append(res.Files, wire.ResolvedFile{
 		Path: "/etc/apparmor.d/local/" + profile, Owner: owner, Mode: 0o644, Unit: "svc-pod.service",
 		Trigger: []string{"apparmor_parser", "-r", "/etc/apparmor.d/" + profile},
-		SHA256:  sum(rules), Size: int64(len(rules)),
+		SHA256:  sum(rules),
 	})
 	b.entries = append(b.entries, [2]string{sum(rules), rules})
 }
@@ -962,6 +985,108 @@ func TestAppArmorRulesMoveScope(t *testing.T) {
 	assertEqual(t, "rules", fx.read(mediaRules), "/config/ rw,\n")
 }
 
+const reloadRender = "sh -c udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"
+
+// newRenderFixture is a host with gpu.udev's rule in a manifest as an earlier
+// version of hl wrote it.
+func newRenderFixture(t *testing.T) (*fixture, *fakeSystem) {
+	t.Helper()
+	fx, sys := newSystemdFixture(t)
+	const data = "SUBSYSTEM==\"drm\"\n"
+	fx.write(renderRule, data, 0o644)
+	fx.write("/state/manifest.json", fmt.Sprintf(`{"version": 1, "files": {%q: {"sha256": %q, "owner": %q, "mode": "0644", "scope": "host"}}, "units": []}`,
+		renderRule, sum(data), owner), 0o600)
+	return fx, sys
+}
+
+// The agent can't import the module, so it has its own copy of the rule's path
+// and trigger.
+func TestRenderRuleMatchesModule(t *testing.T) {
+	b := &bundle.Bundle{}
+	host := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}}
+	if err := new(udev.Udev).Render(host, modules.NewBuilder(b, "gpu", map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Files) != 1 {
+		t.Fatalf("gpu.udev renders %d files, want 1", len(b.Files))
+	}
+	assertEqual(t, "path", renderRule, b.Files[0].Path)
+	assertEqual(t, "reload", renderReload, b.Files[0].Trigger)
+}
+
+func TestRenderRuleRemoved(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	sys.running = func(cmd string) {
+		if cmd == reloadRender {
+			fx.assertMissing(renderRule)
+		}
+	}
+	res := &wire.Resolved{Host: "test", Scope: wire.ScopeHost}
+
+	dry, err := fx.reconcile(res, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "planned changes", dry.Changes, []wire.Change{{Kind: wire.Remove, Path: renderRule}})
+	assertEqual(t, "planned actions", dry.Actions, []wire.Action{{Unit: reloadRender, Verb: "run"}})
+	assertEqual(t, "commands of the dry run", len(sys.take()), 0)
+	if st, err := fx.agent.stat(renderRule); err != nil || !st.Exists {
+		t.Errorf("rule after the dry run = %+v, %v, want it kept", st, err)
+	}
+
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadRender)
+	fx.assertMissing(renderRule)
+
+	// Once removed, there's nothing left to do.
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "commands of a second apply", len(sys.take()), 0)
+}
+
+// A rule deleted by hand may not have been followed by a reload.
+func TestMissingRenderRuleReloads(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	if err := os.Remove(filepath.Join(fx.root, renderRule)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.reconcile(&wire.Resolved{Host: "test", Scope: wire.ScopeHost}, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadRender)
+}
+
+func TestRenderReloadFailureIsReported(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	sys.fail[reloadRender] = true
+	if _, err := fx.reconcile(&wire.Resolved{Host: "test", Scope: wire.ScopeHost}, &blobs{}, false); err == nil {
+		t.Error("a failed reload wasn't reported")
+	}
+	assertOrder(t, sys.take(), reloadRender)
+	fx.assertMissing(renderRule)
+}
+
+// A rule another bundle of the exchange claims isn't removed.
+func TestRenderRuleMovesScope(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	res, b := svcSpec()
+	data := fx.read(renderRule)
+	res.Files = append(res.Files, wire.ResolvedFile{
+		Path: renderRule, Owner: owner, Mode: 0o644, Trigger: renderReload, SHA256: sum(data),
+	})
+	host := &wire.Resolved{Host: "test", Scope: wire.ScopeHost}
+	if _, err := fx.agent.Reconcile(t.Context(), []*wire.Resolved{host, res}, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if cmds := sys.take(); slices.Contains(cmds, reloadRender) {
+		t.Errorf("commands = %q, want no reload", cmds)
+	}
+	assertEqual(t, "rule", fx.read(renderRule), data)
+}
+
 // Other files' triggers name the file, so they'd fail once it's removed.
 func TestRemovedFileDoesNotTrigger(t *testing.T) {
 	fx, sys := newSystemdFixture(t)
@@ -969,7 +1094,7 @@ func TestRemovedFileDoesNotTrigger(t *testing.T) {
 	const conf, data = "/etc/sysctl.d/svc.conf", "net.ipv4.ip_forward = 1\n"
 	res.Files = append(res.Files, wire.ResolvedFile{
 		Path: conf, Owner: owner, Mode: 0o644, Unit: "svc-pod.service",
-		Trigger: []string{"sysctl", "-p", conf}, SHA256: sum(data), Size: int64(len(data)),
+		Trigger: []string{"sysctl", "-p", conf}, SHA256: sum(data),
 	})
 	b.entries = append(b.entries, [2]string{sum(data), data})
 	if _, err := fx.reconcile(res, b, false); err != nil {
