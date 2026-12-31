@@ -249,6 +249,27 @@ func TestServiceFirstApply(t *testing.T) {
 	})
 }
 
+// A bundle's user may own a path along with root, as in root:<user>, before
+// it exists: an apply is planned before it creates users.
+func TestOwnerLookupBundleUsers(t *testing.T) {
+	lookup := ownerLookup([]bundle.User{{Name: "hl-new", UID: 1992, GID: 1993}})
+	for owner, want := range map[string][2]int{
+		"hl-new:hl-new": {1992, 1993},
+		"root:hl-new":   {0, 1993},
+		"hl-new:root":   {1992, 0},
+	} {
+		uid, gid, err := lookup(owner)
+		if err != nil || [2]int{uid, gid} != want {
+			t.Errorf("%s = %d:%d, %v, want %d:%d", owner, uid, gid, err, want[0], want[1])
+		}
+	}
+	for _, owner := range []string{"hl-new", "root:hl-missing"} {
+		if _, _, err := lookup(owner); err == nil {
+			t.Errorf("%s resolved, want an error", owner)
+		}
+	}
+}
+
 // A unit that fails to start fails the apply, which still reports its changes.
 // The manifest lists the bundle's files before the unit starts.
 func TestFailedUnitFailsApply(t *testing.T) {
