@@ -2,6 +2,7 @@ package restic
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -53,10 +54,17 @@ type data struct {
 	UID                      int
 	ResticEnv, OffsiteEnv    string
 	Repository, VolumeDir    string
+	// RepositoryBind is Repository as BindPaths= reads it.
+	RepositoryBind string
 	// Excluded and Volumes are podman's names of the volumes the backup leaves
 	// out and of those it restores.
 	Excluded, Volumes []string
 }
+
+// bindPath escapes what BindPaths= gives a meaning to in a path: specifiers and
+// the colon before a destination. #Restic.repository allows no whitespace,
+// quotes or backslashes.
+var bindPath = strings.NewReplacer("%", "%%", ":", `\:`)
 
 // Back backs the service up every 6 hours, its volumes and ~/.config, into its own repository, <repository>/<name>,
 // with its own password, and adds the unit restoring them, and the offsite
@@ -70,6 +78,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		Repository: b.Repository.Dir + "/" + s.Name,
 		VolumeDir:  s.Home + "/.local/share/containers/storage/volumes",
 	}
+	d.RepositoryBind = bindPath.Replace(d.Repository)
 	// The root-owned unit lists the excluded volumes, by their full paths, so
 	// nothing the service writes decides what its backup skips.
 	for _, v := range excluded {

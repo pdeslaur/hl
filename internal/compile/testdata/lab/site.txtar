@@ -452,11 +452,14 @@ ExecStartPre=sh -c 'restic cat config >/dev/null || restic init --copy-chunker-p
 # Removes only locks no live restic holds, such as a killed run's.
 ExecStartPre=restic unlock
 ExecStart=restic copy --retry-lock 1h --tag site
-# Dense for two months, monthly for two years, then yearly.
+# Everything for a year, monthly for two, then yearly. Only --keep-within holds
+# against fake snapshots, which the service can add to its repository: they take
+# the other options' slots.
 ExecStartPost=restic forget \
   --retry-lock 1h \
   --tag site \
   --group-by tags \
+  --keep-within 1y \
   --keep-daily 7 \
   --keep-weekly 8 \
   --keep-monthly 24 \
@@ -466,6 +469,24 @@ ExecStartPost=sh -c '[ "$$(date +%%u)" = 7 ] || exit 0; exec restic prune --retr
 # The first copy uploads the whole repository.
 TimeoutStartSec=12h
 SyslogIdentifier=site-offsite
+
+# The unit has an identity the service must not get, but runs as its user. The
+# kernel lets a process attach to another of its user, or read its environment,
+# only if it holds all of the other's capabilities: hold one, harmless, that the
+# service can't get. Not CAP_WAKE_ALARM, which systemd gives to users' managers.
+AmbientCapabilities=CAP_BLOCK_SUSPEND
+CapabilityBoundingSet=CAP_BLOCK_SUSPEND
+# The service can crash the copy: its core dump, which its user owns, would hold
+# its environment and its token.
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Not yes: the repository may be under /home.
+ProtectHome=tmpfs
+# restic locks the repository it copies from.
+BindPaths=/mnt/nas/backups/services/site
+PrivateTmp=yes
+RestrictNamespaces=yes
 
 -- /etc/systemd/system/site-offsite.timer (0644 root:root reloads=systemd) --
 [Unit]
