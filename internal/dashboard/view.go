@@ -52,7 +52,6 @@ type HostView struct {
 	Latest   *hlet.HostSample
 	Taken    time.Time
 	Services []ServiceView
-	OKCount  int
 }
 
 // MemUsed returns used memory in bytes, or 0 if unknown.
@@ -222,11 +221,7 @@ func hosts(spec *Spec, reps map[string]Report) []HostView {
 			hv.Latest = &rep.Stats.Host[len(rep.Stats.Host)-1]
 		}
 		for _, svc := range spec.ServicesOn(name) {
-			sv := service(spec, svc, rep)
-			if sv.State == Running {
-				hv.OKCount++
-			}
-			hv.Services = append(hv.Services, sv)
+			hv.Services = append(hv.Services, service(spec, svc, rep))
 		}
 		out = append(out, hv)
 	}
