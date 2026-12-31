@@ -63,6 +63,15 @@ checks:
     network:
       egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
 
+  # The tests that need Windows never run here, so this only checks that they
+  # compile.
+  vet-windows:
+    script: |
+      GOOS=windows CGO_ENABLED=0 go vet ./internal/transport
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
   tidy:
     cmd: go mod tidy -diff
     trigger: [presubmit, postsubmit]

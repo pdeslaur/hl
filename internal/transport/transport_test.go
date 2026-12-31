@@ -462,3 +462,18 @@ func TestRunCancelled(t *testing.T) {
 		t.Errorf("got %v, want %v", err, context.Canceled)
 	}
 }
+
+func TestIsPipe(t *testing.T) {
+	for path, want := range map[string]bool{
+		`\\.\pipe\openssh-ssh-agent`: true,
+		`//./pipe/openssh-ssh-agent`: true,
+		`\\.\PIPE\pageant.user.sha`:  true,
+		`\\.\pipe\`:                  false,
+		`C:\Users\me\agent.sock`:     false,
+		"":                           false,
+	} {
+		if got := isPipe(path); got != want {
+			t.Errorf("isPipe(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
