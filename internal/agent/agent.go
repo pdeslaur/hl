@@ -229,10 +229,11 @@ type unitAction struct {
 	verb string
 }
 
-// removal is a file an apply removes. With reload, the file is emptied instead
-// of deleted, then reload, a command line, runs.
+// removal is a file an apply deletes or, with empty, empties. Then reload, a
+// command line, runs if set.
 type removal struct {
 	path   string
+	empty  bool
 	reload []string
 }
 
@@ -429,14 +430,20 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 			if err != nil {
 				return nil, err
 			}
-			p.removals = append(p.removals, removal{path: path, reload: reload})
+			r := removal{path: path, empty: reload != nil, reload: reload}
+			if path == renderRule {
+				r.reload = renderReload
+			}
+			p.removals = append(p.removals, r)
 			c := wire.Change{Kind: wire.Remove, Path: path}
-			if reload != nil {
+			if r.empty {
 				c.Reason = "emptied"
-				p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(reload, " "), Verb: "run"})
 				if mf.Unit != "" {
 					changedUnits[mf.Unit] = true
 				}
+			}
+			if r.reload != nil {
+				p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(r.reload, " "), Verb: "run"})
 			}
 			change(c)
 			if mf.Reloads != nil {
@@ -497,6 +504,14 @@ func (a *Agent) profileReload(p string) ([]string, error) {
 	}
 	return []string{"apparmor_parser", "-r", profile}, nil
 }
+
+// renderRule is the udev rule gpu.udev writes, recognized by its path since
+// the manifest doesn't record triggers.
+const renderRule = "/etc/udev/rules.d/70-hl-render.rules"
+
+// renderReload is gpu.udev's trigger. Run once renderRule is deleted, it has
+// udev give the render nodes present the distribution's mode again.
+var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"}
 
 // markFailedStarts gives a dry run's starts of failed units a reason, so a
 // plan changing nothing else still has the apply start them: one whose
@@ -792,24 +807,26 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 			}
 		}
 		for _, r := range p.removals {
-			if r.reload != nil {
-				// Reloading here, not with the triggers, keeps an early
-				// return from skipping it: the next apply wouldn't retry it.
+			if r.empty {
 				if err := a.empty(r.path); err != nil {
 					errs = append(errs, fmt.Errorf("emptying %s: %w", r.path, err))
 					continue
 				}
 				log.Info("emptied", "path", r.path)
+			} else {
+				if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, err)
+					continue
+				}
+				log.Info("removed", "path", r.path)
+			}
+			// Reloading here, not with the triggers, keeps an early return
+			// from skipping it: the next apply wouldn't retry it.
+			if r.reload != nil {
 				if err := a.System.Run(ctx, r.reload[0], r.reload[1:]...); err != nil {
 					errs = append(errs, err)
 				}
-				continue
 			}
-			if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				errs = append(errs, err)
-				continue
-			}
-			log.Info("removed", "path", r.path)
 		}
 		for _, op := range p.secrets {
 			if err := a.applySecret(ctx, op, values[op.secret.SHA256]); err != nil {
