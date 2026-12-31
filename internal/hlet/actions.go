@@ -149,8 +149,8 @@ func (a *Actions) authorize(ctx context.Context, header string) (admin, error) {
 	if err != nil {
 		return who, fmt.Errorf("the user's token isn't valid: %w", err)
 	}
-	// An ID token is for the client alone. An access token also names the
-	// issuer, or an API.
+	// Only an ID token for the client alone is accepted: another audience, such
+	// as the issuer or an API, may mean an access token.
 	if len(t.Audience) != 1 {
 		return who, errors.New("the user's token isn't an ID token for the dashboard alone")
 	}

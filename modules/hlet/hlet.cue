@@ -14,9 +14,9 @@ import "github.com/pdeslaur/hl/schema"
 	// as the identity host: their services' actions are [].
 	readOnly: *[] | [...string]
 	// The group whose members may restart and stop services from the
-	// dashboard, by its name in PocketID, as the groups claim of their ID token
-	// has it. Also needs the dashboard's https.auth: without both, hlet refuses
-	// every action.
+	// dashboard, as the issuer writes it in the groups claim of their ID token.
+	// Also needs the dashboard's https.auth: without both, hlet refuses every
+	// action.
 	adminGroup?: =~"^[^\\p{Cc}]+$"
 	// The port hlet listens on, on every address of its host: the firewall
 	// lets the dashboard's address alone reach it.
