@@ -1,4 +1,4 @@
-package main
+package command
 
 import (
 	"bytes"
@@ -47,9 +47,9 @@ func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 			dir := t.TempDir()
 			in := strings.NewReader("unread")
 			args := append([]string{tc.cmd, "--state", "/state", "--root", dir}, tc.args...)
-			err := run(t.Context(), args, in, io.Discard)
+			err := Run(t.Context(), args, in, io.Discard)
 			if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
-				t.Errorf("run: %v, want %q", err, tc.want)
+				t.Errorf("Run: %v, want %q", err, tc.want)
 			}
 			if in.Len() != len("unread") {
 				t.Error("it read its input")
@@ -66,7 +66,7 @@ func TestApplyTakesDryRun(t *testing.T) {
 	if err := wire.WriteApply(&in, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t.Context(), []string{"apply", "--state", "/state", "--root", t.TempDir(), "--dry-run"}, &in, &out); err != nil {
+	if err := Run(t.Context(), []string{"apply", "--state", "/state", "--root", t.TempDir(), "--dry-run"}, &in, &out); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -75,7 +75,7 @@ func TestSnapshotTakesOut(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "snapshot.json")
 	var stdout bytes.Buffer
 	// --root doesn't prefix --out.
-	if err := run(t.Context(), []string{"snapshot", "--state", "/state", "--root", t.TempDir(), "--out", file}, strings.NewReader(""), &stdout); err != nil {
+	if err := Run(t.Context(), []string{"snapshot", "--state", "/state", "--root", t.TempDir(), "--out", file}, strings.NewReader(""), &stdout); err != nil {
 		t.Fatal(err)
 	}
 	if stdout.Len() != 0 {
@@ -94,7 +94,7 @@ func TestSnapshotTakesOut(t *testing.T) {
 func TestDevidWritesX509PopKeysBelowRoot(t *testing.T) {
 	root := t.TempDir()
 	var stdout bytes.Buffer
-	if err := run(t.Context(), []string{"devid", "--state", "/state", "--root", root},
+	if err := Run(t.Context(), []string{"devid", "--state", "/state", "--root", root},
 		strings.NewReader(`{"commonName":"srv01","x509pop":true}`), &stdout); err != nil {
 		t.Fatal(err)
 	}
