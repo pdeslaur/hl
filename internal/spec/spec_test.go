@@ -128,6 +128,7 @@ func TestLoadRejects(t *testing.T) {
 		{"hlet-dashboard-stop", `services.gatus.hlet.actions.1: invalid value "stop"`},
 		{"hlet-dashboard-without-https", "the dashboard, gatus, needs https"},
 		{"apparmor-profile", `services.gatus.apparmor.profile: invalid value ".."`},
+		{"forwarder-ssh-from", "hosts.relay.modules.forwarder.sshFrom.1"},
 		{"nested-package", `package "other", want "homelab"`},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {

@@ -1,5 +1,7 @@
 package wireguard
 
+import "net"
+
 // #Forwarder forwards public ports to peers over WireGuard, without
 // terminating them: nftables DNATs each port to its peer's tunnel address,
 // without masquerading, so peers see viewers' own addresses and reply through
@@ -53,6 +55,10 @@ package wireguard
 	allowCountries?: [=~"^[a-z]{2}$", ...=~"^[a-z]{2}$"]
 	// GiB the interface sends a month before the forwarder drops the rest.
 	egressCap: *9000 | int & >0
-	// The addresses SSH is accepted from, such as the bastion's subnet.
-	sshFrom: [string, ...string]
+	// The IPv4 addresses and CIDRs SSH is accepted from, such as the bastion's
+	// subnet.
+	sshFrom: [#IPv4Source, ...#IPv4Source]
 }
+
+// #IPv4Source is an IPv4 address or CIDR; net.IPCIDR alone takes IPv6 too.
+#IPv4Source: =~"^[0-9./]+$" & (net.IPv4 | net.IPCIDR)

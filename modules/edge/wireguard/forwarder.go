@@ -104,6 +104,15 @@ func (f *Forwarder) Render(h modules.Host, b *modules.Builder) error {
 		}); err != nil {
 		return err
 	}
+	// What the script loads instead when the ruleset fails and none is live.
+	if err := b.Template(bundle.File{Path: "/etc/forwarder/fallback.nft", Owner: modules.RootOwner, Mode: 0o644, Unit: firewall},
+		tmpl, "forwarder-fallback.nft.tmpl", nil); err != nil {
+		return err
+	}
+	if err := b.Template(bundle.File{Path: "/etc/forwarder/ssh-from", Owner: modules.RootOwner, Mode: 0o644, Unit: firewall},
+		tmpl, "forwarder-ssh-from.tmpl", f.SSHFrom); err != nil {
+		return err
+	}
 	text, err := files.ReadFile("forwarder-firewall")
 	if err != nil {
 		return err
