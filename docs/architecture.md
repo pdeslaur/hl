@@ -456,7 +456,7 @@ facets.cue            hl.#Service: service.#Service plus facets and extensions
 pod/                  a service's pod, rendered as quadlets
 cli/                  CLI (cobra), which custom hl binaries also call
 cmd/hl/               thin entrypoint: imports modules and bastions, calls cli.Main
-cmd/hl-agent/         on-host agent (stdlib flag)
+cmd/hl-agent/         on-host agent's thin entrypoint: calls command.Run
 cmd/hlet/             serves its host's snapshot and live samples to the dashboard
 cmd/dashboard/        the lab's dashboard, live from each host's hlet
 schema/               core CUE schema (host.cue, types.cue, exports.cue)
@@ -474,6 +474,8 @@ internal/spec/        spec structs, CUE loading and validation
 internal/compile/     host/service compilation and .txtar golden snapshots
 internal/wire/        agent protocol: Resolved, Manifest, Report, tar (stdlib only)
 internal/agent/       reconcile, fs, users, units, packages, initd/systemd drivers
+internal/agent/command/
+                      hl-agent's commands (stdlib flag)
 internal/agentbin/    embedded cross-compiled agent binaries
 internal/hlet/        hlet's server and live sampling of the host and its services
 internal/dashboard/   dashboard server, views, templates and static files
