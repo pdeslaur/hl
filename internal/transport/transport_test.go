@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/chainguard-dev/clog"
+	"github.com/kevinburke/ssh_config"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
@@ -126,5 +127,53 @@ func TestLoginName(t *testing.T) {
 		if got := loginName(name); got != want {
 			t.Errorf("loginName(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// TestAgentSocket replaces ssh_config.DefaultUserSettings, which is global, so
+// it can't run in parallel with tests that read the SSH configuration.
+func TestAgentSocket(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config")
+	content := `Host unset
+  User alice
+Host env
+  IdentityAgent SSH_AUTH_SOCK
+Host none
+  IdentityAgent none
+Host home
+  IdentityAgent ~/agent.sock
+Host quoted
+  IdentityAgent "/run/quoted agent.sock"
+Host variable
+  IdentityAgent ${HL_TEST_AGENT_DIR}/agent.sock
+`
+	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := ssh_config.DefaultUserSettings
+	t.Cleanup(func() { ssh_config.DefaultUserSettings = old })
+	ssh_config.DefaultUserSettings = &ssh_config.UserSettings{}
+	ssh_config.DefaultUserSettings.ConfigFinder(func() string { return config })
+	t.Setenv("HL_TEST_AGENT_DIR", "/run/expanded")
+
+	home := t.TempDir()
+	const envSock = "/run/env.sock"
+	for _, tt := range []struct {
+		name, host, envSock, want string
+	}{
+		{"not set", "unset", envSock, envSock},
+		{"SSH_AUTH_SOCK", "env", envSock, envSock},
+		// Unlike ssh, which then uses no agent.
+		{"none", "none", envSock, envSock},
+		{"not set, without envSock", "unset", "", defaultAgent},
+		{"under the home folder", "home", envSock, filepath.Join(home, "agent.sock")},
+		{"quoted", "quoted", envSock, "/run/quoted agent.sock"},
+		{"with a variable", "variable", envSock, "/run/expanded/agent.sock"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := agentSocket(home, tt.host, tt.envSock); got != tt.want {
+				t.Errorf("agentSocket(%q, %q, %q) = %q, want %q", home, tt.host, tt.envSock, got, tt.want)
+			}
+		})
 	}
 }
