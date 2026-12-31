@@ -1,6 +1,7 @@
 package spire
 
 import (
+	"encoding/pem"
 	"slices"
 	"strings"
 	"testing"
@@ -109,6 +110,33 @@ func TestAgentX509Pop(t *testing.T) {
 		if p == "tpm-udev" {
 			t.Error("x509pop installs tpm-udev")
 		}
+	}
+}
+
+// TestAgentX509PopRefused checks that a certificate hl host devid wouldn't
+// have made fails to render, with an error naming the host.
+func TestAgentX509PopRefused(t *testing.T) {
+	lab := Lab{TrustDomain: "example.com", Domain: "example.com", Version: "1.16.0"}
+	lab.Agent.SHA256 = map[string]string{"amd64": strings.Repeat("3", 64)}
+	c, err := devid.ProvisionX509Pop(t.TempDir(), devid.Request{CommonName: "srv01", X509Pop: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := modules.Host{Name: "srv01", Platform: bundle.Platform{Arch: "amd64", Init: bundle.Systemd}}
+
+	for _, tc := range []struct {
+		name, cert, wantErr string
+	}{
+		{"not PEM", "cert", "not a PEM certificate"},
+		{"malformed inside valid PEM", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("cert")})), "x509: malformed certificate"},
+		{"extra data", string(c.Certificate) + "extra\n", "the PEM holds more than the certificate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := (&Agent{Lab: lab, X509Pop: tc.cert}).Render(h, modules.NewBuilder(&bundle.Bundle{}, "spire", map[string]string{}))
+			if want := "srv01's x509pop certificate: " + tc.wantErr; err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want %q", err, want)
+			}
+		})
 	}
 }
 

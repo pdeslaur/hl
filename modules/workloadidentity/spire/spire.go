@@ -5,14 +5,13 @@
 package spire
 
 import (
-	"crypto/sha1"
 	"embed"
-	"encoding/pem"
 	"fmt"
 
 	"github.com/spiffe/go-spiffe/v2/spiffeid"
 
 	"github.com/pdeslaur/hl/bundle"
+	"github.com/pdeslaur/hl/internal/devid"
 	"github.com/pdeslaur/hl/internal/version"
 	"github.com/pdeslaur/hl/modules"
 )
@@ -156,20 +155,6 @@ type DevID struct {
 	Private     []byte `json:"private"`
 }
 
-// x509popDir holds the keys of a host's x509pop certificates, named by their
-// SHA-1 fingerprints, matching internal/devid.X509PopDir.
-const x509popDir = "/etc/spire-agent/x509pop"
-
-// x509popKey returns the path of the key of the PEM-encoded x509pop
-// certificate.
-func x509popKey(certPEM []byte) (string, error) {
-	b, _ := pem.Decode(certPEM)
-	if b == nil || b.Type != "CERTIFICATE" {
-		return "", fmt.Errorf("not a PEM certificate")
-	}
-	return fmt.Sprintf("%s/%x.key", x509popDir, sha1.Sum(b.Bytes)), nil
-}
-
 // x509popCredential is the name the agent's unit passes the x509pop key
 // to the agent under.
 const x509popCredential = "x509pop.key"
@@ -194,8 +179,8 @@ type agentConf struct {
 // systemd creates the data directory and the socket's directory. The
 // DevID's blobs are useless off the TPM, which the agent opens through the
 // tss group; tpm-udev gives /dev/tpmrm0 to that group. An x509pop key stays
-// in X509PopDir, readable by root alone: the unit passes it to the agent as
-// a credential.
+// in devid.X509PopDir, readable by root alone: the unit passes it to the
+// agent as a credential.
 // With a delegate, it also turns on the DelegatedIdentity API, its socket in
 // a directory only the delegate's group may enter.
 // It also installs gcp-svid, for units fetching GCP credentials with their
@@ -257,11 +242,11 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 			file{"devid.priv", bundle.Bytes(a.DevID.Private)},
 		)
 	} else {
-		keyPath, err := x509popKey([]byte(a.X509Pop))
+		fp, err := devid.Fingerprint([]byte(a.X509Pop))
 		if err != nil {
 			return fmt.Errorf("%s's x509pop certificate: %w", h.Name, err)
 		}
-		c.X509PopKey = keyPath
+		c.X509PopKey = devid.X509PopKey(fp)
 		c.X509PopCredential = "/run/credentials/" + unit + "/" + x509popCredential
 		files = append(files, file{"x509pop.pem", bundle.Text(a.X509Pop)})
 	}
