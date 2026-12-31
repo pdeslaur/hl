@@ -48,6 +48,10 @@ type System interface {
 	// Command runs a command with stdin, if not nil, and returns its stdout,
 	// failing on a non-zero exit.
 	Command(ctx context.Context, stdin io.Reader, name string, args ...string) ([]byte, error)
+	// Query is Command without stdin, for a query run as a service's user,
+	// who may hang it or make it print without end: it limits the output, and
+	// how long what the command leaves behind may hold it up.
+	Query(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 // Blobs yields file contents keyed by sha256, then io.EOF.

@@ -85,6 +85,10 @@ func (f *fakeSystem) Run(_ context.Context, name string, args ...string) error {
 
 // Command fakes `podman secret` ls, rm, inspect and create, run
 // through runuser -u USER -- env ... podman.
+func (f *fakeSystem) Query(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return f.Command(ctx, nil, name, args...)
+}
+
 func (f *fakeSystem) Command(_ context.Context, stdin io.Reader, name string, args ...string) ([]byte, error) {
 	cmd := strings.Join(append([]string{name}, args...), " ")
 	f.mu.Lock()

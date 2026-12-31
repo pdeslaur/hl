@@ -86,7 +86,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		StateDir: *state,
 		Drivers: map[bundle.Init]agent.Driver{
 			bundle.InitD:   initd.Driver{Root: *root},
-			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: output, LookupUser: agent.OS{}.LookupUser},
+			bundle.Systemd: systemd.Driver{Exec: agent.OS{}.Run, Output: agent.OS{}.Query, LookupUser: agent.OS{}.LookupUser},
 		},
 		System: agent.OS{},
 		SHA256: self,
@@ -206,8 +206,4 @@ func selfSHA256() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-func output(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return agent.OS{}.Command(ctx, nil, name, args...)
 }

@@ -34,10 +34,21 @@ var ociLabels = []string{
 // unitLabel names the systemd unit running a container quadlet generated.
 const unitLabel = "PODMAN_SYSTEMD_UNIT"
 
+const (
+	// serviceTimeout bounds all the queries of a service's managers and
+	// podman.
+	serviceTimeout = 20 * time.Second
+	// serviceGrace is how long after serviceTimeout a service's queries may
+	// take to end, more than queryWaitDelay. Both together must stay below
+	// TimeoutStartSec in hl-snapshot.service.
+	serviceGrace = 5 * time.Second
+)
+
 // Snapshot reports every service the agent applied, the host's own scope
 // aside: its units, from their managers, and its containers, from podman
 // as the service's user. What a manager or podman fails to report is in the
-// service's errors, not a failure of the snapshot.
+// service's errors, not a failure of the snapshot. Each service has its own
+// time limit, so one that hangs doesn't hold up the others.
 func (a *Agent) Snapshot(ctx context.Context, now time.Time) (*wire.Snapshot, error) {
 	m, err := a.Manifest()
 	if err != nil {
@@ -54,7 +65,7 @@ func (a *Agent) Snapshot(ctx context.Context, now time.Time) (*wire.Snapshot, er
 			continue
 		}
 		wg.Go(func() {
-			s := a.snapshotService(ctx, m, scope)
+			s := a.limitedSnapshot(ctx, m, scope)
 			s.Applied = applied
 			mu.Lock()
 			snap.Services[scope] = s
@@ -63,6 +74,26 @@ func (a *Agent) Snapshot(ctx context.Context, now time.Time) (*wire.Snapshot, er
 	}
 	wg.Wait()
 	return snap, nil
+}
+
+// limitedSnapshot is snapshotService within serviceTimeout. It gives up on
+// queries that outlive it by serviceGrace, as even a killed command can: one
+// that another process of its user traces can't be reaped.
+func (a *Agent) limitedSnapshot(ctx context.Context, m *wire.Manifest, scope string) wire.ServiceSnapshot {
+	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
+	defer cancel()
+	done := make(chan wire.ServiceSnapshot, 1)
+	go func() { done <- a.snapshotService(ctx, m, scope) }()
+	select {
+	case s := <-done:
+		return s
+	case <-time.After(serviceTimeout + serviceGrace):
+		s := wire.ServiceSnapshot{Errors: []string{"timed out: a query didn't end when killed"}}
+		if m.Users[scope] == scope {
+			s.User = scope
+		}
+		return s
+	}
 }
 
 // snapshotService reports the scope's units, by manager in manifest order,
@@ -154,7 +185,7 @@ func (a *Agent) containers(ctx context.Context, name string) ([]wire.ContainerSn
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.System.Command(ctx, nil, cmd, args...)
+	out, err := a.System.Query(ctx, cmd, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,16 +197,25 @@ func (a *Agent) containers(ctx context.Context, name string) ([]wire.ContainerSn
 	if err != nil {
 		return nil, err
 	}
-	out, err = a.System.Command(ctx, nil, cmd, args...)
+	out, err = a.System.Query(ctx, cmd, args...)
 	if err != nil {
 		return nil, err
 	}
-	var ins []inspected
+	// Counted before they are decoded: an empty container takes two bytes of
+	// output, but hundreds in memory and in the snapshot.
+	var ins []json.RawMessage
 	if err := json.Unmarshal(out, &ins); err != nil {
 		return nil, fmt.Errorf("podman inspect: %w", err)
 	}
+	if len(ins) != len(ids) {
+		return nil, fmt.Errorf("podman inspect: %d containers for %d ids", len(ins), len(ids))
+	}
 	cs := make([]wire.ContainerSnapshot, len(ins))
-	for i, in := range ins {
+	for i, b := range ins {
+		var in inspected
+		if err := json.Unmarshal(b, &in); err != nil {
+			return nil, fmt.Errorf("podman inspect: %w", err)
+		}
 		cs[i] = in.snapshot()
 	}
 	slices.SortFunc(cs, func(a, b wire.ContainerSnapshot) int { return strings.Compare(a.Name, b.Name) })
