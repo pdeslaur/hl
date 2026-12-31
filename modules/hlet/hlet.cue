@@ -22,6 +22,12 @@ import "github.com/pdeslaur/hl/schema"
 	// The dashboard's image, which hl runs as the service dashboard names:
 	// that service sets https, whose port it serves on behind Caddy.
 	image: *"ghcr.io/pdeslaur/hlet-dashboard:latest" | schema.#Image
+	// The dashboard signs its users in itself, with the lab's sso issuer,
+	// which has to be PocketID, instead of its service's https.auth. clientID
+	// is its OIDC client there, whose callback URL is /auth/callback on the
+	// service's domains. It authenticates with the dashboard's JWT-SVID, its
+	// audience the issuer, through the client's federated identity.
+	auth?: clientID: string & !=""
 }
 
 // #Action is what the dashboard may do to a service, through hlet: restart
@@ -56,6 +62,11 @@ import "github.com/pdeslaur/hl/schema"
 		readOnly: bool
 	}
 	port: int
+	// Who signs the dashboard's users in, when it does so itself.
+	auth?: {
+		issuer:   string
+		clientID: string
+	}
 	services: [string]: {
 		host:     string
 		uid:      int

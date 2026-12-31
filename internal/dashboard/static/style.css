@@ -129,6 +129,35 @@ a:hover { text-decoration: underline; }
   font-variant-numeric: tabular-nums;
 }
 
+/* Who is signed in: at the rail's foot, and above the page without a rail. */
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  background: var(--rail);
+}
+.rail .account {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+}
+.workspace .account { display: none; border-bottom: 1px solid var(--line); }
+.account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; }
+
+/* A page of the sign-in's own, such as once signed out. */
+.notice {
+  min-height: 100dvh;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
 /* Sidebar Fleet Tree */
 .rail-tree {
   padding: 0.9rem 0.75rem 1.5rem;
@@ -717,6 +746,7 @@ a:hover { text-decoration: underline; }
 @media (max-width: 719px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .rail { display: none; }
+  .workspace .account { display: flex; }
   .mobile-back { display: inline-block; }
   .mobile-brand-icon { display: block; }
 

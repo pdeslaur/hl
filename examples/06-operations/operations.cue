@@ -59,6 +59,9 @@ hlet: {
 	dashboard: "dashboard"
 	// The identity host gets hlet read-only: a snapshot, no actions.
 	readOnly: ["srv02"]
+	// It signs its users in with PocketID itself, proving who it is with its
+	// identity.
+	auth: clientID: "00000000-0000-4000-8000-000000000007"
 }
 
 // hl fills in its containers.
@@ -69,10 +72,6 @@ services: dashboard: {
 	https: {
 		port: 8080
 		domains: ["dash.example.com"]
-		auth: {
-			clientID:        "00000000-0000-4000-8000-000000000007"
-			clientAssertion: "spiffe"
-		}
 	}
 }
 

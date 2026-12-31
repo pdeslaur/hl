@@ -41,6 +41,17 @@
     });
   }
 
+  // initSignIn loads the whole page when a request Unpoly made in the
+  // background, such as a refresh, finds the session over: it can't follow a
+  // redirect to the issuer, which the browser can.
+  function initSignIn() {
+    up.on('up:fragment:loaded', (event) => {
+      if (event.response.status !== 401) return;
+      event.preventDefault();
+      location.assign(event.request.url);
+    });
+  }
+
   function formatPercent(v) {
     if (v < 1) return '<1%';
     if (v < 10) return v.toFixed(1) + '%';
@@ -147,6 +158,7 @@
   }
 
   function init() {
+    initSignIn();
     initScrollPreservation();
     initCharts();
   }

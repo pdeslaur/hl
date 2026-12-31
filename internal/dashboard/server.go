@@ -29,6 +29,8 @@ type Server struct {
 	Reporter Reporter
 	// Now returns the time pages are rendered at.
 	Now func() time.Time
+	// SignIn signs users in before any page; nil serves everyone who reaches it.
+	SignIn *SignIn
 
 	tmpl *template.Template
 }
@@ -60,11 +62,17 @@ func (s *Server) Handler() (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /{$}", s.overview)
+	pages.HandleFunc("GET /hosts/{name}", s.host)
+	pages.HandleFunc("GET /services/{name}", s.service)
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.HandleFunc("GET /{$}", s.overview)
-	mux.HandleFunc("GET /hosts/{name}", s.host)
-	mux.HandleFunc("GET /services/{name}", s.service)
+	if s.SignIn == nil {
+		mux.Handle("/", pages)
+		return mux, nil
+	}
+	mux.Handle("/", s.SignIn.handler(t, pages))
 	return mux, nil
 }
 
@@ -117,7 +125,8 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "service.html", data)
 }
 
-func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data any) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data PageData) {
+	data.User = signedIn(r.Context())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		clog.FromContext(r.Context()).Error("rendering", "page", name, "error", err)
