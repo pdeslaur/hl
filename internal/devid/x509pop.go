@@ -5,13 +5,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
-	"math/big"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 // X509PopDir holds the keys of a host's x509pop certificates, named by
@@ -38,22 +35,10 @@ func ProvisionX509Pop(dir string, r Request) (*Credential, error) {
 	if err != nil {
 		return nil, err
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		return nil, err
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: r.CommonName},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     NotAfter,
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	cert, err := selfSign(r.CommonName, key)
 	if err != nil {
 		return nil, fmt.Errorf("self-signing the certificate: %w", err)
 	}
-	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	fp, err := Fingerprint(cert)
 	if err != nil {
 		return nil, err
