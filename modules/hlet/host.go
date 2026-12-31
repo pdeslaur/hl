@@ -59,7 +59,8 @@ type Host struct {
 // the SVID's lifetime; and hl-snapshot.service, running the agent through
 // the link hl keeps to it into /run/hlet, which the hlet group reads, and
 // its timer, which starts it a minute after boot, or at once on a host
-// already up, then a minute after each run. On a host enforcing SELinux, the
+// already up, then a minute after each run. It installs polkit, which decides
+// what hlet may start (HLet.Extend). On a host enforcing SELinux, the
 // agent's directory is labeled for systemd to run it.
 func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	if host.Platform.Init != bundle.Systemd {
@@ -82,6 +83,7 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 		return err
 	}
 
+	b.Package("polkitd")
 	system := bundle.Manager{Init: bundle.Systemd}
 	b.User(bundle.User{Name: user, UID: h.UID, GID: h.UID, Home: "/var/lib/hlet", Shell: "/usr/sbin/nologin"})
 	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Parts: []bundle.Part{bundle.Bytes(bin)}})

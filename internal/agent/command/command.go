@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -26,7 +27,21 @@ import (
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|status|restart|stop|run-stopped|devid --state DIR [--root DIR], hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
+	return fmt.Errorf("usage: hl-agent manifest|status|run-stopped|devid --state DIR [--root DIR], hl-agent restart|stop --state DIR [--root DIR] [--scope SCOPE], hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
+}
+
+// ExitStatus returns the status hl-agent exits with when Run returns err.
+func ExitStatus(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, agent.ErrReboot):
+		return bundle.ExitReboot
+	case errors.Is(err, agent.ErrLocked):
+		return bundle.ExitLocked
+	default:
+		return 1
+	}
 }
 
 // Run runs the command that args, hl-agent's arguments, name. When a host needs
@@ -42,11 +57,17 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	// Only the command that obeys an option takes it: the others refuse it.
 	var dryRun bool
 	var out string
+	var scopes []string
 	switch cmd {
 	case "apply":
 		fs.BoolVar(&dryRun, "dry-run", false, "report changes without applying them")
 	case "snapshot":
 		fs.StringVar(&out, "out", "", "the file to write, replaced whole, instead of stdout")
+	case "restart", "stop":
+		fs.Func("scope", "the scope to act on, instead of those on stdin", func(s string) error {
+			scopes = []string{s}
+			return nil
+		})
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -98,16 +119,18 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return encode(stdout, snap, err)
 
 	case "restart":
-		scopes, err := decode[[]string](stdin, "scopes")
-		if err != nil {
-			return err
+		if scopes == nil {
+			if scopes, err = decode[[]string](stdin, "scopes"); err != nil {
+				return err
+			}
 		}
 		return a.Restart(ctx, scopes)
 
 	case "stop":
-		scopes, err := decode[[]string](stdin, "scopes")
-		if err != nil {
-			return err
+		if scopes == nil {
+			if scopes, err = decode[[]string](stdin, "scopes"); err != nil {
+				return err
+			}
 		}
 		return a.Stop(ctx, scopes)
 

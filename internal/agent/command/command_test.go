@@ -23,6 +23,7 @@ func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 	const (
 		noDryRun = "flag provided but not defined: -dry-run"
 		noOut    = "flag provided but not defined: -out"
+		noScope  = "flag provided but not defined: -scope"
 	)
 	for _, tc := range []struct {
 		cmd  string
@@ -43,6 +44,12 @@ func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 		{"run-stopped", []string{"--out", "f"}, noOut},
 		{"devid", []string{"--out", "f"}, noOut},
 		{"apply", []string{"--out", "f"}, noOut},
+		{"manifest", []string{"--scope", "svc"}, noScope},
+		{"status", []string{"--scope", "svc"}, noScope},
+		{"run-stopped", []string{"--scope", "svc"}, noScope},
+		{"devid", []string{"--scope", "svc"}, noScope},
+		{"snapshot", []string{"--scope", "svc"}, noScope},
+		{"apply", []string{"--scope", "svc"}, noScope},
 		// Options after a positional argument aren't parsed.
 		{"stop", []string{"svc", "--dry-run"}, "usage: "},
 		{"apply", []string{"svc", "--dry-run"}, "usage: "},
@@ -201,7 +208,74 @@ func TestFailedApplyPrintsReports(t *testing.T) {
 	}
 }
 
-// main exits with bundle.ExitReboot only if it finds agent.ErrReboot.
+// newScopeHost is a host whose manifest gives svc one main unit, an init script
+// logging its verbs to the returned file.
+func newScopeHost(t *testing.T) (root, log string) {
+	t.Helper()
+	root = t.TempDir()
+	log = filepath.Join(root, "log")
+	script := "#!/bin/sh\necho $1 >> " + log + "\n"
+	manifest := `{"version": 1, "units": [{"manager": {"init": "initd"}, "name": "S50svc", "main": true, "scope": "svc"}]}`
+	for p, f := range map[string]struct {
+		data string
+		mode os.FileMode
+	}{
+		"etc/init.d/S50svc":   {script, 0o755},
+		"state/manifest.json": {manifest, 0o600},
+	} {
+		p = filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(f.data), f.mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, log
+}
+
+// Restart and stop act on --scope's scope without reading stdin, or on stdin's.
+func TestScope(t *testing.T) {
+	for _, cmd := range []string{"restart", "stop"} {
+		for _, tc := range []struct {
+			name, in string
+			args     []string
+			fails    string
+		}{
+			{name: "option", in: "unread", args: []string{"--scope", "svc"}},
+			{name: "stdin", in: `["svc"]`},
+			{name: "unknown", in: `["svc"]`, args: []string{"--scope", "other"}, fails: "other has no main unit"},
+			{name: "empty", in: `["svc"]`, args: []string{"--scope", ""}, fails: " has no main unit"},
+		} {
+			t.Run(cmd+"/"+tc.name, func(t *testing.T) {
+				root, log := newScopeHost(t)
+				in := strings.NewReader(tc.in)
+				err := Run(t.Context(), append([]string{cmd, "--state", "/state", "--root", root}, tc.args...), in, io.Discard)
+				if tc.args != nil && in.Len() != len(tc.in) {
+					t.Error("it read its input")
+				}
+				ran, _ := os.ReadFile(log)
+				if tc.fails != "" {
+					if err == nil || !strings.HasPrefix(err.Error(), tc.fails) || ExitStatus(err) != 1 {
+						t.Errorf("Run: %v, status %d, want %q and 1", err, ExitStatus(err), tc.fails)
+					}
+					if len(ran) != 0 {
+						t.Errorf("the unit ran %q", ran)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(ran) != cmd+"\n" {
+					t.Errorf("the unit ran %q, want %s", ran, cmd)
+				}
+			})
+		}
+	}
+}
+
+// main exits with bundle.ExitReboot only if ExitStatus finds agent.ErrReboot.
 func TestApplyReturnsErrReboot(t *testing.T) {
 	_, err := applyBundle(t, &wire.Resolved{
 		Scope:    "svc",
@@ -210,5 +284,8 @@ func TestApplyReturnsErrReboot(t *testing.T) {
 	})
 	if !errors.Is(err, agent.ErrReboot) {
 		t.Errorf("apply: %v, want %v", err, agent.ErrReboot)
+	}
+	if got := ExitStatus(err); got != bundle.ExitReboot {
+		t.Errorf("status = %d, want %d", got, bundle.ExitReboot)
 	}
 }
