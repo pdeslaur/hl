@@ -1043,6 +1043,27 @@ func TestAgentExitsForReboot(t *testing.T) {
 	}
 }
 
+// The real agent exits with status 1 when a unit fails, and still reports what
+// it changed.
+func TestAgentExitsForFailedUnit(t *testing.T) {
+	h := newHarness(t)
+	h.b.Files[3].Parts = []bundle.Part{bundle.Text("#!/bin/sh\nexit 1\n")} // S99tool
+
+	s, m := h.session()
+	ms := []*Materialized{m}
+	obs, err := s.Observe(context.Background(), ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reps, err := s.Apply(context.Background(), ms, obs)
+	if got := exitStatus(err); got != 1 {
+		t.Errorf("apply = %v, with exit status %d, want 1", err, got)
+	}
+	if len(reps) != 1 || writes(reps[0]) != 6 {
+		t.Errorf("reports = %+v, want one with 6 writes", reps)
+	}
+}
+
 // applyConn is a host whose agent keeps what the last apply sent it, and
 // changes nothing.
 type applyConn struct {
