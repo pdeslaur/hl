@@ -279,6 +279,77 @@ func TestSampleUnknownUser(t *testing.T) {
 	}
 }
 
+// A container whose cgroup isn't in its service's user's slice is refused,
+// and the rest of its service still sampled.
+func TestSampleForeignCgroup(t *testing.T) {
+	for _, tc := range []struct{ name, path string }{
+		{"another user's slice", "/user.slice/user-3000.slice/user@3000.service/x"},
+		{"a uid the service's is a prefix of", "/user.slice/user-20001.slice/user@20001.service/x"},
+		{"from its own slice into another's", "/user.slice/user-2000.slice/../user-3000.slice/x"},
+		{"the host's", "/system.slice/sshd.service"},
+		{"the whole slice", "/user.slice/user-2000.slice"},
+		{"out of the cgroups", "/../../../dev/shm/x"},
+		{"relative", "../../../dev/shm/x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fakeHost(t)
+			writeSnapshot(t, root, wire.Snapshot{Services: map[string]wire.ServiceSnapshot{
+				"svc": {User: "svc", Containers: []wire.ContainerSnapshot{
+					{Name: "forged", State: "running", CgroupPath: tc.path},
+					{Name: "svc-app", State: "running", CgroupPath: appCgroup},
+				}},
+			}})
+			s := sampler(root)
+			err := s.Sample(time.Unix(1000, 0))
+			if err == nil || !strings.Contains(err.Error(), `service svc: container "forged": cgroup`) {
+				t.Errorf("error = %v, want one naming svc and its container", err)
+			}
+			st := s.Stats(time.Time{})
+			svc := st.Services["svc"]
+			if len(st.Host) != 1 || len(svc.Total) != 1 {
+				t.Errorf("%d host, %d svc samples; want 1, 1", len(st.Host), len(svc.Total))
+			}
+			if len(svc.Containers) != 1 || len(svc.Containers["svc-app"]) != 1 {
+				t.Errorf("svc's containers = %+v, want svc-app's sample alone", svc.Containers)
+			}
+		})
+	}
+}
+
+// Whatever path it's given, cgroupText stays in its root and reads no more
+// than maxCgroupFile.
+func TestCgroupText(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "cgroup"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"outside":        "1",
+		"cgroup/largest": strings.Repeat("1", maxCgroupFile),
+		"cgroup/larger":  strings.Repeat("1", maxCgroupFile+1),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(filepath.Join(dir, "cgroup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for name, want := range map[string]int{
+		"largest":    maxCgroupFile,
+		"larger":     0,
+		"../outside": 0,
+		".":          0,
+		"missing":    0,
+	} {
+		if got := len(cgroupText(root, name)); got != want {
+			t.Errorf("cgroupText(%q) read %d bytes, want %d", name, got, want)
+		}
+	}
+}
+
 // A service without a user of its own, such as one that only places files
 // for another service, isn't sampled and isn't an error.
 func TestSampleServiceWithoutUser(t *testing.T) {

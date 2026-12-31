@@ -15,6 +15,8 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/agent/systemd"
 	"github.com/pdeslaur/hl/internal/wire"
+	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/gpu/udev"
 )
 
 // fakeSystem records commands and knows a fixed set of users. Units of
@@ -977,6 +979,108 @@ func TestAppArmorRulesMoveScope(t *testing.T) {
 		t.Errorf("commands = %q, want no reload or restart", cmds)
 	}
 	assertEqual(t, "rules", fx.read(mediaRules), "/config/ rw,\n")
+}
+
+const reloadRender = "sh -c udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"
+
+// newRenderFixture is a host with gpu.udev's rule in a manifest as an earlier
+// version of hl wrote it.
+func newRenderFixture(t *testing.T) (*fixture, *fakeSystem) {
+	t.Helper()
+	fx, sys := newSystemdFixture(t)
+	const data = "SUBSYSTEM==\"drm\"\n"
+	fx.write(renderRule, data, 0o644)
+	fx.write("/state/manifest.json", fmt.Sprintf(`{"version": 1, "files": {%q: {"sha256": %q, "owner": %q, "mode": "0644", "scope": "host"}}, "units": []}`,
+		renderRule, sum(data), owner), 0o600)
+	return fx, sys
+}
+
+// The agent can't import the module, so it has its own copy of the rule's path
+// and trigger.
+func TestRenderRuleMatchesModule(t *testing.T) {
+	b := &bundle.Bundle{}
+	host := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}}
+	if err := new(udev.Udev).Render(host, modules.NewBuilder(b, "gpu", map[string]string{})); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Files) != 1 {
+		t.Fatalf("gpu.udev renders %d files, want 1", len(b.Files))
+	}
+	assertEqual(t, "path", renderRule, b.Files[0].Path)
+	assertEqual(t, "reload", renderReload, b.Files[0].Trigger)
+}
+
+func TestRenderRuleRemoved(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	sys.running = func(cmd string) {
+		if cmd == reloadRender {
+			fx.assertMissing(renderRule)
+		}
+	}
+	res := &wire.Resolved{Host: "test", Scope: wire.ScopeHost}
+
+	dry, err := fx.reconcile(res, &blobs{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "planned changes", dry.Changes, []wire.Change{{Kind: wire.Remove, Path: renderRule}})
+	assertEqual(t, "planned actions", dry.Actions, []wire.Action{{Unit: reloadRender, Verb: "run"}})
+	assertEqual(t, "commands of the dry run", len(sys.take()), 0)
+	if st, err := fx.agent.stat(renderRule); err != nil || !st.Exists {
+		t.Errorf("rule after the dry run = %+v, %v, want it kept", st, err)
+	}
+
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadRender)
+	fx.assertMissing(renderRule)
+
+	// Once removed, there's nothing left to do.
+	if _, err := fx.reconcile(res, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "commands of a second apply", len(sys.take()), 0)
+}
+
+// A rule deleted by hand may not have been followed by a reload.
+func TestMissingRenderRuleReloads(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	if err := os.Remove(filepath.Join(fx.root, renderRule)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.reconcile(&wire.Resolved{Host: "test", Scope: wire.ScopeHost}, &blobs{}, false); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, sys.take(), reloadRender)
+}
+
+func TestRenderReloadFailureIsReported(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	sys.fail[reloadRender] = true
+	if _, err := fx.reconcile(&wire.Resolved{Host: "test", Scope: wire.ScopeHost}, &blobs{}, false); err == nil {
+		t.Error("a failed reload wasn't reported")
+	}
+	assertOrder(t, sys.take(), reloadRender)
+	fx.assertMissing(renderRule)
+}
+
+// A rule another bundle of the exchange claims isn't removed.
+func TestRenderRuleMovesScope(t *testing.T) {
+	fx, sys := newRenderFixture(t)
+	res, b := svcSpec()
+	data := fx.read(renderRule)
+	res.Files = append(res.Files, wire.ResolvedFile{
+		Path: renderRule, Owner: owner, Mode: 0o644, Trigger: renderReload, SHA256: sum(data), Size: int64(len(data)),
+	})
+	host := &wire.Resolved{Host: "test", Scope: wire.ScopeHost}
+	if _, err := fx.agent.Reconcile(t.Context(), []*wire.Resolved{host, res}, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if cmds := sys.take(); slices.Contains(cmds, reloadRender) {
+		t.Errorf("commands = %q, want no reload", cmds)
+	}
+	assertEqual(t, "rule", fx.read(renderRule), data)
 }
 
 // Other files' triggers name the file, so they'd fail once it's removed.

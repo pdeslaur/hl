@@ -9,13 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/user"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -199,10 +202,15 @@ func (s *Sampler) Sample(now time.Time) error {
 			if c.CgroupPath == "" || c.State != "running" {
 				continue
 			}
+			dir, err := containerCgroup(uid, c.CgroupPath)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("service %s: container %.100q: %w", name, c.Name, err))
+				continue
+			}
 			if st.Containers == nil {
 				st.Containers = map[string][]CgroupSample{}
 			}
-			st.Containers[c.Name] = []CgroupSample{s.sampleCgroup(now, c.CgroupPath)}
+			st.Containers[c.Name] = []CgroupSample{s.sampleCgroup(now, dir)}
 		}
 		services[name] = st
 	}
@@ -372,12 +380,27 @@ func keep[T any](samples []T, n int) []T {
 	return samples
 }
 
+// containerCgroup returns a container's cgroup, relative to /sys/fs/cgroup,
+// from the path its service's podman reported. The service's user can forge
+// that path, so it must be in the slice of that user, uid.
+func containerCgroup(uid int, reported string) (string, error) {
+	dir := path.Clean("/" + reported)
+	// The trailing slash keeps uid 2000 out of user-20001.slice.
+	if slice := fmt.Sprintf("/user.slice/user-%d.slice/", uid); !strings.HasPrefix(dir, slice) {
+		return "", fmt.Errorf("cgroup %.200q is outside %s", reported, slice)
+	}
+	return dir[1:], nil
+}
+
 // sampleCgroup reads the cgroup at dir, relative to /sys/fs/cgroup. A file
 // a cgroup doesn't have, such as memory.max without a limit, reads 0.
 func (s *Sampler) sampleCgroup(now time.Time, dir string) CgroupSample {
-	file := func(name string) string {
-		return s.path(filepath.Join("/sys/fs/cgroup", dir, name))
+	root, err := os.OpenRoot(s.path("/sys/fs/cgroup"))
+	if err != nil {
+		return CgroupSample{Time: now}
 	}
+	defer root.Close()
+	file := func(name string) string { return cgroupText(root, path.Join(dir, name)) }
 	cpu := keyed(file("cpu.stat"))
 	mem, cache := number(file("memory.current")), uint64(0)
 	if stat := keyed(file("memory.stat")); len(stat) > 0 {
@@ -410,7 +433,7 @@ func (s *Sampler) sampleHost(now time.Time) (HostSample, error) {
 			h.Load[i], _ = strconv.ParseFloat(f[i], 64)
 		}
 	}
-	mem := keyed(s.path("/proc/meminfo"))
+	mem := keyed(text(s.path("/proc/meminfo")))
 	h.MemTotal = mem["MemTotal:"] * 1024
 	h.MemAvailable = mem["MemAvailable:"] * 1024
 	// A machine whose first zone is no sensor, as on some PCs' ACPI, reads
@@ -419,9 +442,9 @@ func (s *Sampler) sampleHost(now time.Time) (HostSample, error) {
 		h.Temperature = t
 	}
 	stats := filepath.Join("/sys/class/net", s.Link, "statistics")
-	h.RxBytes = number(s.path(filepath.Join(stats, "rx_bytes")))
-	h.TxBytes = number(s.path(filepath.Join(stats, "tx_bytes")))
-	h.CarrierChanges = number(s.path(filepath.Join("/sys/class/net", s.Link, "carrier_changes")))
+	h.RxBytes = number(text(s.path(filepath.Join(stats, "rx_bytes"))))
+	h.TxBytes = number(text(s.path(filepath.Join(stats, "tx_bytes"))))
+	h.CarrierChanges = number(text(s.path(filepath.Join("/sys/class/net", s.Link, "carrier_changes"))))
 	total, free, err := diskSpace(s.path("/"))
 	if err != nil {
 		return h, fmt.Errorf("statfs /: %w", err)
@@ -455,6 +478,30 @@ func (s *Sampler) varHasDisk() bool {
 
 func (s *Sampler) path(p string) string { return filepath.Join(s.Root, p) }
 
+// maxCgroupFile is the largest cgroup file read, in bytes: they're a few KiB
+// at most.
+const maxCgroupFile = 64 << 10
+
+// cgroupText returns the trimmed contents of the file name in root, or "" if
+// it can't be read. It doesn't block on a FIFO, and refuses to leave root,
+// anything but a regular file and a file over maxCgroupFile.
+func cgroupText(root *os.Root, name string) string {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	// The kernel reports a cgroup file's size as 0: only reading tells.
+	b, err := io.ReadAll(io.LimitReader(f, maxCgroupFile+1))
+	if err != nil || len(b) > maxCgroupFile {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
 // text returns a file's contents, trimmed, or "" if it can't be read.
 func text(path string) string {
 	b, err := os.ReadFile(path)
@@ -464,17 +511,17 @@ func text(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// number reads a file holding a number, or 0: "max", for no limit, too.
-func number(path string) uint64 {
-	n, _ := strconv.ParseUint(text(path), 10, 64)
+// number parses a file holding a number, or 0: "max", for no limit, too.
+func number(text string) uint64 {
+	n, _ := strconv.ParseUint(text, 10, 64)
 	return n
 }
 
-// keyed reads a file of "<key> <number>" lines, such as cpu.stat or
+// keyed parses a file of "<key> <number>" lines, such as cpu.stat or
 // /proc/meminfo, whose keys end in a colon.
-func keyed(path string) map[string]uint64 {
+func keyed(text string) map[string]uint64 {
 	out := map[string]uint64{}
-	for line := range strings.Lines(text(path)) {
+	for line := range strings.Lines(text) {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
@@ -486,11 +533,11 @@ func keyed(path string) map[string]uint64 {
 	return out
 }
 
-// pressure reads a pressure file's "some" line:
+// pressure parses a pressure file's "some" line:
 // some avg10=0.18 avg60=0.03 avg300=0.00 total=13435006
-func pressure(path string) Pressure {
+func pressure(text string) Pressure {
 	var p Pressure
-	for line := range strings.Lines(text(path)) {
+	for line := range strings.Lines(text) {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || fields[0] != "some" {
 			continue
