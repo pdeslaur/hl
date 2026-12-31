@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -555,16 +556,23 @@ func sameEntry(a, b wire.ManifestFile) bool {
 }
 
 // ownerLookup resolves "user:group" to ids, using the bundle's users first:
-// they may not exist yet during a dry run.
+// they don't exist yet when an apply creating them is planned. Either side may
+// be one of them, as in root:<user>.
 func ownerLookup(users []bundle.User) func(string) (int, int, error) {
 	return func(owner string) (int, int, error) {
-		u, g, _ := strings.Cut(owner, ":")
+		u, g, ok := strings.Cut(owner, ":")
+		if !ok {
+			return lookupOwner(owner)
+		}
 		for _, bu := range users {
-			if bu.Name == u && bu.Name == g {
-				return bu.UID, bu.GID, nil
+			if bu.Name == u {
+				u = strconv.Itoa(bu.UID)
+			}
+			if bu.Name == g {
+				g = strconv.Itoa(bu.GID)
 			}
 		}
-		return lookupOwner(owner)
+		return lookupOwner(u + ":" + g)
 	}
 }
 
