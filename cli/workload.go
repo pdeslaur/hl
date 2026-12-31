@@ -197,7 +197,7 @@ func workloadRemoveCmd(cfg *config, k modules.WorkloadKind) *cobra.Command {
 						printReports(out, ms, reps)
 						return err
 					}
-					if !changes(reps[0]) {
+					if !deploy.Changed(reps[0]) {
 						return nil
 					}
 					mu.Lock()

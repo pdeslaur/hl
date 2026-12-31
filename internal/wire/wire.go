@@ -185,6 +185,10 @@ type Action struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// Changes reports whether the action is a change: any but a start without a
+// Reason.
+func (a Action) Changes() bool { return a.Verb != "start" || a.Reason != "" }
+
 // Report is what `hl-agent apply` did or would do to one bundle; it prints a
 // JSON list of them, in the order the bundles were sent.
 type Report struct {
