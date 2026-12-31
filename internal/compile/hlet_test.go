@@ -3,6 +3,7 @@ package compile
 import (
 	"encoding/json"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -10,27 +11,29 @@ import (
 	"testing"
 
 	"github.com/pdeslaur/hl/bundle"
+	dash "github.com/pdeslaur/hl/internal/dashboard"
 )
 
 // TestDashboardListsEveryContainer checks that the dashboard's spec.json
 // lists each service's containers as its bundle renders them, the
 // sidecars facets add included: what facets export (schema.#Exports
-// containers) stays in step with what they render.
+// containers) stays in step with what they render. It reads the file as the
+// dashboard does, and checks that the dashboard knows every field.
 func TestDashboardListsEveryContainer(t *testing.T) {
 	s := loadSpec(t, filepath.Join("..", "..", "testdata", "lab"))
 	dashboard, err := Service(s, "dashboard")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var spec struct {
-		Services map[string]struct {
-			Containers map[string]struct {
-				Image string `json:"image"`
-			} `json:"containers"`
-		} `json:"services"`
+	spec := dashboardSpec(t, fileText(t, dashboard, "/home/dashboard/.config/spec.json"))
+	if spec.Port != 9450 {
+		t.Errorf("spec.json's port = %d, want 9450", spec.Port)
 	}
-	if err := json.Unmarshal([]byte(fileText(t, dashboard, "/home/dashboard/.config/spec.json")), &spec); err != nil {
-		t.Fatal(err)
+	if !spec.Hosts["pi02"].ReadOnly {
+		t.Error("spec.json's pi02 isn't read-only")
+	}
+	if got, want := spec.Services["whoami"].Actions, []string{"restart", "stop"}; !slices.Equal(got, want) {
+		t.Errorf("spec.json's actions of whoami = %v, want %v", got, want)
 	}
 	if got, want := slices.Sorted(maps.Keys(spec.Services)), slices.Sorted(maps.Keys(s.Services)); !slices.Equal(got, want) {
 		t.Fatalf("spec.json's services = %v, want %v", got, want)
@@ -51,6 +54,27 @@ func TestDashboardListsEveryContainer(t *testing.T) {
 			}
 		})
 	}
+}
+
+// dashboardSpec returns text, a rendered spec.json, as the dashboard loads it.
+// LoadSpec ignores a field it doesn't know, so dashboardSpec also decodes text
+// strictly, to fail on one.
+func dashboardSpec(t *testing.T, text string) *dash.Spec {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(new(dash.Spec)); err != nil {
+		t.Fatalf("spec.json doesn't match dashboard.Spec: %v", err)
+	}
+	p := filepath.Join(t.TempDir(), "spec.json")
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := dash.LoadSpec(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return spec
 }
 
 // quadletImages returns the image of each container quadlet in b, by
