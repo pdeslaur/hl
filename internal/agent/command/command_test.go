@@ -1,4 +1,4 @@
-package main
+package command
 
 import (
 	"bytes"
@@ -31,9 +31,9 @@ func TestRunRefusesBadRequests(t *testing.T) {
 			t.Run(cmd+"/"+tc.name, func(t *testing.T) {
 				dir := t.TempDir()
 				var out bytes.Buffer
-				err := run(t.Context(), []string{cmd, "--state", dir, "--root", dir}, strings.NewReader(tc.in), &out)
+				err := Run(t.Context(), []string{cmd, "--state", dir, "--root", dir}, strings.NewReader(tc.in), &out)
 				if want := "decoding " + what + ": " + tc.want; err == nil || err.Error() != want {
-					t.Errorf("run: %v, want %q", err, want)
+					t.Errorf("Run: %v, want %q", err, want)
 				}
 				if out.Len() != 0 {
 					t.Errorf("printed %q", &out)
