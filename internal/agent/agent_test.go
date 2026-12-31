@@ -133,7 +133,7 @@ func (s spec) resolved() *wire.Resolved {
 		f := s.files[p]
 		r.Files = append(r.Files, wire.ResolvedFile{
 			Path: p, Owner: owner, Mode: f.mode, Unit: f.unit,
-			SHA256: sum(f.data), Size: int64(len(f.data)), Sensitive: f.sensitive,
+			SHA256: sum(f.data), Sensitive: f.sensitive,
 		})
 	}
 	return r
