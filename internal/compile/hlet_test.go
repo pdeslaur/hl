@@ -56,6 +56,42 @@ func TestDashboardListsEveryContainer(t *testing.T) {
 	}
 }
 
+// TestDashboardSignIn checks that a dashboard behind Caddy's sign-in reads the
+// user from the header Caddy sets and signs out where Caddy does, and that one
+// without it, whose clients could set the header, reads none.
+func TestDashboardSignIn(t *testing.T) {
+	b, err := Service(loadSpec(t, filepath.Join("testdata", "sign-in")), "gatus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string][]string{
+		"/home/gatus/.config/containers/systemd/gatus-app.container": {
+			"Environment=DASHBOARD_USER_HEADER=X-Remote-User\n",
+			"Environment=DASHBOARD_LOGOUT_PATH=/logout\n",
+		},
+		"/home/gatus/.config/Caddyfile.proxy": {
+			"request_header -X-Remote-User\n",
+			"forward_claim preferred_username X-Remote-User\n",
+			"logout_path /logout\n",
+		},
+	} {
+		text := fileText(t, b, p)
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s lacks %q:\n%s", p, w, text)
+			}
+		}
+	}
+
+	open, err := Service(loadSpec(t, filepath.Join("..", "..", "testdata", "lab")), "dashboard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := fileText(t, open, "/home/dashboard/.config/containers/systemd/dashboard-app.container"); strings.Contains(q, "DASHBOARD_USER_HEADER") {
+		t.Errorf("a dashboard without sign-in reads a user header:\n%s", q)
+	}
+}
+
 // dashboardSpec returns text, a rendered spec.json, as the dashboard loads it.
 // LoadSpec ignores a field it doesn't know, so dashboardSpec also decodes text
 // strictly, to fail on one.

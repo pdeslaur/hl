@@ -27,6 +27,10 @@ type config struct {
 	Listen string `env:"DASHBOARD_LISTEN, default=127.0.0.1:8080"`
 	// Spec is the spec.json hl fills it in with.
 	Spec string `env:"DASHBOARD_SPEC, default=/etc/dashboard/spec.json"`
+	// UserHeader is the header Caddy names the signed-in user in, and LogoutPath
+	// where it signs them out. hl sets both when Caddy signs users in.
+	UserHeader string `env:"DASHBOARD_USER_HEADER"`
+	LogoutPath string `env:"DASHBOARD_LOGOUT_PATH"`
 	// Timeout bounds each request to an hlet.
 	Timeout time.Duration `env:"DASHBOARD_HLET_TIMEOUT, default=3s"`
 	// PollInterval is how often the dashboard refreshes host snapshots and stats
@@ -75,9 +79,11 @@ func run(ctx context.Context, cfg config) error {
 	go cache.Run(ctx)
 
 	s := &dashboard.Server{
-		Spec:     spec,
-		Reporter: cache,
-		Now:      time.Now,
+		Spec:       spec,
+		Reporter:   cache,
+		Now:        time.Now,
+		UserHeader: cfg.UserHeader,
+		LogoutPath: cfg.LogoutPath,
 	}
 	h, err := s.Handler()
 	if err != nil {

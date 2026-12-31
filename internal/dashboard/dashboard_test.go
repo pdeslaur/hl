@@ -351,6 +351,41 @@ func TestPages(t *testing.T) {
 	}
 }
 
+// TestSignedInUser checks that pages show the user the proxy names, and ignore
+// the header without a proxy signing users in.
+func TestSignedInUser(t *testing.T) {
+	for _, tc := range []struct {
+		name, userHeader, sent string
+		shown                  bool
+	}{
+		{"signed in", "X-Remote-User", "al<ice", true},
+		{"no user", "X-Remote-User", "", false},
+		{"without sign-in", "", "al<ice", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Server{Spec: testSpec(), Reporter: &fakeReporter{}, Now: func() time.Time { return t0 }, UserHeader: tc.userHeader, LogoutPath: "/logout"}
+			h, err := s.Handler()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{"/", "/hosts/pi01", "/services/web"} {
+				req := httptest.NewRequest(http.MethodGet, path, nil)
+				if tc.sent != "" {
+					req.Header.Set("X-Remote-User", tc.sent)
+				}
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				body := rec.Body.String()
+				for _, want := range []string{"Signed in as al&lt;ice", `action="/logout"`} {
+					if strings.Contains(body, want) != tc.shown {
+						t.Errorf("GET %s has %q: %t, want %t", path, want, !tc.shown, tc.shown)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestWorkbenchRoutesAndCapabilities(t *testing.T) {
 	s := &Server{Spec: testSpec(), Reporter: &fakeReporter{}, Now: func() time.Time { return t0 }}
 	h, err := s.Handler()

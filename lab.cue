@@ -94,7 +94,15 @@ import (
 				uid:  _hlet.uid
 			}}
 			if list.Contains(_hlet.readOnly, S.host) {hlet: actions: []}
-			if Name == _hlet.dashboard {hlet: actions: [...!="stop"]}
+			if Name == _hlet.dashboard {
+				hlet: actions: [...!="stop"]
+				// With Caddy's sign-in, the dashboard shows who is signed in, and
+				// a button signing them out.
+				https?: auth?: {
+					forwardClaims: preferred_username: *"X-Remote-User" | _
+					logoutPath: *"/logout" | _
+				}
+			}
 		}
 		if _hlet == _|_ {hlet?: error("hlet.actions needs the lab's hlet")}
 	})
@@ -275,6 +283,13 @@ import (
 				// Caddy, signing users in, proxies to it on https.port.
 				if services[hlet.dashboard].https != _|_ {
 					env: DASHBOARD_LISTEN: "127.0.0.1:\(services[hlet.dashboard].https.port)"
+
+					// Only with Caddy's sign-in, which removes a client's own copy
+					// of the header: without it, anyone could set one.
+					if services[hlet.dashboard].https.auth != _|_ {
+						env: DASHBOARD_USER_HEADER: services[hlet.dashboard].https.auth.forwardClaims.preferred_username
+						env: DASHBOARD_LOGOUT_PATH: services[hlet.dashboard].https.auth.logoutPath
+					}
 				}
 			}
 		}

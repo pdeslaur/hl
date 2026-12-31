@@ -40,8 +40,12 @@ func stale(now, taken time.Time) bool {
 // PageData is the shared shell data for every page: the live fleet tree for
 // the sidebar and active navigation marker.
 type PageData struct {
-	Title        string
-	ActiveNav    string
+	Title     string
+	ActiveNav string
+	// User is who is signed in, or "" when unknown.
+	User string
+	// LogoutPath is where User signs out.
+	LogoutPath   string
 	Hosts        []HostView
 	RunningCount int
 	ServiceCount int

@@ -29,6 +29,11 @@ type Server struct {
 	Reporter Reporter
 	// Now returns the time pages are rendered at.
 	Now func() time.Time
+	// UserHeader is the request header naming the signed-in user, which the
+	// proxy in front sets and clients can't; "" when it doesn't sign users in.
+	UserHeader string
+	// LogoutPath is where the proxy signs the user out.
+	LogoutPath string
 
 	tmpl *template.Template
 }
@@ -117,7 +122,11 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "service.html", data)
 }
 
-func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data any) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data PageData) {
+	if s.UserHeader != "" {
+		data.User = r.Header.Get(s.UserHeader)
+		data.LogoutPath = s.LogoutPath
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		clog.FromContext(r.Context()).Error("rendering", "page", name, "error", err)
