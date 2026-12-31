@@ -1071,7 +1071,7 @@ func TestRenderRuleMovesScope(t *testing.T) {
 	res, b := svcSpec()
 	data := fx.read(renderRule)
 	res.Files = append(res.Files, wire.ResolvedFile{
-		Path: renderRule, Owner: owner, Mode: 0o644, Trigger: renderReload, SHA256: sum(data), Size: int64(len(data)),
+		Path: renderRule, Owner: owner, Mode: 0o644, Trigger: renderReload, SHA256: sum(data),
 	})
 	host := &wire.Resolved{Host: "test", Scope: wire.ScopeHost}
 	if _, err := fx.agent.Reconcile(t.Context(), []*wire.Resolved{host, res}, b, false); err != nil {
