@@ -1,13 +1,18 @@
 // Command hl-agent runs on a host as root and applies what hl sends it.
 //
 //	hl-agent manifest --state DIR   stdin: JSON list of paths; stdout: wire.Observed
-//	hl-agent apply --state DIR      stdin: tar of bundles; stdout: JSON list of wire.Report
+//	hl-agent apply --state DIR [--dry-run]  stdin: tar of bundles; stdout: JSON list of wire.Report
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of wire.Status
 //	hl-agent restart --state DIR    stdin: JSON list of scopes
 //	hl-agent stop --state DIR       stdin: JSON list of scopes
 //	hl-agent run-stopped --state DIR  stdin: wire.StoppedRun
 //	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
 //	hl-agent snapshot --state DIR [--out FILE]  stdout or FILE: wire.Snapshot
+//
+// Every command also takes --root DIR, which prefixes the files the agent
+// manages, the state directory included. It isn't isolation: it doesn't
+// cover the TPM, snapshot's --out or what the programs the agent runs change,
+// such as systemctl, podman and useradd.
 //
 // Logs go to stderr as JSON lines, which hl relays.
 package main
@@ -24,6 +29,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -57,7 +63,7 @@ func main() {
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|apply|status|restart|stop|run-stopped|devid|snapshot --state DIR [--root DIR] [--dry-run] [--out FILE]")
+	return fmt.Errorf("usage: hl-agent manifest|status|restart|stop|run-stopped|devid --state DIR [--root DIR], hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -67,13 +73,22 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	cmd := args[0]
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	state := fs.String("state", "", "state directory, e.g. /userdata/hl")
-	root := fs.String("root", "/", "prefix for every path")
-	dryRun := fs.Bool("dry-run", false, "report changes without applying them")
-	out := fs.String("out", "", "snapshot: the file to write, replaced whole, instead of stdout")
+	root := fs.String("root", "/", "prefix for the files the agent manages, but not for the TPM, snapshot's --out or what the programs it runs change")
+	// Only the command that obeys an option takes it: the others refuse it.
+	var dryRun bool
+	var out string
+	switch cmd {
+	case "apply":
+		fs.BoolVar(&dryRun, "dry-run", false, "report changes without applying them")
+	case "snapshot":
+		fs.StringVar(&out, "out", "", "the file to write, replaced whole, instead of stdout")
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	if *state == "" {
+	// Parsing stops at the first argument that isn't an option, which would
+	// leave the options after it ignored.
+	if *state == "" || fs.NArg() > 0 {
 		return usage()
 	}
 
@@ -121,8 +136,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		if err != nil {
 			return err
 		}
-		if *out != "" {
-			return agent.WriteSnapshot(*out, snap)
+		if out != "" {
+			return agent.WriteSnapshot(out, snap)
 		}
 		return json.NewEncoder(stdout).Encode(snap)
 
@@ -153,7 +168,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return fmt.Errorf("decoding the DevID request: %w", err)
 		}
 		if r.X509Pop {
-			c, err := devid.ProvisionX509Pop(devid.X509PopDir, r)
+			c, err := devid.ProvisionX509Pop(filepath.Join(*root, devid.X509PopDir), r)
 			if err != nil {
 				return err
 			}
@@ -175,7 +190,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		if err != nil {
 			return err
 		}
-		reps, applyErr := a.Reconcile(ctx, bundles, blobs, *dryRun)
+		reps, applyErr := a.Reconcile(ctx, bundles, blobs, dryRun)
 		if err := blobs.Drain(); err != nil && applyErr == nil {
 			applyErr = err
 		}
