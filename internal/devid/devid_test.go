@@ -1,6 +1,7 @@
 package devid
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -73,8 +74,42 @@ func TestProvisionSelfSignsWithTheTPMKey(t *testing.T) {
 	}
 }
 
+// spireSRKTemplate is SPIRE's own template for the SRK, written out from
+// SRKTemplateHighECC in pkg/agent/plugin/nodeattestor/tpmdevid/tpmutil/signingkey.go
+// (v1.16.0): go-tpm-tools' client.SRKTemplateECC with an empty point. Don't
+// derive it from SRKTemplate, which the tests check against it.
+func spireSRKTemplate() tpm2.Public {
+	return tpm2.Public{
+		Type:    tpm2.AlgECC,
+		NameAlg: tpm2.AlgSHA256,
+		Attributes: tpm2.FlagFixedTPM | tpm2.FlagFixedParent | tpm2.FlagSensitiveDataOrigin |
+			tpm2.FlagUserWithAuth | tpm2.FlagNoDA | tpm2.FlagRestricted | tpm2.FlagDecrypt,
+		ECCParameters: &tpm2.ECCParams{
+			Symmetric: &tpm2.SymScheme{Alg: tpm2.AlgAES, KeyBits: 128, Mode: tpm2.AlgCFB},
+			CurveID:   tpm2.CurveNISTP256,
+			Point:     tpm2.ECPoint{XRaw: []byte{}, YRaw: []byte{}},
+		},
+	}
+}
+
+// TestSRKTemplateIsSPIREs compares the encoded templates, which also catches a
+// difference that a TPM would tolerate.
+func TestSRKTemplateIsSPIREs(t *testing.T) {
+	got, err := SRKTemplate().Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := spireSRKTemplate().Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("SRKTemplate encodes to %x, want SPIRE's %x", got, want)
+	}
+}
+
 // TestAgentLoadsTheBlobs loads the key as SPIRE's agent does: under an SRK it
-// creates from the same template with an auth value of its own, then signs.
+// creates from its own template with an auth value of its own, then signs.
 func TestAgentLoadsTheBlobs(t *testing.T) {
 	rw := newTPM(t)
 	c, err := Provision(rw, Request{CommonName: "pi02"})
@@ -83,7 +118,7 @@ func TestAgentLoadsTheBlobs(t *testing.T) {
 	}
 	cert := parse(t, c)
 
-	srk, _, err := tpm2.CreatePrimary(rw, tpm2.HandleOwner, tpm2.PCRSelection{}, "", "agent-srk-auth", SRKTemplate())
+	srk, _, err := tpm2.CreatePrimary(rw, tpm2.HandleOwner, tpm2.PCRSelection{}, "", "agent-srk-auth", spireSRKTemplate())
 	if err != nil {
 		t.Fatal(err)
 	}
