@@ -133,9 +133,7 @@ type FileState struct {
 
 // Observed is the output of `hl-agent manifest`.
 type Observed struct {
-	// Manifest is nil before the first apply.
-	Manifest *Manifest `json:"manifest"`
-	// Files covers the manifest's paths and the requested ones.
+	// Files covers the requested paths, and only those.
 	Files map[string]FileState `json:"files"`
 }
 
