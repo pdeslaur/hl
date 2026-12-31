@@ -93,7 +93,7 @@ func Print(w io.Writer, host string, m *Materialized, rep *wire.Report, color bo
 		}
 	}
 	for _, a := range rep.Actions {
-		if a.Verb == "start" && a.Reason == "" {
+		if !a.Changes() {
 			continue
 		}
 		actions++
@@ -286,13 +286,5 @@ func PrintStatus(w io.Writer, host string, st *wire.Status, all, color bool) {
 // Changed reports whether applying rep's bundle would do anything: change,
 // adopt or record a file, or act on a unit beyond starting a running one.
 func Changed(rep *wire.Report) bool {
-	if len(rep.Changes) > 0 {
-		return true
-	}
-	for _, a := range rep.Actions {
-		if a.Verb != "start" || a.Reason != "" {
-			return true
-		}
-	}
-	return false
+	return len(rep.Changes) > 0 || slices.ContainsFunc(rep.Actions, wire.Action.Changes)
 }

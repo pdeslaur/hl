@@ -67,7 +67,7 @@ hl asks each host that can run services whether it has the service, unless
 						printReports(out, ms, reps)
 						return err
 					}
-					if !changes(reps[0]) {
+					if !deploy.Changed(reps[0]) {
 						return nil
 					}
 					mu.Lock()
@@ -116,11 +116,6 @@ func removal(ctx context.Context, d *deploy.Deployer, s *spec.Spec, host, name s
 		ms[0].Resolved.RemoveUsers = []string{name}
 	}
 	return ms, nil
-}
-
-// changes reports whether applying would change anything.
-func changes(rep *wire.Report) bool {
-	return len(rep.Changes) > 0 || len(rep.Actions) > 0
 }
 
 // fileChanges reports whether applying would change a file or package,

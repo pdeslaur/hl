@@ -188,7 +188,7 @@ func runsService(ctx context.Context, d *deploy.Deployer, s *spec.Spec, sess *de
 	if err != nil {
 		return false, err
 	}
-	return changes(reps[0]), nil
+	return deploy.Changed(reps[0]), nil
 }
 
 // prepareHost readies the service's new host before the old one lets go of
@@ -224,7 +224,7 @@ func prepareHost(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 			if dryRun || len(b.Packages) == 0 {
 				return nil
 			}
-			if reps, err = sess.Plan(ctx, packages); err != nil || !changes(reps[0]) {
+			if reps, err = sess.Plan(ctx, packages); err != nil || !deploy.Changed(reps[0]) {
 				return err
 			}
 			err = planOrApply(ctx, cfg, s, sess, packages, out, false)
