@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/chainguard-dev/clog"
@@ -139,26 +140,37 @@ func TestSample(t *testing.T) {
 	}
 }
 
+// Lines of mountinfo for a host whose /var has its own disk.
+const (
+	rootMount = "30 1 0:27 /@/.snapshots/21/snapshot / ro,relatime shared:1 - btrfs /dev/mapper/cr_root rw\n"
+	varMount  = "50 30 0:45 / /var rw,relatime shared:2 - btrfs /dev/mapper/cr_var rw\n"
+)
+
+// writeMounts gives the fake host at root a /var directory and a mountinfo.
+func writeMounts(t *testing.T, root, mounts string) {
+	t.Helper()
+	for _, d := range []string{"/proc/self", "/var"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "/proc/self/mountinfo"), []byte(mounts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSampleVarDisk(t *testing.T) {
-	const root = "30 1 0:27 /@/.snapshots/21/snapshot / ro,relatime shared:1 - btrfs /dev/mapper/cr_root rw\n"
 	for _, tc := range []struct {
 		name, mounts string
 		want         bool
 	}{
-		{"own disk", root + "50 30 0:45 / /var rw,relatime shared:2 - btrfs /dev/mapper/cr_var rw\n", true},
-		{"subvolume of the root's disk", root + "50 30 0:45 /@/var /var rw,relatime shared:2 - btrfs /dev/mapper/cr_root rw\n", false},
-		{"not a mount", root, false},
+		{"own disk", rootMount + varMount, true},
+		{"subvolume of the root's disk", rootMount + "50 30 0:45 /@/var /var rw,relatime shared:2 - btrfs /dev/mapper/cr_root rw\n", false},
+		{"not a mount", rootMount, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := fakeHost(t)
-			for _, d := range []string{"/proc/self", "/var"} {
-				if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := os.WriteFile(filepath.Join(dir, "/proc/self/mountinfo"), []byte(tc.mounts), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			writeMounts(t, dir, tc.mounts)
 			h, err := sampler(dir).sampleHost(time.Unix(1000, 0))
 			if err != nil {
 				t.Fatal(err)
@@ -187,6 +199,33 @@ func TestRunLogsDisks(t *testing.T) {
 	if got.Msg != "disk usage" || got.Mount != "/" || got.UsedPercent == nil {
 		t.Errorf("logs = %s, want the root disk's usage", logs.String())
 	}
+}
+
+// Run samples on every tick, but logs each disk's usage once a minute.
+func TestRunRepeats(t *testing.T) {
+	root := fakeHost(t)
+	writeMounts(t, root, rootMount+varMount)
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		ctx := clog.WithLogger(t.Context(), clog.New(slog.NewJSONHandler(&logs, nil)))
+		ctx, cancel := context.WithTimeout(ctx, 61*time.Second)
+		defer cancel()
+		s := sampler(root)
+		s.Keep = 100 // more than Run takes
+		s.Run(ctx, 5*time.Second)
+
+		// At 0, 5, ..., 60 seconds.
+		if got := len(s.Stats(time.Time{}).Host); got != 13 {
+			t.Errorf("host samples = %d, want 13", got)
+		}
+		// At 0 and 60 seconds.
+		for _, mount := range []string{"/", "/var"} {
+			line := fmt.Sprintf(`"msg":"disk usage","mount":%q,`, mount)
+			if got := strings.Count(logs.String(), line); got != 2 {
+				t.Errorf("%s's usage was logged %d times, want 2; logs:\n%s", mount, got, logs.String())
+			}
+		}
+	})
 }
 
 func TestSampleForgetsServices(t *testing.T) {
