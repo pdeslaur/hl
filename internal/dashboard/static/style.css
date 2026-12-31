@@ -147,17 +147,6 @@ a:hover { text-decoration: underline; }
 .workspace .account { display: none; border-bottom: 1px solid var(--line); }
 .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; }
 
-/* A page of the sign-in's own, such as once signed out. */
-.notice {
-  min-height: 100dvh;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
 /* Sidebar Fleet Tree */
 .rail-tree {
   padding: 0.9rem 0.75rem 1.5rem;

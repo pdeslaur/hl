@@ -56,32 +56,39 @@ func TestDashboardListsEveryContainer(t *testing.T) {
 	}
 }
 
-// TestDashboardSignIn checks that a dashboard signing its users in gets who
-// signs them in, and gets its spec only where a dashboard's image that knows
-// about sign-in looks: an older one, finding none, exits instead of serving
-// everyone.
+// TestDashboardSignIn checks that a dashboard behind Caddy's sign-in reads the
+// user from the header Caddy sets and signs out where Caddy does, and that one
+// without it, whose clients could set the header, reads none.
 func TestDashboardSignIn(t *testing.T) {
 	b, err := Service(loadSpec(t, filepath.Join("testdata", "sign-in")), "gatus")
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec := dashboardSpec(t, fileText(t, b, "/home/gatus/.config/spec.json"))
-	if want := (dash.SpecAuth{Issuer: "https://id.example.com", ClientID: "00000000-0000-4000-8000-000000000007"}); spec.Auth == nil || *spec.Auth != want {
-		t.Errorf("spec.json's auth = %+v, want %+v", spec.Auth, want)
-	}
-	quadlet := fileText(t, b, "/home/gatus/.config/containers/systemd/gatus-app.container")
-	for _, want := range []string{
-		"Environment=DASHBOARD_SIGN_IN_SPEC=/etc/dashboard/sign-in.json\n",
-		":/etc/dashboard/sign-in.json:ro",
+	for p, want := range map[string][]string{
+		"/home/gatus/.config/containers/systemd/gatus-app.container": {
+			"Environment=DASHBOARD_USER_HEADER=X-Remote-User\n",
+			"Environment=DASHBOARD_LOGOUT_PATH=/logout\n",
+		},
+		"/home/gatus/.config/Caddyfile.proxy": {
+			"request_header -X-Remote-User\n",
+			"forward_claim preferred_username X-Remote-User\n",
+			"logout_path /logout\n",
+		},
 	} {
-		if !strings.Contains(quadlet, want) {
-			t.Errorf("the container lacks %q:\n%s", want, quadlet)
+		text := fileText(t, b, p)
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s lacks %q:\n%s", p, w, text)
+			}
 		}
 	}
-	for _, old := range []string{"/etc/dashboard/spec.json", "DASHBOARD_SPEC="} {
-		if strings.Contains(quadlet, old) {
-			t.Errorf("the container has %q, which an old image reads:\n%s", old, quadlet)
-		}
+
+	open, err := Service(loadSpec(t, filepath.Join("..", "..", "testdata", "lab")), "dashboard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := fileText(t, open, "/home/dashboard/.config/containers/systemd/dashboard-app.container"); strings.Contains(q, "DASHBOARD_USER_HEADER") {
+		t.Errorf("a dashboard without sign-in reads a user header:\n%s", q)
 	}
 }
 

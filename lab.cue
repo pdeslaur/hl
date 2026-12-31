@@ -94,7 +94,15 @@ import (
 				uid:  _hlet.uid
 			}}
 			if list.Contains(_hlet.readOnly, S.host) {hlet: actions: []}
-			if Name == _hlet.dashboard {hlet: actions: [...!="stop"]}
+			if Name == _hlet.dashboard {
+				hlet: actions: [...!="stop"]
+				// With Caddy's sign-in, the dashboard shows who is signed in, and
+				// a button signing them out.
+				https?: auth?: {
+					forwardClaims: preferred_username: *"X-Remote-User" | _
+					logoutPath: *"/logout" | _
+				}
+			}
 		}
 		if _hlet == _|_ {hlet?: error("hlet.actions needs the lab's hlet")}
 	})
@@ -216,7 +224,6 @@ import (
 				readOnly: list.Contains(hlet.readOnly, h)
 			}}}
 			port: hlet.port
-			if hlet.auth != _|_ {auth: {issuer: sso.issuer, clientID: hlet.auth.clientID}}
 			"services": {for n, s in services {(n): {
 				host: s.host
 				uid:  s.uid
@@ -272,36 +279,28 @@ import (
 			containers: app: {
 				image:       hlet.image
 				workloadAPI: true
-
-				// With sign-in, spec.json is where only an image that knows
-				// about sign-in looks: an older one finds no spec and exits,
-				// rather than serve everyone.
-				if hlet.auth == _|_ {volumes: "/etc/dashboard/spec.json": "~/.config/spec.json:ro"}
-				if hlet.auth != _|_ {
-					env: DASHBOARD_SIGN_IN_SPEC: "/etc/dashboard/sign-in.json"
-					volumes: "/etc/dashboard/sign-in.json": "~/.config/spec.json:ro"
-				}
-				// Caddy proxies to it on https.port.
+				volumes: "/etc/dashboard/spec.json": "~/.config/spec.json:ro"
+				// Caddy, signing users in, proxies to it on https.port.
 				if services[hlet.dashboard].https != _|_ {
 					env: DASHBOARD_LISTEN: "127.0.0.1:\(services[hlet.dashboard].https.port)"
+
+					// Only with Caddy's sign-in, which removes a client's own copy
+					// of the header: without it, anyone could set one.
+					if services[hlet.dashboard].https.auth != _|_ {
+						env: DASHBOARD_USER_HEADER: services[hlet.dashboard].https.auth.forwardClaims.preferred_username
+						env: DASHBOARD_LOGOUT_PATH: services[hlet.dashboard].https.auth.logoutPath
+					}
 				}
 			}
 		}
 	}
 
-	// The dashboard is served behind Caddy, which signs users in unless the
-	// dashboard does so itself, with PocketID. A hidden field, not the service:
-	// a condition on what it sets is caught in a cycle and skipped.
+	// The dashboard is served behind Caddy, which signs users in. A hidden
+	// field, not the service: a condition on what it sets is caught in a
+	// cycle and skipped.
 	_hletDashboard: {
 		if hlet != _|_ if services[hlet.dashboard].https == _|_ {
-			https: error("the dashboard, \(hlet.dashboard), needs https: it serves plain HTTP behind Caddy")
-		}
-		if hlet != _|_ if hlet.auth != _|_ {
-			if sso == _|_ {auth: error("hlet.auth needs the lab's sso, with kind: \"pocketid\"")}
-			if sso != _|_ if sso.kind != "pocketid" {auth: error("hlet.auth needs sso.kind: \"pocketid\"")}
-			if services[hlet.dashboard].https != _|_ if services[hlet.dashboard].https.auth != _|_ {
-				auth: error("the dashboard, \(hlet.dashboard), sets both hlet.auth and https.auth: remove https.auth, as the dashboard signs users in itself")
-			}
+			https: error("the dashboard, \(hlet.dashboard), needs https: Caddy signs users in in front of it")
 		}
 	}
 

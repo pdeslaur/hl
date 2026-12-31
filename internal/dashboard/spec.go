@@ -15,14 +15,7 @@ import (
 type Spec struct {
 	Hosts    map[string]SpecHost    `json:"hosts"`
 	Port     int                    `json:"port"`
-	Auth     *SpecAuth              `json:"auth,omitempty"`
 	Services map[string]SpecService `json:"services"`
-}
-
-// SpecAuth is who signs the dashboard's users in: nil when it doesn't itself.
-type SpecAuth struct {
-	Issuer   string `json:"issuer"`
-	ClientID string `json:"clientID"`
 }
 
 // SpecHost is a host of the lab.

@@ -42,8 +42,10 @@ func stale(now, taken time.Time) bool {
 type PageData struct {
 	Title     string
 	ActiveNav string
-	// User is who is signed in, or "" when the dashboard doesn't sign users in.
-	User         string
+	// User is who is signed in, or "" when unknown.
+	User string
+	// LogoutPath is where User signs out.
+	LogoutPath   string
 	Hosts        []HostView
 	RunningCount int
 	ServiceCount int

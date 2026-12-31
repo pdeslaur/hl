@@ -7,7 +7,6 @@ require (
 	github.com/1password/onepassword-sdk-go v0.5.0
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/chainguard-dev/clog v1.8.1
-	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/google/go-tpm v0.9.8
 	github.com/google/go-tpm-tools v0.4.11
 	github.com/joho/godotenv v1.5.1

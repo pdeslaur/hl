@@ -63,7 +63,7 @@
 
 {{define "account"}}
 {{- if .User}}
-<form class="account" method="post" action="/auth/logout">
+<form class="account" method="post" action="{{.LogoutPath}}">
   <span class="account-name" title="Signed in as {{.User}}">{{.User}}</span>
   <button type="submit" class="btn btn-quiet">Sign out</button>
 </form>

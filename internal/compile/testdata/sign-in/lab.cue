@@ -28,9 +28,10 @@ services: gatus: {
 }
 
 sso: {issuer: "https://id.example.com", kind: "pocketid"}
-hlet: {dashboard: "gatus", auth: clientID: "00000000-0000-4000-8000-000000000007"}
+hlet: dashboard: "gatus"
 services: gatus: https: {
 	port: 8080
 	domains: ["gatus.example.com"]
 	caddy: acme: dns: cloudflare: token: op: "op://Lab/Secrets/CLOUDFLARE_DNS_TOKEN"
+	auth: {clientID: "00000000-0000-4000-8000-000000000007", clientAssertion: "spiffe"}
 }

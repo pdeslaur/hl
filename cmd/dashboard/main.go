@@ -1,15 +1,12 @@
 // Command dashboard is the lab's dashboard: a card for each service of the
 // spec.json hl fills it in with, live from each host's hlet, which it reaches
 // over mTLS with the SVID the SPIRE agent's Workload API gives it. It serves
-// plain HTTP on localhost, behind its pod's Caddy. With the lab's hlet.auth it
-// signs users in with PocketID, authenticating with its JWT-SVID; without it,
-// signing them in is up to Caddy.
+// plain HTTP on localhost, behind its pod's Caddy, which signs users in.
 package main
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,7 +17,6 @@ import (
 
 	"github.com/chainguard-dev/clog"
 	"github.com/sethvargo/go-envconfig/v2"
-	"github.com/spiffe/go-spiffe/v2/svid/jwtsvid"
 	"github.com/spiffe/go-spiffe/v2/workloadapi"
 
 	"github.com/pdeslaur/hl/internal/dashboard"
@@ -31,10 +27,10 @@ type config struct {
 	Listen string `env:"DASHBOARD_LISTEN, default=127.0.0.1:8080"`
 	// Spec is the spec.json hl fills it in with.
 	Spec string `env:"DASHBOARD_SPEC, default=/etc/dashboard/spec.json"`
-	// SignInSpec is the spec.json of a dashboard signing its users in, used
-	// instead of Spec. An image that doesn't know the variable finds no spec
-	// and exits.
-	SignInSpec string `env:"DASHBOARD_SIGN_IN_SPEC"`
+	// UserHeader is the header Caddy names the signed-in user in, and LogoutPath
+	// where it signs them out. hl sets both when Caddy signs users in.
+	UserHeader string `env:"DASHBOARD_USER_HEADER"`
+	LogoutPath string `env:"DASHBOARD_LOGOUT_PATH"`
 	// Timeout bounds each request to an hlet.
 	Timeout time.Duration `env:"DASHBOARD_HLET_TIMEOUT, default=3s"`
 	// PollInterval is how often the dashboard refreshes host snapshots and stats
@@ -57,35 +53,8 @@ func main() {
 	}
 }
 
-// loadSpec reads the spec, refusing to serve everyone when hl asked for sign-in.
-func (c config) loadSpec() (*dashboard.Spec, error) {
-	if c.SignInSpec == "" {
-		return dashboard.LoadSpec(c.Spec)
-	}
-	spec, err := dashboard.LoadSpec(c.SignInSpec)
-	if err != nil {
-		return nil, err
-	}
-	if spec.Auth == nil {
-		return nil, fmt.Errorf("%s has no auth, which DASHBOARD_SIGN_IN_SPEC needs", c.SignInSpec)
-	}
-	return spec, nil
-}
-
-// fetchAssertion returns the dashboard's JWT-SVID for audience, from the
-// Workload API.
-func fetchAssertion(ctx context.Context, audience string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	svid, err := workloadapi.FetchJWTSVID(ctx, jwtsvid.Params{Audience: audience})
-	if err != nil {
-		return "", err
-	}
-	return svid.Marshal(), nil
-}
-
 func run(ctx context.Context, cfg config) error {
-	spec, err := cfg.loadSpec()
+	spec, err := dashboard.LoadSpec(cfg.Spec)
 	if err != nil {
 		return err
 	}
@@ -110,17 +79,11 @@ func run(ctx context.Context, cfg config) error {
 	go cache.Run(ctx)
 
 	s := &dashboard.Server{
-		Spec:     spec,
-		Reporter: cache,
-		Now:      time.Now,
-	}
-	if spec.Auth != nil {
-		s.SignIn = &dashboard.SignIn{
-			Auth:      *spec.Auth,
-			Assertion: fetchAssertion,
-			Client:    &http.Client{Timeout: 10 * time.Second},
-			Now:       time.Now,
-		}
+		Spec:       spec,
+		Reporter:   cache,
+		Now:        time.Now,
+		UserHeader: cfg.UserHeader,
+		LogoutPath: cfg.LogoutPath,
 	}
 	h, err := s.Handler()
 	if err != nil {
@@ -138,7 +101,7 @@ func run(ctx context.Context, cfg config) error {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
-	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "signIn", spec.Auth != nil, "hosts", spec.HletHosts())
+	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "hosts", spec.HletHosts())
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
