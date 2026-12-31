@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.9.0](https://github.com/pdeslaur/hl/compare/v0.8.0...v0.9.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **certs:** on systemd hosts, certs.lego without a deployHook runs as the user its unit names, uid 1992 by default. It refuses a home under /home, /root, /run/user, /tmp or /var/tmp, and an exec DNS provider or a credentials file no longer has root's access. A second instance on a host needs its own uid.
+
+### Features
+
+* **dashboard:** restart, start and stop services for admins ([#367](https://github.com/pdeslaur/hl/issues/367)) ([c86c255](https://github.com/pdeslaur/hl/commit/c86c255ddb400a41c9d72f2ce5a8d6dc3e410b2e))
+* **dashboard:** show the user Caddy signed in ([#362](https://github.com/pdeslaur/hl/issues/362)) ([774e29b](https://github.com/pdeslaur/hl/commit/774e29b11e306fbd0044a886f8a6a879d33d6e2b))
+* **hlet:** let hlet start restart and stop units for the services the spec allows ([#361](https://github.com/pdeslaur/hl/issues/361)) ([5e26365](https://github.com/pdeslaur/hl/commit/5e2636598a1891438be934886adb46d7b96c1e65)), refs [#357](https://github.com/pdeslaur/hl/issues/357)
+* **hlet:** restart and stop services when an admin asks through the dashboard ([#366](https://github.com/pdeslaur/hl/issues/366)) ([74c915c](https://github.com/pdeslaur/hl/commit/74c915c8e6372cab6449e83fb895fa0ed33e37c9))
+
+
+### Bug Fixes
+
+* **agent:** limit each service's time and output in a snapshot ([#348](https://github.com/pdeslaur/hl/issues/348)) ([a9c370e](https://github.com/pdeslaur/hl/commit/a9c370ea7b2f5fecc2b991b0a8482903ce04df38))
+* **agent:** reload udev when gpu.udev is removed ([#352](https://github.com/pdeslaur/hl/issues/352)) ([cf52f58](https://github.com/pdeslaur/hl/commit/cf52f58b108b7b9b2a0950bcf6556694c393cb6c))
+* **apparmor:** refuse sharing a profile's rules between services or with the host ([#303](https://github.com/pdeslaur/hl/issues/303)) ([1fd807f](https://github.com/pdeslaur/hl/commit/1fd807f7a75f9db5b1533366317657472833b33a))
+* **backup:** isolate the offsite copy from the service whose user it runs as ([#309](https://github.com/pdeslaur/hl/issues/309)) ([9ec11a8](https://github.com/pdeslaur/hl/commit/9ec11a8c6a1f08cbcbca1feb2f7446aa4016081e)), refs [#215](https://github.com/pdeslaur/hl/issues/215)
+* **certs:** sandbox lego's renewal on systemd hosts ([#306](https://github.com/pdeslaur/hl/issues/306)) ([8d0b13c](https://github.com/pdeslaur/hl/commit/8d0b13c8d7b1cdb6084ff580cb7d686e66092683)), refs [#226](https://github.com/pdeslaur/hl/issues/226)
+* **credentials:** stop a service's user from escalating to root through its credentials directory ([#287](https://github.com/pdeslaur/hl/issues/287)) ([925c079](https://github.com/pdeslaur/hl/commit/925c079e04f12c69ba2e36de01e541af0f25a2ac))
+* **dashboard:** show services as unknown when their host's snapshot is old ([#349](https://github.com/pdeslaur/hl/issues/349)) ([f08731f](https://github.com/pdeslaur/hl/commit/f08731f6e58efac412afea8a843d1098e268404a))
+* **edge:** fail closed when the forwarder's firewall doesn't load at boot ([#320](https://github.com/pdeslaur/hl/issues/320)) ([b31ff1c](https://github.com/pdeslaur/hl/commit/b31ff1c276c115c837627d444c38752a0a1c5558))
+* **hl-agent:** refuse options where they have no effect ([#347](https://github.com/pdeslaur/hl/issues/347)) ([10b41bb](https://github.com/pdeslaur/hl/commit/10b41bb4660f5fdb607026447da9803029d1eb28))
+* **hlet:** only sample containers' cgroups in their service's own slice ([#350](https://github.com/pdeslaur/hl/issues/350)) ([c72fbac](https://github.com/pdeslaur/hl/commit/c72fbacd8ca14c22fd4366694c2da76714c72c0a))
+* **wire:** name the file that shrank while it was sent ([#337](https://github.com/pdeslaur/hl/issues/337)) ([ef4e2e0](https://github.com/pdeslaur/hl/commit/ef4e2e0c93247035d97e5b85d31ecba0d2440c3a))
+
+
+### Performance Improvements
+
+* **agent:** report only the files hl asks about ([#330](https://github.com/pdeslaur/hl/issues/330)) ([d1d4278](https://github.com/pdeslaur/hl/commit/d1d4278b4b0bed549cb378d4e20758f81b3ec68a))
+
 ## [0.8.0](https://github.com/pdeslaur/hl/compare/v0.7.0...v0.8.0) (2026-12-30)
 
 
