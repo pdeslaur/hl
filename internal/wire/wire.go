@@ -244,8 +244,15 @@ func writeBlob(tw *tar.Writer, blob Blob) error {
 	if err := tw.WriteHeader(&tar.Header{Name: blobPrefix + blob.SHA256, Mode: 0o600, Size: blob.Size}); err != nil {
 		return err
 	}
-	_, err = io.Copy(tw, rc)
-	return err
+	n, err := io.Copy(tw, rc)
+	if err != nil {
+		return err
+	}
+	// The tar writer would only notice at the next entry, or when closed.
+	if n != blob.Size {
+		return fmt.Errorf("read %d bytes, want %d", n, blob.Size)
+	}
+	return nil
 }
 
 // ApplyReader reads the stdin of `hl-agent apply`.
