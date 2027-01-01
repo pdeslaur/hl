@@ -248,7 +248,7 @@ func TestReport(t *testing.T) {
 	}
 	var auth bool
 	for _, f := range out.Files {
-		if f.Path != Auth {
+		if f.Path != reportAuth {
 			if f.Sensitive() {
 				t.Errorf("%s holds a secret", f.Path)
 			}
@@ -263,12 +263,12 @@ func TestReport(t *testing.T) {
 		}
 	}
 	if !auth {
-		t.Errorf("no file %s", Auth)
+		t.Errorf("no file %s", reportAuth)
 	}
-	for name, success := range map[string]string{Succeeded: "true", Failed: "false"} {
+	for name, success := range map[string]string{reportSucceeded: "true", reportFailed: "false"} {
 		u := file(t, out, "/etc/systemd/system/"+name+".service")
 		for _, want := range []string{
-			"\nLoadCredential=auth:" + Auth + "\n",
+			"\nLoadCredential=auth:" + reportAuth + "\n",
 			" -H @${CREDENTIALS_DIRECTORY}/auth ",
 			"/backups_%i/external?success=" + success + "\"\n",
 			"\nTimeoutStartSec=3min\n",

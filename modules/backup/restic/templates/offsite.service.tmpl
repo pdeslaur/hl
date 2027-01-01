@@ -3,8 +3,8 @@ Description=Offsite copy of {{.Name}}'s restic repository
 After=network-online.target
 Wants=network-online.target
 RequiresMountsFor={{.RepositoryMounts}}
-OnSuccess=restic-succeeded@{{.Name}}-offsite.service
-OnFailure=restic-failed@{{.Name}}-offsite.service
+OnSuccess={{.Succeeded}}{{.Name}}-offsite.service
+OnFailure={{.Failed}}{{.Name}}-offsite.service
 
 [Service]
 Type=oneshot

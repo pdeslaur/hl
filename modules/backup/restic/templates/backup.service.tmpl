@@ -2,8 +2,8 @@
 Description=Restic backup for {{.Name}}
 After=network-online.target
 RequiresMountsFor={{.RepositoryMounts}}
-OnSuccess=restic-succeeded@{{.Name}}.service
-OnFailure=restic-failed@{{.Name}}.service
+OnSuccess={{.Succeeded}}{{.Name}}.service
+OnFailure={{.Failed}}{{.Name}}.service
 
 [Service]
 Type=oneshot
@@ -24,7 +24,7 @@ ExecStart=podman unshare restic backup \
 {{- range .Excluded}}
   --exclude {{$.VolumeDir}}/{{.}} \
 {{- end}}
-  {{.Home}}/.local/share/containers/storage/volumes/ \
+  {{.VolumeDir}}/ \
   {{.Config}}
 # One repository per service, so its backup prunes it.
 ExecStartPost=restic forget \

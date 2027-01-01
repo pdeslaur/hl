@@ -59,6 +59,9 @@ type data struct {
 	// RepositoryMounts is Repository as RequiresMountsFor= reads it: with its
 	// specifiers escaped, but not its colons.
 	RepositoryMounts string
+	// Succeeded and Failed are the units reporting a run's result, up to the
+	// run's name.
+	Succeeded, Failed string
 	// Excluded and Volumes are podman's names of the volumes the backup leaves
 	// out and of those it restores.
 	Excluded, Volumes []string
@@ -80,6 +83,8 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		OffsiteEnv: "/etc/restic-" + s.Name + "-offsite.env",
 		Repository: b.Repository.Dir + "/" + s.Name,
 		VolumeDir:  s.Home + "/.local/share/containers/storage/volumes",
+		Succeeded:  reportSucceeded,
+		Failed:     reportFailed,
 	}
 	d.RepositoryBind = bindPath.Replace(d.Repository)
 	d.RepositoryMounts = strings.ReplaceAll(d.Repository, "%", "%%")
