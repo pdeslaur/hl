@@ -113,6 +113,42 @@ func (l *Lego) timeout() (int64, error) {
 	return timeout, nil
 }
 
+// credentials returns lego's name for the DNS provider, and the contents of
+// the file lego reads its environment from, quoted for its parser: a secret's
+// value once it's resolved. It refuses the DNS options lego can't work with.
+func (l *Lego) credentials() (provider string, env []bundle.Part, err error) {
+	d := l.DNS
+	switch {
+	case d.CloudflareSTS != nil:
+		return "", nil, fmt.Errorf("lego can't act through cloudflare-sts yet: use cloudflare or generic")
+	case d.PropagationTimeout != "":
+		return "", nil, fmt.Errorf("lego takes dns.propagationDelay, not dns.propagationTimeout")
+	case d.Generic != nil && len(d.Generic.Options) > 0:
+		return "", nil, fmt.Errorf("lego configures dns.generic by its env alone, not options")
+	}
+	switch {
+	case d.Cloudflare != nil:
+		provider = "cloudflare"
+		token := d.Cloudflare.Token.Bundle()
+		token.Dotenv = true
+		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: token}, bundle.Text("\n")}
+	case d.Generic != nil:
+		provider = d.Generic.Provider
+		for _, name := range slices.Sorted(maps.Keys(d.Generic.Env)) {
+			v := d.Generic.Env[name].Part()
+			if v.Secret != nil {
+				v.Secret.Dotenv = true
+			} else if v.Text, err = dotenv.Quote(v.Text); err != nil {
+				return "", nil, fmt.Errorf("dns.generic.env.%s: %w", name, err)
+			}
+			env = append(env, bundle.Text(name+"="), v, bundle.Text("\n"))
+		}
+	default:
+		return "", nil, fmt.Errorf("lego answers DNS-01 challenges through cloudflare or a generic provider")
+	}
+	return provider, env, nil
+}
+
 // Render adds the lego binary, its credentials and the renew script, run
 // daily by a loop an init script starts or by a systemd timer. A change to
 // any of them restarts the loop or the timer, which renews right away if the
@@ -143,6 +179,11 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 		}
 	default:
 		return fmt.Errorf("lego doesn't support %s's init, %s", h.Name, h.Platform.Init)
+	}
+
+	provider, env, err := l.credentials()
+	if err != nil {
+		return err
 	}
 
 	// The folder is private: to root, or to root and the renewal's user, which
@@ -176,42 +217,6 @@ func (l *Lego) Render(h modules.Host, b *modules.Builder) error {
 			Parts: []bundle.Part{bundle.Text(string(roots))}})
 	}
 
-	// The provider's credentials, lego reading its environment from a file,
-	// quoted for its parser: a secret's value once it's resolved.
-	d := l.DNS
-	switch {
-	case d.CloudflareSTS != nil:
-		return fmt.Errorf("lego can't act through cloudflare-sts yet: use cloudflare or generic")
-	case d.PropagationTimeout != "":
-		return fmt.Errorf("lego takes dns.propagationDelay, not dns.propagationTimeout")
-	case d.Generic != nil && len(d.Generic.Options) > 0:
-		return fmt.Errorf("lego configures dns.generic by its env alone, not options")
-	}
-	var provider string
-	var env []bundle.Part
-	switch {
-	case d.Cloudflare != nil:
-		provider = "cloudflare"
-		token := d.Cloudflare.Token.Bundle()
-		token.Dotenv = true
-		env = []bundle.Part{bundle.Text("CLOUDFLARE_DNS_API_TOKEN="), {Secret: token}, bundle.Text("\n")}
-	case d.Generic != nil:
-		provider = d.Generic.Provider
-		for _, name := range slices.Sorted(maps.Keys(d.Generic.Env)) {
-			v := d.Generic.Env[name].Part()
-			if v.Secret != nil {
-				v.Secret.Dotenv = true
-			} else {
-				var err error
-				if v.Text, err = dotenv.Quote(v.Text); err != nil {
-					return fmt.Errorf("dns.generic.env.%s: %w", name, err)
-				}
-			}
-			env = append(env, bundle.Text(name+"="), v, bundle.Text("\n"))
-		}
-	default:
-		return fmt.Errorf("lego answers DNS-01 challenges through cloudflare or a generic provider")
-	}
 	b.File(bundle.File{Path: l.Home + "/dns.env", Owner: owner, Mode: envMode, Unit: unit, Parts: env})
 	values := struct {
 		*Lego
