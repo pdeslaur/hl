@@ -19,6 +19,8 @@ const (
 	Running State = "running"
 	// Degraded: up, but a container down or unhealthy, or a unit failed.
 	Degraded State = "degraded"
+	// Starting: up, but a container still starting, and nothing wrong.
+	Starting State = "starting"
 	// Stopped: its pod isn't running.
 	Stopped State = "stopped"
 	// NotApplied: its host reports no such service.
@@ -215,6 +217,8 @@ type ContainerView struct {
 	// Expected is in the spec; Found on the host.
 	Expected bool
 	Found    bool
+	// Starting is whether it hasn't run yet, but its unit is starting it.
+	Starting bool
 }
 
 // pageData builds the shared fleet shell (sidebar hosts and counts).
@@ -324,6 +328,8 @@ func service(spec *Spec, name string, rep Report, now time.Time) ServiceView {
 		v.State = Stopped
 	case len(v.Problems) > 0:
 		v.State = Degraded
+	case slices.ContainsFunc(v.Containers, func(c ContainerView) bool { return c.Starting }):
+		v.State = Starting
 	default:
 		v.State = Running
 	}
@@ -365,6 +371,10 @@ func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cSt
 	for _, c := range snap.Containers {
 		found[c.Name] = c
 	}
+	units := map[string]wire.UnitSnapshot{}
+	for _, u := range snap.Units {
+		units[u.Name] = u
+	}
 	names := map[string]bool{}
 	for n := range ss.Containers {
 		names[n] = true
@@ -381,14 +391,13 @@ func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cSt
 		sc, expected := ss.Containers[n]
 		fc, ok := found[n]
 		cv := ContainerView{Name: n, Image: sc.Image, Sidecar: sc.Sidecar, Oneshot: sc.Oneshot, Expected: expected, Found: ok}
+		unit := units[n+".service"] // Quadlet's.
 		if !ok && sc.Oneshot {
-			// Removed once it exited: its unit, quadlet's, says how.
-			for _, u := range snap.Units {
-				if u.Name == n+".service" {
-					cv.State = u.Sub
-				}
-			}
+			// Removed once it exited: its unit says how.
+			cv.State = unit.Sub
 		}
+		// podman reports a container as created, then initialized, before it runs.
+		cv.Starting = expected && unitStarting(unit) && (!ok || fc.State == "created" || fc.State == "initialized")
 		if ok {
 			cv.Image = fc.Image
 			cv.Version = fc.Labels["org.opencontainers.image.version"]
@@ -411,6 +420,8 @@ func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cSt
 		switch {
 		case !expected:
 			problems = append(problems, fmt.Sprintf("%s runs but isn't in the spec", n))
+		case cv.Starting:
+			// Not a problem yet: a start that fails is one.
 		case !ok && sc.Oneshot:
 			// A failed run fails its unit, a problem checkUnits reports.
 		case !ok:
@@ -425,6 +436,22 @@ func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cSt
 		containers = append(containers, cv)
 	}
 	return containers, problems
+}
+
+// unitStarting reports whether a container's unit is starting it, or waits for
+// another unit to. It doesn't count a retry after the container exited: a
+// container that crashes at every start would otherwise never be a problem.
+func unitStarting(u wire.UnitSnapshot) bool {
+	switch u.Active {
+	case "activating":
+		// Between attempts, systemd reports auto-restart, or
+		// auto-restart-queued; during one, only the restarts tell.
+		return u.Restarts == 0 && !strings.HasPrefix(u.Sub, "auto-restart")
+	case "inactive":
+		return u.Job != 0
+	default:
+		return false
+	}
 }
 
 // checkUnits reports whether a service's pod is active and since when it has

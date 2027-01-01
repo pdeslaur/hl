@@ -85,17 +85,20 @@ func TestSnapshot(t *testing.T) {
 	f := &fakeOutput{out: map[string]string{
 		// svc-old.service, a container the spec dropped, failed.
 		asSvc + "list-units --state=failed --plain --no-legend --full": "svc-old.service loaded failed failed old\nsvc-pod.service loaded failed failed pod\n",
-		asSvc + "--timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus -- svc-pod.service svc-backup.timer svc-old.service": "Id=svc-pod.service\nActiveState=active\nSubState=running\nStateChangeTimestamp=@1765580000\nNRestarts=2\nResult=success\nExecMainStatus=0\n\n" +
+		asSvc + "--timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Job,Result,ExecMainStatus -- svc-pod.service svc-backup.timer svc-app.service svc-old.service": "Id=svc-pod.service\nActiveState=active\nSubState=running\nStateChangeTimestamp=@1765580000\nNRestarts=2\nJob=\nResult=success\nExecMainStatus=0\n\n" +
 			"Id=svc-backup.timer\nActiveState=inactive\nSubState=dead\nStateChangeTimestamp=\nNRestarts=[not set]\nResult=success\nExecMainStatus=0\n\n" +
+			// Waits for another unit.
+			"Id=svc-app.service\nActiveState=inactive\nSubState=dead\nStateChangeTimestamp=\nNRestarts=0\nJob=1234\nResult=success\nExecMainStatus=0\n\n" +
 			"Id=svc-old.service\nActiveState=failed\nSubState=failed\nStateChangeTimestamp=@1765500000\nNRestarts=5\nResult=exit-code\nExecMainStatus=1\n",
 	}}
-	got, err := Driver{Output: f.run, LookupUser: lookupSvc}.Snapshot(context.Background(), user, []string{"svc-pod.service", "svc-backup.timer"})
+	got, err := Driver{Output: f.run, LookupUser: lookupSvc}.Snapshot(context.Background(), user, []string{"svc-pod.service", "svc-backup.timer", "svc-app.service"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []wire.UnitSnapshot{
 		{Name: "svc-pod.service", Manager: user, Active: "active", Sub: "running", Since: time.Unix(1765580000, 0).UTC(), Restarts: 2, Result: "success"},
 		{Name: "svc-backup.timer", Manager: user, Active: "inactive", Sub: "dead", Result: "success"},
+		{Name: "svc-app.service", Manager: user, Active: "inactive", Sub: "dead", Job: 1234, Result: "success"},
 		{Name: "svc-old.service", Manager: user, Active: "failed", Sub: "failed", Since: time.Unix(1765500000, 0).UTC(), Restarts: 5, Result: "exit-code", ExitStatus: 1, Undeclared: true},
 	}
 	if !slices.Equal(got, want) {
@@ -106,7 +109,7 @@ func TestSnapshot(t *testing.T) {
 func TestSnapshotRejectsTimestamp(t *testing.T) {
 	system := bundle.Manager{Init: bundle.Systemd}
 	f := &fakeOutput{out: map[string]string{
-		"systemctl --timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus -- svc-backup.timer": "Id=svc-backup.timer\nStateChangeTimestamp=Sat 2026-12-12 17:12:58 PST\n",
+		"systemctl --timestamp=unix show --property=Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Job,Result,ExecMainStatus -- svc-backup.timer": "Id=svc-backup.timer\nStateChangeTimestamp=Sat 2026-12-12 17:12:58 PST\n",
 	}}
 	_, err := Driver{Output: f.run}.Snapshot(context.Background(), system, []string{"svc-backup.timer"})
 	if err == nil || !strings.Contains(err.Error(), "isn't @<seconds>") {

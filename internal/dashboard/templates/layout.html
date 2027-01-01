@@ -129,7 +129,7 @@
     </thead>
     <tbody>
       {{range .}}
-      <tr class="svc-row{{if ne .State "running"}} is-issue{{end}}" up-expand>
+      <tr class="svc-row{{if not (eq .State "running" "starting")}} is-issue{{end}}" up-expand>
         <td>
           <a class="row-primary" href="/services/{{.Name}}" up-follow up-preload>
             <span class="dot dot-{{stateClass .State}}" aria-hidden="true"></span>

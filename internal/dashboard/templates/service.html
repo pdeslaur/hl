@@ -81,7 +81,7 @@
         </thead>
         <tbody>
           {{range .Containers}}
-          <tr{{if not (or (and .Expected .Found) (and .Expected .Oneshot))}} class="is-warn"{{end}}>
+          <tr{{if not (and .Expected (or .Found .Oneshot .Starting))}} class="is-warn"{{end}}>
             <td data-label="Name">
               <div class="cell-inline">
                 <span class="mono">{{.Name}}</span>
@@ -94,7 +94,7 @@
             <td data-label="Digest" class="mono muted">{{if .Digest}}<code>{{shortDigest .Digest}}</code>{{else}}—{{end}}</td>
             <td data-label="State">
               <div class="cell-inline">
-                <span>{{if .Found}}{{.State}}{{else if .Oneshot}}ran{{with .State}} ({{.}}){{end}}{{else}}missing{{end}}</span>
+                <span>{{if .Starting}}starting{{else if .Found}}{{.State}}{{else if .Oneshot}}ran{{with .State}} ({{.}}){{end}}{{else}}missing{{end}}</span>
                 {{if .OOMKilled}}<span class="tag tag-warn">OOM</span>{{end}}
               </div>
             </td>

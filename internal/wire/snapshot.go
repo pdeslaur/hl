@@ -44,6 +44,9 @@ type UnitSnapshot struct {
 	Since time.Time `json:"since,omitzero"`
 	// Restarts is how often systemd restarted it, NRestarts.
 	Restarts int `json:"restarts"`
+	// Job is the number of its queued or running systemd job, such as a
+	// start waiting for another unit; 0 without one, or from an older agent.
+	Job int `json:"job,omitempty"`
 	// Result and ExitStatus are its last run's: systemd's Result, such as
 	// "success" or "exit-code", and ExecMainStatus.
 	Result     string `json:"result,omitempty"`
