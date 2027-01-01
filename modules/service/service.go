@@ -13,6 +13,8 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/https"
+	"github.com/pdeslaur/hl/modules/mtls"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
@@ -89,19 +91,72 @@ func (s *Service) Unbacked(h modules.Host) ([]string, error) {
 }
 
 // Warnings warns of named volumes when the service decides nothing about
-// backups: neither sets backup nor declines them with backup: false.
+// backups: neither sets backup nor declines them with backup: false. It also
+// warns of a facet exposing a localhost the service relies on being private.
 func (s *Service) Warnings(h modules.Host) ([]string, error) {
-	if _, ok := modules.Find[modules.Backer](s.Facets); ok {
-		return nil, nil
+	var out []string
+	if _, ok := modules.Find[modules.Backer](s.Facets); !ok {
+		volumes, err := s.finishedVolumes(h)
+		if err != nil {
+			return nil, err
+		}
+		if len(volumes) > 0 {
+			out = append(out, fmt.Sprintf("service %s: no backup holds volumes %v; set backup, or backup: false", s.Name, volumes))
+		}
 	}
-	volumes, err := s.finishedVolumes(h)
-	if err != nil {
-		return nil, err
+	if w := s.exposureWarning(); w != "" {
+		out = append(out, w)
 	}
-	if len(volumes) > 0 {
-		return []string{fmt.Sprintf("service %s: no backup holds volumes %v; set backup, or backup: false", s.Name, volumes)}, nil
+	return out, nil
+}
+
+// exposureWarning warns of a facet exposing every port on localhost, such as
+// mesh.tailscale, when that reaches more than a single app: past https's
+// sign-in or mtls, to other containers, or to the host's own ports. It
+// returns "" otherwise. hl can't see which ports an app opens, so it doesn't
+// warn of a single container's.
+func (s *Service) exposureWarning() string {
+	e, ok := modules.Find[modules.LocalhostExposer](s.Facets)
+	if !ok {
+		return ""
 	}
-	return nil, nil
+	var bypassed []string
+	if h, ok := modules.Find[*https.HTTPS](s.Facets); ok {
+		if h.Auth != nil {
+			bypassed = append(bypassed, "https.auth")
+		}
+		if h.Bearer != nil {
+			bypassed = append(bypassed, "https.bearer")
+		}
+	}
+	if m, ok := modules.Find[*mtls.MTLS](s.Facets); ok && len(m.Callers)+len(m.Calls) > 0 {
+		bypassed = append(bypassed, "mtls")
+	}
+	// A oneshot container exits, so it leaves no port open.
+	var apps []string
+	for _, name := range slices.Sorted(maps.Keys(s.Containers)) {
+		if !s.Containers[name].Oneshot {
+			apps = append(apps, name)
+		}
+	}
+	host := s.Net.Host != nil
+	if len(bypassed) == 0 && len(apps) < 2 && !host {
+		return ""
+	}
+
+	x := e.LocalhostExposure()
+	owner := "pod"
+	if host {
+		owner = "host"
+	}
+	w := fmt.Sprintf("service %s: %s exposes every localhost port of the %s to %s", s.Name, x.By, owner, x.To)
+	if len(apps) > 1 {
+		w += fmt.Sprintf(", including those of containers %v", apps)
+	}
+	if len(bypassed) > 0 {
+		w += ", bypassing " + strings.Join(bypassed, " and ")
+	}
+	return w + "; " + x.Fix
 }
 
 // finishedVolumes returns the named volumes of the service's pod on h once

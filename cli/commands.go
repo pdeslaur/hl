@@ -109,12 +109,8 @@ The agent is installed or upgraded first, since it isn't managed state.`,
 			if err != nil {
 				return err
 			}
-			warnings, err := compile.Warnings(s, args)
-			if err != nil {
+			if err := printWarnings(cmd.OutOrStdout(), s, args); err != nil {
 				return err
-			}
-			for _, w := range warnings {
-				fmt.Fprintf(cmd.OutOrStdout(), "warning: %s\n", w)
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 				if err := checkNotElsewhere(ctx, cfg, s, sess, ms); err != nil {
@@ -159,6 +155,9 @@ then: what changed on a host since the plan is reconciled too.`,
 			}
 			targets, err := resolve(s, args)
 			if err != nil {
+				return err
+			}
+			if err := printWarnings(cmd.OutOrStdout(), s, args); err != nil {
 				return err
 			}
 			d := deployer(cfg)
@@ -393,6 +392,18 @@ func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
 		return nil, err
 	}
 	return targets, nil
+}
+
+// printWarnings prints the warnings of the named services.
+func printWarnings(out io.Writer, s *spec.Spec, services []string) error {
+	warnings, err := compile.Warnings(s, services)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(out, "warning: %s\n", w)
+	}
+	return nil
 }
 
 // checkHosts refuses hosts where two bundles add the same file, including

@@ -22,6 +22,18 @@ type Tailscale struct {
 	Image   string         `json:"image"`
 }
 
+// LocalhostExposure says that the tailnet reaches all of localhost: in
+// userspace, tailscaled forwards a connection to any port that tailscale
+// serve doesn't handle to the same port on 127.0.0.1, which the sidecar
+// shares with the pod.
+func (t *Tailscale) LocalhostExposure() modules.LocalhostExposure {
+	return modules.LocalhostExposure{
+		By:  "mesh.tailscale",
+		To:  "the tailnet",
+		Fix: "limit the node to tcp:443 in your tailnet policy",
+	}
+}
+
 // Extend adds the tailscale sidecar serving the service on the tailnet, its
 // volume holding the node, and the serve config proxying HTTPS to the
 // mesh's port. containerboot fills in ${TS_CERT_DOMAIN}, the node's name

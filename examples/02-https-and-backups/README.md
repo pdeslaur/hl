@@ -86,6 +86,23 @@ services: whoami: mesh: {
 }
 ```
 
+Tailscale serves HTTPS on 443, and forwards a connection to any other port to the same port on the pod's localhost. Tailscale's default policy lets every device of yours reach every port. `whoami` listens only on 8080, so this exposes little more than itself over plain HTTP. In other services, it lets peers bypass `https.auth`, `https.bearer` and `mtls`, and reach a database in another container. On a `host` network, it exposes the host's own localhost ports.
+
+To close the other ports, limit the nodes to `tcp:443` in your tailnet policy. For nodes tagged `tag:hl`, whose auth keys carry that tag:
+
+```json
+{
+  "tagOwners": {"tag:hl": ["autogroup:admin"]},
+  "grants": [
+    {"src": ["autogroup:member"], "dst": ["tag:hl"], "ip": ["tcp:443"]}
+  ]
+}
+```
+
+Grants add up, so also remove the default one that allows everything, and grant the access your other devices need.
+
+`hl check`, `hl plan` and `hl apply` warn about a service that combines `mesh.tailscale` with `https.auth`, `https.bearer`, `mtls`, several app containers or a `host` network. hl can't see your policy, so the warning stays after you limit the node. It can't see which ports an app opens either, so it doesn't warn about a single container's other ports.
+
 ### Volumes
 
 A named volume, `data`, mounted at `/data` in the container. It outlives the container. A key holding `/` is quoted, as in JSON.

@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -592,6 +593,90 @@ func TestFacetVolumesAreUnbacked(t *testing.T) {
 	}
 	if got := unbacked(t, svc(&backup.Backup{Declined: true}), h); !slices.Equal(got, []string{"tailscale"}) {
 		t.Errorf("backup: false: unbacked = %v, want tailscale", got)
+	}
+}
+
+// TestExposedLocalhostIsWarnedOf checks the warning about mesh.tailscale,
+// which opens every localhost port of the pod to the tailnet: once per
+// service, naming all it reaches, whatever the backup decision, and not for
+// a single app on a network of its own.
+func TestExposedLocalhostIsWarnedOf(t *testing.T) {
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	const (
+		pod  = "service svc: mesh.tailscale exposes every localhost port of the pod to the tailnet"
+		fix  = "; limit the node to tcp:443 in your tailnet policy"
+		host = "service svc: mesh.tailscale exposes every localhost port of the host to the tailnet"
+	)
+	proxy := func(h https.HTTPS) *https.HTTPS {
+		h.Impl = &caddy.Caddy{Image: "x.io/caddy", ACME: caddy.ACME{Internal: &struct{}{}}}
+		h.Port, h.Domains = 8080, []string{"svc.example"}
+		return &h
+	}
+	auth := &https.Auth{Issuer: "https://id.example", ClientID: "id", ClientSecret: &modules.Secret{Op: "op://v/i/c"}}
+	bearer := &https.Bearer{Issuer: "https://id.example", Resource: "https://svc.example", ClientIDs: []string{"id"}}
+	calls := &mtls.MTLS{Impl: &ghostunnel.Ghostunnel{Image: "x.io/g"}, Calls: map[string]mtls.Call{
+		"db": {LocalPort: 5432, Address: "db.example:8443", SPIFFEID: "spiffe://td/svc/db"}}}
+	callers := &mtls.MTLS{Impl: &ghostunnel.Ghostunnel{Image: "x.io/g"}, Port: 8443, Target: 8080, Callers: map[string]mtls.Caller{
+		"web": {ID: "spiffe://td/svc/web"}}}
+
+	for _, tc := range []struct {
+		name string
+		edit func(*Service)
+		want string
+	}{
+		{"one app", func(*Service) {}, ""},
+		{"https without sign-in", func(s *Service) { s.Facets = append(s.Facets, proxy(https.HTTPS{})) }, ""},
+		{"a oneshot container", func(s *Service) { s.Containers["init"] = Container{Image: "x.io/i", Oneshot: true} }, ""},
+		{"mtls.calls", func(s *Service) { s.Facets = append(s.Facets, calls) }, pod + ", bypassing mtls" + fix},
+		{"mtls.callers", func(s *Service) { s.Facets = append(s.Facets, callers) }, pod + ", bypassing mtls" + fix},
+		{"https.auth", func(s *Service) { s.Facets = append(s.Facets, proxy(https.HTTPS{Auth: auth})) }, pod + ", bypassing https.auth" + fix},
+		{"https.bearer", func(s *Service) { s.Facets = append(s.Facets, proxy(https.HTTPS{Bearer: bearer})) }, pod + ", bypassing https.bearer" + fix},
+		{"several containers", func(s *Service) { s.Containers["db"] = Container{Image: "x.io/d"} }, pod + ", including those of containers [app db]" + fix},
+		{"host network", func(s *Service) { s.Network, s.Net = "hostnet", Network{Host: &struct{}{}} }, host + fix},
+		{"everything in a pod", func(s *Service) {
+			s.Containers["db"] = Container{Image: "x.io/d"}
+			s.Facets = append(s.Facets, calls, proxy(https.HTTPS{Auth: auth}))
+		}, pod + ", including those of containers [app db], bypassing https.auth and mtls" + fix},
+	} {
+		for _, backedUp := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, backup decided %t", tc.name, backedUp), func(t *testing.T) {
+				s := &Service{Name: "svc", UID: 2099, Network: "lan", Net: Network{Macvlan: &Macvlan{}},
+					Containers: map[string]Container{"app": {Image: "x.io/a"}},
+					Facets:     []modules.Facet{&mesh.Mesh{Port: 8080, Impl: &tailscale.Tailscale{AuthKey: modules.Secret{Op: "op://v/i/k"}, Image: "x.io/tailscale"}}}}
+				identity(s)
+				if tc.name == "one app" {
+					s.Network, s.Net = "", Network{}
+				}
+				tc.edit(s)
+				if backedUp {
+					s.Facets = append(s.Facets, &backup.Backup{Declined: true})
+				}
+				got := warnings(t, s, h)
+				if !backedUp {
+					// The volume warning comes first, and stays.
+					if len(got) == 0 || !strings.Contains(got[0], "no backup holds volumes") {
+						t.Fatalf("warnings = %q, want the volumes' first", got)
+					}
+					got = got[1:]
+				}
+				var want []string
+				if tc.want != "" {
+					want = []string{tc.want}
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("warnings = %q, want %q", got, want)
+				}
+				if err := renderService(t, s); err != nil {
+					t.Errorf("refused: %v", err)
+				}
+			})
+		}
+	}
+
+	// Without a mesh, nothing exposes localhost.
+	s := &Service{Name: "svc", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a"}, "db": {Image: "x.io/d"}}}
+	if w := warnings(t, s, h); len(w) != 0 {
+		t.Errorf("without a mesh: warnings = %q, want none", w)
 	}
 }
 

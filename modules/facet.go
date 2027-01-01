@@ -29,6 +29,21 @@ type Backer interface {
 	Unbacked(volumes []string) []string
 }
 
+// LocalhostExposer is a facet whose peers reach every port on the pod's
+// localhost, not only those the service means to serve. hl warns of a
+// service whose other features or containers rely on localhost being private.
+type LocalhostExposer interface {
+	LocalhostExposure() LocalhostExposure
+}
+
+// LocalhostExposure is what a LocalhostExposer exposes localhost to.
+type LocalhostExposure struct {
+	// By is the spec's field exposing it, and To who reaches it.
+	By, To string
+	// Fix is how the user closes the ports, which hl can't check.
+	Fix string
+}
+
 // Service is what a facet knows about the service it extends.
 type Service struct {
 	Name string
