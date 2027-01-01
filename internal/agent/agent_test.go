@@ -99,6 +99,7 @@ type file struct {
 	mode      bundle.Mode
 	unit      string
 	sensitive bool
+	redacted  string
 }
 
 func (fx *fixture) baseSpec() spec {
@@ -133,7 +134,7 @@ func (s spec) resolved() *wire.Resolved {
 		f := s.files[p]
 		r.Files = append(r.Files, wire.ResolvedFile{
 			Path: p, Owner: owner, Mode: f.mode, Unit: f.unit,
-			SHA256: sum(f.data), Sensitive: f.sensitive,
+			SHA256: sum(f.data), Sensitive: f.sensitive, Redacted: f.redacted,
 		})
 	}
 	return r
@@ -320,6 +321,54 @@ func TestDriftAndRestore(t *testing.T) {
 	assertEqual(t, "units", fx.units(), []string{"S99tool restart", "S15firewall start"})
 	assertEqual(t, "tool.conf", fx.read("/data/tool.conf"), "a=1\n")
 	assertEqual(t, "S15firewall", fx.read("/etc/init.d/S15firewall"), fx.script("S15firewall"))
+}
+
+// TestRemovedSecretStaysHidden checks that a plan never returns a secret that
+// the new version of its file no longer has.
+func TestRemovedSecretStaysHidden(t *testing.T) {
+	const path = "/etc/report.env"
+	one := func(f file) spec {
+		f.mode = 0o600
+		return spec{files: map[string]file{path: f}}
+	}
+	secret := one(file{data: "URL=x\nTOKEN=hunter2\n", sensitive: true, redacted: "URL=x\nTOKEN=REDACTED\n"})
+	literal := one(file{data: "URL=x\nTOKEN=hunter2\n"})
+	partly := one(file{data: "URL=x\nTOKEN=hunter2\n", sensitive: true, redacted: "URL=REDACTED\nTOKEN=hunter2\n"})
+	without := one(file{data: "URL=x\n"})
+
+	for _, tc := range []struct {
+		name    string
+		applied []spec
+		edited  string // contents written on the host after the applies
+		want    []byte
+	}{
+		{"untouched", []spec{secret}, "", []byte("URL=x\nTOKEN=REDACTED\n")},
+		{"modified on host", []spec{secret}, "URL=y\nTOKEN=hunter2\n", nil},
+		{"literal made secret", []spec{literal, secret}, "", []byte("URL=x\nTOKEN=REDACTED\n")},
+		{"another literal made secret", []spec{partly, secret}, "", []byte("URL=x\nTOKEN=REDACTED\n")},
+		{"never secret", []spec{literal}, "", []byte("URL=x\nTOKEN=hunter2\n")},
+		{"never secret, modified on host", []spec{literal}, "URL=y\n", []byte("URL=y\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newFixture(t)
+			for i, s := range tc.applied {
+				rep := fx.apply(s, false)
+				if i > 0 {
+					assertEqual(t, "changes", changes(rep), []string{"record " + path})
+					assertEqual(t, "changes after recording", changes(fx.apply(s, true)), []string(nil))
+				}
+			}
+			reason := "content"
+			if tc.edited != "" {
+				fx.write(path, tc.edited, 0o600)
+				reason = "content, modified on host"
+			}
+
+			rep := fx.apply(without, true)
+			assertEqual(t, "changes", changes(rep), []string{"update " + path + " (" + reason + ")"})
+			assertEqual(t, "old contents", rep.Changes[0].Old, tc.want)
+		})
+	}
 }
 
 func TestModeOnlyChangeNeedsNoBlob(t *testing.T) {
