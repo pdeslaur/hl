@@ -33,7 +33,7 @@ package schema
 		// exporting it. One unit may have several: any process in it can get
 		// them all from the Workload API, and must choose the one it wants
 		// (spire.#DelegatedID checks the path and the name).
-		identities?: [string]: [string]: string
+		identities?: [string]: [string]: !=""
 	}
 	// The lab's NAS shares a facet uses beyond the service's volumes, each by
 	// its use, such as restic's repository, which hl.#Lab checks the lab's

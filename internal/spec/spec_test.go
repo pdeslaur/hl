@@ -538,6 +538,53 @@ func loadLabWith(t *testing.T, body string) (*Spec, error) {
 	return Load(context.Background(), dir, t.TempDir())
 }
 
+// spireEntry is a registration entry in the SPIRE server's entries.json, with
+// every field it has.
+type spireEntry = map[string]any
+
+func newSPIREEntry(id, spiffeID, parentID, selector string) spireEntry {
+	return spireEntry{"id": id, "spiffeID": spiffeID, "parentID": parentID, "selectors": []any{selector}}
+}
+
+// exportedEntries returns the SPIRE entries of the identities exported under
+// the paths agent and job, and the parents of pi01's and pi02's own entries, in
+// order.
+func exportedEntries(t *testing.T, s *Spec) (exported []spireEntry, parents map[string][]string) {
+	t.Helper()
+	var server struct {
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal(s.Services["spire-server"], &server); err != nil {
+		t.Fatal(err)
+	}
+	var entries []spireEntry
+	if err := json.Unmarshal([]byte(server.Files["entries.json"]), &entries); err != nil {
+		t.Fatal(err)
+	}
+
+	parents = map[string][]string{}
+	ids := map[string]bool{}
+	for _, e := range entries {
+		id := e["id"].(string)
+		if ids[id] {
+			t.Errorf("two entries have the ID %s", id)
+		}
+		ids[id] = true
+		if strings.HasPrefix(id, "hl-agent_") || strings.HasPrefix(id, "hl-job_") {
+			exported = append(exported, e)
+		}
+		for _, h := range []string{"pi01", "pi02"} {
+			if strings.HasPrefix(id, "hl-host-"+h+"-journal-upload") {
+				parents[h] = append(parents[h], e["parentID"].(string))
+			}
+		}
+	}
+	if len(parents["pi01"]) != 2 || len(parents["pi02"]) != 1 {
+		t.Fatalf("parents = %v, want two for pi01 and one for pi02", parents)
+	}
+	return exported, parents
+}
+
 // TestLoadDelegated checks the SPIRE entries of the delegated identities that
 // host modules and workloads export, in the test lab with a file adding them.
 func TestLoadDelegated(t *testing.T) {
@@ -572,46 +619,14 @@ workloads: worker: {
 		if err != nil {
 			t.Fatal(err)
 		}
-		type entry = map[string]any
-		var server struct {
-			Files map[string]string `json:"files"`
-		}
-		if err := json.Unmarshal(s.Services["spire-server"], &server); err != nil {
-			t.Fatal(err)
-		}
-		var entries []entry
-		if err := json.Unmarshal([]byte(server.Files["entries.json"]), &entries); err != nil {
-			t.Fatal(err)
-		}
-
-		// The parents of each host's own entries, in order.
-		parents := map[string][]any{}
-		ids := map[any]bool{}
-		got := map[string]entry{}
+		entries, parents := exportedEntries(t, s)
+		got := map[string]spireEntry{}
 		for _, e := range entries {
-			id := e["id"].(string)
-			if ids[id] {
-				t.Errorf("two entries have the ID %s", id)
-			}
-			ids[id] = true
-			if strings.HasPrefix(id, "hl-agent_") || strings.HasPrefix(id, "hl-job_") {
-				got[id] = e
-			}
-			for _, h := range []string{"pi01", "pi02"} {
-				if strings.HasPrefix(id, "hl-host-"+h+"-journal-upload") {
-					parents[h] = append(parents[h], e["parentID"])
-				}
-			}
+			got[e["id"].(string)] = e
 		}
-		if len(parents["pi01"]) != 2 || len(parents["pi02"]) != 1 {
-			t.Fatalf("parents = %v, want two for pi01 and one for pi02", parents)
-		}
-		want := map[string]entry{}
-		add := func(id, agent string, parent any) {
-			want[id] = entry{
-				"id": id, "spiffeID": "spiffe://example.com/agent/" + agent, "parentID": parent,
-				"selectors": []any{"hl-agents:agent:" + agent},
-			}
+		want := map[string]spireEntry{}
+		add := func(id, agent, parent string) {
+			want[id] = newSPIREEntry(id, "spiffe://example.com/agent/"+agent, parent, "hl-agents:agent:"+agent)
 		}
 		add("hl-agent_0_4_pi01_claude", "claude", parents["pi01"][0])
 		add("hl-agent_1_4_pi01_claude", "claude", parents["pi01"][1])
@@ -623,10 +638,7 @@ workloads: worker: {
 		// pi02-b has pi02's certificate, so its SPIRE agent has the same ID.
 		add("hl-agent_0_6_pi02-b_c", "c", parents["pi02"][0])
 		// The same name under another path is another identity.
-		want["hl-job_0_4_pi02_claude"] = entry{
-			"id": "hl-job_0_4_pi02_claude", "spiffeID": "spiffe://example.com/job/claude", "parentID": parents["pi02"][0],
-			"selectors": []any{"hl-agents:job:claude"},
-		}
+		want["hl-job_0_4_pi02_claude"] = newSPIREEntry("hl-job_0_4_pi02_claude", "spiffe://example.com/job/claude", parents["pi02"][0], "hl-agents:job:claude")
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("delegated identities' entries = %v\nwant %v", got, want)
 		}
@@ -706,49 +718,17 @@ workloads: worker: {
 		if err != nil {
 			t.Fatal(err)
 		}
-		type entry struct {
-			ID        string   `json:"id"`
-			SPIFFEID  string   `json:"spiffeID"`
-			ParentID  string   `json:"parentID"`
-			Selectors []string `json:"selectors"`
-		}
-		var server struct {
-			Files map[string]string `json:"files"`
-		}
-		if err := json.Unmarshal(s.Services["spire-server"], &server); err != nil {
-			t.Fatal(err)
-		}
-		var entries []entry
-		if err := json.Unmarshal([]byte(server.Files["entries.json"]), &entries); err != nil {
-			t.Fatal(err)
-		}
-
-		// The parents of each host's own entries, in order.
-		parents := map[string][]string{}
-		var got []entry
-		for _, e := range entries {
-			if strings.HasPrefix(e.ID, "hl-agent_") || strings.HasPrefix(e.ID, "hl-job_") {
-				got = append(got, e)
-			}
-			for _, h := range []string{"pi01", "pi02"} {
-				if strings.HasPrefix(e.ID, "hl-host-"+h+"-journal-upload") {
-					parents[h] = append(parents[h], e.ParentID)
-				}
-			}
-		}
-		if len(parents["pi01"]) != 2 || len(parents["pi02"]) != 1 {
-			t.Fatalf("parents = %v, want two for pi01 and one for pi02", parents)
-		}
+		got, parents := exportedEntries(t, s)
 		pi01, pi02 := parents["pi01"], parents["pi02"][0]
-		want := []entry{
-			{"hl-agent_0_4_pi02_claude", "spiffe://example.com/agent/claude", pi02, []string{"hl-agents:agent:claude"}},
-			{"hl-agent_unit_0_4_pi01_claude", "spiffe://example.com/agent/claude", pi01[0], []string{"systemd:id:user@3000.service"}},
-			{"hl-agent_unit_1_4_pi01_claude", "spiffe://example.com/agent/claude", pi01[1], []string{"systemd:id:user@3000.service"}},
-			{"hl-agent_unit_0_4_pi01_codex", "spiffe://example.com/agent/codex", pi01[0], []string{"systemd:id:user@3000.service"}},
-			{"hl-agent_unit_1_4_pi01_codex", "spiffe://example.com/agent/codex", pi01[1], []string{"systemd:id:user@3000.service"}},
-			{"hl-agent_unit_0_4_pi02_Solo_1.x", "spiffe://example.com/agent/Solo_1.x", pi02, []string{"systemd:id:worker.service"}},
-			{"hl-agent_unit_0_4_pi02_claude", "spiffe://example.com/agent/claude", pi02, []string{"systemd:id:user@3001.service"}},
-			{"hl-job_unit_0_4_pi02_claude", "spiffe://example.com/job/claude", pi02, []string{"systemd:id:worker.service"}},
+		want := []spireEntry{
+			newSPIREEntry("hl-agent_0_4_pi02_claude", "spiffe://example.com/agent/claude", pi02, "hl-agents:agent:claude"),
+			newSPIREEntry("hl-agent_unit_0_4_pi01_claude", "spiffe://example.com/agent/claude", pi01[0], "systemd:id:user@3000.service"),
+			newSPIREEntry("hl-agent_unit_1_4_pi01_claude", "spiffe://example.com/agent/claude", pi01[1], "systemd:id:user@3000.service"),
+			newSPIREEntry("hl-agent_unit_0_4_pi01_codex", "spiffe://example.com/agent/codex", pi01[0], "systemd:id:user@3000.service"),
+			newSPIREEntry("hl-agent_unit_1_4_pi01_codex", "spiffe://example.com/agent/codex", pi01[1], "systemd:id:user@3000.service"),
+			newSPIREEntry("hl-agent_unit_0_4_pi02_Solo_1.x", "spiffe://example.com/agent/Solo_1.x", pi02, "systemd:id:worker.service"),
+			newSPIREEntry("hl-agent_unit_0_4_pi02_claude", "spiffe://example.com/agent/claude", pi02, "systemd:id:user@3001.service"),
+			newSPIREEntry("hl-job_unit_0_4_pi02_claude", "spiffe://example.com/job/claude", pi02, "systemd:id:worker.service"),
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("entries = %v\nwant %v", got, want)
@@ -776,6 +756,7 @@ workloads: worker: {
 		}
 		// A valid name, but it makes its entry's ID too long.
 		refuses(kind+" refuses a long name", fmt.Sprintf(format, "agent", strings.Repeat("a", 250)), "modules/workloadidentity/spire/spire.cue")
+		refuses(kind+" refuses an empty unit", strings.Replace(fmt.Sprintf(format, "agent", "claude"), "a.service", "", 1), "spiffe.identities.agent.claude")
 		// The last three are hl's and SPIRE's own.
 		for _, path := range []string{"", "..", "a_b", "a/b", "A", "svc", "host", "spire"} {
 			refuses(fmt.Sprintf("%s refuses path %q", kind, path), fmt.Sprintf(format, path, "claude"), "_unitIdentities.pi02.")
