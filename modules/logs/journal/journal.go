@@ -23,9 +23,9 @@ var files embed.FS
 
 var tmpl = modules.Templates(files)
 
-// SELinuxModule labels the server's port for journal-upload, on a host
+// selinuxModule labels the server's port for journal-upload, on a host
 // enforcing SELinux; semodule names the module after the file.
-const SELinuxModule = "/usr/local/share/journal-upload/hl-journal-upload.cil"
+const selinuxModule = "/usr/local/share/journal-upload/hl-journal-upload.cil"
 
 // svidDir holds the SVID the unit fetches, its RuntimeDirectory.
 const svidDir = "/run/journal-upload"
@@ -92,8 +92,8 @@ func (u *Upload) selinux(b *modules.Builder) error {
 	if err != nil || port < 1024 {
 		return fmt.Errorf("logs.journal: with selinux, url must name a port of 1024 or above, which %s doesn't", u.URL)
 	}
-	b.Dir(bundle.Dir{Path: path.Dir(SELinuxModule), Owner: modules.RootOwner, Mode: 0o755})
-	return b.Template(bundle.File{Path: SELinuxModule, Owner: modules.RootOwner, Mode: 0o644,
-		Trigger: []string{"semodule", "-i", SELinuxModule}},
+	b.Dir(bundle.Dir{Path: path.Dir(selinuxModule), Owner: modules.RootOwner, Mode: 0o755})
+	return b.Template(bundle.File{Path: selinuxModule, Owner: modules.RootOwner, Mode: 0o644,
+		Trigger: []string{"semodule", "-i", selinuxModule}},
 		tmpl, "hl-journal-upload.cil.tmpl", map[string]any{"Port": port, "Dir": svidDir})
 }
