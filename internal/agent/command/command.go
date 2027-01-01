@@ -27,7 +27,7 @@ import (
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|status|run-stopped|devid --state DIR [--root DIR], hl-agent restart|stop --state DIR [--root DIR] [--scope SCOPE], hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
+	return fmt.Errorf("usage: hl-agent manifest|status|run-stopped|devid --state DIR [--root DIR], hl-agent restart|stop --state DIR [--root DIR] [--scope SCOPE], hl-agent wait --state DIR [--root DIR] --scope SCOPE, hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
 }
 
 // ExitStatus returns the status hl-agent exits with when Run returns err.
@@ -63,8 +63,8 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		fs.BoolVar(&dryRun, "dry-run", false, "report changes without applying them")
 	case "snapshot":
 		fs.StringVar(&out, "out", "", "the file to write, replaced whole, instead of stdout")
-	case "restart", "stop":
-		fs.Func("scope", "the scope to act on, instead of those on stdin", func(s string) error {
+	case "restart", "stop", "wait":
+		fs.Func("scope", "the scope to act on; restart and stop read scopes from stdin without it", func(s string) error {
 			scopes = []string{s}
 			return nil
 		})
@@ -133,6 +133,12 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			}
 		}
 		return a.Stop(ctx, scopes)
+
+	case "wait":
+		if scopes == nil {
+			return usage()
+		}
+		return a.Wait(ctx, scopes[0])
 
 	case "run-stopped":
 		r, err := decode[wire.StoppedRun](stdin, "the unit to run")

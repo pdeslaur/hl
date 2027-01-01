@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"strings"
 	"time"
 
 	"github.com/pdeslaur/hl/bundle"
@@ -55,6 +56,22 @@ type UnitSnapshot struct {
 	// its user manager, such as a container unit quadlet generated for a
 	// container the spec no longer has.
 	Undeclared bool `json:"undeclared,omitempty"`
+}
+
+// Starting reports whether a container's unit is starting it, or waits for
+// another unit to. It doesn't count a retry after the container exited: a
+// container that crashes at every start would otherwise never be a problem.
+func (u UnitSnapshot) Starting() bool {
+	switch u.Active {
+	case "activating":
+		// Between attempts, systemd reports auto-restart, or
+		// auto-restart-queued; during one, only the restarts tell.
+		return u.Restarts == 0 && !strings.HasPrefix(u.Sub, "auto-restart")
+	case "inactive":
+		return u.Job != 0
+	default:
+		return false
+	}
 }
 
 // ContainerSnapshot is a container as podman inspect reports it.

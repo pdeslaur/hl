@@ -397,7 +397,7 @@ func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cSt
 			cv.State = unit.Sub
 		}
 		// podman reports a container as created, then initialized, before it runs.
-		cv.Starting = expected && unitStarting(unit) && (!ok || fc.State == "created" || fc.State == "initialized")
+		cv.Starting = expected && unit.Starting() && (!ok || fc.State == "created" || fc.State == "initialized")
 		if ok {
 			cv.Image = fc.Image
 			cv.Version = fc.Labels["org.opencontainers.image.version"]
@@ -436,22 +436,6 @@ func buildContainers(name string, ss SpecService, snap wire.ServiceSnapshot, cSt
 		containers = append(containers, cv)
 	}
 	return containers, problems
-}
-
-// unitStarting reports whether a container's unit is starting it, or waits for
-// another unit to. It doesn't count a retry after the container exited: a
-// container that crashes at every start would otherwise never be a problem.
-func unitStarting(u wire.UnitSnapshot) bool {
-	switch u.Active {
-	case "activating":
-		// Between attempts, systemd reports auto-restart, or
-		// auto-restart-queued; during one, only the restarts tell.
-		return u.Restarts == 0 && !strings.HasPrefix(u.Sub, "auto-restart")
-	case "inactive":
-		return u.Job != 0
-	default:
-		return false
-	}
 }
 
 // checkUnits reports whether a service's pod is active and since when it has

@@ -149,6 +149,9 @@ Description=hl restart dns01proxy, for hlet
 [Service]
 Type=oneshot
 ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope dns01proxy
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope dns01proxy
 # A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
 # the agent another for a restart that failed at first to come up.
 TimeoutStartSec=20min
