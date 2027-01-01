@@ -5,6 +5,7 @@
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of wire.Status
 //	hl-agent restart --state DIR [--scope SCOPE]  stdin, without --scope: JSON list of scopes
 //	hl-agent stop --state DIR [--scope SCOPE]     stdin, without --scope: JSON list of scopes
+//	hl-agent wait --state DIR --scope SCOPE       until its containers are up
 //	hl-agent run-stopped --state DIR  stdin: wire.StoppedRun
 //	hl-agent devid --state DIR      stdin: devid.Request; stdout: devid.Credential
 //	hl-agent snapshot --state DIR [--out FILE]  stdout or FILE: wire.Snapshot

@@ -4,6 +4,11 @@ Description=hl {{.Action}} {{.Service}}, for hlet
 [Service]
 Type=oneshot
 ExecStart={{.Agent}} {{.Action}} --state {{.State}} --scope {{.Service}}
+{{- if eq .Action "restart"}}
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-{{.Agent}} wait --state {{.State}} --scope {{.Service}}
+{{- end}}
 # A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
 # the agent another for a restart that failed at first to come up.
 TimeoutStartSec=20min

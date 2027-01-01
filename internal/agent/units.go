@@ -76,6 +76,77 @@ func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) erro
 	return errors.Join(errs...)
 }
 
+// waitLimit bounds Wait. A restart that worked would count as failed if it
+// weren't below TimeoutStartSec in hl-restart@.service, which systemd counts
+// anew for each of the unit's commands, and, added to the restart's own time,
+// below startTimeout in internal/hlet, which covers both.
+const waitLimit = 3 * time.Minute
+
+// Wait polls the units of the scope's containers every second until none is
+// starting, one failed or is being retried, or waitLimit passes. None of these
+// is an error. It doesn't take the lock, so a slow container doesn't hold up
+// other agents.
+func (a *Agent) Wait(ctx context.Context, scope string) error {
+	m, err := a.Manifest()
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		return nil
+	}
+	containers := map[bundle.Manager][]string{}
+	for _, u := range m.Units {
+		// A service's containers are the units its pod starts.
+		if u.Scope == scope && u.PartOf != "" {
+			containers[u.Manager] = append(containers[u.Manager], u.Name)
+		}
+	}
+
+	waitCtx, cancel := context.WithTimeout(ctx, waitLimit)
+	defer cancel()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		starting, err := a.starting(waitCtx, containers)
+		if waitCtx.Err() == nil && (err != nil || !starting) {
+			return err
+		}
+		select {
+		case <-waitCtx.Done():
+			if ctx.Err() == nil {
+				clog.FromContext(ctx).Warn("containers are still starting", "scope", scope, "waited", waitLimit)
+			}
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+// starting reports whether any of the containers' units, by manager, is
+// starting, and none failed or is being retried.
+func (a *Agent) starting(ctx context.Context, containers map[bundle.Manager][]string) (bool, error) {
+	starting := false
+	for mgr, names := range containers {
+		units, err := a.managerSnapshot(ctx, mgr, names)
+		if err != nil {
+			return false, err
+		}
+		for _, u := range units {
+			switch {
+			case u.Undeclared:
+				// Left over from a container the spec no longer has.
+			case u.Starting(), u.Active == "failed" && u.Job != 0:
+				// One that failed before the restart stays failed until its
+				// job runs.
+				starting = true
+			case u.Active == "activating", u.Active == "failed":
+				return false, nil
+			}
+		}
+	}
+	return starting, nil
+}
+
 // RunStopped stops the main units the scope last applied, runs the unit to
 // completion, and starts the main units again unless KeepStopped. When the
 // unit fails, the main units stay stopped: the scope's data may be half

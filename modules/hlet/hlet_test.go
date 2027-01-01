@@ -62,6 +62,11 @@ func TestActions(t *testing.T) {
 				if want := "\nExecStart=/var/lib/hl/bin/hl-agent " + action + " --state /var/lib/hl --scope radarr\n"; !strings.Contains(unit, want) {
 					t.Errorf("unit = %s, want %q", unit, want)
 				}
+				// A failed wait, unlike a failed restart, is ignored.
+				wait := "\nExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope radarr\n"
+				if got, want := strings.Contains(unit, wait), action == "restart"; got != want {
+					t.Errorf("%s waits for the containers: %t, want %t", action, got, want)
+				}
 				if want := `action.lookup("unit") == "hl-` + action + `@radarr.service"`; !strings.Contains(rule, want) {
 					t.Errorf("rule = %s, want %s", rule, want)
 				}

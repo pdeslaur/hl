@@ -34,6 +34,7 @@ func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 		{"status", []string{"--dry-run"}, noDryRun},
 		{"restart", []string{"--dry-run"}, noDryRun},
 		{"stop", []string{"--dry-run"}, noDryRun},
+		{"wait", []string{"--dry-run"}, noDryRun},
 		{"run-stopped", []string{"--dry-run"}, noDryRun},
 		{"devid", []string{"--dry-run"}, noDryRun},
 		{"snapshot", []string{"--dry-run"}, noDryRun},
@@ -41,6 +42,7 @@ func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 		{"status", []string{"--out", "f"}, noOut},
 		{"restart", []string{"--out", "f"}, noOut},
 		{"stop", []string{"--out", "f"}, noOut},
+		{"wait", []string{"--out", "f"}, noOut},
 		{"run-stopped", []string{"--out", "f"}, noOut},
 		{"devid", []string{"--out", "f"}, noOut},
 		{"apply", []string{"--out", "f"}, noOut},
@@ -272,6 +274,21 @@ func TestScope(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWaitTakesScope(t *testing.T) {
+	root, log := newScopeHost(t)
+	args := []string{"wait", "--state", "/state", "--root", root}
+	if err := Run(t.Context(), args, strings.NewReader(""), io.Discard); err == nil || !strings.HasPrefix(err.Error(), "usage: ") {
+		t.Errorf("without --scope: %v, want the usage", err)
+	}
+	// svc has no containers to wait for.
+	if err := Run(t.Context(), append(args, "--scope", "svc"), strings.NewReader(""), io.Discard); err != nil {
+		t.Error(err)
+	}
+	if ran, err := os.ReadFile(log); err == nil {
+		t.Errorf("the unit ran %q", ran)
 	}
 }
 
