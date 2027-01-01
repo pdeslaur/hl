@@ -4,6 +4,7 @@ package jetkvm
 
 import (
 	"embed"
+	"fmt"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -26,7 +27,10 @@ type TLS struct {
 
 // Render adds the deploy hook. lego reads it on each run, so changing it
 // restarts nothing.
-func (t *TLS) Render(_ modules.Host, b *modules.Builder) error {
+func (t *TLS) Render(h modules.Host, b *modules.Builder) error {
+	if h.Platform.Init != bundle.InitD {
+		return fmt.Errorf("devices.jetkvm.tls doesn't support %s's init, %s", h.Name, h.Platform.Init)
+	}
 	return b.Template(bundle.File{Path: t.Hook, Owner: modules.RootOwner, Mode: 0o755}, tmpl, "install-cert.tmpl", map[string]string{
 		"TLSDir":    "/userdata/jetkvm/tls",
 		"KVMConfig": "/userdata/kvm_config.json",
@@ -40,11 +44,14 @@ type BlockHTTP struct {
 
 // Render adds the init script. It implements start, which replaces the rules,
 // and status, but not restart, so a change starts it again.
-func (h *BlockHTTP) Render(_ modules.Host, b *modules.Builder) error {
-	f := bundle.File{Path: bundle.InitDDir + "/" + h.InitScript, Owner: modules.RootOwner, Mode: 0o755, Unit: h.InitScript}
+func (m *BlockHTTP) Render(h modules.Host, b *modules.Builder) error {
+	if h.Platform.Init != bundle.InitD {
+		return fmt.Errorf("devices.jetkvm.blockHTTP doesn't support %s's init, %s", h.Name, h.Platform.Init)
+	}
+	f := bundle.File{Path: bundle.InitDDir + "/" + m.InitScript, Owner: modules.RootOwner, Mode: 0o755, Unit: m.InitScript}
 	if err := b.Template(f, tmpl, "S15block-http.tmpl", nil); err != nil {
 		return err
 	}
-	b.Unit(bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: h.InitScript, OnChange: bundle.Start})
+	b.Unit(bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: m.InitScript, OnChange: bundle.Start})
 	return nil
 }
