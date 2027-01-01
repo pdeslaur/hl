@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/pdeslaur/hl/compare/v0.10.0...v0.11.0) (2027-01-01)
+
+
+### Features
+
+* **spire:** let a module give one unit several SPIFFE IDs ([#447](https://github.com/pdeslaur/hl/issues/447)) ([503a9bc](https://github.com/pdeslaur/hl/commit/503a9bc9a605b0517b5db68693935a45f91ddb92))
+
+
+### Bug Fixes
+
+* **agent:** hide a secret that an update removes from a file ([#441](https://github.com/pdeslaur/hl/issues/441)) ([750ae6f](https://github.com/pdeslaur/hl/commit/750ae6fefec0bb82b2c2c1f0431f50bdb15ec000))
+* **caddy:** keep the ID token and claim headers that sign-in adds ([#445](https://github.com/pdeslaur/hl/issues/445)) ([5160a89](https://github.com/pdeslaur/hl/commit/5160a89c175f9f3956da51d44f9326bce6226290))
+* **dashboard:** show a container that is still starting as starting ([#446](https://github.com/pdeslaur/hl/issues/446)) ([4d1ffef](https://github.com/pdeslaur/hl/commit/4d1ffef1014557a4fda01bcd699a3a02926e7c25)), refs [#439](https://github.com/pdeslaur/hl/issues/439)
+* **hlet:** report a restarted service once its containers are up ([#448](https://github.com/pdeslaur/hl/issues/448)) ([dac47e2](https://github.com/pdeslaur/hl/commit/dac47e238f6205bec915f8e602e345ee6dc5bf69))
+* **spec:** resolve packages imported only in a subdirectory ([#437](https://github.com/pdeslaur/hl/issues/437)) ([d56baad](https://github.com/pdeslaur/hl/commit/d56baadbe73097f9671849bd675d55aeaa56c4fc))
+
 ## [0.10.0](https://github.com/pdeslaur/hl/compare/v0.9.1...v0.10.0) (2027-01-01)
 
 
