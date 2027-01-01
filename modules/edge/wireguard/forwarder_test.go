@@ -17,10 +17,17 @@ import (
 // nft keeps the live ruleset's name in $ROOT/live and the fallback's SSH
 // addresses in $ROOT/ssh. It refuses the normal ruleset while $ROOT/refuse
 // exists, the fallback while any ruleset is live, and the address 192.0.2.1.
-// sync records the files it's given in $ROOT/synced.
+// The egress quota's live count is in $ROOT/used, missing while no quota is
+// loaded. sync records the files it's given in $ROOT/synced.
 var forwarderStubs = map[string]string{
 	"nft": `case "$*" in
-"-j list quota inet forwarder egress") exit 1 ;;
+"-j list quota inet forwarder egress")
+	[ -e "$ROOT/used" ] || exit 1
+	echo '{"nftables": [{"quota": {"family": "inet", "name": "egress", "table": "forwarder",' \
+		'"bytes": 1, "used": '"$(cat "$ROOT/used")"', "inv": true}}]}' ;;
+"reset quota inet forwarder egress")
+	[ -e "$ROOT/used" ] || exit 1
+	echo 0 >"$ROOT/used" ;;
 "list table inet forwarder") [ -e "$ROOT/live" ] ;;
 "-f $ROOT/etc/forwarder/fallback.nft")
 	[ ! -e "$ROOT/live" ] || exit 1
@@ -99,10 +106,12 @@ func (h forwarderHost) run(t *testing.T, succeeds bool, script string, args ...s
 	}
 }
 
+// state is the file the egress count is saved in.
+const state = "/var/lib/forwarder/egress-used"
+
 // TestFirewallEgressCount checks that the ruleset loads with the saved egress
 // count, or zero when it's unreadable, and that the count is saved synced.
 func TestFirewallEgressCount(t *testing.T) {
-	const state = "/var/lib/forwarder/egress-used"
 	for _, tc := range []struct{ name, saved, want string }{
 		{"saved", "1234\n", "1234"},
 		{"empty", "", "0"},
@@ -125,6 +134,54 @@ func TestFirewallEgressCount(t *testing.T) {
 				t.Errorf("synced %q, want the count's temporary file", got)
 			}
 		})
+	}
+}
+
+// TestFirewallLiveEgressCount checks that loading and saving keep the live
+// egress count over an older saved one.
+func TestFirewallLiveEgressCount(t *testing.T) {
+	for _, command := range []string{"load", "save"} {
+		t.Run(command, func(t *testing.T) {
+			h := newForwarderHost(t)
+			h.write(t, state, "1234\n")
+			h.write(t, "used", "5678\n")
+			h.run(t, true, script, command)
+			if got := h.read(t, state); got != "5678\n" {
+				t.Errorf("saved count = %q, want the live 5678", got)
+			}
+			if command != "load" {
+				return
+			}
+			if got := h.read(t, "loaded"); !strings.Contains(got, " used 5678 bytes ") {
+				t.Errorf("loaded, want the live 5678 bytes used:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestFirewallSaveWithoutQuota checks that saving with no quota loaded leaves
+// the saved egress count alone.
+func TestFirewallSaveWithoutQuota(t *testing.T) {
+	h := newForwarderHost(t)
+	h.write(t, state, "1234\n")
+	h.run(t, true, script, "save")
+	if got := h.read(t, state); got != "1234\n" {
+		t.Errorf("saved count = %q, want 1234 kept", got)
+	}
+}
+
+// TestFirewallReset checks that the monthly reset clears both the live and
+// the saved egress count.
+func TestFirewallReset(t *testing.T) {
+	h := newForwarderHost(t)
+	h.write(t, state, "1234\n")
+	h.write(t, "used", "5678\n")
+	h.run(t, true, script, "reset")
+	if got := h.read(t, "used"); got != "0\n" {
+		t.Errorf("live count = %q, want 0", got)
+	}
+	if got := h.read(t, state); got != "0\n" {
+		t.Errorf("saved count = %q, want 0", got)
 	}
 }
 
