@@ -17,10 +17,17 @@ import (
 // nft keeps the live ruleset's name in $ROOT/live and the fallback's SSH
 // addresses in $ROOT/ssh. It refuses the normal ruleset while $ROOT/refuse
 // exists, the fallback while any ruleset is live, and the address 192.0.2.1.
-// sync records the files it's given in $ROOT/synced.
+// The egress quota's live count is in $ROOT/used, missing while no quota is
+// loaded. sync records the files it's given in $ROOT/synced.
 var forwarderStubs = map[string]string{
 	"nft": `case "$*" in
-"-j list quota inet forwarder egress") exit 1 ;;
+"-j list quota inet forwarder egress")
+	[ -e "$ROOT/used" ] || exit 1
+	echo '{"nftables": [{"quota": {"family": "inet", "name": "egress", "table": "forwarder",' \
+		'"bytes": 1, "used": '"$(cat "$ROOT/used")"', "inv": true}}]}' ;;
+"reset quota inet forwarder egress")
+	[ -e "$ROOT/used" ] || exit 1
+	echo 0 >"$ROOT/used" ;;
 "list table inet forwarder") [ -e "$ROOT/live" ] ;;
 "-f $ROOT/etc/forwarder/fallback.nft")
 	[ ! -e "$ROOT/live" ] || exit 1
@@ -99,10 +106,12 @@ func (h forwarderHost) run(t *testing.T, succeeds bool, script string, args ...s
 	}
 }
 
+// state is the file the egress count is saved in.
+const state = "/var/lib/forwarder/egress-used"
+
 // TestFirewallEgressCount checks that the ruleset loads with the saved egress
 // count, or zero when it's unreadable, and that the count is saved synced.
 func TestFirewallEgressCount(t *testing.T) {
-	const state = "/var/lib/forwarder/egress-used"
 	for _, tc := range []struct{ name, saved, want string }{
 		{"saved", "1234\n", "1234"},
 		{"empty", "", "0"},
@@ -125,6 +134,54 @@ func TestFirewallEgressCount(t *testing.T) {
 				t.Errorf("synced %q, want the count's temporary file", got)
 			}
 		})
+	}
+}
+
+// TestFirewallLiveEgressCount checks that loading and saving keep the live
+// egress count over an older saved one.
+func TestFirewallLiveEgressCount(t *testing.T) {
+	for _, command := range []string{"load", "save"} {
+		t.Run(command, func(t *testing.T) {
+			h := newForwarderHost(t)
+			h.write(t, state, "1234\n")
+			h.write(t, "used", "5678\n")
+			h.run(t, true, script, command)
+			if got := h.read(t, state); got != "5678\n" {
+				t.Errorf("saved count = %q, want the live 5678", got)
+			}
+			if command != "load" {
+				return
+			}
+			if got := h.read(t, "loaded"); !strings.Contains(got, " used 5678 bytes ") {
+				t.Errorf("loaded, want the live 5678 bytes used:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestFirewallSaveWithoutQuota checks that saving with no quota loaded leaves
+// the saved egress count alone.
+func TestFirewallSaveWithoutQuota(t *testing.T) {
+	h := newForwarderHost(t)
+	h.write(t, state, "1234\n")
+	h.run(t, true, script, "save")
+	if got := h.read(t, state); got != "1234\n" {
+		t.Errorf("saved count = %q, want 1234 kept", got)
+	}
+}
+
+// TestFirewallReset checks that the monthly reset clears both the live and
+// the saved egress count.
+func TestFirewallReset(t *testing.T) {
+	h := newForwarderHost(t)
+	h.write(t, state, "1234\n")
+	h.write(t, "used", "5678\n")
+	h.run(t, true, script, "reset")
+	if got := h.read(t, "used"); got != "0\n" {
+		t.Errorf("live count = %q, want 0", got)
+	}
+	if got := h.read(t, state); got != "0\n" {
+		t.Errorf("saved count = %q, want 0", got)
 	}
 }
 
@@ -188,5 +245,58 @@ func TestCountries(t *testing.T) {
 	}
 	if left, err := filepath.Glob(h.root + dir + "*"); err != nil || len(left) != 1 {
 		t.Errorf("left %v, %v, want only the list's directory", left, err)
+	}
+}
+
+// TestCountriesRefusesDownload checks that a bad download fails before
+// anything is loaded, and keeps the last list.
+func TestCountriesRefusesDownload(t *testing.T) {
+	const (
+		list  = "/var/lib/forwarder/countries/countries.nft"
+		good4 = "198.51.100.0/24\n"
+		good6 = "2001:db8::/32\n"
+	)
+	for _, tc := range []struct{ name, ipv4, ipv6 string }{
+		{"IPv4 unexpected line", good4 + "<html>\n", good6},
+		{"IPv4 invalid prefix", "198.51.100.0/33\n", good6},
+		{"IPv4 only comments", "# ca\n\n", good6},
+		{"IPv6 unexpected line", good4, good6 + "<html>\n"},
+		{"IPv6 invalid prefix", good4, "2001:db8::/129\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newForwarderHost(t)
+			h.write(t, "ipv4", tc.ipv4)
+			h.write(t, "ipv6", tc.ipv6)
+			h.write(t, "/bin/curl", `#!/bin/sh
+case "$*" in
+*ipv4*) cat "$ROOT/ipv4" ;;
+*ipv6*) cat "$ROOT/ipv6" ;;
+esac
+`)
+			h.write(t, list, "last\n")
+			h.run(t, false, countriesScript, "ca")
+			if got := h.read(t, list); got != "last\n" {
+				t.Errorf("list = %q, want the last one kept", got)
+			}
+			if got := h.read(t, "loaded"); got != "" {
+				t.Errorf("loaded, want nothing loaded:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestCountriesRefusedFirstList checks that a refused list with none before it
+// is removed, so that the next load doesn't include it.
+func TestCountriesRefusedFirstList(t *testing.T) {
+	h := newForwarderHost(t)
+	h.write(t, "refuse", "")
+	h.run(t, false, countriesScript, "ca")
+	// It was put in place, so the load is what failed.
+	if got := h.read(t, "synced"); !strings.Contains(got, "/countries.nft\n") {
+		t.Errorf("synced %q, want the new list", got)
+	}
+	list := filepath.Join(h.root, "/var/lib/forwarder/countries/countries.nft")
+	if _, err := os.Stat(list); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stat %s: err = %v, want no list", list, err)
 	}
 }

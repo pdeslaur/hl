@@ -23,9 +23,6 @@ var files embed.FS
 
 var tmpl = modules.Templates(files)
 
-// restart is the timer's oneshot, restarting the upload with a fresh SVID.
-const restart = "journal-upload-restart"
-
 // selinuxModule labels the server's port for journal-upload, on a host
 // enforcing SELinux; semodule names the module after the file.
 const selinuxModule = "/usr/local/share/journal-upload/hl-journal-upload.cil"
@@ -72,7 +69,6 @@ func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
 		"AgentUnit":        agent.Unit(),
 		"FetchX509":        agent.FetchX509(svidDir),
 		"URL":              u.URL,
-		"Unit":             u.Unit,
 		"Dir":              svidDir,
 		"RuntimeDirectory": path.Base(svidDir),
 	}
@@ -80,19 +76,8 @@ func (u *Upload) Render(h modules.Host, b *modules.Builder) error {
 		tmpl, "upload.conf.tmpl", data); err != nil {
 		return err
 	}
-	// A changed oneshot is only reloaded: running it would restart the upload.
-	for _, f := range []bundle.File{
-		{Path: "/etc/systemd/system/" + restart + ".service"},
-		{Path: "/etc/systemd/system/" + restart + ".timer", Unit: restart + ".timer"},
-	} {
-		f.Owner, f.Mode, f.Reloads = modules.RootOwner, 0o644, &system
-		if err := b.Template(f, tmpl, path.Base(f.Path)+".tmpl", data); err != nil {
-			return err
-		}
-	}
 	b.Unit(bundle.Unit{Manager: system, Name: u.Unit, OnChange: bundle.Restart, Enable: true})
-	b.Unit(bundle.Unit{Manager: system, Name: restart + ".timer", OnChange: bundle.Start, Enable: true})
-	return nil
+	return workloadidentity.RestartTimer(b, "journal-upload", u.Unit)
 }
 
 // selinux adds the policy module labeling url's port, which must be named and

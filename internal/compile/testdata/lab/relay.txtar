@@ -17,7 +17,7 @@ unit: systemd spire-agent.service onChange=restart enable=true
 publicKey: wireguard/relay.pub kind=wireguard path=/etc/wireguard/wg0.key
 
 -- /etc/iptables/rules.v4 (0644 root:root) --
-# Empty: forwarder-ruleset.nft is the whole firewall.
+# Empty: /etc/forwarder/ruleset.nft is the whole firewall.
 *filter
 :INPUT ACCEPT [0:0]
 :FORWARD ACCEPT [0:0]

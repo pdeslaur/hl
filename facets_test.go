@@ -9,6 +9,7 @@ import (
 	"cuelang.org/go/cue/load"
 
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/moduletest"
 	_ "github.com/pdeslaur/hl/modules/standard"
 )
 
@@ -16,15 +17,7 @@ import (
 // package in dir, optional ones included.
 func fields(t *testing.T, dir string) []string {
 	t.Helper()
-	insts := load.Instances([]string{"."}, &load.Config{Dir: dir})
-	if err := insts[0].Err; err != nil {
-		t.Fatal(err)
-	}
-	v := cuecontext.New().BuildInstance(insts[0])
-	if err := v.Err(); err != nil {
-		t.Fatal(err)
-	}
-	it, err := v.LookupPath(cue.ParsePath("#Service")).Fields(cue.Optional(true))
+	it, err := moduletest.Definition(t, dir, "#Service").Fields(cue.Optional(true))
 	if err != nil {
 		t.Fatal(err)
 	}

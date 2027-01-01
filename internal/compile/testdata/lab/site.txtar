@@ -314,7 +314,7 @@ http://:2020 {
 # notes, relay-journal: these requests only, query replaced.
 http://:2021 {
     bind 127.0.0.1
-    @allowed expression `(method('POST') && path('/api/events/*'))`
+    @allowed expression `(method('POST') && path('/api/events/*') && {http.request.uri.path}.startsWith('/api/events/') && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))`
     handle @allowed {
         rewrite * {path}?source=relay
         reverse_proxy localhost:9000
@@ -327,7 +327,7 @@ http://:2021 {
 # pi01: these requests only, query replaced, headers dropped.
 http://:2022 {
     bind 127.0.0.1
-    @allowed expression `(method('POST') && path('/api/events/*'))`
+    @allowed expression `(method('POST') && path('/api/events/*') && {http.request.uri.path}.startsWith('/api/events/') && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))`
     handle @allowed {
         request_header -X-Source*
         rewrite * {path}?source=pi01
@@ -341,7 +341,7 @@ http://:2022 {
 # pi02: these requests only, query replaced.
 http://:2023 {
     bind 127.0.0.1
-    @allowed expression `(method('POST') && path('/api/events/*'))`
+    @allowed expression `(method('POST') && path('/api/events/*') && {http.request.uri.path}.startsWith('/api/events/') && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))`
     handle @allowed {
         rewrite * {path}?source=pi02
         reverse_proxy localhost:9001
