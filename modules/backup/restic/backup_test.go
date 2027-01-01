@@ -234,6 +234,34 @@ func TestExclude(t *testing.T) {
 	}
 }
 
+// TestRestoreUnit checks that the restore unit exists only when the backup holds
+// volumes, which is how hl move and hl restore tell whether there is data to
+// restore. The backup unit always does, for ~/.config.
+func TestRestoreUnit(t *testing.T) {
+	for _, tt := range []struct {
+		name             string
+		volumes, exclude []string
+		want             bool
+	}{
+		{"no volumes", nil, nil, false},
+		{"all excluded", []string{"cache"}, []string{"cache"}, false},
+		{"one kept", []string{"data", "cache"}, []string{"cache"}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"}}
+			out, err := finish(t, b, tt.exclude, tt.volumes...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file(t, out, "/etc/systemd/system/svc-backup.service")
+			got := slices.ContainsFunc(out.Files, func(f bundle.File) bool { return f.Path == backup.RestoreUnitFile("svc") })
+			if got != tt.want {
+				t.Errorf("restore unit rendered = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestReport checks that the token the backups report with is only in a file
 // that root alone reads, which the report units load as a credential.
 func TestReport(t *testing.T) {
