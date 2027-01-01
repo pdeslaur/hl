@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/pdeslaur/hl/compare/v0.9.1...v0.10.0) (2027-01-01)
+
+
+### Features
+
+* **mesh:** warn when mesh.tailscale exposes a localhost the service relies on ([#432](https://github.com/pdeslaur/hl/issues/432)) ([949cf7a](https://github.com/pdeslaur/hl/commit/949cf7a4af9f29ee67a8d99b28c1d59a07043be5))
+
 ## [0.9.1](https://github.com/pdeslaur/hl/compare/v0.9.0...v0.9.1) (2027-01-01)
 
 
