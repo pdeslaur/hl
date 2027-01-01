@@ -76,9 +76,10 @@ func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) erro
 	return errors.Join(errs...)
 }
 
-// waitLimit bounds Wait. With the 15 minutes a pod may wait for its network and
-// Settle's one, it must stay below TimeoutStartSec in hl-restart@.service,
-// whose restart would otherwise count as failed.
+// waitLimit bounds Wait. A restart that worked would count as failed if it
+// weren't below TimeoutStartSec in hl-restart@.service, which systemd counts
+// anew for each of the unit's commands, and, added to the restart's own time,
+// below startTimeout in internal/hlet, which covers both.
 const waitLimit = 3 * time.Minute
 
 // Wait polls the units of the scope's containers every second until none is
