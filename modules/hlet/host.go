@@ -22,21 +22,19 @@ var files embed.FS
 var tmpl = modules.Templates(files)
 
 const (
-	// Snapshot is where hl-snapshot.service writes the host's snapshot, which
+	// snapshot is where hl-snapshot.service writes the host's snapshot, which
 	// hlet reads.
-	Snapshot = "/run/hlet/snapshot.json"
-	// Bin is the hlet binary hl installs, from its own build.
-	Bin = "/usr/local/bin/hlet"
-	// SELinuxModule labels the agent's directory on a host enforcing SELinux,
+	snapshot = "/run/hlet/snapshot.json"
+	// hletBin is the hlet binary hl installs, from its own build.
+	hletBin = "/usr/local/bin/hlet"
+	// selinuxModule labels the agent's directory on a host enforcing SELinux,
 	// where systemd refuses to execute what's under /var/lib, var_lib_t, and
 	// lets the system bus use the snapshot's pipes to reach user managers;
 	// semodule names the module after the file.
-	SELinuxModule = "/usr/local/share/hlet/hl-agent.cil"
+	selinuxModule = "/usr/local/share/hlet/hl-agent.cil"
 
 	user = "hlet"
 	unit = "hlet.service"
-	// restart is the timer's oneshot, restarting hlet with a fresh SVID.
-	restart = "hlet-restart"
 	// svidDir holds the SVID hlet's unit fetches, its RuntimeDirectory.
 	svidDir = "/run/hlet-svid"
 	// samplesDir holds the samples hlet keeps across its restarts, but not
@@ -121,16 +119,15 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	b.Package("polkitd")
 	system := bundle.Manager{Init: bundle.Systemd}
 	b.User(bundle.User{Name: user, UID: h.UID, GID: h.UID, Home: "/var/lib/hlet", Shell: "/usr/sbin/nologin"})
-	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Parts: []bundle.Part{bundle.Bytes(bin)}})
+	b.File(bundle.File{Path: hletBin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Parts: []bundle.Part{bundle.Bytes(bin)}})
 
 	data := map[string]any{
 		"Agent":        host.Platform.AgentLink(),
 		"State":        host.Platform.StateDir,
-		"Snapshot":     Snapshot,
-		"SnapshotBase": path.Base(path.Dir(Snapshot)),
-		"Bin":          Bin,
+		"Snapshot":     snapshot,
+		"SnapshotBase": path.Base(path.Dir(snapshot)),
+		"Bin":          hletBin,
 		"User":         user,
-		"Unit":         unit,
 		"AgentUnit":    agent.Unit(),
 		"FetchX509":    agent.FetchX509(svidDir),
 		"SVIDDir":      svidDir,
@@ -146,9 +143,6 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 		{Path: "/etc/systemd/system/" + unit, Unit: unit},
 		{Path: "/etc/systemd/system/hl-snapshot.service"},
 		{Path: "/etc/systemd/system/hl-snapshot.timer", Unit: "hl-snapshot.timer"},
-		// A changed oneshot is only reloaded: running it would restart hlet.
-		{Path: "/etc/systemd/system/" + restart + ".service"},
-		{Path: "/etc/systemd/system/" + restart + ".timer", Unit: restart + ".timer"},
 	} {
 		f.Owner, f.Mode, f.Reloads = modules.RootOwner, 0o644, &system
 		if err := b.Template(f, tmpl, path.Base(f.Path)+".tmpl", data); err != nil {
@@ -157,16 +151,15 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	}
 	b.Unit(bundle.Unit{Manager: system, Name: "hl-snapshot.timer", OnChange: bundle.Restart, Enable: true})
 	b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Restart, Enable: true})
-	b.Unit(bundle.Unit{Manager: system, Name: restart + ".timer", OnChange: bundle.Start, Enable: true})
-	return nil
+	return workloadidentity.RestartTimer(b, "hlet", unit)
 }
 
 // selinux installs the module labeling the agent's directory bin_t, and
 // relabels what it already holds.
 func selinux(p bundle.Platform, b *modules.Builder) error {
 	dir := path.Dir(p.AgentLink())
-	b.Dir(bundle.Dir{Path: path.Dir(SELinuxModule), Owner: modules.RootOwner, Mode: 0o755})
-	return b.Template(bundle.File{Path: SELinuxModule, Owner: modules.RootOwner, Mode: 0o644,
-		Trigger: []string{"sh", "-c", fmt.Sprintf("semodule -i %s && restorecon -R %s", SELinuxModule, dir)}},
+	b.Dir(bundle.Dir{Path: path.Dir(selinuxModule), Owner: modules.RootOwner, Mode: 0o755})
+	return b.Template(bundle.File{Path: selinuxModule, Owner: modules.RootOwner, Mode: 0o644,
+		Trigger: []string{"sh", "-c", fmt.Sprintf("semodule -i %s && restorecon -R %s", selinuxModule, dir)}},
 		tmpl, "hl-agent.cil.tmpl", map[string]string{"Dir": regexp.QuoteMeta(dir)})
 }

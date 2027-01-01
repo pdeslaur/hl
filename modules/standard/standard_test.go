@@ -15,6 +15,7 @@ import (
 	"cuelang.org/go/cue/load"
 
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/moduletest"
 )
 
 // definitions loads every CUE definition under modules that names a
@@ -104,15 +105,7 @@ func TestOptionsMatch(t *testing.T) {
 // hl.#Service, as TestOptionsMatch does modules', and each of a concept's
 // implementations against its key there.
 func TestFacetOptionsMatch(t *testing.T) {
-	insts := load.Instances([]string{"."}, &load.Config{Dir: "../.."})
-	if err := insts[0].Err; err != nil {
-		t.Fatal(err)
-	}
-	v := cuecontext.New().BuildInstance(insts[0])
-	if err := v.Err(); err != nil {
-		t.Fatal(err)
-	}
-	it, err := v.LookupPath(cue.ParsePath("#Service")).Fields(cue.Optional(true))
+	it, err := moduletest.Definition(t, "../..", "#Service").Fields(cue.Optional(true))
 	if err != nil {
 		t.Fatal(err)
 	}
