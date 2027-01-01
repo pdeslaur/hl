@@ -39,19 +39,10 @@ type Caddy struct {
 
 // ACME mirrors #ACME: dns or internal.
 type ACME struct {
-	Email    string    `json:"email,omitempty"`
-	DNS      *ACMEDNS  `json:"dns,omitempty"`
-	Internal *struct{} `json:"internal,omitempty"`
+	Email    string         `json:"email,omitempty"`
+	DNS      *certs.ACMEDNS `json:"dns,omitempty"`
+	Internal *struct{}      `json:"internal,omitempty"`
 }
-
-// ACMEDNS mirrors schema.#ACMEDNS: one provider, and Caddy's DNS-01 settings.
-type ACMEDNS = certs.ACMEDNS
-
-// Cloudflare mirrors schema.#ACMEDNS.cloudflare.
-type Cloudflare = certs.Cloudflare
-
-// Generic mirrors schema.#DNSGeneric.
-type Generic = certs.Generic
 
 // Ports returns the ports the sidecar listens on in the pod.
 func (c *Caddy) Ports() map[int]string {
