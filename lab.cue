@@ -194,13 +194,15 @@ import (
 
 	// The SPIRE server is one of the lab's services, which hl fills in with
 	// the registration entries: hosts' units with SPIFFE IDs of their own,
-	// delegated identities, and services'. Entries take only the fields they
-	// need: whole services would include the server's, whose files hold them.
+	// delegated identities, identities for units, and services'. Entries take
+	// only the fields they need: whole services would include the server's,
+	// whose files hold them.
 	if identity != _|_ {
 		let entries = spire.#Entries & {
 			trustDomain: identity.trustDomain
 			"hosts": {for n, w in _hostWorkloads {(n): workloads: w}}
 			"hosts": {for n, d in _hostDelegated {(n): delegated: {for p, ks in d for k, _ in ks if (spire.#DelegatedID & {trustDomain: "", path: p, name: k}).id != _|_ {(p): (k): {}}}}}
+			"hosts": {for n, d in _hostIdentities {(n): identities: {for p, ks in d for k, us in ks if (spire.#DelegatedID & {trustDomain: "", path: p, name: k}).id != _|_ {(p): (k): [for u, _ in us {u}][0]}}}}
 			agents: {for h, _ in hosts {(h): [if _agents[h] != _|_ for c in _agents[h].certificates {(spire.#AgentID & {trustDomain: identity.trustDomain, attest: _agents[h].attest, certificate: c}).id}]}}
 			"services": {for n, s in services {(n): {
 				host: s.host
@@ -377,6 +379,26 @@ import (
 		let valid = spire.#DelegatedID & {trustDomain: "", path: p, name: k}
 		path: valid.path
 		name: valid.name
+	}}}}}
+
+	// Each host's identities for units, by path, name and unit: those its
+	// modules and the workloads on it export
+	// (schema.#Exports.spiffe.identities), as _hostDelegated collects its own.
+	_hostIdentities: {
+		for n, h in hosts {(n): {for _, m in h.modules for p, ks in *m.#exports.spiffe.identities | {} for k, u in ks {(p): (k): (u): {}}}}
+		for _, w in workloads {(w.host): {for p, ks in *w.#exports.spiffe.identities | {} for k, u in ks {(p): (k): (u): {}}}}
+	}
+
+	// As _delegatedIDs, and each is for one unit of a host: the entries take
+	// the first, so that this error, not theirs, names the host, the path and
+	// the name.
+	_unitIdentities: {for h, d in _hostIdentities {(h): {for p, ks in d for k, us in ks {(p): (k): {
+		let valid = spire.#DelegatedID & {trustDomain: "", path: p, name: k}
+		path: valid.path
+		name: valid.name
+		if len(us) > 1 {
+			unit: error("host \(h) exports the identity \(p)/\(k) for several units: \(strings.Join([for u, _ in us {u}], ", "))")
+		}
 	}}}}}
 
 	// The hosts with services, which run hlet once the lab has it.
