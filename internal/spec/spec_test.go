@@ -304,11 +304,36 @@ func TestLoadMTLSCalls(t *testing.T) {
 
 // Files in subdirectories join the package at the top, with their own
 // imports and their embeds relative to themselves.
+//
+// The spec is copied out of hl's repository: inside it, hl's packages are of
+// the spec's own module, and CUE resolves their imports differently.
 func TestLoadNested(t *testing.T) {
-	s, err := Load(context.Background(), filepath.Join("testdata", "nested"), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	for name, modDir := range map[string]string{
+		"without module": "",
+		"own module":     filepath.Join("testdata", "own-module", "cue.mod"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS(filepath.Join("testdata", "nested"))); err != nil {
+				t.Fatal(err)
+			}
+			if modDir != "" {
+				if err := os.CopyFS(filepath.Join(dir, "cue.mod"), os.DirFS(modDir)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := Load(context.Background(), dir, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkNested(t, s)
+		})
 	}
+}
+
+// checkNested checks the services of testdata/nested's spec.
+func checkNested(t *testing.T, s *Spec) {
+	t.Helper()
 	if got := strings.Join(slices.Sorted(slices.Values(s.Hosts["pi01"].Services)), ","); got != "dns,web" {
 		t.Errorf("pi01's services = %s, want dns,web", got)
 	}

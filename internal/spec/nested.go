@@ -56,6 +56,10 @@ func addNested(inst *cuebuild.Instance, cfg *load.Config) error {
 		if sub.PkgName != inst.PkgName {
 			return fmt.Errorf("%s: package %q, want %q", sub.Dir, sub.PkgName, inst.PkgName)
 		}
+		// CUE finds an import by its path with a major version, which a load
+		// only adds for the packages it resolved. This one resolved those of
+		// every subdirectory and, through their ancestors' files, inst's.
+		inst.CanonicalImportPath = sub.CanonicalImportPath
 		// Its ancestors' files are in it too.
 		for _, f := range sub.Files {
 			if filepath.Dir(f.Filename) != sub.Dir {
