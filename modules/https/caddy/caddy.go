@@ -324,7 +324,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 	for _, c := range callers {
 		var allowed []string
 		for _, r := range c.Requests {
-			allowed = append(allowed, fmt.Sprintf("(method('%s') && path('%s'))", r.Method, r.Path))
+			allowed = append(allowed, allowedExpr(r))
 		}
 		q := url.Values{}
 		for k, v := range c.Query {
@@ -352,6 +352,19 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 	}
 	b.File(s.ConfigFile("Caddyfile.proxy", s.Name+"-proxy.service", sp.parts(text)...))
 	return nil
+}
+
+// allowedExpr returns a CEL expression matching the requests r allows. Caddy's
+// path matcher compares a cleaned, lowercased copy of the path, but the proxy
+// forwards the path as sent, so the expression checks that one too: its case,
+// and that it has no dot segment for the target to resolve.
+func allowedExpr(r https.AllowedRequest) string {
+	const sent = "{http.request.uri.path}"
+	match := fmt.Sprintf("%s == '%s'", sent, r.Path)
+	if prefix, ok := strings.CutSuffix(r.Path, "*"); ok {
+		match = fmt.Sprintf("%s.startsWith('%s')", sent, prefix)
+	}
+	return fmt.Sprintf("(method('%s') && path('%s') && %s && !%s.matches('(^|/)[.][.]?(/|$)'))", r.Method, r.Path, match, sent)
 }
 
 // clientIPHeader returns the header carrying the client's address from

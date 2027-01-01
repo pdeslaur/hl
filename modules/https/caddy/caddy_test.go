@@ -54,7 +54,7 @@ func TestExtend(t *testing.T) {
 		Callers:  []string{"api", "web"},
 		Listen:   2020,
 		Target:   8080,
-		Requests: []https.AllowedRequest{{Method: "POST", Path: "/hook"}},
+		Requests: []https.AllowedRequest{{Method: "POST", Path: "/hook"}, {Method: "PUT", Path: "/api/events/*"}},
 	}}}
 	b, p, err := extend(t, h, s)
 	if err != nil {
@@ -64,7 +64,12 @@ func TestExtend(t *testing.T) {
 		t.Fatalf("files = %+v", b.Files)
 	}
 	caddyfile := b.Files[0].Parts[0].Text
-	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web: these requests only", "admin off", "http://:2020 {", "method('POST') && path('/hook')"} {
+	// Each request's path is checked as sent too, exactly or by prefix.
+	const allowed = "@allowed expression `" +
+		"(method('POST') && path('/hook') && {http.request.uri.path} == '/hook' && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))" +
+		" || " +
+		"(method('PUT') && path('/api/events/*') && {http.request.uri.path}.startsWith('/api/events/') && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))`"
+	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web: these requests only", "admin off", "http://:2020 {", allowed} {
 		if !strings.Contains(caddyfile, want) {
 			t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
 		}
