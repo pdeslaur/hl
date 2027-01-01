@@ -190,3 +190,56 @@ func TestCountries(t *testing.T) {
 		t.Errorf("left %v, %v, want only the list's directory", left, err)
 	}
 }
+
+// TestCountriesRefusesDownload checks that a bad download fails before
+// anything is loaded, and keeps the last list.
+func TestCountriesRefusesDownload(t *testing.T) {
+	const (
+		list  = "/var/lib/forwarder/countries/countries.nft"
+		good4 = "198.51.100.0/24\n"
+		good6 = "2001:db8::/32\n"
+	)
+	for _, tc := range []struct{ name, ipv4, ipv6 string }{
+		{"IPv4 unexpected line", good4 + "<html>\n", good6},
+		{"IPv4 invalid prefix", "198.51.100.0/33\n", good6},
+		{"IPv4 only comments", "# ca\n\n", good6},
+		{"IPv6 unexpected line", good4, good6 + "<html>\n"},
+		{"IPv6 invalid prefix", good4, "2001:db8::/129\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newForwarderHost(t)
+			h.write(t, "ipv4", tc.ipv4)
+			h.write(t, "ipv6", tc.ipv6)
+			h.write(t, "/bin/curl", `#!/bin/sh
+case "$*" in
+*ipv4*) cat "$ROOT/ipv4" ;;
+*ipv6*) cat "$ROOT/ipv6" ;;
+esac
+`)
+			h.write(t, list, "last\n")
+			h.run(t, false, countriesScript, "ca")
+			if got := h.read(t, list); got != "last\n" {
+				t.Errorf("list = %q, want the last one kept", got)
+			}
+			if got := h.read(t, "loaded"); got != "" {
+				t.Errorf("loaded, want nothing loaded:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestCountriesRefusedFirstList checks that a refused list with none before it
+// is removed, so that the next load doesn't include it.
+func TestCountriesRefusedFirstList(t *testing.T) {
+	h := newForwarderHost(t)
+	h.write(t, "refuse", "")
+	h.run(t, false, countriesScript, "ca")
+	// It was put in place, so the load is what failed.
+	if got := h.read(t, "synced"); !strings.Contains(got, "/countries.nft\n") {
+		t.Errorf("synced %q, want the new list", got)
+	}
+	list := filepath.Join(h.root, "/var/lib/forwarder/countries/countries.nft")
+	if _, err := os.Stat(list); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stat %s: err = %v, want no list", list, err)
+	}
+}
