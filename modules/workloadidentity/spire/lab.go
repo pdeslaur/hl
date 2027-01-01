@@ -39,12 +39,6 @@ func (l *Lab) ServiceID(name string) string {
 	return "spiffe://" + l.TrustDomain + "/svc/" + name
 }
 
-// HostID returns the SPIFFE ID of a host's workload: spiffe://<trust
-// domain>/host/<host>/<workload>.
-func (l *Lab) HostID(host, workload string) string {
-	return "spiffe://" + l.TrustDomain + "/host/" + host + "/" + workload
-}
-
 // Address returns a service's DNS name: <name>.<domain>.
 func (l *Lab) Address(name string) string {
 	return name + "." + l.Domain

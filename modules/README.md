@@ -412,7 +412,7 @@ An implementation naming its containers from the concept's options gets
 them from `facets.cue`, as ghostunnel gets `mtls`'s callers and calls.
 
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`,
-`#UnitID` and `#IdentityID` do, and Go's `spire.Lab.ServiceID` and `HostID`.
+`#UnitID` and `#IdentityID` do, and Go's `spire.Lab.ServiceID`.
 A facet's field must be in `hl.#FacetFields` for its exports to be found,
 which a test keeps in step with the registered facets.
 
