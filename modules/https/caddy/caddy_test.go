@@ -268,26 +268,48 @@ func TestCallbackPath(t *testing.T) {
 	}
 }
 
-// TestForwardIDToken checks that the service gets the ID token from the plugin
-// alone, whether or not some requests skip auth: a client's own copy of the
-// header is removed first.
-func TestForwardIDToken(t *testing.T) {
-	for _, bypass := range [][]string{nil, {"/api/*"}} {
-		h := &https.HTTPS{
-			Port: 8080, Domains: []string{"svc.example"},
-			Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", BypassPaths: bypass, Scopes: []string{"groups", "a"}, ForwardIDToken: "X-Id-Token"},
-			Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
-		}
-		b, _, err := extend(t, h, service())
-		if err != nil {
-			t.Fatal(err)
-		}
-		caddyfile := b.Files[0].Parts[0].Text
-		for _, want := range []string{"\n    request_header -X-Id-Token\n", " scope groups a\n", " forward_id_token X-Id-Token\n"} {
-			if !strings.Contains(caddyfile, want) {
-				t.Errorf("with bypass paths %v, the Caddyfile lacks %q:\n%s", bypass, want, caddyfile)
+// TestForwardedHeaders checks that the service gets claims and the ID token
+// from the plugin alone. The plugin replaces a client's own copies on the
+// requests it sees, so the Caddyfile removes them only when some requests skip
+// it: otherwise Caddy would remove them after the plugin sets them.
+func TestForwardedHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		auth    https.Auth
+		removed bool
+	}{
+		{"every path", https.Auth{}, false},
+		{"paths", https.Auth{Paths: []string{"/*"}}, true},
+		{"bypass paths", https.Auth{BypassPaths: []string{"/api/*"}}, true},
+		{"bypass query", https.Auth{BypassQuery: modules.Ordered{{Key: "key", Value: "v"}}}, true},
+		{"touch icon", https.Auth{TouchIcon: "/icon.png"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			auth := tc.auth
+			auth.Issuer, auth.ClientID, auth.ClientAssertion = "https://id.example", "client", "spiffe"
+			auth.Scopes = []string{"groups", "a"}
+			auth.ForwardClaims = map[string]string{"sub": "X-User"}
+			auth.ForwardIDToken = "X-Id-Token"
+			h := &https.HTTPS{
+				Port: 8080, Domains: []string{"svc.example"}, Auth: &auth,
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{Internal: &struct{}{}}},
 			}
-		}
+			b, _, err := extend(t, h, service())
+			if err != nil {
+				t.Fatal(err)
+			}
+			caddyfile := b.Files[0].Parts[0].Text
+			for _, want := range []string{" scope groups a\n", " forward_claim sub X-User\n", " forward_id_token X-Id-Token\n"} {
+				if !strings.Contains(caddyfile, want) {
+					t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
+				}
+			}
+			for _, header := range []string{"X-User", "X-Id-Token"} {
+				if got := strings.Contains(caddyfile, "\n    request_header -"+header+"\n"); got != tc.removed {
+					t.Errorf("Caddyfile removes %s = %v, want %v:\n%s", header, got, tc.removed, caddyfile)
+				}
+			}
+		})
 	}
 }
 

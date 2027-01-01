@@ -72,10 +72,8 @@ func TestDashboardSignIn(t *testing.T) {
 			"Environment=DASHBOARD_TOKEN_HEADER=X-Id-Token\n",
 		},
 		"/home/gatus/.config/Caddyfile.proxy": {
-			"request_header -X-Remote-User\n",
 			"forward_claim preferred_username X-Remote-User\n",
 			"logout_path /logout\n",
-			"request_header -X-Id-Token\n",
 			"forward_id_token X-Id-Token\n",
 			"scope groups\n",
 		},
@@ -86,6 +84,11 @@ func TestDashboardSignIn(t *testing.T) {
 				t.Errorf("%s lacks %q:\n%s", p, w, text)
 			}
 		}
+	}
+
+	// Caddy would run it after sign-in, and remove the headers sign-in sets.
+	if text := fileText(t, b, "/home/gatus/.config/Caddyfile.proxy"); strings.Contains(text, "request_header -") {
+		t.Errorf("Caddyfile.proxy removes the headers sign-in sets:\n%s", text)
 	}
 
 	spec := dashboardSpec(t, fileText(t, b, "/home/gatus/.config/spec.json"))
