@@ -97,10 +97,10 @@ func (d Driver) Status(ctx context.Context, m bundle.Manager, units []string) ([
 }
 
 // snapshotProperties are the properties Snapshot reads, Id first.
-const snapshotProperties = "Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Result,ExecMainStatus"
+const snapshotProperties = "Id,ActiveState,SubState,StateChangeTimestamp,NRestarts,Job,Result,ExecMainStatus"
 
 // Snapshot reports the state of units in manager m for hlet: since when, how
-// often systemd restarted them, and how their last run ended.
+// often systemd restarted them, their job, and how their last run ended.
 // A user manager runs only its service's units, so its other failed units
 // are reported too, marked undeclared, as Status reports them.
 func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, declared []string) ([]wire.UnitSnapshot, error) {
@@ -121,6 +121,7 @@ func (d Driver) Snapshot(ctx context.Context, m bundle.Manager, declared []strin
 			Sub:        u.props["SubState"],
 			Since:      since,
 			Restarts:   atoi(u.props["NRestarts"]),
+			Job:        atoi(u.props["Job"]),
 			Result:     u.props["Result"],
 			ExitStatus: atoi(u.props["ExecMainStatus"]),
 			Undeclared: u.undeclared,

@@ -133,6 +133,135 @@ func TestServiceState(t *testing.T) {
 	}
 }
 
+// TestStartingContainer covers web-app, which pi01 doesn't run, by what its
+// unit says.
+func TestStartingContainer(t *testing.T) {
+	const missing = "web-app isn't on the host"
+	failedTimer := func(s *wire.ServiceSnapshot) { s.Units[1].Active, s.Units[1].Result = "failed", "exit-code" }
+	stoppedPod := func(s *wire.ServiceSnapshot) { s.Units[0].Active = "inactive" }
+	for _, tc := range []struct {
+		name string
+		unit wire.UnitSnapshot
+		// found is web-app's state in podman, or "" without the container.
+		found    string
+		edit     func(*wire.ServiceSnapshot)
+		want     State
+		starting bool
+		problems []string
+	}{
+		{"activating", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "", nil, Starting, true, nil},
+		{"created", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "created", nil, Starting, true, nil},
+		{"initialized", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "initialized", nil, Starting, true, nil},
+		{"waiting for another", wire.UnitSnapshot{Active: "inactive", Sub: "dead", Job: 7}, "", nil, Starting, true, nil},
+		// The count of restarts lasts until the unit starts again.
+		{"waiting after past restarts", wire.UnitSnapshot{Active: "inactive", Sub: "dead", Job: 7, Restarts: 3}, "", nil, Starting, true, nil},
+		{"between attempts", wire.UnitSnapshot{Active: "activating", Sub: "auto-restart"}, "", nil, Degraded, false, []string{missing}},
+		{"next attempt queued", wire.UnitSnapshot{Active: "activating", Sub: "auto-restart-queued", Restarts: 1, Job: 7}, "", nil, Degraded, false, []string{missing}},
+		{"retrying", wire.UnitSnapshot{Active: "activating", Sub: "start", Restarts: 1, Job: 7}, "", nil, Degraded, false, []string{missing}},
+		{"retrying, created", wire.UnitSnapshot{Active: "activating", Sub: "start", Restarts: 1, Job: 7}, "created", nil, Degraded, false, []string{"web-app is created"}},
+		{"exited", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "exited", nil, Degraded, false, []string{"web-app is exited"}},
+		{"failed", wire.UnitSnapshot{Active: "failed", Sub: "failed", Result: "exit-code"}, "", nil, Degraded, false, []string{missing, "web-app.service failed (exit-code)"}},
+		{"nothing starting it", wire.UnitSnapshot{Active: "inactive", Sub: "dead"}, "", nil, Degraded, false, []string{missing}},
+		{"created, nothing starting it", wire.UnitSnapshot{Active: "inactive", Sub: "dead"}, "created", nil, Degraded, false, []string{"web-app is created"}},
+		{"next to a problem", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "", failedTimer, Degraded, true, []string{"web-backup.timer failed (exit-code)"}},
+		{"stopped pod", wire.UnitSnapshot{Active: "inactive", Sub: "dead", Job: 7}, "", stoppedPod, Stopped, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			web := healthyWeb()
+			if tc.found == "" {
+				web.Containers = web.Containers[1:]
+			} else {
+				web.Containers[0].State, web.Containers[0].Health = tc.found, nil
+			}
+			tc.unit.Name = "web-app.service"
+			web.Units = append(web.Units, tc.unit)
+			if tc.edit != nil {
+				tc.edit(&web)
+			}
+			v := service(testSpec(), "web", Report{Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": web}}}, t0)
+			if v.State != tc.want {
+				t.Errorf("state = %s, want %s", v.State, tc.want)
+			}
+			if app := v.Containers[0]; app.Starting != tc.starting {
+				t.Errorf("web-app starting = %t, want %t", app.Starting, tc.starting)
+			}
+			if !slices.Equal(v.Problems, tc.problems) {
+				t.Errorf("problems = %q, want %q", v.Problems, tc.problems)
+			}
+		})
+	}
+}
+
+// TestStartingOneshot covers web-migrate, a one-shot container, before, while
+// and after it runs.
+func TestStartingOneshot(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		unit  wire.UnitSnapshot
+		found string
+		want  State
+	}{
+		{"pulling its image", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "", Starting},
+		{"created", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "created", Starting},
+		{"waiting for another", wire.UnitSnapshot{Active: "inactive", Sub: "dead", Job: 7}, "", Starting},
+		{"runs", wire.UnitSnapshot{Active: "activating", Sub: "start", Job: 7}, "running", Running},
+		{"done", wire.UnitSnapshot{Active: "active", Sub: "exited"}, "", Running},
+		{"failed", wire.UnitSnapshot{Active: "failed", Sub: "failed", Result: "exit-code"}, "", Degraded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			web := healthyWeb()
+			if tc.found == "" {
+				web.Containers = slices.Delete(web.Containers, 1, 2)
+			} else {
+				web.Containers[1].State = tc.found
+			}
+			tc.unit.Name = "web-migrate.service"
+			web.Units = append(web.Units, tc.unit)
+			v := service(testSpec(), "web", Report{Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": web}}}, t0)
+			if v.State != tc.want {
+				t.Errorf("state = %s, problems %q; want %s", v.State, v.Problems, tc.want)
+			}
+		})
+	}
+}
+
+// startingReporter reports web with its app still starting.
+type startingReporter struct{}
+
+func (startingReporter) Report(context.Context, string) Report {
+	web := healthyWeb()
+	web.Containers = web.Containers[1:]
+	web.Units = append(web.Units, wire.UnitSnapshot{Name: "web-app.service", Active: "activating", Sub: "start", Job: 7})
+	return Report{Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": web}}}
+}
+
+func TestStartingPages(t *testing.T) {
+	spec := testSpec()
+	delete(spec.Services, "db")
+	delete(spec.Services, "cache")
+	s := &Server{Spec: spec, Reporter: startingReporter{}, Now: func() time.Time { return t0 }}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"/":             `<span class="state state-starting">starting</span>`,
+		"/services/web": `<span>starting</span>`,
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		if !strings.Contains(body, want) {
+			t.Errorf("GET %s lacks %q", path, want)
+		}
+		for _, bad := range []string{"missing", "is-issue", "is-warn", "isn&#39;t on the host"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("GET %s has %q", path, bad)
+			}
+		}
+	}
+}
+
 func TestStaleSnapshot(t *testing.T) {
 	reps := map[string]Report{"pi01": {Snapshot: &wire.Snapshot{Taken: t0, Services: map[string]wire.ServiceSnapshot{"web": healthyWeb()}}}}
 	for _, tc := range []struct {
