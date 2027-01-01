@@ -1,7 +1,7 @@
 {
     # No admin API: the pod shares localhost.
     admin off
-    # Redact query-string and header API keys from error logs.
+    # Redact query-string API keys and secret headers from error logs.
     log default {
         format filter {
             fields {
@@ -10,9 +10,9 @@
                     replace api_key REDACTED
                     replace apikey REDACTED
                 }
-                request>headers>X-Api-Key delete
-                request>headers>X-Emby-Token delete
-                request>headers>X-MediaBrowser-Token delete
+{{- range .SecretHeaders}}
+                request>headers>{{.}} delete
+{{- end}}
             }
         }
     }

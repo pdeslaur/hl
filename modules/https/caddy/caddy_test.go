@@ -233,6 +233,46 @@ func TestForwardIDToken(t *testing.T) {
 	}
 }
 
+// TestSecretHeaders checks that the log filter deletes every header that auth
+// names for a secret or the ID token once, by its canonical name, beside the
+// usual API key headers, which it deletes without auth too.
+func TestSecretHeaders(t *testing.T) {
+	secret := modules.Secret{Env: "SECRET"}
+	for _, tc := range []struct {
+		name string
+		auth *https.Auth
+		want []string
+	}{
+		{"no auth", nil, []string{"X-Api-Key", "X-Emby-Token", "X-Mediabrowser-Token"}},
+		{"auth", &https.Auth{
+			Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe",
+			BypassHeaders:  map[string]modules.Secret{"x-client-token": secret, "X-Shared": secret, "x-api-key": secret},
+			SetHeaders:     map[string]modules.Secret{"Authorization": secret, "x-shared": secret},
+			ForwardIDToken: "X-ID-Token",
+		}, []string{"Authorization", "X-Api-Key", "X-Client-Token", "X-Emby-Token", "X-Id-Token", "X-Mediabrowser-Token", "X-Shared"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &https.HTTPS{
+				Port: 8080, Domains: []string{"svc.example"}, Auth: tc.auth,
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{Internal: &struct{}{}}},
+			}
+			b, _, err := extend(t, h, service())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for line := range strings.Lines(b.Files[0].Parts[0].Text) {
+				if field, ok := strings.CutPrefix(strings.TrimSpace(line), "request>headers>"); ok {
+					got = append(got, strings.TrimSuffix(field, " delete"))
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("filtered headers = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestBearer checks the pocketid_bearer block, and refusals beside it.
 func TestBearer(t *testing.T) {
 	bearer := &https.Bearer{
