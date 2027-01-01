@@ -302,22 +302,6 @@ forwards its implementation's needs.
 - `Podman` and `Macvlan` ask for what every service runs on, which the
   `service` module asks for.
 - `SPIFFE` asks for the SPIRE agent; see [Exports](#exports).
-- `SPIFFEDelegates` lets a host module get other workloads' SVIDs through
-  the SPIRE agent's DelegatedIdentity API. It names the workload the module
-  exports and the group of its user, by number, which alone may open the
-  API's socket, `/run/spire/admin/api.sock`: give the user a group of its
-  own. A host has one delegate at most, and the lab's `identity.version` must
-  be 1.15.2 or later.
-
-  ```go
-  func (m *Broker) Needs() modules.Needs {
-  	return modules.Needs{SPIFFE: true, SPIFFEDelegates: []modules.SPIFFEDelegate{{Workload: "broker", GID: m.UID}}}
-  }
-  ```
-
-  **Warning:** a delegate can act as every workload registered on its host,
-  except admin and downstream ones. Ask only on hosts without sensitive
-  services.
 - `Shares` asks for the lab's NAS shares, by name, which the host mounts
   under `/mnt/nas` with its own options; a facet implementing `nfs.Sharer`,
   as restic's repository on a share does, asks through the service.
@@ -338,9 +322,8 @@ declares in its CUE definition's `#exports` (`schema.#Exports`). A
 definition, it is never one of the options Go decodes, so the Go struct
 doesn't mirror it. `hl.#Lab` collects exports from every host's modules and
 every service's facets, extensions and their implementations, and
-delegated identities and identities for units from the lab's `workloads`
-too, without naming the module, so a module from another Go module exports
-as hl's own do.
+identities for units from the lab's `workloads` too, without naming the
+module, so a module from another Go module exports as hl's own do.
 
 `spiffe` asks for SPIFFE IDs of the module's own, which the SPIRE server
 registers. A module exporting them also asks for the host's
@@ -369,27 +352,6 @@ two agree.
   }
   ```
 
-- A host module or a workload exports `spiffe: delegated: <path>: <name>: {}`
-  for what shares one unit, so that SPIRE can't tell it apart, such as the
-  agents of an hl-agents fleet. Each gets `spiffe://<trust
-  domain>/<path>/<name>`, which only a delegate on SPIRE's DelegatedIdentity
-  API can obtain. Several hosts exporting the same path and name share the ID,
-  with an entry for each host:
-
-  ```cue
-  #Fleet: {
-  	module: "agents.fleet"
-  	agents: [string]: #Agent
-  	let fleet = agents
-  	#exports: spiffe: delegated: agent: {for name, _ in fleet {(name): {}}}
-  }
-  ```
-
-  A path has only lowercase letters, digits and `-`, and isn't `svc`, `host`
-  or `spire`. A name has only letters, digits, `.`, `_` and `-`, and isn't `.`
-  or `..`. The entry's only selector is `hl-agents:<path>:<name>`, which no
-  SPIRE attestor produces, so no process gets the ID from the Workload API.
-
 - A host module or a workload exports `spiffe: identities: <path>: <name>:
   <unit>` for a program that acts for several identities. Each gets
   `spiffe://<trust domain>/<path>/<name>`, which the unit's processes get from
@@ -405,8 +367,10 @@ two agree.
   }
   ```
 
-  Paths and names follow the rules of delegated identities, and several hosts
-  share an ID the same way. On one host, a path and name can have only one unit.
+  A path has only lowercase letters, digits and `-`, and isn't `svc`, `host`
+  or `spire`. A name has only letters, digits, `.`, `_` and `-`, and isn't `.`
+  or `..`. Several hosts exporting the same path and name share the ID, with an
+  entry for each host. On one host, a path and name can have only one unit.
 
   **Warning:** any process in the unit can get all of its identities. A
   program whose unit has several must choose the one it wants, or it can use
@@ -448,7 +412,7 @@ An implementation naming its containers from the concept's options gets
 them from `facets.cue`, as ghostunnel gets `mtls`'s callers and calls.
 
 A module never formats a SPIFFE ID itself: `spire.#ServiceID`, `#HostID`,
-`#UnitID` and `#DelegatedID` do, and Go's `spire.Lab.ServiceID` and `HostID`.
+`#UnitID` and `#IdentityID` do, and Go's `spire.Lab.ServiceID`.
 A facet's field must be in `hl.#FacetFields` for its exports to be found,
 which a test keeps in step with the registered facets.
 

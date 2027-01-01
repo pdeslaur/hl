@@ -30,31 +30,22 @@ import (
 // the unit: a system unit, so the service's own processes can't obtain it.
 // Sorted by service, so a move changes only its entries.
 //
-// The delegated identities hosts' modules and workloads export
-// (schema.#Exports.spiffe.delegated) have no unit of their own, so their
-// entries select hl-agents:<path>:<name>, a type no SPIRE attestor produces:
-// no process gets the ID from the Workload API, only a delegate from the
-// DelegatedIdentity API. One on several hosts has an entry for each, all with
-// the same ID.
-//
-// The identities they export for a unit (schema.#Exports.spiffe.identities)
-// have IDs of the same form, but select the unit, so its processes get them
-// from the Workload API. Several may select one unit.
+// The identities hosts' modules and workloads export for a unit
+// (schema.#Exports.spiffe.identities) select the unit, so its processes get
+// them from the Workload API. Several may select one unit. One on several
+// hosts has an entry for each, all with the same ID.
 //
 // A host's agent may hold one of several IDs, as while it moves to another
 // node attestor: each entry is then repeated for each ID. The first keeps the
 // entry's ID, the others get -1, -2...: once a host has one again, its
 // entries keep their IDs and the reconciler only changes their parents. The
-// entry of a delegated or a unit's identity always has the index, before the
-// names: after them, it could be part of a name.
+// entry of a unit's identity always has the index, before the names: after
+// them, it could be part of a name.
 #Entries: {
 	trustDomain: string
 	// A host's workloads are units of its own with SVIDs of their own, by
 	// name: spiffe://<trust domain>/host/<host>/<name>, selecting the unit.
 	hosts: [string]: workloads: [string]: string
-	// A host's delegated identities, by path and name:
-	// spiffe://<trust domain>/<path>/<name>.
-	hosts: [string]: delegated: [string]: [string]: {}
 	// A host's identities for units, by path and name, each the unit it
 	// selects: spiffe://<trust domain>/<path>/<name>.
 	hosts: [string]: identities: [string]: [string]: string
@@ -75,7 +66,7 @@ import (
 	// silently skips those caught in a reference cycle, as spire-server is
 	// when its own files hold these entries.
 	_placement: {for s, v in services {(s): v.host}}
-	entries: list.Concat([_services, _hosts, _delegated, _identities])
+	entries: list.Concat([_services, _hosts, _identities])
 	_services: list.FlattenN([for s in list.SortStrings([for s, _ in _placement {s}]) {[
 		for i, parent in agents[_placement[s]] if services[s].workloadidentity != _|_ {
 			if i == 0 {id: "\(prefix)svc-\(s)"}
@@ -103,23 +94,13 @@ import (
 			selectors: ["systemd:id:\(hosts[h].workloads[n])"]
 		},
 	]}], 1)
-	_delegated: list.FlattenN([for h in list.SortStrings([for h, _ in hosts {h}]) for p in list.SortStrings([for p, _ in hosts[h].delegated {p}]) for n in list.SortStrings([for n, _ in hosts[h].delegated[p] {n}]) {[
+	_identities: list.FlattenN([for h in list.SortStrings([for h, _ in hosts {h}]) for p in list.SortStrings([for p, _ in hosts[h].identities {p}]) for n in list.SortStrings([for n, _ in hosts[h].identities[p] {n}]) {[
 		for i, parent in agents[h] {
 			// A path has no "_", but both names may contain "-" and "_": the
 			// length of the host's tells where it ends, so no two entries share
 			// an ID. The server refuses other characters and longer IDs.
-			id:       "\(prefix)\(p)_\(i)_\(len(h))_\(h)_\(n)" & =~"^[A-Za-z0-9._-]{1,255}$"
-			spiffeID: (#DelegatedID & {"trustDomain": trustDomain, path: p, name: n}).id
-			parentID: parent
-			selectors: ["hl-agents:\(p):\(n)"]
-		},
-	]}], 1)
-	_identities: list.FlattenN([for h in list.SortStrings([for h, _ in hosts {h}]) for p in list.SortStrings([for p, _ in hosts[h].identities {p}]) for n in list.SortStrings([for n, _ in hosts[h].identities[p] {n}]) {[
-		for i, parent in agents[h] {
-			// As a delegated identity's, with "unit" before the index: one of
-			// the same host, path and name has another ID.
 			id:       "\(prefix)\(p)_unit_\(i)_\(len(h))_\(h)_\(n)" & =~"^[A-Za-z0-9._-]{1,255}$"
-			spiffeID: (#DelegatedID & {"trustDomain": trustDomain, path: p, name: n}).id
+			spiffeID: (#IdentityID & {"trustDomain": trustDomain, path: p, name: n}).id
 			parentID: parent
 			selectors: ["systemd:id:\(hosts[h].identities[p][n])"]
 		},
@@ -135,7 +116,7 @@ import (
 }
 
 // #HostID is the SPIFFE ID of a host's workload, a unit of the host's own a
-// host module exports: Lab.HostID in Go.
+// host module exports.
 #HostID: {
 	trustDomain: string
 	host:        string
@@ -152,11 +133,11 @@ import (
 	id:          "spiffe://\(trustDomain)/\(path)/\(service)"
 }
 
-// #DelegatedID is the SPIFFE ID of a delegated identity, or of an identity for
-// a unit, that a host module or a workload exports, whichever host it's on. Its
-// path is of the module's own, not one hl or SPIRE gives IDs under, and its
-// name must be valid as a segment of a SPIFFE ID's path.
-#DelegatedID: {
+// #IdentityID is the SPIFFE ID of an identity for a unit that a host module or
+// a workload exports, whichever host it's on. Its path is of the module's own,
+// not one hl or SPIRE gives IDs under, and its name must be valid as a segment
+// of a SPIFFE ID's path.
+#IdentityID: {
 	trustDomain: string
 	path:        =~"^[a-z0-9-]+$" & !="svc" & !="host" & !="spire"
 	name:        =~"^[A-Za-z0-9._-]+$" & !="." & !=".."

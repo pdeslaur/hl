@@ -31,10 +31,6 @@ SupplementaryGroups=tss
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
-{{- if .DelegateID}}
-# The admin socket's directory, which systemd-tmpfiles creates.
-ReadWritePaths={{.AdminDir}}
-{{- end}}
 ProtectHome=yes
 PrivateTmp=yes
 # PrivateDevices= would hide the TPM: the pseudo-devices and it alone.

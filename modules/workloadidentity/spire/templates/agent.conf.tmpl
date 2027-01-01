@@ -11,11 +11,6 @@ agent {
     # Rebootstrap after 10 minutes of not trusting the server.
     rebootstrap_mode = "auto"
     availability_target = "{{.AvailabilityTarget}}"
-{{- if .DelegateID}}
-    # The DelegatedIdentity API, for this host's delegate alone.
-    admin_socket_path = "{{.AdminSocket}}"
-    authorized_delegates = ["{{.DelegateID}}"]
-{{- end}}
 }
 
 plugins {
