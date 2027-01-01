@@ -42,10 +42,6 @@ func TestProvide(t *testing.T) {
 	}
 	lab := &spire.Lab{TrustDomain: "example.com"}
 	agent := &spire.Agent{Lab: *lab}
-	running := func(version string) *spire.Lab { return &spire.Lab{TrustDomain: "example.com", Version: version} }
-	delegate := func(workload string, gid int) modules.Needs {
-		return modules.Needs{SPIFFE: true, SPIFFEDelegates: []modules.SPIFFEDelegate{{Workload: workload, GID: gid}}}
-	}
 	x509pop := modules.HostSpec{HostConfig: map[string]json.RawMessage{
 		"identity": json.RawMessage(`{"x509pop":{"certificate":"CERT"}}`),
 	}}
@@ -170,41 +166,6 @@ func TestProvide(t *testing.T) {
 		host: x509pop,
 		lab:  lab,
 		want: []modules.HostModule{{Name: "spire", Module: &spire.Agent{Lab: *lab, X509Pop: "CERT"}}},
-	}, {
-		name: "a delegate that isn't the first to ask for the agent, asked for twice",
-		reqs: []modules.CapabilityRequest{req("a", modules.Needs{SPIFFE: true}), req("b", delegate("broker", 1500)), req("c", delegate("broker", 1500))},
-		lab:  running("1.15.2"),
-		want: []modules.HostModule{{Name: "spire", Module: &spire.Agent{Lab: *running("1.15.2"), Delegate: &modules.SPIFFEDelegate{Workload: "broker", GID: 1500}}}},
-	}, {
-		name: "a delegate alone brings the agent",
-		reqs: []modules.CapabilityRequest{req("a", modules.Needs{SPIFFEDelegates: []modules.SPIFFEDelegate{{Workload: "broker", GID: 1500}}})},
-		lab:  running("1.16.0"),
-		want: []modules.HostModule{{Name: "spire", Module: &spire.Agent{Lab: *running("1.16.0"), Delegate: &modules.SPIFFEDelegate{Workload: "broker", GID: 1500}}}},
-	}, {
-		name:    "two delegates",
-		reqs:    []modules.CapabilityRequest{req("a", delegate("broker", 1500)), req("b", delegate("other", 1501))},
-		lab:     running("1.16.0"),
-		wantErr: "a and b ask for different SPIRE delegates",
-	}, {
-		name:    "a delegate with SPIRE just too old",
-		reqs:    []modules.CapabilityRequest{req("a", modules.Needs{SPIFFE: true}), req("b", delegate("broker", 1500))},
-		lab:     running("1.15.1"),
-		wantErr: "b asks for a SPIRE delegate, which needs SPIRE 1.15.2 or later: identity.version is 1.15.1",
-	}, {
-		name:    "a delegate with SPIRE too old, by number",
-		reqs:    []modules.CapabilityRequest{req("a", delegate("broker", 1500))},
-		lab:     running("1.9.0"),
-		wantErr: "identity.version is 1.9.0",
-	}, {
-		name:    "a delegate whose workload makes no SPIFFE ID",
-		reqs:    []modules.CapabilityRequest{req("a", delegate("bro ker", 1500))},
-		lab:     running("1.16.0"),
-		wantErr: "a asks for a SPIRE delegate with an invalid workload",
-	}, {
-		name:    "a delegate without a group",
-		reqs:    []modules.CapabilityRequest{req("a", delegate("broker", 0))},
-		lab:     running("1.16.0"),
-		wantErr: "a asks for a SPIRE delegate with group 0",
 	}, {
 		name: "NAS shares merge, mounted with the lab's options",
 		reqs: []modules.CapabilityRequest{req("a", sharing("media", "backups")), req("b", sharing("media"))},

@@ -19,20 +19,12 @@ package schema
 			path: =~"^[a-z0-9-]+$"
 			unit: =~"^[a-z0-9-]+\\.service$"
 		}
-		// A host module's or a workload's delegated identities, by path and
-		// name, for what SPIRE can't tell apart by unit:
-		// spiffe://<trust domain>/<path>/<name>, the same on every host
-		// exporting it. No process can obtain one by itself, only a delegate
-		// on SPIRE's DelegatedIdentity API: the selector,
-		// hl-agents:<path>:<name>, is of no SPIRE attestor
-		// (spire.#DelegatedID checks the path and the name).
-		delegated?: [string]: [string]: {}
 		// A host module's or a workload's identities for units it chooses, by
 		// path and name, each the unit that may get it:
 		// spiffe://<trust domain>/<path>/<name>, the same on every host
 		// exporting it. One unit may have several: any process in it can get
 		// them all from the Workload API, and must choose the one it wants
-		// (spire.#DelegatedID checks the path and the name).
+		// (spire.#IdentityID checks the path and the name).
 		identities?: [string]: [string]: !=""
 	}
 	// The lab's NAS shares a facet uses beyond the service's volumes, each by

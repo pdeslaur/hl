@@ -585,13 +585,14 @@ func exportedEntries(t *testing.T, s *Spec) (exported []spireEntry, parents map[
 	return exported, parents
 }
 
-// TestLoadDelegated checks the SPIRE entries of the delegated identities that
-// host modules and workloads export, in the test lab with a file adding them.
-func TestLoadDelegated(t *testing.T) {
+// TestLoadUnitIdentities checks the SPIRE entries of the identities that
+// hosts' modules and workloads export for units.
+func TestLoadUnitIdentities(t *testing.T) {
 	t.Run("entries", func(t *testing.T) {
 		// pi02 and pi02-b, and the names c and b-c, are the same joined with "-".
 		// worker's option reads the SPIRE server's service, whose files hold
 		// the entries: a condition on workloads could be caught in that cycle.
+		// It exports claude for the same unit as the fleet.
 		s, err := loadLabWith(t, `
 import "github.com/pdeslaur/hl/schema"
 
@@ -602,109 +603,14 @@ hosts: "pi02-b": {
 }
 #Fleet: {
 	module: "agents.fleet"
-	agents: [string]: {...}
-	let fleet = agents
-	#exports: spiffe: delegated: agent: {for name, _ in fleet {(name): {}}}
-}
-hosts: pi01: modules: fleet: #Fleet & {agents: {claude: {}, "claude-1": {}}}
-hosts: pi02: modules: fleet: {module: "agents.fleet", #exports: spiffe: delegated: agent: {claude: {}, "b-c": {}}}
-hosts: "pi02-b": modules: fleet: {module: "agents.fleet", #exports: spiffe: delegated: agent: c: {}}
-workloads: worker: {
-	module: "agents.agent"
-	host:   "pi02"
-	server: services["spire-server"].host
-	#exports: spiffe: delegated: {agent: {"Solo_1.x": {}, claude: {}}, job: claude: {}}
-}
-`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		entries, parents := exportedEntries(t, s)
-		got := map[string]spireEntry{}
-		for _, e := range entries {
-			got[e["id"].(string)] = e
-		}
-		want := map[string]spireEntry{}
-		add := func(id, agent, parent string) {
-			want[id] = newSPIREEntry(id, "spiffe://example.com/agent/"+agent, parent, "hl-agents:agent:"+agent)
-		}
-		add("hl-agent_0_4_pi01_claude", "claude", parents["pi01"][0])
-		add("hl-agent_1_4_pi01_claude", "claude", parents["pi01"][1])
-		add("hl-agent_0_4_pi01_claude-1", "claude-1", parents["pi01"][0])
-		add("hl-agent_1_4_pi01_claude-1", "claude-1", parents["pi01"][1])
-		add("hl-agent_0_4_pi02_claude", "claude", parents["pi02"][0])
-		add("hl-agent_0_4_pi02_b-c", "b-c", parents["pi02"][0])
-		add("hl-agent_0_4_pi02_Solo_1.x", "Solo_1.x", parents["pi02"][0])
-		// pi02-b has pi02's certificate, so its SPIRE agent has the same ID.
-		add("hl-agent_0_6_pi02-b_c", "c", parents["pi02"][0])
-		// The same name under another path is another identity.
-		want["hl-job_0_4_pi02_claude"] = newSPIREEntry("hl-job_0_4_pi02_claude", "spiffe://example.com/job/claude", parents["pi02"][0], "hl-agents:job:claude")
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("delegated identities' entries = %v\nwant %v", got, want)
-		}
-	})
-
-	// The last is a valid name, but makes its entry's ID too long.
-	for _, name := range []string{"", ".", "..", "a b", "a/b", "a:b", "é", "a\n", strings.Repeat("a", 250)} {
-		want := "_delegatedIDs.pi02.agent."
-		if len(name) == 250 {
-			want = "modules/workloadidentity/spire/spire.cue"
-		}
-		for kind, format := range map[string]string{
-			"module":   `hosts: pi02: modules: fleet: {module: "agents.fleet", #exports: spiffe: delegated: agent: %q: {}}`,
-			"workload": `workloads: worker: {module: "agents.agent", host: "pi02", #exports: spiffe: delegated: agent: %q: {}}`,
-		} {
-			t.Run(fmt.Sprintf("%s refuses %.10q", kind, name), func(t *testing.T) {
-				t.Parallel()
-				_, err := loadLabWith(t, fmt.Sprintf(format, name))
-				if err == nil {
-					t.Fatal("Load succeeded, want an error")
-				}
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("error does not mention %q:\n%v", want, err)
-				}
-			})
-		}
-	}
-
-	// The last three are hl's and SPIRE's own.
-	for _, path := range []string{"", "..", "a_b", "a/b", "A", "svc", "host", "spire"} {
-		for kind, format := range map[string]string{
-			"module":   `hosts: pi02: modules: fleet: {module: "agents.fleet", #exports: spiffe: delegated: %q: claude: {}}`,
-			"workload": `workloads: worker: {module: "agents.agent", host: "pi02", #exports: spiffe: delegated: %q: claude: {}}`,
-		} {
-			t.Run(fmt.Sprintf("%s refuses path %q", kind, path), func(t *testing.T) {
-				t.Parallel()
-				_, err := loadLabWith(t, fmt.Sprintf(format, path))
-				if err == nil {
-					t.Fatal("Load succeeded, want an error")
-				}
-				if want := "_delegatedIDs.pi02."; !strings.Contains(err.Error(), want) {
-					t.Errorf("error does not mention %q:\n%v", want, err)
-				}
-			})
-		}
-	}
-}
-
-// TestLoadUnitIdentities checks the SPIRE entries of the identities that
-// hosts' modules and workloads export for units.
-func TestLoadUnitIdentities(t *testing.T) {
-	t.Run("entries", func(t *testing.T) {
-		// pi02 exports claude as a delegated identity too. worker's option
-		// reads the SPIRE server's service, as in TestLoadDelegated, and it
-		// exports claude for the same unit as the fleet.
-		s, err := loadLabWith(t, `
-#Fleet: {
-	module: "agents.fleet"
 	uid:    int
 	agents: [string]: {...}
 	let fleet = agents
 	#exports: spiffe: identities: agent: {for name, _ in fleet {(name): "user@\(uid).service"}}
 }
 hosts: pi01: modules: fleet: #Fleet & {uid: 3000, agents: {claude: {}, codex: {}}}
-hosts: pi02: modules: fleet: #Fleet & {uid: 3001, agents: claude: {}}
-hosts: pi02: modules: delegated: {module: "agents.fleet", #exports: spiffe: delegated: agent: claude: {}}
+hosts: pi02: modules: fleet: #Fleet & {uid: 3001, agents: {claude: {}, "b-c": {}}}
+hosts: "pi02-b": modules: fleet: #Fleet & {uid: 3002, agents: c: {}}
 workloads: worker: {
 	module: "agents.agent"
 	host:   "pi02"
@@ -721,14 +627,16 @@ workloads: worker: {
 		got, parents := exportedEntries(t, s)
 		pi01, pi02 := parents["pi01"], parents["pi02"][0]
 		want := []spireEntry{
-			newSPIREEntry("hl-agent_0_4_pi02_claude", "spiffe://example.com/agent/claude", pi02, "hl-agents:agent:claude"),
 			newSPIREEntry("hl-agent_unit_0_4_pi01_claude", "spiffe://example.com/agent/claude", pi01[0], "systemd:id:user@3000.service"),
 			newSPIREEntry("hl-agent_unit_1_4_pi01_claude", "spiffe://example.com/agent/claude", pi01[1], "systemd:id:user@3000.service"),
 			newSPIREEntry("hl-agent_unit_0_4_pi01_codex", "spiffe://example.com/agent/codex", pi01[0], "systemd:id:user@3000.service"),
 			newSPIREEntry("hl-agent_unit_1_4_pi01_codex", "spiffe://example.com/agent/codex", pi01[1], "systemd:id:user@3000.service"),
 			newSPIREEntry("hl-agent_unit_0_4_pi02_Solo_1.x", "spiffe://example.com/agent/Solo_1.x", pi02, "systemd:id:worker.service"),
+			newSPIREEntry("hl-agent_unit_0_4_pi02_b-c", "spiffe://example.com/agent/b-c", pi02, "systemd:id:user@3001.service"),
 			newSPIREEntry("hl-agent_unit_0_4_pi02_claude", "spiffe://example.com/agent/claude", pi02, "systemd:id:user@3001.service"),
 			newSPIREEntry("hl-job_unit_0_4_pi02_claude", "spiffe://example.com/job/claude", pi02, "systemd:id:worker.service"),
+			// pi02-b has pi02's certificate, so its SPIRE agent has the same ID.
+			newSPIREEntry("hl-agent_unit_0_6_pi02-b_c", "spiffe://example.com/agent/c", pi02, "systemd:id:user@3002.service"),
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("entries = %v\nwant %v", got, want)
