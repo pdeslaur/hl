@@ -132,6 +132,10 @@ func TestExtendRefuses(t *testing.T) {
 		https: web(8080),
 		want:  "mtls.callers.g sets query or dropHeaders without requests",
 	}, {
+		name: "an empty query without requests",
+		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Query: map[string]string{}}}},
+		want: "mtls.callers.a sets query or dropHeaders without requests",
+	}, {
 		name: "dropHeaders without requests",
 		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", DropHeaders: []string{"X-*"}}}},
 		want: "mtls.callers.a sets query or dropHeaders without requests",
@@ -176,6 +180,14 @@ func TestExtendRefuses(t *testing.T) {
 		https: web(8080),
 		want:  "mtls.callers.g and h share port 9444, but not what they're allowed",
 	}, {
+		name: "a shared port, one with an empty query",
+		m: &MTLS{Target: 8080, Callers: map[string]Caller{
+			"r": {ID: "spiffe://td/svc/r", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+			"s": {ID: "spiffe://td/svc/s", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}, Query: map[string]string{}},
+		}},
+		https: web(8080),
+		want:  "mtls.callers.r and s share port 9444, but not what they're allowed",
+	}, {
 		name: "a socket without a port",
 		m:    &MTLS{Callers: map[string]Caller{"k": sock("k", 0, "k.sock")}},
 		want: "mtls.callers.k sets socket without a port",
@@ -183,6 +195,12 @@ func TestExtendRefuses(t *testing.T) {
 		name: "a socket and a target",
 		m: &MTLS{Callers: map[string]Caller{
 			"k": {ID: "spiffe://td/svc/k", Port: 9446, Target: 8098, Socket: &Socket{Volume: "run", Path: "k.sock"}},
+		}},
+		want: "mtls.callers.k sets socket with target, get or requests",
+	}, {
+		name: "a socket and an empty query",
+		m: &MTLS{Callers: map[string]Caller{
+			"k": {ID: "spiffe://td/svc/k", Port: 9446, Query: map[string]string{}, Socket: &Socket{Volume: "run", Path: "k.sock"}},
 		}},
 		want: "mtls.callers.k sets socket with target, get or requests",
 	}, {
@@ -264,6 +282,25 @@ func TestDecode(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"targt": 8080, "test": {}}`), &m); err == nil || !strings.Contains(err.Error(), "targt") {
 		t.Errorf("err = %v, want the unknown field named", err)
+	}
+}
+
+// TestEmptyQuery checks that an empty query reaches the proxy as one, apart
+// from an unset query.
+func TestEmptyQuery(t *testing.T) {
+	var m MTLS
+	if err := json.Unmarshal([]byte(`{"target": 8080, "callers": {
+		"r": {"id": "spiffe://td/svc/r", "port": 9444, "requests": [{"method": "POST", "path": "/up/*"}], "query": {}},
+		"s": {"id": "spiffe://td/svc/s", "port": 9445, "requests": [{"method": "POST", "path": "/up/*"}]}
+	}, "test": {}}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := extend(t, &m, web(8080)); err != nil {
+		t.Fatal(err)
+	}
+	l := m.LimitedListeners()
+	if len(l) != 2 || l[0].Query == nil || len(l[0].Query) != 0 || l[1].Query != nil {
+		t.Errorf("listeners = %+v, want an empty query, then none", l)
 	}
 }
 

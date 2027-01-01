@@ -19,12 +19,13 @@ package mtls
 // listener on its port, to the requests matching one of them: its method,
 // and its path, exactly or, ending in *, by prefix. Their queries and
 // bodies pass, unless query is set: it replaces every request's query
-// string, so a caller can't add arguments of its own. dropHeaders removes
-// request headers by name, or by prefix ending in *, before the request
-// reaches target. A caller setting get or requests can set a target of its
-// own, which the proxy sends its requests to instead, like a second
-// listener of the app's for it alone. Limited callers setting the same port
-// share its listener, limited alike: the proxy can't tell them apart.
+// string, so a caller can't add arguments of its own. An empty query, {},
+// removes them all. dropHeaders removes request headers by name, or by
+// prefix ending in *, before the request reaches target. A caller setting
+// get or requests can set a target of its own, which the proxy sends its
+// requests to instead, like a second listener of the app's for it alone.
+// Limited callers setting the same port share its listener, limited alike:
+// the proxy can't tell them apart.
 //
 // A caller setting socket instead has a listener of its own on its port,
 // forwarding to a unix socket at path in volume, one of the service's named

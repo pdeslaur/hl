@@ -202,7 +202,7 @@ http://:{{$l.Listen}} {
 }
 {{- else}}
 
-# {{$l.Callers}}: these requests only{{if $l.Query}}, query replaced{{end}}{{if $l.DropHeaders}}, headers dropped{{end}}.
+# {{$l.Callers}}: these requests only{{if $l.ReplaceQuery}}, query replaced{{end}}{{if $l.DropHeaders}}, headers dropped{{end}}.
 http://:{{$l.Listen}} {
     bind 127.0.0.1
     @allowed expression `{{$l.Allowed}}`
@@ -210,7 +210,7 @@ http://:{{$l.Listen}} {
 {{- range $l.DropHeaders}}
         request_header -{{.}}
 {{- end}}
-{{- if $l.Query}}
+{{- if $l.ReplaceQuery}}
         rewrite * {path}?{{$l.Query}}
 {{- end}}
         reverse_proxy localhost:{{$l.Target}}

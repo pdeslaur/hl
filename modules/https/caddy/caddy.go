@@ -322,9 +322,11 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		// Allowed is a CEL expression matching the caller's requests, any of
 		// them; #Request's patterns keep quotes out of it.
 		Allowed string
-		// Query replaces each request's query string when set, encoded.
-		Query       string
-		DropHeaders []string
+		// Query, encoded, replaces each request's query string when
+		// ReplaceQuery is set. It is empty to remove the string.
+		ReplaceQuery bool
+		Query        string
+		DropHeaders  []string
 	}
 	var limits []limited
 	var callers []https.LimitedListener
@@ -340,7 +342,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 		for k, v := range c.Query {
 			q.Set(k, v)
 		}
-		limits = append(limits, limited{strings.Join(c.Callers, ", "), c.Listen, c.Target, c.Get, strings.Join(allowed, " || "), q.Encode(), c.DropHeaders})
+		limits = append(limits, limited{strings.Join(c.Callers, ", "), c.Listen, c.Target, c.Get, strings.Join(allowed, " || "), c.Query != nil, q.Encode(), c.DropHeaders})
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":           auth,

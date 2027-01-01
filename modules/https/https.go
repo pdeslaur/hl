@@ -118,11 +118,13 @@ type Limiter interface {
 // LimitedListener is a local HTTP listener the proxy serves for callers
 // allowed only specific requests.
 type LimitedListener struct {
-	Callers     []string
-	Listen      int
-	Target      int
-	Get         []string
-	Requests    []AllowedRequest
+	Callers  []string
+	Listen   int
+	Target   int
+	Get      []string
+	Requests []AllowedRequest
+	// Query replaces each request's query string, unless nil: an empty one
+	// removes it.
 	Query       map[string]string
 	DropHeaders []string
 }
