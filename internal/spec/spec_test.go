@@ -525,26 +525,27 @@ func TestPlaceRejects(t *testing.T) {
 	}
 }
 
+// loadLabWith loads a copy of the test lab with a file that adds body.
+func loadLabWith(t *testing.T, body string) (*Spec, error) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "lab"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "extra.cue"), []byte("package lab\n"+body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return Load(context.Background(), dir, t.TempDir())
+}
+
 // TestLoadDelegated checks the SPIRE entries of the delegated identities that
 // host modules and workloads export, in the test lab with a file adding them.
 func TestLoadDelegated(t *testing.T) {
-	load := func(t *testing.T, body string) (*Spec, error) {
-		t.Helper()
-		dir := t.TempDir()
-		if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "lab"))); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "delegated.cue"), []byte("package lab\n"+body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return Load(context.Background(), dir, t.TempDir())
-	}
-
 	t.Run("entries", func(t *testing.T) {
 		// pi02 and pi02-b, and the names c and b-c, are the same joined with "-".
 		// worker's option reads the SPIRE server's service, whose files hold
 		// the entries: a condition on workloads could be caught in that cycle.
-		s, err := load(t, `
+		s, err := loadLabWith(t, `
 import "github.com/pdeslaur/hl/schema"
 
 hosts: "pi02-b": {
@@ -643,7 +644,7 @@ workloads: worker: {
 		} {
 			t.Run(fmt.Sprintf("%s refuses %.10q", kind, name), func(t *testing.T) {
 				t.Parallel()
-				_, err := load(t, fmt.Sprintf(format, name))
+				_, err := loadLabWith(t, fmt.Sprintf(format, name))
 				if err == nil {
 					t.Fatal("Load succeeded, want an error")
 				}
@@ -662,7 +663,7 @@ workloads: worker: {
 		} {
 			t.Run(fmt.Sprintf("%s refuses path %q", kind, path), func(t *testing.T) {
 				t.Parallel()
-				_, err := load(t, fmt.Sprintf(format, path))
+				_, err := loadLabWith(t, fmt.Sprintf(format, path))
 				if err == nil {
 					t.Fatal("Load succeeded, want an error")
 				}
@@ -677,23 +678,11 @@ workloads: worker: {
 // TestLoadUnitIdentities checks the SPIRE entries of the identities that
 // hosts' modules and workloads export for units.
 func TestLoadUnitIdentities(t *testing.T) {
-	load := func(t *testing.T, body string) (*Spec, error) {
-		t.Helper()
-		dir := t.TempDir()
-		if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "lab"))); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "identities.cue"), []byte("package lab\n"+body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return Load(context.Background(), dir, t.TempDir())
-	}
-
 	t.Run("entries", func(t *testing.T) {
 		// pi02 exports claude as a delegated identity too. worker's option
 		// reads the SPIRE server's service, as in TestLoadDelegated, and it
 		// exports claude for the same unit as the fleet.
-		s, err := load(t, `
+		s, err := loadLabWith(t, `
 #Fleet: {
 	module: "agents.fleet"
 	uid:    int
@@ -769,7 +758,7 @@ workloads: worker: {
 	refuses := func(name, body, want string) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := load(t, body)
+			_, err := loadLabWith(t, body)
 			if err == nil {
 				t.Fatal("Load succeeded, want an error")
 			}
