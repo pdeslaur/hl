@@ -246,6 +246,41 @@ func TestForwardIDToken(t *testing.T) {
 	}
 }
 
+// TestRefresh checks that expired sessions are renewed only when refresh is
+// on, whether or not some requests skip auth.
+func TestRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		refresh bool
+		bypass  []string
+	}{
+		{"on", true, nil},
+		{"on with bypass paths", true, []string{"/api/*"}},
+		{"off", false, nil},
+		{"off with bypass paths", false, []string{"/api/*"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &https.HTTPS{
+				Port: 8080, Domains: []string{"svc.example"},
+				Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", BypassPaths: tc.bypass, Refresh: tc.refresh},
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{Internal: &struct{}{}}},
+			}
+			b, _, err := extend(t, h, service())
+			if err != nil {
+				t.Fatal(err)
+			}
+			caddyfile := b.Files[0].Parts[0].Text
+			got := false
+			for line := range strings.Lines(caddyfile) {
+				got = got || strings.TrimSpace(line) == "refresh"
+			}
+			if got != tc.refresh {
+				t.Errorf("refresh directive = %v, want %v:\n%s", got, tc.refresh, caddyfile)
+			}
+		})
+	}
+}
+
 // TestSecretHeaders checks that the log filter deletes every header that auth
 // names for a secret or the ID token once, by its canonical name, beside the
 // usual API key headers, which it deletes without auth too.
