@@ -11,13 +11,9 @@ import "github.com/pdeslaur/hl/schema"
 // service keeps its name. A service's mesh.tailscale.
 //
 // It also exposes every other port on the pod's localhost, or the host's on
-// a host network: Tailscale forwards a connection to any port but 443 to the
-// same port on 127.0.0.1. Peers your tailnet policy lets reach those ports
-// bypass https.auth, https.bearer and mtls, and reach every container. Limit
-// the node to tcp:443 in your tailnet policy. hl warns of a service using
-// those, a host network or several containers, but can't see the policy, so
-// the warning stays, nor which ports an app opens, so it doesn't warn of a
-// single container's.
+// a host network, bypassing https.auth, https.bearer and mtls. Limit the node
+// to tcp:443 in your tailnet policy. hl warns of risky combinations, but not
+// of a single container's other ports, which it can't see.
 #Tailscale: {
 	authKey: schema.#Secret
 	// The sidecar's image.
