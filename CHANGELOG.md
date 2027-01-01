@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.1](https://github.com/pdeslaur/hl/compare/v0.9.0...v0.9.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **caddy:** check the path a limited mTLS caller sends, not only its cleaned copy ([#422](https://github.com/pdeslaur/hl/issues/422)) ([724a421](https://github.com/pdeslaur/hl/commit/724a42150b388ca61506b56fa6de132ee64e0d24)), refs [#418](https://github.com/pdeslaur/hl/issues/418)
+* **caddy:** keep the secret headers a spec names out of the logs ([#379](https://github.com/pdeslaur/hl/issues/379)) ([97e6cc1](https://github.com/pdeslaur/hl/commit/97e6cc16996f024904dab4d41ae08981cf061868))
+* **hlet:** name the snapshot's runtime directory from its path ([#408](https://github.com/pdeslaur/hl/issues/408)) ([c8a4038](https://github.com/pdeslaur/hl/commit/c8a403811878ed85a15e46164df4695339487101))
+* **jetkvm:** refuse hosts whose init isn't initd ([#388](https://github.com/pdeslaur/hl/issues/388)) ([027d126](https://github.com/pdeslaur/hl/commit/027d126cb7d128d5cc1bbdc5e15c38bc15e3fb5d))
+* **lego:** mention the deploy hook in the renew script only when one is set ([#381](https://github.com/pdeslaur/hl/issues/381)) ([2833d8e](https://github.com/pdeslaur/hl/commit/2833d8e6170e479f51232a7cad11e49ff079b939))
+* let requests finish when the dashboard or hlet stops ([#368](https://github.com/pdeslaur/hl/issues/368)) ([b25b752](https://github.com/pdeslaur/hl/commit/b25b75245ebeed57a3847c3d5a9f5df0d727fc26))
+* **mtls:** remove a limited caller's query string when query is empty ([#431](https://github.com/pdeslaur/hl/issues/431)) ([b78ce08](https://github.com/pdeslaur/hl/commit/b78ce0843e64fae69880b8ffbe8484831e7f1c97)), refs [#419](https://github.com/pdeslaur/hl/issues/419)
+* **restic:** require the mount holding the configured repository ([#374](https://github.com/pdeslaur/hl/issues/374)) ([6d18eef](https://github.com/pdeslaur/hl/commit/6d18eef7d6381fe141a16f2ed4b3a0e9ce3a7152))
+* **tailscale:** keep the auth key out of process arguments ([#396](https://github.com/pdeslaur/hl/issues/396)) ([4c63fec](https://github.com/pdeslaur/hl/commit/4c63fecf4816990889afd1cb407e2a9a0bfe60b0)), refs [#390](https://github.com/pdeslaur/hl/issues/390)
+* **wireguard:** name the deployed ruleset in the forwarder's rules.v4 comment ([#401](https://github.com/pdeslaur/hl/issues/401)) ([1085610](https://github.com/pdeslaur/hl/commit/1085610d13c9254fbed783e3ea323ed633207bfa))
+
 ## [0.9.0](https://github.com/pdeslaur/hl/compare/v0.8.0...v0.9.0) (2026-12-31)
 
 
