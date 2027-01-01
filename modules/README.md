@@ -338,8 +338,9 @@ declares in its CUE definition's `#exports` (`schema.#Exports`). A
 definition, it is never one of the options Go decodes, so the Go struct
 doesn't mirror it. `hl.#Lab` collects exports from every host's modules and
 every service's facets, extensions and their implementations, and
-delegated identities from the lab's `workloads` too, without naming the
-module, so a module from another Go module exports as hl's own do.
+delegated identities and identities for units from the lab's `workloads`
+too, without naming the module, so a module from another Go module exports
+as hl's own do.
 
 `spiffe` asks for SPIFFE IDs of the module's own, which the SPIRE server
 registers. A module exporting them also asks for the host's
@@ -388,6 +389,29 @@ two agree.
   or `spire`. A name has only letters, digits, `.`, `_` and `-`, and isn't `.`
   or `..`. The entry's only selector is `hl-agents:<path>:<name>`, which no
   SPIRE attestor produces, so no process gets the ID from the Workload API.
+
+- A host module or a workload exports `spiffe: identities: <path>: <name>:
+  <unit>` for a program that acts for several identities. Each gets
+  `spiffe://<trust domain>/<path>/<name>`, which the unit's processes get from
+  the Workload API. One unit can have several:
+
+  ```cue
+  #Fleet: {
+  	module: "agents.fleet"
+  	uid:    int
+  	agents: [string]: #Agent
+  	let fleet = agents
+  	#exports: spiffe: identities: agent: {for name, _ in fleet {(name): "user@\(uid).service"}}
+  }
+  ```
+
+  Paths and names follow the rules of delegated identities, and several hosts
+  share an ID the same way. On one host, a path and name can have only one unit.
+
+  **Warning:** any process in the unit can get all of its identities. A
+  program whose unit has several must choose the one it wants, or it can use
+  the wrong one: it names a JWT-SVID's in the request's `spiffe_id`, and picks
+  an X.509-SVID by its SPIFFE ID from the list it receives.
 
 `nas` names the lab's NAS shares a facet uses beyond the service's volumes,
 by use, which `hl check` checks the lab's `nas` declares, as restic's
