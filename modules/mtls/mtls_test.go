@@ -83,6 +83,11 @@ func TestExtendRefuses(t *testing.T) {
 		https: web(8080),
 		want:  "mtls.port is port 8080, which https.port uses",
 	}, {
+		name:  "on a route's port",
+		m:     &MTLS{Port: 9000, Target: 8080, Callers: map[string]Caller{"a": caller("a")}},
+		https: &https.HTTPS{Port: 8080, Routes: []https.Route{{Port: 9000, Paths: []string{"/api/*"}}}},
+		want:  "mtls.port is port 9000, which a route uses",
+	}, {
 		name: "a call on the mtls port",
 		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a")}, Calls: map[string]Call{"b": call(9443)}},
 		want: "mtls.calls.b.localPort is port 9443, which mtls.port uses",

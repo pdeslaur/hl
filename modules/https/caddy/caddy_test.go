@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -85,8 +86,15 @@ func TestExtend(t *testing.T) {
 	if c := p.Container("svc-proxy"); c == nil || c.Image != "x.io/caddy" {
 		t.Errorf("proxy = %+v", c)
 	}
-	if got := h.Ports(); got[443] == "" || got[8080] != "https.port" {
-		t.Errorf("ports = %v", got)
+}
+
+// TestPorts checks the ports no other listener in the pod can take: the
+// sidecar's, the app's and each route's.
+func TestPorts(t *testing.T) {
+	h := &https.HTTPS{Port: 8080, Routes: []https.Route{{Port: 9000, Paths: []string{"/api/*"}}}, Impl: &Caddy{}}
+	want := map[int]string{80: "the Caddy sidecar", 443: "the Caddy sidecar", 8080: "https.port", 9000: "a route"}
+	if got := h.Ports(); !maps.Equal(got, want) {
+		t.Errorf("ports = %v, want %v", got, want)
 	}
 }
 
