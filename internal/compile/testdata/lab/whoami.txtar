@@ -129,11 +129,12 @@ Environment=TS_HOSTNAME=whoami
 Environment=TS_STATE_DIR=/var/lib/tailscale
 Environment=TS_USERSPACE=true
 Environment=TS_AUTH_ONCE=true
+Environment=TS_AUTHKEY=file:/run/secrets/whoami-tailscale-authkey
 Environment=TS_SERVE_CONFIG=/config/serve.json
 NoNewPrivileges=true
 Pod=whoami.pod
 Pull=newer
-Secret=whoami-tailscale-authkey,type=env,target=TS_AUTHKEY
+Secret=whoami-tailscale-authkey
 Volume=whoami-tailscale.volume:/var/lib/tailscale:z
 Volume=/home/whoami/.config/tailscale-serve.json:/config/serve.json:ro,z
 

@@ -22,26 +22,12 @@
     servers :443 {
         trusted_proxies static 127.0.0.1/32 ::1/128
         client_ip_headers {{.ClientIPHeader}}
-{{- if not .HTTP3}}
-        protocols h1 h2
-{{- end}}
-{{- if .SendTimeout}}
-        timeouts {
-            write_idle {{.SendTimeout}}
-        }
-{{- end}}
+{{- template "servers_options" .}}
     }
 {{- else if or (not .HTTP3) .SendTimeout}}
 
     servers {
-{{- if not .HTTP3}}
-        protocols h1 h2
-{{- end}}
-{{- if .SendTimeout}}
-        timeouts {
-            write_idle {{.SendTimeout}}
-        }
-{{- end}}
+{{- template "servers_options" .}}
     }
 {{- end}}
 }
@@ -75,32 +61,7 @@
 {{- end}}
     }
     handle @protected {
-        pocketid_auth {
-            issuer        {{.Auth.Issuer}}
-            client_id     {{.Auth.ClientID}}
-{{- if .Auth.ClientAssertion}}
-            client_assertion {{.Auth.ClientAssertion}}
-{{- else}}
-            client_secret {$CADDY_OIDC_CLIENT_SECRET}
-{{- end}}
-{{- if .Auth.CookieDomain}}
-            cookie_domain {{.Auth.CookieDomain}}
-{{- end}}{{if .Auth.CallbackPath}}
-            callback_path {{.Auth.CallbackPath}}
-{{- end}}{{if .Auth.LogoutPath}}
-            logout_path {{.Auth.LogoutPath}}
-{{- end}}{{if .Auth.Refresh}}
-            refresh
-{{- end}}{{range .Auth.SetHeaders}}
-            set_header {{.Name}} "{{.Value}}"
-{{- end}}{{range .Auth.Claims}}
-            forward_claim {{.Claim}} {{.Header}}
-{{- end}}{{with .Auth.Scopes}}
-            scope {{.}}
-{{- end}}{{with .Auth.ForwardIDToken}}
-            forward_id_token {{.}}
-{{- end}}
-        }
+{{- template "pocketid_auth" .Auth}}
         reverse_proxy localhost:{{.Port}}
     }
     handle {
@@ -110,32 +71,7 @@
         reverse_proxy localhost:{{.Port}}
     }
 {{- else}}
-    pocketid_auth {
-        issuer        {{.Auth.Issuer}}
-        client_id     {{.Auth.ClientID}}
-{{- if .Auth.ClientAssertion}}
-        client_assertion {{.Auth.ClientAssertion}}
-{{- else}}
-        client_secret {$CADDY_OIDC_CLIENT_SECRET}
-{{- end}}
-{{- if .Auth.CookieDomain}}
-        cookie_domain {{.Auth.CookieDomain}}
-{{- end}}{{if .Auth.CallbackPath}}
-        callback_path {{.Auth.CallbackPath}}
-{{- end}}{{if .Auth.LogoutPath}}
-        logout_path {{.Auth.LogoutPath}}
-{{- end}}{{if .Auth.Refresh}}
-        refresh
-{{- end}}{{range .Auth.SetHeaders}}
-        set_header {{.Name}} "{{.Value}}"
-{{- end}}{{range .Auth.Claims}}
-        forward_claim {{.Claim}} {{.Header}}
-{{- end}}{{with .Auth.Scopes}}
-        scope {{.}}
-{{- end}}{{with .Auth.ForwardIDToken}}
-        forward_id_token {{.}}
-{{- end}}
-    }
+{{- template "pocketid_auth" .Auth}}
     reverse_proxy localhost:{{.Port}}
 {{- end}}{{else if .Bearer}}
     pocketid_bearer {
@@ -284,4 +220,42 @@ http://:{{$l.Listen}} {
     }
 }
 {{- end}}
+{{- end}}
+{{- define "servers_options"}}
+{{- if not .HTTP3}}
+        protocols h1 h2
+{{- end}}
+{{- if .SendTimeout}}
+        timeouts {
+            write_idle {{.SendTimeout}}
+        }
+{{- end}}
+{{- end}}
+{{- define "pocketid_auth"}}
+        pocketid_auth {
+            issuer        {{.Issuer}}
+            client_id     {{.ClientID}}
+{{- if .ClientAssertion}}
+            client_assertion {{.ClientAssertion}}
+{{- else}}
+            client_secret {$CADDY_OIDC_CLIENT_SECRET}
+{{- end}}
+{{- if .CookieDomain}}
+            cookie_domain {{.CookieDomain}}
+{{- end}}{{if .CallbackPath}}
+            callback_path {{.CallbackPath}}
+{{- end}}{{if .LogoutPath}}
+            logout_path {{.LogoutPath}}
+{{- end}}{{if .Refresh}}
+            refresh
+{{- end}}{{range .SetHeaders}}
+            set_header {{.Name}} "{{.Value}}"
+{{- end}}{{range .Claims}}
+            forward_claim {{.Claim}} {{.Header}}
+{{- end}}{{with .Scopes}}
+            scope {{.}}
+{{- end}}{{with .ForwardIDToken}}
+            forward_id_token {{.}}
+{{- end}}
+        }
 {{- end}}

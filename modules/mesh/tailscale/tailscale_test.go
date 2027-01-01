@@ -10,9 +10,9 @@ import (
 	"github.com/pdeslaur/hl/pod"
 )
 
-// TestExtend checks the tailscale sidecar: its auth key as a podman secret,
-// its node in a volume of the pod, and the serve config proxying to the
-// mesh's port.
+// TestExtend checks the tailscale sidecar: its auth key as a podman secret
+// mounted as a file, its node in a volume of the pod, and the serve config
+// proxying to the mesh's port.
 func TestExtend(t *testing.T) {
 	m := &mesh.Mesh{Port: 8080, Impl: &Tailscale{AuthKey: modules.Secret{Env: "TS_KEY"}, Image: "docker.io/tailscale/tailscale:stable"}}
 	s := modules.Service{Name: "svc", Owner: "svc:svc", Config: "/home/svc/.config", Pod: "svc-pod.service"}
@@ -53,7 +53,8 @@ func TestExtend(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Image=docker.io/tailscale/tailscale:stable\n",
-		"Secret=svc-tailscale-authkey,type=env,target=TS_AUTHKEY\n",
+		"Secret=svc-tailscale-authkey\n",
+		"Environment=TS_AUTHKEY=file:/run/secrets/svc-tailscale-authkey\n",
 		"Environment=TS_AUTH_ONCE=true\n",
 		"Volume=svc-tailscale.volume:/var/lib/tailscale:z\n",
 		"Volume=/home/svc/.config/tailscale-serve.json:/config/serve.json:ro,z\n",
@@ -61,5 +62,8 @@ func TestExtend(t *testing.T) {
 		if !strings.Contains(c, want) {
 			t.Errorf("sidecar lacks %q:\n%s", want, c)
 		}
+	}
+	if strings.Contains(c, "type=env") {
+		t.Errorf("sidecar has a secret in its environment:\n%s", c)
 	}
 }
