@@ -86,7 +86,7 @@ HTTPREQ_USERNAME=pi02
 
 -- /var/lib/lego/renew (0755 root:root unit=lego-renew.timer) --
 #!/bin/sh
-# Obtain or renew; lego runs install-cert only on a new certificate.
+# Obtain or renew.
 exec '/var/lib/lego/bin/lego' run \
     --path '/var/lib/lego/data' \
     --env-file '/var/lib/lego/dns.env' \
