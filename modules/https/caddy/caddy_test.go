@@ -47,7 +47,7 @@ func TestExtend(t *testing.T) {
 	h := &https.HTTPS{
 		Port: 8080, Domains: []string{"svc.example"}, HTTP3: true,
 		Timeouts: https.Timeouts{Send: "5m"},
-		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 	}
 	s := service()
 	s.Facets = []modules.Facet{front{}, limiter{{
@@ -93,7 +93,7 @@ func TestExtend(t *testing.T) {
 // TestExtendRefuses checks what https needs: a macvlan network, and
 // workloadidentity and cloudflareSTS to act through cloudflare-sts.
 func TestExtendRefuses(t *testing.T) {
-	sts := ACME{DNS: &ACMEDNS{CloudflareSTS: &struct{}{}}}
+	sts := ACME{DNS: &certs.ACMEDNS{CloudflareSTS: &struct{}{}}}
 	for _, tc := range []struct {
 		name string
 		s    func() modules.Service
@@ -120,7 +120,7 @@ func TestExtendRefuses(t *testing.T) {
 // lines in the Caddyfile, and its secrets in the sidecar's environment, never
 // in the Caddyfile.
 func TestGenericDNS(t *testing.T) {
-	generic := &Generic{
+	generic := &certs.Generic{
 		Provider: "porkbun",
 		Env: map[string]certs.EnvValue{
 			"PB_SECRET": {Env: "LAB_PB_SECRET"},
@@ -129,7 +129,7 @@ func TestGenericDNS(t *testing.T) {
 		},
 		Options: map[string]string{"api_secret_key": "{env.PB_SECRET}", "api_key": "{env.PB_KEY}"},
 	}
-	h := &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: ACME{DNS: &ACMEDNS{Generic: generic}}}}
+	h := &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: ACME{DNS: &certs.ACMEDNS{Generic: generic}}}}
 	b, p, err := extend(t, h, service())
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestCallbackPath(t *testing.T) {
 			h := &https.HTTPS{
 				Port: 8080, Domains: []string{"svc.example"},
 				Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", Paths: []string{"/account/*"}, CallbackPath: tc.callbackPath},
-				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 			}
 			b, _, err := extend(t, h, service())
 			if err != nil {
@@ -218,7 +218,7 @@ func TestForwardIDToken(t *testing.T) {
 		h := &https.HTTPS{
 			Port: 8080, Domains: []string{"svc.example"},
 			Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", BypassPaths: bypass, Scopes: []string{"groups", "a"}, ForwardIDToken: "X-Id-Token"},
-			Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+			Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 		}
 		b, _, err := extend(t, h, service())
 		if err != nil {
@@ -280,7 +280,7 @@ func TestBearer(t *testing.T) {
 		ClientIDs:     []string{"client-a", "client-b"},
 		ForwardClaims: map[string]string{"sub": "X-User", "email": "X-Email"},
 	}
-	acme := ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}
+	acme := ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}
 	h := &https.HTTPS{Port: 8081, Domains: []string{"mcp.example"}, Bearer: bearer, Impl: &Caddy{Image: "x.io/caddy", ACME: acme}}
 	b, _, err := extend(t, h, service())
 	if err != nil {
