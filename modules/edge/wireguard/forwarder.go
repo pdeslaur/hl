@@ -153,8 +153,7 @@ func (f *Forwarder) Render(h modules.Host, b *modules.Builder) error {
 			"ListenPort": f.ListenPort,
 			"Address":    f.Address,
 			"Key":        key,
-			"Peers":      slices.Sorted(maps.Keys(f.Peers)),
-			"PeerOf":     f.Peers,
+			"Peers":      f.Peers,
 		}); err != nil {
 		return err
 	}
