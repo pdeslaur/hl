@@ -173,8 +173,8 @@ RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:dns01proxy»
 -- /etc/systemd/system/dns01proxy-backup.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restic backup for dns01proxy
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/dns01proxy
 OnSuccess=restic-succeeded@dns01proxy.service
 OnFailure=restic-failed@dns01proxy.service
 
@@ -223,8 +223,8 @@ WantedBy=timers.target
 -- /etc/systemd/system/dns01proxy-restore@.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restore dns01proxy's volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/dns01proxy
 
 [Service]
 Type=oneshot

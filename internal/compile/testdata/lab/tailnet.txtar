@@ -23,8 +23,8 @@ RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:tailnet»
 -- /etc/systemd/system/tailnet-backup.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restic backup for tailnet
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/tailnet
 OnSuccess=restic-succeeded@tailnet.service
 OnFailure=restic-failed@tailnet.service
 
@@ -73,8 +73,8 @@ WantedBy=timers.target
 -- /etc/systemd/system/tailnet-restore@.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restore tailnet's volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/tailnet
 
 [Service]
 Type=oneshot

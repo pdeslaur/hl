@@ -380,8 +380,8 @@ RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:media»
 -- /etc/systemd/system/media-backup.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restic backup for media
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/media
 OnSuccess=restic-succeeded@media.service
 OnFailure=restic-failed@media.service
 
@@ -432,8 +432,8 @@ WantedBy=timers.target
 -- /etc/systemd/system/media-restore@.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restore media's volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/media
 
 [Service]
 Type=oneshot
