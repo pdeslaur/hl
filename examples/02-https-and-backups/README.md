@@ -106,7 +106,7 @@ Every 6 hours, hl's default, restic backs up each service's volumes and its file
 
 - 01's Pi, its Ethernet `eth0`, and a USB disk mounted at `/srv/backups`.
 - A domain on Cloudflare and an API token with `Zone:DNS:Edit` on it.
-- A Tailscale network and a reusable auth key.
+- A Tailscale network and a one-use auth key for `whoami`. Give each service a key of its own, so that a leaked key that was already used can't add devices to your tailnet. A node that has to log in again, for example after losing its volume, needs a new key.
 
 ## Run
 

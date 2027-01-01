@@ -53,10 +53,13 @@ func (t *Tailscale) Extend(s modules.Service, m *mesh.Mesh, p *pod.Pod, b *modul
 			"TS_STATE_DIR=/var/lib/tailscale",
 			"TS_USERSPACE=true",
 			"TS_AUTH_ONCE=true",
+			// containerboot passes this to tailscale up as an argument, which
+			// every local user can read, so it names the file holding the key.
+			"TS_AUTHKEY=file:/run/secrets/" + key,
 			"TS_SERVE_CONFIG=/config/serve.json",
 		},
 		NoNewPrivileges: true,
-		Secret:          []string{key + ",type=env,target=TS_AUTHKEY"},
+		Secret:          []string{key},
 		Volume: []string{
 			name + ".volume:/var/lib/tailscale:z",
 			config + ":/config/serve.json:ro,z",
