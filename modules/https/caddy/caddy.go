@@ -188,9 +188,8 @@ type caddyAuth struct {
 	Bypass                         bool
 	// Paths, with the callback and the logout path, are the only ones
 	// authenticated, when set.
-	Paths string
-	// Claims are forward_claim's arguments, the claim then the header.
-	Claims []caddyHeader
+	Paths  string
+	Claims []caddyClaim
 	// Scopes are scope's arguments, and ForwardIDToken the header taking the
 	// user's ID token, when set.
 	Scopes, ForwardIDToken string
@@ -204,7 +203,7 @@ type caddyAuth struct {
 type caddyBearer struct {
 	Issuer, Resource string
 	ClientIDs        string
-	Claims           []caddyHeader
+	Claims           []caddyClaim
 }
 
 // defaultCallbackPath is where caddy-pocketid takes the issuer's redirect
@@ -213,6 +212,20 @@ const defaultCallbackPath = "/auth/callback"
 
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
+
+// caddyClaim is a claim of the signed-in user, and the request header that
+// forwards it to the service.
+type caddyClaim struct{ Claim, Header string }
+
+// caddyClaims returns the claims to forward, each with its header, sorted by
+// claim.
+func caddyClaims(forward map[string]string) []caddyClaim {
+	var cs []caddyClaim
+	for _, claim := range slices.Sorted(maps.Keys(forward)) {
+		cs = append(cs, caddyClaim{claim, forward[claim]})
+	}
+	return cs
+}
 
 // secretHeaders returns the request headers to keep out of the logs: usual API
 // key headers, and those auth names, if any, that hold a secret or the user's
@@ -267,6 +280,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 			BypassPaths:     strings.Join(bypassPaths, " "),
 			BypassHeaders:   headers(a.BypassHeaders),
 			SetHeaders:      headers(a.SetHeaders),
+			Claims:          caddyClaims(a.ForwardClaims),
 		}
 		var query []string
 		for _, q := range a.BypassQuery {
@@ -279,9 +293,6 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 				paths = append(paths, a.LogoutPath)
 			}
 			auth.Paths = strings.Join(paths, " ")
-		}
-		for _, claim := range slices.Sorted(maps.Keys(a.ForwardClaims)) {
-			auth.Claims = append(auth.Claims, caddyHeader{claim, a.ForwardClaims[claim]})
 		}
 		auth.Bypass = auth.Paths != "" || auth.BypassPaths != "" || auth.BypassQuery != "" || len(auth.BypassHeaders) > 0
 	}
@@ -300,9 +311,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 			Issuer:    bt.Issuer,
 			Resource:  bt.Resource,
 			ClientIDs: strings.Join(bt.ClientIDs, " "),
-		}
-		for _, claim := range slices.Sorted(maps.Keys(bt.ForwardClaims)) {
-			bearer.Claims = append(bearer.Claims, caddyHeader{claim, bt.ForwardClaims[claim]})
+			Claims:    caddyClaims(bt.ForwardClaims),
 		}
 	}
 	type route struct {
