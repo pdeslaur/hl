@@ -38,7 +38,7 @@
     request_header X-Forwarded-For {client_ip}
 {{- end}}
 {{- if .Auth}}{{range .Auth.Claims}}
-    request_header -{{.Value}}
+    request_header -{{.Header}}
 {{- end}}{{with .Auth.ForwardIDToken}}
     request_header -{{.}}
 {{- end}}{{if .Auth.Bypass}}
@@ -79,7 +79,7 @@
         resource  {{.Bearer.Resource}}
         client_id {{.Bearer.ClientIDs}}
 {{- range .Bearer.Claims}}
-        forward_claim {{.Name}} {{.Value}}
+        forward_claim {{.Claim}} {{.Header}}
 {{- end}}
     }
     reverse_proxy localhost:{{.Port}}
@@ -251,7 +251,7 @@ http://:{{$l.Listen}} {
 {{- end}}{{range .SetHeaders}}
             set_header {{.Name}} "{{.Value}}"
 {{- end}}{{range .Claims}}
-            forward_claim {{.Name}} {{.Value}}
+            forward_claim {{.Claim}} {{.Header}}
 {{- end}}{{with .Scopes}}
             scope {{.}}
 {{- end}}{{with .ForwardIDToken}}
