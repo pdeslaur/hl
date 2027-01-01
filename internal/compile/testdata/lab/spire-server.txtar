@@ -166,8 +166,8 @@ RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:spire-server»
 -- /etc/systemd/system/spire-server-backup.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restic backup for spire-server
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/spire-server
 OnSuccess=restic-succeeded@spire-server.service
 OnFailure=restic-failed@spire-server.service
 
@@ -217,8 +217,8 @@ WantedBy=timers.target
 -- /etc/systemd/system/spire-server-restore@.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restore spire-server's volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/spire-server
 
 [Service]
 Type=oneshot

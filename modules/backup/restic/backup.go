@@ -56,6 +56,9 @@ type data struct {
 	Repository, VolumeDir    string
 	// RepositoryBind is Repository as BindPaths= reads it.
 	RepositoryBind string
+	// RepositoryMounts is Repository as RequiresMountsFor= reads it: with its
+	// specifiers escaped, but not its colons.
+	RepositoryMounts string
 	// Excluded and Volumes are podman's names of the volumes the backup leaves
 	// out and of those it restores.
 	Excluded, Volumes []string
@@ -79,6 +82,7 @@ func (b *Backup) Back(s modules.Service, volumes, excluded []string, mb *modules
 		VolumeDir:  s.Home + "/.local/share/containers/storage/volumes",
 	}
 	d.RepositoryBind = bindPath.Replace(d.Repository)
+	d.RepositoryMounts = strings.ReplaceAll(d.Repository, "%", "%%")
 	// The root-owned unit lists the excluded volumes, by their full paths, so
 	// nothing the service writes decides what its backup skips.
 	for _, v := range excluded {

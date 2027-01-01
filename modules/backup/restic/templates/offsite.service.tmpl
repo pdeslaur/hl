@@ -1,8 +1,8 @@
 [Unit]
 Description=Offsite copy of {{.Name}}'s restic repository
-After=network-online.target mnt-nas-backups.mount
+After=network-online.target
 Wants=network-online.target
-Requires=mnt-nas-backups.mount
+RequiresMountsFor={{.RepositoryMounts}}
 OnSuccess=restic-succeeded@{{.Name}}-offsite.service
 OnFailure=restic-failed@{{.Name}}-offsite.service
 

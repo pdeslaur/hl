@@ -268,8 +268,8 @@ RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:library»
 -- /etc/systemd/system/library-backup.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restic backup for library
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/library
 OnSuccess=restic-succeeded@library.service
 OnFailure=restic-failed@library.service
 
@@ -319,8 +319,8 @@ WantedBy=timers.target
 -- /etc/systemd/system/library-restore@.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restore library's volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/library
 
 [Service]
 Type=oneshot

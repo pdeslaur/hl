@@ -104,6 +104,43 @@ func TestFinish(t *testing.T) {
 	}
 }
 
+// TestRepositoryMounts checks that the backup, restore and offsite units
+// require and wait for the mounts holding the configured repository, and no
+// other.
+func TestRepositoryMounts(t *testing.T) {
+	for _, tt := range []struct{ name, repository, want string }{
+		{"path", `"/srv/backups"`, "/srv/backups/svc"},
+		{"share", `{"nfs": {"share": "other_share", "path": "services"}}`, "/mnt/nas/other_share/services/svc"},
+		{"share named backups", `{"nfs": {"share": "backups"}}`, "/mnt/nas/backups/svc"},
+		{"special characters", `"/srv/50%h:a"`, "/srv/50%%h:a/svc"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &Backup{Password: modules.Secret{Op: "op://v/i/p"}, Offsite: &Offsite{Bucket: "backups", Audience: "//iam.googleapis.com/x"}}
+			if err := json.Unmarshal([]byte(tt.repository), &b.Repository); err != nil {
+				t.Fatal(err)
+			}
+			out, err := finish(t, b, nil, "data")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"After=network-online.target", "RequiresMountsFor=" + tt.want}
+			for _, path := range []string{"/etc/systemd/system/svc-backup.service", "/etc/systemd/system/svc-offsite.service", backup.RestoreUnitFile("svc")} {
+				u := file(t, out, path)
+				var got []string
+				for line := range strings.Lines(u) {
+					if strings.HasPrefix(line, "After=") || strings.HasPrefix(line, "Requires") {
+						got = append(got, strings.TrimSuffix(line, "\n"))
+					}
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("%s depends on %q, want %q", path, got, want)
+				}
+			}
+		})
+	}
+}
+
 // TestOffsiteIsolation checks what keeps a compromised service, whose user the
 // offsite copy runs as, out of the copy's identity and its history: the
 // capability the kernel's check needs, the sandbox and the retention.
@@ -355,8 +392,9 @@ func TestRepositoryIsOnlyAPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	unit := file(t, out, "/etc/systemd/system/svc-backup.service")
-	if strings.Contains(unit, repository) {
-		t.Errorf("backup unit holds the repository's path:\n%s", unit)
+	// RequiresMountsFor= only reads it as a path.
+	if strings.Contains(strings.Replace(unit, "\nRequiresMountsFor="+repository+"/svc\n", "\n", 1), repository) {
+		t.Errorf("backup unit holds the repository's path outside RequiresMountsFor=:\n%s", unit)
 	}
 	m := regexp.MustCompile(`(?m)^ExecStartPre=sh -c '(.*)'$`).FindStringSubmatch(unit)
 	if m == nil {

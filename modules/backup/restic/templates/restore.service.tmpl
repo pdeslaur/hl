@@ -1,7 +1,7 @@
 [Unit]
 Description=Restore {{.Name}}'s volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor={{.RepositoryMounts}}
 
 [Service]
 Type=oneshot

@@ -358,8 +358,8 @@ RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:site»
 -- /etc/systemd/system/site-backup.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restic backup for site
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/site
 OnSuccess=restic-succeeded@site.service
 OnFailure=restic-failed@site.service
 
@@ -409,8 +409,8 @@ WantedBy=timers.target
 -- /etc/systemd/system/site-restore@.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Restore site's volumes from restic snapshot %i
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor=/mnt/nas/backups/services/site
 
 [Service]
 Type=oneshot
@@ -457,9 +457,9 @@ GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES=1
 -- /etc/systemd/system/site-offsite.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=Offsite copy of site's restic repository
-After=network-online.target mnt-nas-backups.mount
+After=network-online.target
 Wants=network-online.target
-Requires=mnt-nas-backups.mount
+RequiresMountsFor=/mnt/nas/backups/services/site
 OnSuccess=restic-succeeded@site-offsite.service
 OnFailure=restic-failed@site-offsite.service
 

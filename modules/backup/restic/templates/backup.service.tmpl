@@ -1,7 +1,7 @@
 [Unit]
 Description=Restic backup for {{.Name}}
-After=network-online.target mnt-nas-backups.mount
-Requires=mnt-nas-backups.mount
+After=network-online.target
+RequiresMountsFor={{.RepositoryMounts}}
 OnSuccess=restic-succeeded@{{.Name}}.service
 OnFailure=restic-failed@{{.Name}}.service
 
