@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -64,13 +65,18 @@ func main() {
 
 	var cfg config
 	envconfig.MustProcess(ctx, &cfg)
-	if err := run(ctx, cfg); err != nil {
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err == nil {
+		err = run(ctx, cfg, ln)
+	}
+	if err != nil {
 		clog.FromContext(ctx).Error("hlet failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, cfg config) error {
+// run serves ln, which listens on cfg.Listen, until ctx is done.
+func run(ctx context.Context, cfg config, ln net.Listener) error {
 	dashboard, err := spiffeid.FromString(cfg.Dashboard)
 	if err != nil {
 		return err
@@ -117,12 +123,11 @@ func run(ctx context.Context, cfg config) error {
 	}
 
 	srv := &http.Server{
-		Addr:      cfg.Listen,
 		Handler:   hlet.Handler(cfg.Snapshot, s, actions),
 		TLSConfig: tlsconfig.MTLSServerConfig(svid, bundle, tlsconfig.AuthorizeID(dashboard)),
 	}
 	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "dashboard", dashboard.String())
-	if err := httpserver.Serve(ctx, srv); err != nil {
+	if err := httpserver.Serve(ctx, srv, ln); err != nil {
 		return err
 	}
 	<-sampled

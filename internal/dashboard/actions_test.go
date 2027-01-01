@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/pdeslaur/hl/internal/svidtest"
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
@@ -395,7 +396,7 @@ func TestHletsAct(t *testing.T) {
 func actingHlets(rt roundTrip) *Hlets {
 	return &Hlets{
 		Spec:        &Spec{Port: 9450, Hosts: map[string]SpecHost{"pi01": {Address: "192.0.2.1"}}},
-		TrustDomain: testDomain,
+		TrustDomain: svidtest.Domain,
 		clients:     map[string]*http.Client{"pi01": {Transport: rt, Timeout: time.Nanosecond}},
 	}
 }

@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -94,10 +95,10 @@ func run(ctx context.Context, cfg config) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{
-		Addr:    cfg.Listen,
-		Handler: h,
-	}
 	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "hosts", spec.HletHosts())
-	return httpserver.Serve(ctx, srv)
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	return httpserver.Serve(ctx, &http.Server{Handler: h}, ln)
 }

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,34 +18,37 @@ import (
 	"github.com/chainguard-dev/clog"
 )
 
-// freeAddr returns a loopback address nothing listens on.
-func freeAddr(t *testing.T) string {
+// listen returns a listener on a Unix socket, which also works in sandboxes
+// that refuse connections over TCP.
+func listen(t *testing.T) net.Listener {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "s"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
-	return l.Addr().String()
+	t.Cleanup(func() { ln.Close() })
+	return ln
 }
 
-// waitListening waits until something accepts connections on addr.
-func waitListening(t *testing.T, addr string) {
-	t.Helper()
-	for range 500 {
-		if c, err := net.Dial("tcp", addr); err == nil {
-			c.Close()
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+// transport connects to ln, whatever the URL's host, and trusts the
+// certificates in roots.
+func transport(ln net.Listener, roots *x509.CertPool) *http.Transport {
+	return &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, ln.Addr().Network(), ln.Addr().String())
+		},
+		TLSClientConfig:   &tls.Config{RootCAs: roots},
+		DisableKeepAlives: true,
 	}
-	t.Fatalf("nothing listens on %s", addr)
 }
 
 func TestServeFinishesRequestsInFlight(t *testing.T) {
-	// For its certificate, and a client that trusts it.
+	// For its certificate, which is valid for example.com.
 	ts := httptest.NewTLSServer(nil)
 	defer ts.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(ts.Certificate())
 
 	for _, tt := range []struct {
 		name, scheme string
@@ -57,7 +62,6 @@ func TestServeFinishesRequestsInFlight(t *testing.T) {
 			defer cancel()
 			started, finish := make(chan struct{}), make(chan struct{})
 			srv := &http.Server{
-				Addr:      freeAddr(t),
 				TLSConfig: tt.tls,
 				Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					close(started)
@@ -68,10 +72,11 @@ func TestServeFinishesRequestsInFlight(t *testing.T) {
 					io.WriteString(w, "done")
 				}),
 			}
+			ln := listen(t)
+			client := &http.Client{Transport: transport(ln, roots)}
 			served := make(chan error, 1)
 			// Longer than the test takes, however slow the machine.
-			go func() { served <- serve(ctx, srv, time.Minute) }()
-			waitListening(t, srv.Addr)
+			go func() { served <- serve(ctx, srv, ln, time.Minute) }()
 
 			type answer struct {
 				body string
@@ -79,7 +84,7 @@ func TestServeFinishesRequestsInFlight(t *testing.T) {
 			}
 			answered := make(chan answer, 1)
 			go func() {
-				resp, err := ts.Client().Get(tt.scheme + "://" + srv.Addr)
+				resp, err := client.Get(tt.scheme + "://example.com")
 				if err != nil {
 					answered <- answer{err: err}
 					return
@@ -118,18 +123,18 @@ func TestServeLogsRunningOutOfTime(t *testing.T) {
 	started, finish := make(chan struct{}), make(chan struct{})
 	defer close(finish)
 	srv := &http.Server{
-		Addr: freeAddr(t),
 		Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			close(started)
 			<-finish
 		}),
 	}
 	defer srv.Close()
+	ln := listen(t)
+	client := &http.Client{Transport: transport(ln, nil)}
 	served := make(chan error, 1)
-	go func() { served <- serve(ctx, srv, 50*time.Millisecond) }()
-	waitListening(t, srv.Addr)
+	go func() { served <- serve(ctx, srv, ln, 50*time.Millisecond) }()
 	go func() {
-		if resp, err := http.Get("http://" + srv.Addr); err == nil {
+		if resp, err := client.Get("http://example.com"); err == nil {
 			resp.Body.Close()
 		}
 	}()
@@ -145,12 +150,13 @@ func TestServeLogsRunningOutOfTime(t *testing.T) {
 	}
 }
 
-func TestServeReturnsListenErrors(t *testing.T) {
+func TestServeReturnsListenerErrors(t *testing.T) {
 	// A Serve that waited for ctx would return nil once it times out.
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	// No such port, as some sandboxes let two programs listen on the same one.
-	if err := Serve(ctx, &http.Server{Addr: "127.0.0.1:65536"}); err == nil || ctx.Err() != nil {
-		t.Errorf("Serve: %v (context: %v), want the error from listening at once", err, ctx.Err())
+	ln := listen(t)
+	ln.Close()
+	if err := Serve(ctx, &http.Server{}, ln); err == nil || ctx.Err() != nil {
+		t.Errorf("Serve: %v (context: %v), want the closed listener's error at once", err, ctx.Err())
 	}
 }
