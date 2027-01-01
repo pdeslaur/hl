@@ -266,6 +266,7 @@ A facet, or a concept's implementation, can also implement any of these:
 | `modules.Finisher` | `Finish(s, p, b)` | Runs after every facet's `Extend`, to read the whole pod, as backups read its volumes |
 | `modules.Requester` | `Needs() Needs` | Asks the host for something; see [Host needs](#host-needs) |
 | `modules.Backer` | `Unbacked(volumes)` | Decides which named volumes no backup holds; without one, hl warns about every named volume |
+| `modules.LocalhostExposer` | `LocalhostExposure()` | Says that its peers reach every port on the pod's localhost; hl warns when that bypasses another feature or reaches more than one app |
 | `https.Proxy` | `Ports()`, `Hostnames()` | Serves the service over HTTPS |
 | `https.Front` | `ClientIPHeader()` | Sits in front of the proxy, such as a tunnel, and passes the client's address in that header |
 
@@ -432,7 +433,8 @@ which a test keeps in step with the registered facets.
 A service's module that implements `modules.Warner` (`Warnings(h
 modules.Host) ([]string, error)`) reports options that are valid but likely
 a mistake, for the host it runs on, as the service warns of the volumes of
-its finished pod no backup holds. `hl check` and `hl plan` print them.
+its finished pod no backup holds, and of a mesh exposing a localhost that
+other features rely on. `hl check`, `hl plan` and `hl apply` print them.
 
 ## Modules from another Go module
 

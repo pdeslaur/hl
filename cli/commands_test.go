@@ -1,8 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/deploy"
@@ -55,5 +62,59 @@ func TestMaterializeByHost(t *testing.T) {
 				t.Errorf("%s's bundle %d is %s on %s, want %s", h, i, m.Resolved.Scope, m.Resolved.Host, bs[i].Scope)
 			}
 		}
+	}
+}
+
+// TestCommandsPrintWarnings runs the commands on a service with a warning of
+// each kind. plan and apply then fail to resolve a secret, before connecting
+// to the host, which doesn't exist.
+func TestCommandsPrintWarnings(t *testing.T) {
+	lab, err := os.ReadFile(filepath.Join("..", "examples", "01-one-service", "lab.cue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	const exposed = `package lab
+
+services: whoami: {
+	mesh: {
+		port: 8080
+		tailscale: authKey: env: "HL_TEST_UNSET_AUTHKEY"
+	}
+	containers: db: image: "docker.io/library/redis:8"
+}
+`
+	for name, data := range map[string]string{"lab.cue": string(lab), "exposed.cue": exposed} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const want = "warning: service whoami: no backup holds volumes [tailscale]; set backup, or backup: false\n" +
+		"warning: service whoami: mesh.tailscale exposes every localhost port of the pod to the tailnet, " +
+		"including those of containers [app db]; limit the node to tcp:443 in your tailnet policy\n"
+	cfg := &config{Spec: dir, Cache: t.TempDir()}
+	for _, tt := range []struct {
+		name    string
+		cmd     *cobra.Command
+		args    []string
+		wantErr string
+	}{
+		{"check", checkCmd(cfg), []string{}, ""},
+		{"plan", planCmd(cfg), []string{"whoami"}, "HL_TEST_UNSET_AUTHKEY"},
+		{"apply", applyCmd(cfg), []string{"--yes", "whoami"}, "HL_TEST_UNSET_AUTHKEY"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			tt.cmd.SetArgs(tt.args)
+			tt.cmd.SetOut(&out)
+			tt.cmd.SetErr(io.Discard)
+			err := tt.cmd.ExecuteContext(t.Context())
+			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Errorf("error = %v, want %q", err, tt.wantErr)
+			}
+			if strings.Count(out.String(), want) != 1 {
+				t.Errorf("output = %q, want %q in it once", out.String(), want)
+			}
+		})
 	}
 }
