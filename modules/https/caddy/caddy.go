@@ -82,9 +82,10 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 	}
 	var secrets []string
 	env := []string{"XDG_DATA_HOME=/data"}
+	const volume = "caddy"
 	vols := []string{
 		s.Config + "/Caddyfile.proxy:/etc/caddy/Caddyfile.proxy:ro,z",
-		s.Name + "-caddy.volume:/data:z",
+		pod.VolumeUnit(s.Name, volume) + ":/data:z",
 	}
 	if wi, ok := workloadidentity.Of(s.Facets); ok {
 		// The Workload API, as a container's workloadAPI gives it, for
@@ -134,7 +135,7 @@ func (c *Caddy) Extend(s modules.Service, h *https.HTTPS, p *pod.Pod, b *modules
 			secrets = append(secrets, sec+",type=env,target="+name)
 		}
 	}
-	p.Volume("caddy")
+	p.Volume(volume)
 	p.Add(&pod.Container{
 		Image:          c.Image,
 		AddCapability:  []string{"NET_BIND_SERVICE"},

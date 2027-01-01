@@ -42,7 +42,8 @@ func (t *Tailscale) Extend(s modules.Service, m *mesh.Mesh, p *pod.Pod, b *modul
 	f := s.ConfigFile("tailscale-serve.json", name+".service", bundle.Text(string(serve)+"\n"))
 	b.File(f)
 	config := f.Path
-	p.Volume("tailscale")
+	const volume = "tailscale"
+	p.Volume(volume)
 	p.Add(&pod.Container{
 		Image:          t.Image,
 		AutoUpdate:     "registry",
@@ -58,7 +59,7 @@ func (t *Tailscale) Extend(s modules.Service, m *mesh.Mesh, p *pod.Pod, b *modul
 		NoNewPrivileges: true,
 		Secret:          []string{key + ",type=env,target=TS_AUTHKEY"},
 		Volume: []string{
-			name + ".volume:/var/lib/tailscale:z",
+			pod.VolumeUnit(s.Name, volume) + ":/var/lib/tailscale:z",
 			config + ":/config/serve.json:ro,z",
 		},
 	})
