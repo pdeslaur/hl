@@ -10,10 +10,8 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -29,6 +27,7 @@ import (
 	"github.com/spiffe/go-spiffe/v2/svid/x509svid"
 
 	"github.com/pdeslaur/hl/internal/hlet"
+	"github.com/pdeslaur/hl/internal/httpserver"
 )
 
 type config struct {
@@ -118,20 +117,12 @@ func run(ctx context.Context, cfg config) error {
 	}
 
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           hlet.Handler(cfg.Snapshot, s, actions),
-		TLSConfig:         tlsconfig.MTLSServerConfig(svid, bundle, tlsconfig.AuthorizeID(dashboard)),
-		ReadHeaderTimeout: 10 * time.Second,
-		BaseContext:       func(_ net.Listener) context.Context { return ctx },
+		Addr:      cfg.Listen,
+		Handler:   hlet.Handler(cfg.Snapshot, s, actions),
+		TLSConfig: tlsconfig.MTLSServerConfig(svid, bundle, tlsconfig.AuthorizeID(dashboard)),
 	}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		srv.Shutdown(shutdown)
-	}()
 	clog.FromContext(ctx).Info("serving", "listen", cfg.Listen, "id", svid.ID.String(), "dashboard", dashboard.String())
-	if err := srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
+	if err := httpserver.Serve(ctx, srv); err != nil {
 		return err
 	}
 	<-sampled
