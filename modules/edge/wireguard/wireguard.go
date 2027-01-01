@@ -44,9 +44,6 @@ type WireGuard struct {
 // read nowhere else. wireguard-tools creates it, root's and 0700.
 const dir = "/etc/wireguard/"
 
-// Unit returns the root unit creating a service's tunnel.
-func Unit(service string) string { return service + "-wireguard.service" }
-
 // Extend adds the tunnel to the service's forwarder, which forwards the
 // edge's ports: its peer configuration, the firewall on wg0, and the unit
 // setting them up in the service's namespace. The private key is the
@@ -62,7 +59,7 @@ func (w *WireGuard) Extend(s modules.Service, e *edge.Edge, p *pod.Pod, b *modul
 	if len(e.Ports) == 0 {
 		return fmt.Errorf("edge.wireguard needs edge.ports")
 	}
-	unit := Unit(s.Name)
+	unit := s.Name + "-wireguard.service"
 	b.Package("wireguard-tools", "nftables")
 
 	ports := make([]string, len(e.Ports))

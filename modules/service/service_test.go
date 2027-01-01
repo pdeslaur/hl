@@ -10,6 +10,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/backup"
 	"github.com/pdeslaur/hl/modules/backup/restic"
+	"github.com/pdeslaur/hl/modules/certs"
 	"github.com/pdeslaur/hl/modules/cloudflarests"
 	"github.com/pdeslaur/hl/modules/credentials"
 	"github.com/pdeslaur/hl/modules/edge"
@@ -27,7 +28,7 @@ import (
 )
 
 // stsACME answers DNS-01 challenges through cloudflare-sts.
-var stsACME = caddy.ACME{DNS: &caddy.ACMEDNS{CloudflareSTS: &struct{}{}}}
+var stsACME = caddy.ACME{DNS: &certs.ACMEDNS{CloudflareSTS: &struct{}{}}}
 
 func renderService(t *testing.T, s *Service) error {
 	t.Helper()
@@ -430,7 +431,7 @@ func TestHTTPSWithoutWorkloadIdentity(t *testing.T) {
 		Name: "svc", UID: 2099,
 		Network:    "lan",
 		Net:        Network{Macvlan: &Macvlan{}},
-		Facets:     []modules.Facet{&https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, Impl: &caddy.Caddy{Image: "x.io/caddy", ACME: caddy.ACME{Email: "admin@example.com", DNS: &caddy.ACMEDNS{Cloudflare: &caddy.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}}}},
+		Facets:     []modules.Facet{&https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, Impl: &caddy.Caddy{Image: "x.io/caddy", ACME: caddy.ACME{Email: "admin@example.com", DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}}}},
 		Containers: map[string]Container{"app": {Image: "x.io/a"}},
 	}
 	b := &bundle.Bundle{}

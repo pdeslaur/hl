@@ -9,10 +9,11 @@ import (
 )
 
 // stubs are the commands hl-credentials runs that need root or a TPM.
-// install and chown record their arguments in $CALLS. install also plants a
-// link to $PLANT, when set, under both of the credential's names, as the
-// service's user can until the directory is root's. systemd-creds writes the
-// credential's name to its output, following links as the real one does.
+// install, chown and systemd-creds record their arguments in $CALLS. install
+// also plants a link to $PLANT, when set, under both of the credential's names,
+// as the service's user can until the directory is root's. systemd-creds also
+// writes the credential's name to its output, following links as the real one
+// does.
 var stubs = map[string]string{
 	"install": `echo "install $*" >> "$CALLS"
 for dir; do :; done
@@ -21,9 +22,10 @@ if [ -n "${PLANT:-}" ]; then
   ln -s "$PLANT/file" "$dir/key.tmp"
   ln -s "$PLANT" "$dir/key"
 fi`,
-	"chown":         `echo "chown $*" >> "$CALLS"`,
-	"id":            `echo 1000`,
-	"systemd-creds": `echo "${2#--name=}" > "$4"`,
+	"chown": `echo "chown $*" >> "$CALLS"`,
+	"id":    `echo 1000`,
+	"systemd-creds": `echo "systemd-creds $*" >> "$CALLS"
+echo "${2#--name=}" > "$4"`,
 }
 
 // decrypter runs the script with the stubs first on PATH.
@@ -116,7 +118,7 @@ func (d decrypter) check(t *testing.T, name string) {
 }
 
 // The directory is root's, and the service's group only passes through it.
-// The file is the container's.
+// The file is the container's, decrypted from where the operator sealed it.
 func TestOwners(t *testing.T) {
 	d := newDecrypter(t)
 	d.run(t, "key")
@@ -126,6 +128,7 @@ func TestOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "install -d -m 0710 -o root -g svc " + d.dir + "\n" +
+		"systemd-creds decrypt --name=key /etc/credstore.encrypted/svc-key.cred " + d.dir + "/key.tmp\n" +
 		"chown 1000:1000 " + d.dir + "/key.tmp\n"
 	if string(calls) != want {
 		t.Errorf("calls = %q, want %q", calls, want)
@@ -147,6 +150,7 @@ func TestNonRootOwners(t *testing.T) {
 	}
 	// The container's id 1 is the range's first.
 	want := "install -d -m 0710 -o root -g svc " + d.dir + "\n" +
+		"systemd-creds decrypt --name=key /etc/credstore.encrypted/svc-key.cred " + d.dir + "/key.tmp\n" +
 		"chown 110000:210001 " + d.dir + "/key.tmp\n"
 	if string(calls) != want {
 		t.Errorf("calls = %q, want %q", calls, want)

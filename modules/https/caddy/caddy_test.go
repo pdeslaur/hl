@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -47,14 +48,14 @@ func TestExtend(t *testing.T) {
 	h := &https.HTTPS{
 		Port: 8080, Domains: []string{"svc.example"}, HTTP3: true,
 		Timeouts: https.Timeouts{Send: "5m"},
-		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+		Impl:     &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 	}
 	s := service()
 	s.Facets = []modules.Facet{front{}, limiter{{
 		Callers:  []string{"api", "web"},
 		Listen:   2020,
 		Target:   8080,
-		Requests: []https.AllowedRequest{{Method: "POST", Path: "/hook"}},
+		Requests: []https.AllowedRequest{{Method: "POST", Path: "/hook"}, {Method: "PUT", Path: "/api/events/*"}},
 	}}}
 	b, p, err := extend(t, h, s)
 	if err != nil {
@@ -64,7 +65,12 @@ func TestExtend(t *testing.T) {
 		t.Fatalf("files = %+v", b.Files)
 	}
 	caddyfile := b.Files[0].Parts[0].Text
-	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web: these requests only", "admin off", "http://:2020 {", "method('POST') && path('/hook')"} {
+	// Each request's path is checked as sent too, exactly or by prefix.
+	const allowed = "@allowed expression `" +
+		"(method('POST') && path('/hook') && {http.request.uri.path} == '/hook' && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))" +
+		" || " +
+		"(method('PUT') && path('/api/events/*') && {http.request.uri.path}.startsWith('/api/events/') && !{http.request.uri.path}.matches('(^|/)[.][.]?(/|$)'))`"
+	for _, want := range []string{"write_idle 5m", "client_ip_headers X-Client", "# api, web: these requests only", "admin off", "http://:2020 {", allowed} {
 		if !strings.Contains(caddyfile, want) {
 			t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
 		}
@@ -85,15 +91,22 @@ func TestExtend(t *testing.T) {
 	if c := p.Container("svc-proxy"); c == nil || c.Image != "x.io/caddy" {
 		t.Errorf("proxy = %+v", c)
 	}
-	if got := h.Ports(); got[443] == "" || got[8080] != "https.port" {
-		t.Errorf("ports = %v", got)
+}
+
+// TestPorts checks the ports no other listener in the pod can take: the
+// sidecar's, the app's and each route's.
+func TestPorts(t *testing.T) {
+	h := &https.HTTPS{Port: 8080, Routes: []https.Route{{Port: 9000, Paths: []string{"/api/*"}}}, Impl: &Caddy{}}
+	want := map[int]string{80: "the Caddy sidecar", 443: "the Caddy sidecar", 8080: "https.port", 9000: "a route"}
+	if got := h.Ports(); !maps.Equal(got, want) {
+		t.Errorf("ports = %v, want %v", got, want)
 	}
 }
 
 // TestExtendRefuses checks what https needs: a macvlan network, and
 // workloadidentity and cloudflareSTS to act through cloudflare-sts.
 func TestExtendRefuses(t *testing.T) {
-	sts := ACME{DNS: &ACMEDNS{CloudflareSTS: &struct{}{}}}
+	sts := ACME{DNS: &certs.ACMEDNS{CloudflareSTS: &struct{}{}}}
 	for _, tc := range []struct {
 		name string
 		s    func() modules.Service
@@ -120,7 +133,7 @@ func TestExtendRefuses(t *testing.T) {
 // lines in the Caddyfile, and its secrets in the sidecar's environment, never
 // in the Caddyfile.
 func TestGenericDNS(t *testing.T) {
-	generic := &Generic{
+	generic := &certs.Generic{
 		Provider: "porkbun",
 		Env: map[string]certs.EnvValue{
 			"PB_SECRET": {Env: "LAB_PB_SECRET"},
@@ -129,7 +142,7 @@ func TestGenericDNS(t *testing.T) {
 		},
 		Options: map[string]string{"api_secret_key": "{env.PB_SECRET}", "api_key": "{env.PB_KEY}"},
 	}
-	h := &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: ACME{DNS: &ACMEDNS{Generic: generic}}}}
+	h := &https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, Impl: &Caddy{ACME: ACME{DNS: &certs.ACMEDNS{Generic: generic}}}}
 	b, p, err := extend(t, h, service())
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +202,7 @@ func TestCallbackPath(t *testing.T) {
 			h := &https.HTTPS{
 				Port: 8080, Domains: []string{"svc.example"},
 				Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", Paths: []string{"/account/*"}, CallbackPath: tc.callbackPath},
-				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 			}
 			b, _, err := extend(t, h, service())
 			if err != nil {
@@ -218,7 +231,7 @@ func TestForwardIDToken(t *testing.T) {
 		h := &https.HTTPS{
 			Port: 8080, Domains: []string{"svc.example"},
 			Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", BypassPaths: bypass, Scopes: []string{"groups", "a"}, ForwardIDToken: "X-Id-Token"},
-			Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
+			Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}},
 		}
 		b, _, err := extend(t, h, service())
 		if err != nil {
@@ -230,6 +243,41 @@ func TestForwardIDToken(t *testing.T) {
 				t.Errorf("with bypass paths %v, the Caddyfile lacks %q:\n%s", bypass, want, caddyfile)
 			}
 		}
+	}
+}
+
+// TestRefresh checks that expired sessions are renewed only when refresh is
+// on, whether or not some requests skip auth.
+func TestRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		refresh bool
+		bypass  []string
+	}{
+		{"on", true, nil},
+		{"on with bypass paths", true, []string{"/api/*"}},
+		{"off", false, nil},
+		{"off with bypass paths", false, []string{"/api/*"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &https.HTTPS{
+				Port: 8080, Domains: []string{"svc.example"},
+				Auth: &https.Auth{Issuer: "https://id.example", ClientID: "client", ClientAssertion: "spiffe", BypassPaths: tc.bypass, Refresh: tc.refresh},
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{Internal: &struct{}{}}},
+			}
+			b, _, err := extend(t, h, service())
+			if err != nil {
+				t.Fatal(err)
+			}
+			caddyfile := b.Files[0].Parts[0].Text
+			got := false
+			for line := range strings.Lines(caddyfile) {
+				got = got || strings.TrimSpace(line) == "refresh"
+			}
+			if got != tc.refresh {
+				t.Errorf("refresh directive = %v, want %v:\n%s", got, tc.refresh, caddyfile)
+			}
+		})
 	}
 }
 
@@ -280,7 +328,7 @@ func TestBearer(t *testing.T) {
 		ClientIDs:     []string{"client-a", "client-b"},
 		ForwardClaims: map[string]string{"sub": "X-User", "email": "X-Email"},
 	}
-	acme := ACME{DNS: &ACMEDNS{Cloudflare: &Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}
+	acme := ACME{DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}
 	h := &https.HTTPS{Port: 8081, Domains: []string{"mcp.example"}, Bearer: bearer, Impl: &Caddy{Image: "x.io/caddy", ACME: acme}}
 	b, _, err := extend(t, h, service())
 	if err != nil {

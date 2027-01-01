@@ -82,7 +82,8 @@ package mtls
 }
 
 // #Request is a request an mTLS caller is allowed: its method, and its path,
-// exactly or, ending in *, by prefix.
+// exactly or, ending in *, by prefix. The path matches percent-decoded,
+// case included, and one with a . or .. segment is refused.
 #Request: {
 	method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
 	path:   =~"^/[A-Za-z0-9/._-]*\\*?$"
