@@ -37,11 +37,15 @@
     # Pass the client's address.
     request_header X-Forwarded-For {client_ip}
 {{- end}}
-{{- if .Auth}}{{range .Auth.Claims}}
+{{- if .Auth}}{{if .Auth.Bypass}}
+{{- /* pocketid_auth replaces these itself, but never sees a request that skips
+it. Without a handle block around it, Caddy would run request_header after it
+and remove its headers. */}}
+{{- range .Auth.Claims}}
     request_header -{{.Header}}
 {{- end}}{{with .Auth.ForwardIDToken}}
     request_header -{{.}}
-{{- end}}{{if .Auth.Bypass}}
+{{- end}}
 {{- if .Auth.TouchIcon}}
     @touchIcon path {{.Auth.TouchIconPaths}}
 {{- end}}
