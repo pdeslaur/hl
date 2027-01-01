@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/pdeslaur/hl/compare/v0.11.0...v0.12.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **spire:** modules.Needs.SPIFFEDelegates, modules.SPIFFEDelegate and the spiffe.delegated export are gone, and spire.#DelegatedID is now spire.#IdentityID. Export spiffe.identities with the unit that may get each identity instead. A lab using hl-agents must update it to 0.10.0 or later along with hl.
+
+### Features
+
+* **spire:** remove SPIRE delegates and the admin socket ([#449](https://github.com/pdeslaur/hl/issues/449)) ([74bc8f2](https://github.com/pdeslaur/hl/commit/74bc8f2214222704b51d19b255e25b37b7d65c67))
+
 ## [0.11.0](https://github.com/pdeslaur/hl/compare/v0.10.0...v0.11.0) (2027-01-01)
 
 
