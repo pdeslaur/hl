@@ -15,17 +15,17 @@ import (
 // grace is how long requests in flight have to finish once told to stop.
 const grace = 5 * time.Second
 
-// Serve listens on srv.Addr until ctx is done, over TLS if srv.TLSConfig is
-// set, then returns once the requests in flight have finished or had 5 seconds
-// to. Running out of time is logged, not returned. An error from listening is
-// returned at once. Only ctx may stop srv, and Serve sets its
-// ReadHeaderTimeout and BaseContext: requests get ctx's values, such as the
-// logger, but not its cancellation.
-func Serve(ctx context.Context, srv *http.Server) error {
-	return serve(ctx, srv, grace)
+// Serve serves ln until ctx is done, over TLS if srv.TLSConfig is set, then
+// closes it and returns once the requests in flight have finished or had 5
+// seconds to. Running out of time is logged, not returned. An error from
+// accepting connections is returned at once. Only ctx may stop srv, and Serve
+// sets its ReadHeaderTimeout and BaseContext: requests get ctx's values, such
+// as the logger, but not its cancellation.
+func Serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
+	return serve(ctx, srv, ln, grace)
 }
 
-func serve(ctx context.Context, srv *http.Server, grace time.Duration) error {
+func serve(ctx context.Context, srv *http.Server, ln net.Listener, grace time.Duration) error {
 	requests := context.WithoutCancel(ctx)
 	srv.ReadHeaderTimeout = 10 * time.Second
 	srv.BaseContext = func(net.Listener) context.Context { return requests }
@@ -40,9 +40,9 @@ func serve(ctx context.Context, srv *http.Server, grace time.Duration) error {
 
 	var err error
 	if srv.TLSConfig != nil {
-		err = srv.ListenAndServeTLS("", "")
+		err = srv.ServeTLS(ln, "", "")
 	} else {
-		err = srv.ListenAndServe()
+		err = srv.Serve(ln)
 	}
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err

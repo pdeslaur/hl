@@ -1,14 +1,8 @@
 package dashboard
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,76 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spiffe/go-spiffe/v2/bundle/x509bundle"
-	"github.com/spiffe/go-spiffe/v2/spiffeid"
 	"github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig"
-	"github.com/spiffe/go-spiffe/v2/svid/x509svid"
 
 	"github.com/pdeslaur/hl/internal/hlet"
+	"github.com/pdeslaur/hl/internal/svidtest"
 	"github.com/pdeslaur/hl/internal/wire"
 )
-
-var testDomain = spiffeid.RequireTrustDomainFromString("example.com")
-
-// testCA signs the SVIDs of testDomain.
-type testCA struct {
-	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
-}
-
-func newTestCA(t *testing.T) *testCA {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "test CA"},
-		NotAfter:              time.Now().Add(time.Hour),
-		KeyUsage:              x509.KeyUsageCertSign,
-		BasicConstraintsValid: true,
-		IsCA:                  true,
-	}
-	return &testCA{cert: createCert(t, tmpl, tmpl, key, key), key: key}
-}
-
-func (ca *testCA) bundle() *x509bundle.Bundle {
-	return x509bundle.FromX509Authorities(testDomain, []*x509.Certificate{ca.cert})
-}
-
-// svid returns the SVID of the workload at path, such as /host/pi01/hlet.
-func (ca *testCA) svid(t *testing.T, path string) *x509svid.SVID {
-	t.Helper()
-	id, err := spiffeid.FromPath(testDomain, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert := createCert(t, &x509.Certificate{
-		SerialNumber: big.NewInt(2),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		URIs:         []*url.URL{id.URL()},
-	}, ca.cert, key, ca.key)
-	return &x509svid.SVID{ID: id, Certificates: []*x509.Certificate{cert}, PrivateKey: key}
-}
-
-func createCert(t *testing.T, tmpl, parent *x509.Certificate, key, signer *ecdsa.PrivateKey) *x509.Certificate {
-	t.Helper()
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, signer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cert
-}
 
 // fakeHlet serves samples as an hlet does, those after ?since= alone, and a
 // snapshot listing web.
@@ -157,20 +87,20 @@ func (f *fakeHlet) lastQuery() (string, int) {
 // dashboard's client, whose spec has pi01 at the server's address.
 func serveHlet(t *testing.T, f *fakeHlet, path string) *Hlets {
 	t.Helper()
-	ca := newTestCA(t)
-	dashboard := ca.svid(t, "/dashboard")
+	ca := svidtest.NewCA(t)
+	dashboard := ca.SVID(t, "/dashboard")
 	srv := httptest.NewUnstartedServer(f)
 	addr := srv.Listener.Addr().(*net.TCPAddr)
 	// StartTLS would serve httptest's own certificate instead of the SVID.
 	srv.Listener = tls.NewListener(srv.Listener,
-		tlsconfig.MTLSServerConfig(ca.svid(t, path), ca.bundle(), tlsconfig.AuthorizeID(dashboard.ID)))
+		tlsconfig.MTLSServerConfig(ca.SVID(t, path), ca.Bundle(), tlsconfig.AuthorizeID(dashboard.ID)))
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return &Hlets{
 		Spec:        &Spec{Port: addr.Port, Hosts: map[string]SpecHost{"pi01": {Address: addr.IP.String()}}},
 		SVID:        dashboard,
-		Bundle:      ca.bundle(),
-		TrustDomain: testDomain,
+		Bundle:      ca.Bundle(),
+		TrustDomain: svidtest.Domain,
 		Timeout:     10 * time.Second,
 	}
 }

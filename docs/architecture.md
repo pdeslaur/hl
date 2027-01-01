@@ -480,6 +480,7 @@ internal/agentbin/    embedded cross-compiled agent binaries
 internal/hlet/        hlet's server, its actions on services and live sampling of the host and its services
 internal/dashboard/   dashboard server, views, templates and static files
 internal/httpserver/  serves HTTP for hlet and the dashboard, and lets requests finish on stopping
+internal/svidtest/    issues SVIDs for tests of hlet and the dashboard
 internal/transport/   SSH and local command execution
 internal/console/     terminal slog handler
 internal/secrets/     1Password and env providers, HMAC and bcrypt derivation
