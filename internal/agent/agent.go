@@ -340,10 +340,11 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 				c.Reason = "content, modified on host"
 			}
 			switch {
-			case !f.Sensitive:
+			case !f.Sensitive && prev.Redacted == "":
 				c.Old = a.readSmallText(f.Path)
 			case managed && st.SHA256 == prev.SHA256 && prev.Redacted != "":
-				// Never read from disk: it holds the secrets.
+				// Never read from disk: it holds the secrets, even when the
+				// new version has none.
 				c.Old = []byte(prev.Redacted)
 			}
 		case st.Mode.Perm() != f.Mode.Perm() || st.uid != uid || st.gid != gid:
@@ -595,11 +596,10 @@ func manifestFile(f wire.ResolvedFile, scope string) wire.ManifestFile {
 	return wire.ManifestFile{SHA256: f.SHA256, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Scope: scope, Redacted: f.Redacted}
 }
 
-// sameEntry compares manifest entries by value, but not their redacted
-// contents: a difference in those alone isn't reported as a wire.Record. An
-// apply that runs still saves the new ones in the manifest.
+// sameEntry compares manifest entries by value. That includes their redacted
+// contents, which change alone when a literal becomes a secret of the same
+// value: later plans hide the secret only once the manifest has the new ones.
 func sameEntry(a, b wire.ManifestFile) bool {
-	a.Redacted, b.Redacted = "", ""
 	ra, rb := a.Reloads, b.Reloads
 	a.Reloads, b.Reloads = nil, nil
 	return a == b && (ra == nil) == (rb == nil) && (ra == nil || *ra == *rb)
