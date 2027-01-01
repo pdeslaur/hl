@@ -35,8 +35,6 @@ const (
 
 	user = "hlet"
 	unit = "hlet.service"
-	// restart is the timer's oneshot, restarting hlet with a fresh SVID.
-	restart = "hlet-restart"
 	// svidDir holds the SVID hlet's unit fetches, its RuntimeDirectory.
 	svidDir = "/run/hlet-svid"
 	// samplesDir holds the samples hlet keeps across its restarts, but not
@@ -129,7 +127,6 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 		"Snapshot":    Snapshot,
 		"Bin":         Bin,
 		"User":        user,
-		"Unit":        unit,
 		"AgentUnit":   agent.Unit(),
 		"FetchX509":   agent.FetchX509(svidDir),
 		"SVIDDir":     svidDir,
@@ -145,9 +142,6 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 		{Path: "/etc/systemd/system/" + unit, Unit: unit},
 		{Path: "/etc/systemd/system/hl-snapshot.service"},
 		{Path: "/etc/systemd/system/hl-snapshot.timer", Unit: "hl-snapshot.timer"},
-		// A changed oneshot is only reloaded: running it would restart hlet.
-		{Path: "/etc/systemd/system/" + restart + ".service"},
-		{Path: "/etc/systemd/system/" + restart + ".timer", Unit: restart + ".timer"},
 	} {
 		f.Owner, f.Mode, f.Reloads = modules.RootOwner, 0o644, &system
 		if err := b.Template(f, tmpl, path.Base(f.Path)+".tmpl", data); err != nil {
@@ -156,8 +150,7 @@ func (h *Host) Render(host modules.Host, b *modules.Builder) error {
 	}
 	b.Unit(bundle.Unit{Manager: system, Name: "hl-snapshot.timer", OnChange: bundle.Restart, Enable: true})
 	b.Unit(bundle.Unit{Manager: system, Name: unit, OnChange: bundle.Restart, Enable: true})
-	b.Unit(bundle.Unit{Manager: system, Name: restart + ".timer", OnChange: bundle.Start, Enable: true})
-	return nil
+	return workloadidentity.RestartTimer(b, "hlet", unit)
 }
 
 // selinux installs the module labeling the agent's directory bin_t, and
