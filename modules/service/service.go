@@ -129,7 +129,7 @@ func (s *Service) exposureWarning() string {
 			bypassed = append(bypassed, "https.bearer")
 		}
 	}
-	if m, ok := modules.Find[*mtls.MTLS](s.Facets); ok && len(m.Callers)+len(m.Calls) > 0 {
+	if _, ok := modules.Find[*mtls.MTLS](s.Facets); ok {
 		bypassed = append(bypassed, "mtls")
 	}
 	// A oneshot container exits, so it leaves no port open.
