@@ -78,6 +78,8 @@ func TestGeneric(t *testing.T) {
 	}
 }
 
+// TestRefused checks that the DNS settings lego can't work with are refused
+// before anything is added to the bundle.
 func TestRefused(t *testing.T) {
 	h := modules.Host{Name: "pi01", Platform: bundle.Platform{Init: bundle.Systemd, Packages: bundle.Apt}}
 	for _, tc := range []struct {
@@ -88,11 +90,17 @@ func TestRefused(t *testing.T) {
 		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq"}, PropagationTimeout: "5m"}, "not dns.propagationTimeout"},
 		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq", Options: map[string]string{"a": "b"}}}, "by its env alone"},
 		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq", Env: map[string]certs.EnvValue{"A": {Text: "b\nC=d"}}}}, "dns.generic.env.A: the value holds a line break"},
+		{certs.ACMEDNS{Generic: &certs.Generic{Provider: "httpreq"}, PropagationDelay: "soon"}, "lego's dns.propagationDelay"},
+		{certs.ACMEDNS{}, "through cloudflare or a generic provider"},
 	} {
 		l := &Lego{Home: "/var/lib/lego", Unit: "lego-renew", Domains: []string{"a.example.com"}, Email: "a@example.com", DNS: tc.dns}
-		err := l.Render(h, modules.NewBuilder(&bundle.Bundle{}, "lego", map[string]string{}))
+		b := &bundle.Bundle{}
+		err := l.Render(h, modules.NewBuilder(b, "lego", map[string]string{}))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("dns %+v: err = %v, want %q", tc.dns, err, tc.want)
+		}
+		if len(b.Users)+len(b.Dirs)+len(b.Files)+len(b.Units) > 0 {
+			t.Errorf("dns %+v: Render added to the bundle before refusing", tc.dns)
 		}
 	}
 }
