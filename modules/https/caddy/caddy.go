@@ -7,6 +7,7 @@ import (
 	"embed"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -213,6 +214,26 @@ const defaultCallbackPath = "/auth/callback"
 // caddyHeader is a header whose value is a secret's mark.
 type caddyHeader struct{ Name, Value string }
 
+// secretHeaders returns the request headers to keep out of the logs: usual API
+// key headers, and those auth names, if any, that hold a secret or the user's
+// ID token. The names are canonical, as Caddy logs them: its filter is
+// case-sensitive.
+func secretHeaders(a *https.Auth) []string {
+	names := []string{"X-Api-Key", "X-Emby-Token", "X-MediaBrowser-Token"}
+	if a != nil {
+		names = slices.AppendSeq(names, maps.Keys(a.BypassHeaders))
+		names = slices.AppendSeq(names, maps.Keys(a.SetHeaders))
+		if a.ForwardIDToken != "" {
+			names = append(names, a.ForwardIDToken)
+		}
+	}
+	for i, name := range names {
+		names[i] = http.CanonicalHeaderKey(name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // caddyfile adds the Caddy sidecar's Caddyfile.
 func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder, sts *cloudflarests.Broker) error {
 	var sp secretParts
@@ -322,6 +343,7 @@ func (c *Caddy) caddyfile(s modules.Service, h *https.HTTPS, b *modules.Builder,
 	}
 	text, err := modules.Render(tmpl, "Caddyfile.proxy.tmpl", map[string]any{
 		"Auth":           auth,
+		"SecretHeaders":  secretHeaders(h.Auth),
 		"Bearer":         bearer,
 		"HTTP3":          h.HTTP3,
 		"SendTimeout":    h.Timeouts.Send,

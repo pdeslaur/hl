@@ -188,7 +188,7 @@ polkit.addRule(function(action, subject) {
 {
     # No admin API: the pod shares localhost.
     admin off
-    # Redact query-string and header API keys from error logs.
+    # Redact query-string API keys and secret headers from error logs.
     log default {
         format filter {
             fields {
@@ -199,7 +199,7 @@ polkit.addRule(function(action, subject) {
                 }
                 request>headers>X-Api-Key delete
                 request>headers>X-Emby-Token delete
-                request>headers>X-MediaBrowser-Token delete
+                request>headers>X-Mediabrowser-Token delete
             }
         }
     }
