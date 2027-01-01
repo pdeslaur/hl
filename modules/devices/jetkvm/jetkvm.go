@@ -38,8 +38,8 @@ type BlockHTTP struct {
 	InitScript string `json:"initScript"`
 }
 
-// Render adds the init script. It only knows start, which replaces the rules,
-// so a change starts it again rather than restarting it.
+// Render adds the init script. It implements start, which replaces the rules,
+// and status, but not restart, so a change starts it again.
 func (h *BlockHTTP) Render(_ modules.Host, b *modules.Builder) error {
 	f := bundle.File{Path: bundle.InitDDir + "/" + h.InitScript, Owner: modules.RootOwner, Mode: 0o755, Unit: h.InitScript}
 	if err := b.Template(f, tmpl, "S15block-http.tmpl", nil); err != nil {
