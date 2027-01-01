@@ -46,7 +46,7 @@ type Caller struct {
 	Target      int               `json:"target,omitempty"`
 	Get         []string          `json:"get,omitempty"`
 	Requests    []Request         `json:"requests,omitempty"`
-	Query       map[string]string `json:"query,omitempty"`
+	Query       map[string]string `json:"query,omitzero"`
 	DropHeaders []string          `json:"dropHeaders,omitempty"`
 	Socket      *Socket           `json:"socket,omitempty"`
 }
@@ -90,7 +90,8 @@ type Limited struct {
 	// Get are the paths they may GET; Requests, the requests they may make.
 	Get      []string
 	Requests []Request
-	// Query replaces each request's query string, when set.
+	// Query replaces each request's query string, unless nil: an empty one
+	// removes it.
 	Query       map[string]string
 	DropHeaders []string
 }
@@ -208,7 +209,7 @@ func (m *MTLS) LimitedListeners() []https.LimitedListener {
 // requests, through the same target.
 func sameLimits(a, b Caller) bool {
 	return a.Target == b.Target && slices.Equal(a.Get, b.Get) && slices.Equal(a.Requests, b.Requests) &&
-		maps.Equal(a.Query, b.Query) && slices.Equal(a.DropHeaders, b.DropHeaders)
+		(a.Query == nil) == (b.Query == nil) && maps.Equal(a.Query, b.Query) && slices.Equal(a.DropHeaders, b.DropHeaders)
 }
 
 // Extend checks the options and ports, has the pod resolve each callee to
@@ -264,7 +265,7 @@ func (m *MTLS) check(s modules.Service) error {
 			if caller.Target != 0 && caller.limit() == "" {
 				return fmt.Errorf("mtls.callers.%s sets a target without get or requests", c)
 			}
-			if (len(caller.Query) > 0 || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
+			if (caller.Query != nil || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
 				return fmt.Errorf("mtls.callers.%s sets query or dropHeaders without requests", c)
 			}
 		}
@@ -348,7 +349,7 @@ func checkSocket(name string, c Caller, volumes []string) error {
 	switch {
 	case c.Port == 0:
 		return fmt.Errorf("mtls.callers.%s sets socket without a port", name)
-	case c.limit() != "" || c.Target != 0 || len(c.Query) > 0 || len(c.DropHeaders) > 0:
+	case c.limit() != "" || c.Target != 0 || c.Query != nil || len(c.DropHeaders) > 0:
 		return fmt.Errorf("mtls.callers.%s sets socket with target, get or requests", name)
 	case !slices.Contains(volumes, c.Socket.Volume):
 		return fmt.Errorf("mtls.callers.%s.socket.volume %q is no named volume of the service's containers", name, c.Socket.Volume)

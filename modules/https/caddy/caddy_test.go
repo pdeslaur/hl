@@ -93,6 +93,51 @@ func TestExtend(t *testing.T) {
 	}
 }
 
+// TestLimitedQuery checks that a limited caller's query string is replaced
+// when query is set, removed when it is empty, and passed when it isn't set.
+func TestLimitedQuery(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		query map[string]string
+		// want is the rewrite, if any.
+		want string
+	}{
+		{"unset", nil, ""},
+		{"empty", map[string]string{}, "rewrite * {path}?"},
+		{"set", map[string]string{"source": "pi01"}, "rewrite * {path}?source=pi01"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &https.HTTPS{
+				Port: 8080, Domains: []string{"svc.example"},
+				Impl: &Caddy{Image: "x.io/caddy", ACME: ACME{Internal: &struct{}{}}},
+			}
+			s := service()
+			s.Facets = []modules.Facet{limiter{{
+				Callers: []string{"api"}, Listen: 2020, Target: 8080,
+				Requests: []https.AllowedRequest{{Method: "POST", Path: "/api/events/*"}},
+				Query:    tc.query,
+			}}}
+			b, _, err := extend(t, h, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caddyfile := b.Files[0].Parts[0].Text
+			var got string
+			for line := range strings.Lines(caddyfile) {
+				if line = strings.TrimSpace(line); strings.HasPrefix(line, "rewrite ") {
+					got = line
+				}
+			}
+			if got != tc.want {
+				t.Errorf("rewrite = %q, want %q:\n%s", got, tc.want, caddyfile)
+			}
+			if got, want := strings.Contains(caddyfile, "these requests only, query replaced."), tc.query != nil; got != want {
+				t.Errorf("comment says the query is replaced = %v, want %v:\n%s", got, want, caddyfile)
+			}
+		})
+	}
+}
+
 // TestPorts checks the ports no other listener in the pod can take: the
 // sidecar's, the app's and each route's.
 func TestPorts(t *testing.T) {
