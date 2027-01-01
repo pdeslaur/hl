@@ -1,5 +1,5 @@
 #!/bin/sh
-# Obtain or renew; lego runs install-cert only on a new certificate.
+# Obtain or renew{{if .DeployHook}}; lego runs the deploy hook only on a new certificate{{end}}.
 {{- if .ISRGRoots}}
 export SSL_CERT_FILE='{{.Home}}/isrg-roots.pem'
 {{- end}}

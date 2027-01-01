@@ -46,7 +46,7 @@ HTTPREQ_USERNAME=console
 
 -- /userdata/lego/renew (0755 root:root unit=S99lego-renew) --
 #!/bin/sh
-# Obtain or renew; lego runs install-cert only on a new certificate.
+# Obtain or renew; lego runs the deploy hook only on a new certificate.
 export SSL_CERT_FILE='/userdata/lego/isrg-roots.pem'
 exec '/userdata/lego/bin/lego' run \
     --path '/userdata/lego/data' \
