@@ -1,6 +1,7 @@
 package network_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -28,10 +29,19 @@ var renderers = map[string]struct {
 	},
 }
 
-func render(m modules.Module, link string) ([]bundle.File, error) {
+// render returns the files m adds for a host with the link, by path.
+func render(m modules.Module, link string) (map[string]bundle.File, error) {
 	var b bundle.Bundle
-	err := m.Render(modules.Host{Name: "h", Link: link}, modules.NewBuilder(&b, "vlans", map[string]string{}))
-	return b.Files, err
+	mb := modules.NewBuilder(&b, "vlans", map[string]string{})
+	err := m.Render(modules.Host{Name: "h", Link: link}, mb)
+	if err == nil {
+		err = mb.Err()
+	}
+	files := map[string]bundle.File{}
+	for _, f := range b.Files {
+		files[f.Path] = f
+	}
+	return files, err
 }
 
 func TestRender(t *testing.T) {
@@ -51,8 +61,11 @@ func TestRender(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(files) != 2 || files[0].Path != network.SysctlPath || files[1].Path != r.path(tc.name) {
-					t.Fatalf("files = %+v, want %s and %s", files, network.SysctlPath, r.path(tc.name))
+				got := slices.Sorted(maps.Keys(files))
+				want := []string{network.SysctlPath, r.path(tc.name)}
+				slices.Sort(want)
+				if !slices.Equal(got, want) {
+					t.Errorf("files = %q, want %q", got, want)
 				}
 			})
 		}
@@ -97,9 +110,13 @@ func TestNetworkManagerTrigger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sh", "-c", `nmcli connection load "$1" && nmcli connection up id "$2"`, "_",
-		"/etc/NetworkManager/system-connections/eth0.10.nmconnection", "eth0.10"}
-	if got := files[1].Trigger; !slices.Equal(got, want) {
-		t.Errorf("trigger = %q, want %q", got, want)
+	const path = "/etc/NetworkManager/system-connections/eth0.10.nmconnection"
+	f, ok := files[path]
+	if !ok {
+		t.Fatalf("no %s", path)
+	}
+	want := []string{"sh", "-c", `nmcli connection load "$1" && nmcli connection up id "$2"`, "_", path, "eth0.10"}
+	if !slices.Equal(f.Trigger, want) {
+		t.Errorf("trigger = %q, want %q", f.Trigger, want)
 	}
 }
