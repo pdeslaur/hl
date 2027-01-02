@@ -46,7 +46,7 @@ type Mount struct {
 }
 
 // Unit returns the name of the mount unit for a mount point without
-// characters systemd escapes, as #NFS requires.
+// characters systemd escapes, as #NAS.shares and #Host.nas.tmpfs require.
 func Unit(where string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(where, "/"), "/", "-") + ".mount"
 }
