@@ -34,6 +34,9 @@ var linkRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
 // maxName is the longest interface name Linux accepts: IFNAMSIZ, less its NUL.
 const maxName = 15
 
+// Interface returns the name of the VLAN interface on link for id.
+func Interface(link string, id int) string { return fmt.Sprintf("%s.%d", link, id) }
+
 // Check reports whether h's link can carry vlans. Renderers call it before
 // putting the link in paths, commands and files the host uses as root.
 func Check(h modules.Host, vlans []modules.VLAN) error {
@@ -44,7 +47,7 @@ func Check(h modules.Host, vlans []modules.VLAN) error {
 		if v.ID < 1 || v.ID > 4094 {
 			return fmt.Errorf("VLAN %d isn't from 1 to 4094", v.ID)
 		}
-		if name := fmt.Sprintf("%s.%d", h.Link, v.ID); len(name) > maxName {
+		if name := Interface(h.Link, v.ID); len(name) > maxName {
 			return fmt.Errorf("link %q is too long for VLAN %d: %s is over %d characters", h.Link, v.ID, name, maxName)
 		}
 	}

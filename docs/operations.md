@@ -124,8 +124,9 @@ Not restored: `backup.exclude` volumes, `~/.config` (rewritten by `hl apply`), s
 To move a service from one host to another:
 
 1. Update `host` for the service in your CUE spec.
-2. If the destination host needs new host-layer prerequisites (such as a VLAN or NAS mount shown by `hl host plan`), run `hl host apply <new-host>`.
+2. If the destination host needs new host-layer prerequisites (such as a VLAN or NAS mount shown by `hl host plan`), run `hl host apply <new-host>`. Name the host: without arguments, `hl host apply` applies every host, and the old one may lose a VLAN the service still uses.
 3. Run `hl move <svc>` (optionally `--from <old-host>` or `--dry-run`).
+4. If `hl host plan <old-host>` shows changes, such as a VLAN no other service there needs, run `hl host apply <old-host>`.
 
 `hl move` executes in three steps:
 
@@ -138,6 +139,25 @@ Because MAC addresses derive from UID and Caddy's volume is restored, the servic
 - **Disaster recovery (`--old-host-gone`)**: skips steps 1–2 when the old host is dead and restores the latest backup snapshot (at most ~6 hours old) onto the new host. Clean up the old host with `hl remove` if it returns.
 - **Unbacked volumes (`--discard-data`)**: moving a service with named volumes and no backup is refused by default unless `--discard-data` is passed.
 - **Safety guard**: `hl apply` and `hl restore` refuse to deploy a service onto a new host if it is still applied on another host, pointing you to `hl move`.
+
+### Removing a VLAN from a host
+
+A host has the VLANs its services in the spec are on, and those its `vlans` names. `hl host apply` deletes the interface of any other VLAN it had added, and `hl host plan` shows it as `ip link delete dev <link>.<vlan>`. A deployed service still on that VLAN then loses its network until it's applied or moved. `hl check` can't warn about it, as it sees only the spec. So apply the host last:
+
+| Change in the spec | Order |
+|---|---|
+| A service leaves the VLAN for a network its host already has | `hl apply <svc>`, then `hl host apply <host>` |
+| A service is removed | `hl remove <svc>`, then `hl host apply <host>` |
+| A service moves to another host | the steps in [Move](#move), the old host last |
+| A service changes to a VLAN its host doesn't have yet | see below |
+
+In the last case the host has to go first, to add the new VLAN, and the same apply removes the old one: the service is offline until `hl apply <svc>`. To avoid that, keep the old VLAN until the service has left it:
+
+1. Change the service's `network`, and add the old network to the host's `vlans`.
+2. Run `hl host apply <host>`, then `hl apply <svc>`.
+3. Take the old network out of `vlans`, and run `hl host apply <host>` again.
+
+If deleting an interface fails, the apply reports an error naming it. The next apply doesn't retry, so run `ip link delete dev <link>.<vlan>` on the host as root. Do the same, or reboot, for interfaces left by versions of hl that didn't delete them.
 
 ## Testing
 

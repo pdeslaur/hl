@@ -5,7 +5,6 @@ package networkmanager
 
 import (
 	"embed"
-	"fmt"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -41,10 +40,11 @@ func (n *NetworkManager) Render(h modules.Host, b *modules.Builder) error {
 	network.AddSysctls(h, b, n.VLANs)
 	for _, v := range n.VLANs {
 		// The interface, and its connection's id.
-		name := fmt.Sprintf("%s.%d", h.Link, v.ID)
+		name := network.Interface(h.Link, v.ID)
 		path := Dir + "/" + name + ".nmconnection"
 		f := bundle.File{Path: path, Owner: modules.RootOwner, Mode: 0o600,
-			Trigger: []string{"sh", "-c", `nmcli connection load "$1" && nmcli connection up id "$2"`, "_", path, name}}
+			Trigger:    []string{"sh", "-c", `nmcli connection load "$1" && nmcli connection up id "$2"`, "_", path, name},
+			Interfaces: []string{name}}
 		data := map[string]any{"Name": name, "Link": h.Link, "ID": v.ID, "MTU": v.MTU}
 		if err := b.Template(f, tmpl, "vlan.nmconnection.tmpl", data); err != nil {
 			return err

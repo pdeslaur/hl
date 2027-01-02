@@ -160,9 +160,12 @@ type File struct {
 	Reloads *Manager `json:"reloads,omitempty"`
 	// Trigger is a command the agent runs as root, once, after the file's
 	// contents change: e.g. apparmor_parser -r for a profile.
-	Trigger  []string  `json:"trigger,omitempty"`
-	Parts    []Part    `json:"parts,omitempty"`
-	Artifact *Artifact `json:"artifact,omitempty"`
+	Trigger []string `json:"trigger,omitempty"`
+	// Interfaces are the VLAN interfaces the file defines. The agent deletes
+	// those the file's last version defined and no file of the bundle does.
+	Interfaces []string  `json:"interfaces,omitempty"`
+	Parts      []Part    `json:"parts,omitempty"`
+	Artifact   *Artifact `json:"artifact,omitempty"`
 }
 
 // Sensitive reports whether the file's contents include a secret.
