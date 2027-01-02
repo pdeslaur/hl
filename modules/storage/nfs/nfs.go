@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
@@ -174,6 +175,28 @@ const healScript = "/usr/local/libexec/nfs/nfs-heal"
 // name.
 const healUnit = "nfs-heal"
 
+const (
+	// shareTimeout is more than healScript can spend on a share, its pods
+	// aside: 10 seconds each for stat and umount, then a restart of its mount
+	// unit. That one unmounts, then mounts, and systemd waits up to 90 seconds,
+	// its default, for each to finish, again after SIGTERM and again after
+	// SIGKILL.
+	shareTimeout = 10 * time.Minute
+	// podTimeout is how long healScript waits for a user manager to take a
+	// pod's restart.
+	podTimeout = 10 * time.Second
+)
+
+// healTimeout is how long a run of healScript may take: longer than one in
+// which everything times out.
+func (n *NFS) healTimeout() time.Duration {
+	var timeout time.Duration
+	for _, m := range n.Mounts {
+		timeout += shareTimeout + time.Duration(len(m.Pods))*podTimeout
+	}
+	return timeout
+}
+
 // renderHeal adds healScript and a timer running it on every share every 2
 // minutes. A changed oneshot is only reloaded: the timer runs it.
 func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
@@ -191,7 +214,7 @@ func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
 		args = append(args, arg)
 		units = append(units, mountUnit(where))
 	}
-	data := map[string]any{"Script": healScript, "Args": args, "Units": units}
+	data := map[string]any{"Script": healScript, "Args": args, "Units": units, "Timeout": int64(n.healTimeout() / time.Second)}
 	for _, f := range []bundle.File{
 		{Path: "/etc/systemd/system/" + healUnit + ".service"},
 		{Path: "/etc/systemd/system/" + healUnit + ".timer", Unit: healUnit + ".timer"},

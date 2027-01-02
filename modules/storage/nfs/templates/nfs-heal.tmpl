@@ -3,13 +3,18 @@
 # shares failing with ESTALE, as after it recreated an export. Each argument
 # is a mount point, then, after "=", the services whose pods mount the share,
 # comma-separated: their containers hold the old mount, so they restart.
-set -u
+set -uf
 status=0
 
-# restart_pods restarts the running pods of the comma-separated services.
+# restart_pods asks for a restart of the running pods of the comma-separated
+# services. It doesn't wait for them: a service controls its pod's units, so
+# its restart may never finish, nor its user manager answer.
 restart_pods() {
-	for svc in $(echo "$1" | tr , ' '); do
-		if ! systemctl --user -M "$svc@" try-restart "$svc-pod.service"; then
+	IFS=,
+	set -- $1
+	unset IFS
+	for svc in "$@"; do
+		if ! timeout -s KILL 10 systemctl --user -M "$svc@" --no-block try-restart -- "$svc-pod.service"; then
 			echo "<3>nfs-heal: restarting $svc's pod failed"
 			status=1
 		fi
@@ -34,7 +39,8 @@ for arg in "$@"; do
 	out=$(timeout -s KILL 10 stat -f -c %n "$where" 2>&1) && continue
 	case "$out" in
 	*"Stale file handle"*)
-		umount -l "$where"
+		# -c doesn't resolve the path, which could hang on the share.
+		timeout -s KILL 10 umount -l -c -- "$where"
 		if systemctl restart "$unit"; then
 			echo "<4>nfs-heal: remounted $where"
 			restart_pods "$pods"

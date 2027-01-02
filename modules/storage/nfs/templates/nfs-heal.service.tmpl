@@ -7,4 +7,9 @@ After={{range $i, $unit := .Units}}{{if $i}} {{end}}{{$unit}}{{end}}
 
 [Service]
 Type=oneshot
+# A backstop: a stuck run would keep the timer from starting the next one. It
+# must exceed a run in which every share and pod restart times out: one cut
+# short can leave pods on their old mounts, as the next run finds the share
+# healthy.
+TimeoutStartSec={{.Timeout}}
 ExecStart={{.Script}}{{range .Args}} {{.}}{{end}}
