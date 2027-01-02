@@ -36,6 +36,13 @@ func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.Ho
 // default route, routes the service's addresses through the host's shim if
 // the unit names one in SHIM, and always exits 0 so dhclient never declines
 // a lease.
+//
+// The service's user and the LAN's DHCP server choose those addresses, so the
+// script routes only an IPv4 address on the shim's own subnet other than the
+// host's gateway, and the IPv6 address SLAAC derives from the service's MAC,
+// in MAC, on the shim's own subnet. It records them in shim-routes in
+// RUN_DIR, the service's directory under /run/hl, and removes only routes
+// recorded there.
 const DHCPScript = "/usr/local/sbin/netns-dhclient-script"
 
 // PinScript bind-mounts a service's network and UTS namespaces, taken from
