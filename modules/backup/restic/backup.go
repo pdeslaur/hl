@@ -30,22 +30,18 @@ type Offsite struct {
 	Audience string `json:"audience"`
 }
 
-// Needs asks for restic on the host, reporting where the backup says, and
-// for an offsite copy, the SPIRE agent, which gives its unit a SPIFFE ID of
-// its own.
+// Needs asks for restic on the host, reporting where the backup says, the
+// share holding the repository, if one does, and for an offsite copy, the
+// SPIRE agent, which gives its unit a SPIFFE ID of its own.
 func (b *Backup) Needs() modules.Needs {
-	return modules.Needs{
+	n := modules.Needs{
 		Modules: []modules.HostModule{{Name: "restic", Module: &Restic{Report: b.Report}}},
 		SPIFFE:  b.Offsite != nil,
 	}
-}
-
-// Shares returns the share holding the repository, if one does.
-func (b *Backup) Shares() []nfs.Ref {
-	if b.Repository.NFS == nil {
-		return nil
+	if r := b.Repository.NFS; r != nil {
+		n.Shares = []string{r.Share}
 	}
-	return []nfs.Ref{*b.Repository.NFS}
+	return n
 }
 
 // data is what the backup's templates read.

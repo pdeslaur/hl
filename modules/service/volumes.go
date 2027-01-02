@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/storage/nfs"
 )
 
@@ -62,22 +61,4 @@ func (s *Service) volumeShares() []string {
 	}
 	slices.Sort(shares)
 	return slices.Compact(shares)
-}
-
-// shares returns the NAS shares the service's volumes and facets use.
-func (s *Service) shares() []nfs.Ref {
-	var refs []nfs.Ref
-	for _, n := range s.containerNames() {
-		for _, v := range s.Containers[n].Volumes {
-			if v.NFS != nil {
-				refs = append(refs, *v.NFS)
-			}
-		}
-	}
-	for _, f := range s.Facets {
-		if sh, ok := modules.Find[nfs.Sharer]([]modules.Facet{f}); ok {
-			refs = append(refs, sh.Shares()...)
-		}
-	}
-	return refs
 }
