@@ -8,7 +8,8 @@ package nfs
 	// % in it, so a zone such as %br0 is written %%br0.
 	server: =~"^([A-Za-z0-9_][A-Za-z0-9._-]*|\\[[0-9A-Fa-f:.]+(%{1,2}[A-Za-z0-9_.-]+)?\\])$"
 	// Mount options of every share without options of its own, without
-	// whitespace or control characters.
+	// whitespace or control characters. hl always adds nosuid and nodev to a
+	// share's options, wherever they're set, and refuses suid and dev.
 	options: *"soft,timeo=30,_netdev,nosuid,nodev" | =~"^[^\\pZ\\p{Cc}]*$"
 	// Shares by name, which names their mount point and its unit.
 	shares: [=~"^[a-z0-9_]+$"]: {
