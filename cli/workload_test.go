@@ -1,7 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -23,9 +27,27 @@ func (w *cliTestWorkload) Render(_ modules.Host, b *modules.Builder) error {
 	return nil
 }
 
+// warningWorkload has a warning, and a secret that no environment sets.
+type warningWorkload struct{ cliTestWorkload }
+
+func (w *warningWorkload) Render(_ modules.Host, b *modules.Builder) error {
+	b.File(bundle.File{
+		Path:  "/etc/" + w.Name,
+		Owner: modules.RootOwner,
+		Mode:  0o600,
+		Parts: []bundle.Part{{Secret: &bundle.Secret{Provider: "env", Ref: "HL_TEST_UNSET_TOKEN"}}},
+	})
+	return nil
+}
+
+func (w *warningWorkload) Warnings(modules.Host) ([]string, error) {
+	return []string{w.Name + " is likely a mistake"}, nil
+}
+
 func init() {
 	modules.Register("clitest.agent", func() any { return new(cliTestWorkload) })
 	modules.Register("clitest.other", func() any { return new(cliTestWorkload) })
+	modules.Register("clitest.warning", func() any { return new(warningWorkload) })
 }
 
 func TestWorkloadFilteringAndResolution(t *testing.T) {
@@ -112,5 +134,62 @@ func TestWorkloadModuleCommands(t *testing.T) {
 		if got, _, err := cmd.Find([]string{name}); err != nil || got.Name() != name {
 			t.Errorf("Find(%q) = %v, %v", name, got.Name(), err)
 		}
+	}
+}
+
+// TestWorkloadCommandsPrintWarnings runs the commands on a workload with a
+// warning. They then fail to resolve a secret, before connecting to the host.
+func TestWorkloadCommandsPrintWarnings(t *testing.T) {
+	lab, err := os.ReadFile(filepath.Join("..", "examples", "01-one-service", "lab.cue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	const worker = `package lab
+
+workloads: worker: {
+	module: "clitest.warning"
+	host:   "pi"
+}
+`
+	for name, data := range map[string]string{"lab.cue": string(lab), "worker.cue": worker} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// apply without --yes wants a terminal, which the null device passes for.
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	stdin := os.Stdin
+	os.Stdin = null
+	defer func() { os.Stdin = stdin }()
+
+	const want = "warning: worker is likely a mistake\n"
+	const wantErr = "HL_TEST_UNSET_TOKEN"
+	cfg := &config{Spec: dir, Cache: t.TempDir()}
+	k := modules.WorkloadKind{Command: "agent", Module: "clitest.warning"}
+	for _, args := range [][]string{
+		{"plan", "worker"},
+		{"apply", "worker"},
+		{"apply", "--yes", "worker"},
+		{"apply", "--yes"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var out bytes.Buffer
+			cmd := workloadCmd(cfg, k)
+			cmd.SetArgs(args)
+			cmd.SetOut(&out)
+			cmd.SetErr(io.Discard)
+			if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), wantErr) {
+				t.Errorf("error = %v, want %q", err, wantErr)
+			}
+			if strings.Count(out.String(), want) != 1 {
+				t.Errorf("output = %q, want %q in it once", out.String(), want)
+			}
+		})
 	}
 }

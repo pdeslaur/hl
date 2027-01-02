@@ -59,12 +59,8 @@ func workloadPlanCmd(cfg *config, k modules.WorkloadKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			warnings, err := compile.WorkloadWarnings(s, args)
-			if err != nil {
+			if err := printWarnings(cmd.OutOrStdout(), s, args, compile.WorkloadWarnings); err != nil {
 				return err
-			}
-			for _, w := range warnings {
-				fmt.Fprintf(cmd.OutOrStdout(), "warning: %s\n", w)
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 				reps, err := sess.Plan(ctx, ms)
@@ -97,6 +93,9 @@ func workloadApplyCmd(cfg *config, k modules.WorkloadKind) *cobra.Command {
 			}
 			targets, err := resolveWorkloads(s, k, args)
 			if err != nil {
+				return err
+			}
+			if err := printWarnings(cmd.OutOrStdout(), s, args, compile.WorkloadWarnings); err != nil {
 				return err
 			}
 			d := deployer(cfg)
