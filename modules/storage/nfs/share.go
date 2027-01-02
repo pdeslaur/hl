@@ -126,9 +126,7 @@ func (p *Path) UnmarshalJSON(b []byte) error {
 		var v struct {
 			NFS Ref `json:"nfs"`
 		}
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&v); err != nil {
+		if err := modules.Strict(b, &v); err != nil {
 			return err
 		}
 		*p = Path{Dir: v.NFS.Dir(), NFS: &v.NFS}
