@@ -12,6 +12,7 @@ import (
 	"github.com/pdeslaur/hl/internal/wire"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/hlet"
+	"github.com/pdeslaur/hl/pod"
 )
 
 const (
@@ -19,6 +20,9 @@ const (
 	stopUnit    = "/etc/systemd/system/hl-stop@svc.service"
 	restartRule = "/etc/polkit-1/rules.d/50-hl-restart@svc.rules"
 	stopRule    = "/etc/polkit-1/rules.d/50-hl-stop@svc.rules"
+
+	containerUnit = "/etc/systemd/system/hl-restart@svc:svc-vpn.service"
+	containerRule = "/etc/polkit-1/rules.d/50-hl-restart@svc:svc-vpn.rules"
 )
 
 var reloadPolkit = strings.Join(polkitReload, " ")
@@ -54,17 +58,21 @@ func (fx *fixture) assertPresent(p string) {
 func TestActionRulesMatchModule(t *testing.T) {
 	b := &bundle.Bundle{}
 	h := &hlet.HLet{Actions: []string{"restart", "stop"}}
-	if err := h.Extend(modules.Service{Name: "svc"}, nil, modules.NewBuilder(b, "svc", map[string]string{})); err != nil {
+	mb := modules.NewBuilder(b, "svc", map[string]string{})
+	p := &pod.Pod{Name: "svc"}
+	p.Add(&pod.Container{Name: "svc-vpn"})
+	if err := h.Finish(modules.Service{Name: "svc"}, p, mb); err != nil {
 		t.Fatal(err)
 	}
 	var paths []string
 	for _, f := range b.Files {
 		paths = append(paths, f.Path)
 	}
-	assertEqual(t, "paths", paths, []string{restartUnit, restartRule, stopUnit, stopRule})
+	assertEqual(t, "paths", paths, []string{restartUnit, restartRule, stopUnit, stopRule, containerUnit, containerRule})
 	for unit, rule := range map[string]string{
-		restartUnit: restartRule,
-		stopUnit:    stopRule,
+		restartUnit:   restartRule,
+		stopUnit:      stopRule,
+		containerUnit: containerRule,
 		"/etc/systemd/system/hl-snapshot.service": "",
 		"/etc/systemd/system/svc.service":         "",
 	} {
@@ -94,6 +102,35 @@ func TestRevokedActionRemovesRuleFirst(t *testing.T) {
 
 	fx.apply(actionSpec(restartUnit, restartRule), false)
 	assertEqual(t, "reloads after a second apply", reloads, 1)
+}
+
+// A container that leaves the spec, or whose service no longer allows restart,
+// loses its rule, then its unit's file.
+func TestRevokedContainerRemovesRuleFirst(t *testing.T) {
+	for name, left := range map[string][]string{
+		"container removed": {restartUnit, restartRule},
+		"restart removed":   nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fx, sys := newSystemdFixture(t)
+			fx.apply(actionSpec(restartUnit, restartRule, containerUnit, containerRule), false)
+			sys.take()
+			sys.running = func(cmd string) {
+				if cmd == reloadPolkit {
+					fx.assertPresent(containerUnit)
+				}
+			}
+			fx.apply(actionSpec(left...), false)
+			if !slices.Contains(sys.take(), reloadPolkit) {
+				t.Error("polkit wasn't reloaded")
+			}
+			fx.assertMissing(containerRule)
+			fx.assertMissing(containerUnit)
+			for _, p := range left {
+				fx.assertPresent(p)
+			}
+		})
+	}
 }
 
 // While polkit may still hold a rule, its unit's file stays, and the next apply

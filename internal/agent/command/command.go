@@ -27,7 +27,7 @@ import (
 const tpmDevice = "/dev/tpmrm0"
 
 func usage() error {
-	return fmt.Errorf("usage: hl-agent manifest|status|run-stopped|devid --state DIR [--root DIR], hl-agent restart|stop --state DIR [--root DIR] [--scope SCOPE], hl-agent wait --state DIR [--root DIR] --scope SCOPE, hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
+	return fmt.Errorf("usage: hl-agent manifest|status|run-stopped|devid --state DIR [--root DIR], hl-agent restart --state DIR [--root DIR] [--scope SCOPE [--container CONTAINER]], hl-agent stop --state DIR [--root DIR] [--scope SCOPE], hl-agent wait --state DIR [--root DIR] --scope SCOPE, hl-agent apply --state DIR [--root DIR] [--dry-run] or hl-agent snapshot --state DIR [--root DIR] [--out FILE]")
 }
 
 // ExitStatus returns the status hl-agent exits with when Run returns err.
@@ -58,6 +58,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	var dryRun bool
 	var out string
 	var scopes []string
+	var container string
 	switch cmd {
 	case "apply":
 		fs.BoolVar(&dryRun, "dry-run", false, "report changes without applying them")
@@ -69,12 +70,21 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return nil
 		})
 	}
+	if cmd == "restart" {
+		fs.Func("container", "restart only this container of --scope's service, as podman names it, e.g. media-vpn", func(s string) error {
+			if s == "" {
+				return errors.New("it names no container")
+			}
+			container = s
+			return nil
+		})
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
 	// Parsing stops at the first argument that isn't an option, which would
 	// leave the options after it ignored.
-	if *state == "" || fs.NArg() > 0 {
+	if *state == "" || fs.NArg() > 0 || (container != "" && scopes == nil) {
 		return usage()
 	}
 
@@ -119,6 +129,9 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return encode(stdout, snap, err)
 
 	case "restart":
+		if container != "" {
+			return a.RestartContainer(ctx, scopes[0], container)
+		}
 		if scopes == nil {
 			if scopes, err = decode[[]string](stdin, "scopes"); err != nil {
 				return err

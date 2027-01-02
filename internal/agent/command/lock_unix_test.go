@@ -24,8 +24,8 @@ func TestHeldLockExitStatus(t *testing.T) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"restart", "stop"} {
-		err := Run(t.Context(), []string{cmd, "--state", "/state", "--root", root, "--scope", "svc"}, strings.NewReader(""), io.Discard)
+	for _, cmd := range [][]string{{"restart"}, {"stop"}, {"restart", "--container", "svc-app"}} {
+		err := Run(t.Context(), append(cmd, "--state", "/state", "--root", root, "--scope", "svc"), strings.NewReader(""), io.Discard)
 		if got := ExitStatus(err); got != bundle.ExitLocked {
 			t.Errorf("%s: %v, status %d, want %d", cmd, err, got, bundle.ExitLocked)
 		}

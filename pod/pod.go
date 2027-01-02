@@ -101,6 +101,17 @@ func (p *Pod) Volumes() []string {
 	return names
 }
 
+// Containers returns the containers, in the order added.
+func (p *Pod) Containers() []*Container {
+	var cs []*Container
+	for _, q := range p.units {
+		if q.container != nil {
+			cs = append(cs, q.container)
+		}
+	}
+	return cs
+}
+
 // Container returns the container named name, or nil.
 func (p *Pod) Container(name string) *Container {
 	for _, q := range p.units {

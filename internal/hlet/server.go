@@ -13,8 +13,9 @@ import (
 
 // Handler serves the host's snapshot, as hl-snapshot.service wrote it, at
 // GET /snapshot, and the sampler's samples at GET /stats: only those taken
-// after an RFC 3339 time with ?since=. POST /services/{service}/{action} is
-// the only route acting on the host, through actions.
+// after an RFC 3339 time with ?since=. POST /services/{service}/{action} and
+// POST /services/{service}/containers/{container}/restart are the only routes
+// acting on the host, through actions.
 func Handler(snapshot string, s *Sampler, actions *Actions) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /snapshot", func(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +47,7 @@ func Handler(snapshot string, s *Sampler, actions *Actions) http.Handler {
 			clog.FromContext(r.Context()).Warn("writing stats", "error", err)
 		}
 	})
-	mux.HandleFunc("POST /services/{service}/{action}", actions.serve)
+	mux.HandleFunc("POST /services/{service}/{action}", actions.service)
+	mux.HandleFunc("POST /services/{service}/containers/{container}/restart", actions.container)
 	return mux
 }

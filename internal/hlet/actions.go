@@ -35,16 +35,20 @@ const (
 // the unit did nothing.
 var ErrBusy = errors.New("another hl command is running on the host: try again once it ends")
 
-// serviceName matches the names of services: users' names, which systemctl
-// takes as they are, not as a path or a pattern.
-var serviceName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+// errNotAllowed refuses an action without a unit on the host.
+var errNotAllowed = errors.New("the spec doesn't allow it on this host")
 
-// Actions restarts and stops the host's services for the dashboard, when an
-// admin asks.
+// unitWord matches the names of services, which are users' names, and those
+// podman gives containers. systemctl takes them as they are, not as a path or a
+// pattern, and neither holds the colon between the two in a unit's name.
+var unitWord = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+
+// Actions restarts and stops the host's services, and restarts their
+// containers, for the dashboard, when an admin asks.
 type Actions struct {
 	// Units is the directory holding a unit for each action the spec allows,
-	// hl-<action>@<service>.service, which comes and goes with the service's
-	// bundle.
+	// hl-<action>@<service>.service or hl-restart@<service>:<container>.service,
+	// which comes and goes with the service's bundle.
 	Units string
 	// Issuer signs the dashboard's users in, as its client ClientID. Without
 	// either, every action is refused.
@@ -65,17 +69,30 @@ type admin struct {
 	Name    string `json:"preferred_username"`
 }
 
-// serve runs an action once every check passes. It answers 204 when the
-// action worked, 403 when it's refused, 409 when the host is busy, and 500 when
-// it failed, each error with a reason as text. The log says who asked for what,
-// and the outcome, but never holds the token.
-func (a *Actions) serve(w http.ResponseWriter, r *http.Request) {
+// service serves an action on a service.
+func (a *Actions) service(w http.ResponseWriter, r *http.Request) {
 	service, action := r.PathValue("service"), r.PathValue("action")
 	ctx := clog.WithValues(r.Context(), "service", service, "action", action)
-
 	unit, err := a.allowed(service, action)
-	if err != nil {
-		refuse(ctx, w, err)
+	a.serve(ctx, w, r, unit, err)
+}
+
+// container serves the restart of one container, by podman's name of it.
+func (a *Actions) container(w http.ResponseWriter, r *http.Request) {
+	service, container := r.PathValue("service"), r.PathValue("container")
+	ctx := clog.WithValues(r.Context(), "service", service, "container", container, "action", "restart")
+	unit, err := a.allowedContainer(service, container)
+	a.serve(ctx, w, r, unit, err)
+}
+
+// serve starts unit, an action's, once every check passes: the spec has to
+// allow it, or notAllowed says why not. It answers 204 when the action worked,
+// 403 when it's refused, 409 when the host is busy, and 500 when it failed,
+// each error with a reason as text. The log says who asked for what, and the
+// outcome, but never holds the token.
+func (a *Actions) serve(ctx context.Context, w http.ResponseWriter, r *http.Request, unit string, notAllowed error) {
+	if notAllowed != nil {
+		refuse(ctx, w, notAllowed)
 		return
 	}
 	who, err := a.authorize(ctx, r.Header.Get("Authorization"))
@@ -111,13 +128,32 @@ func refuse(ctx context.Context, w http.ResponseWriter, err error) {
 
 // allowed returns the unit running action on service, if the spec allows it.
 func (a *Actions) allowed(service, action string) (string, error) {
-	if (action != "restart" && action != "stop") || !serviceName.MatchString(service) {
+	if (action != "restart" && action != "stop") || !unitWord.MatchString(service) {
 		return "", errors.New("no such action")
 	}
-	unit := fmt.Sprintf("hl-%s@%s.service", action, service)
+	return a.installed(fmt.Sprintf("hl-%s@%s.service", action, service))
+}
+
+// allowedContainer returns the unit restarting container, if the spec has the
+// service run it and allows restart. A one-shot has no such unit.
+func (a *Actions) allowedContainer(service, container string) (string, error) {
+	if !unitWord.MatchString(service) || !unitWord.MatchString(container) {
+		return "", errors.New("no such container")
+	}
+	unit, err := a.installed(fmt.Sprintf("hl-restart@%s:%s.service", service, container))
+	if errors.Is(err, errNotAllowed) {
+		// An older hl applied the service without its containers' units.
+		return "", fmt.Errorf("%w: if it should, run hl apply %s", err, service)
+	}
+	return unit, err
+}
+
+// installed returns unit, an action's, if its file is on the host, as it is
+// while the spec allows the action.
+func (a *Actions) installed(unit string) (string, error) {
 	fi, err := os.Lstat(filepath.Join(a.Units, unit))
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()) {
-		return "", errors.New("the spec doesn't allow it on this host")
+		return "", errNotAllowed
 	}
 	if err != nil {
 		return "", fmt.Errorf("checking that the spec allows it: %w", err)

@@ -17,6 +17,24 @@ unit: systemd(whoami) podman-auto-update.timer onChange=restart enable=true
 unit: systemd(whoami) whoami-app.service onChange=restart partOf=whoami-pod.service
 unit: systemd(whoami) whoami-tailscale.service onChange=restart partOf=whoami-pod.service
 
+-- /home/whoami/.config/tailscale-serve.json (0644 whoami:whoami unit=whoami-tailscale.service) --
+{
+  "TCP": {
+    "443": {
+      "HTTPS": true
+    }
+  },
+  "Web": {
+    "${TS_CERT_DOMAIN}:443": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://127.0.0.1:8080"
+        }
+      }
+    }
+  }
+}
+
 -- /etc/systemd/system/hl-restart@whoami.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=hl restart whoami, for hlet
@@ -68,23 +86,59 @@ polkit.addRule(function(action, subject) {
 	}
 });
 
--- /home/whoami/.config/tailscale-serve.json (0644 whoami:whoami unit=whoami-tailscale.service) --
-{
-  "TCP": {
-    "443": {
-      "HTTPS": true
-    }
-  },
-  "Web": {
-    "${TS_CERT_DOMAIN}:443": {
-      "Handlers": {
-        "/": {
-          "Proxy": "http://127.0.0.1:8080"
-        }
-      }
-    }
-  }
-}
+-- /etc/systemd/system/hl-restart@whoami:whoami-app.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart whoami-app of whoami, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope whoami --container whoami-app
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope whoami
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@whoami:whoami-app.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@whoami:whoami-app.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@whoami:whoami-tailscale.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart whoami-tailscale of whoami, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope whoami --container whoami-tailscale
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope whoami
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@whoami:whoami-tailscale.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@whoami:whoami-tailscale.service") {
+		return polkit.Result.YES;
+	}
+});
 
 -- /home/whoami/.config/containers/systemd/whoami.pod (0644 whoami:whoami unit=whoami-pod.service reloads=systemd(whoami)) --
 [Pod]
