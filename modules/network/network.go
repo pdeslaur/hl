@@ -7,6 +7,7 @@ package network
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/pdeslaur/hl/modules"
@@ -25,6 +26,29 @@ func Register(netconfig string, new func([]modules.VLAN) modules.Module) {
 		panic(fmt.Sprintf("network renderer %s is registered twice", netconfig))
 	}
 	renderers[netconfig] = new
+}
+
+// linkRE matches the names schema.#Host accepts as a host's link.
+var linkRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
+
+// maxName is the longest interface name Linux accepts: IFNAMSIZ, less its NUL.
+const maxName = 15
+
+// Check reports whether h's link can carry vlans. Renderers call it before
+// putting the link in paths, commands and files the host uses as root.
+func Check(h modules.Host, vlans []modules.VLAN) error {
+	if !linkRE.MatchString(h.Link) {
+		return fmt.Errorf("link %q isn't an interface name", h.Link)
+	}
+	for _, v := range vlans {
+		if v.ID < 1 || v.ID > 4094 {
+			return fmt.Errorf("VLAN %d isn't from 1 to 4094", v.ID)
+		}
+		if name := fmt.Sprintf("%s.%d", h.Link, v.ID); len(name) > maxName {
+			return fmt.Errorf("link %q is too long for VLAN %d: %s is over %d characters", h.Link, v.ID, name, maxName)
+		}
+	}
+	return nil
 }
 
 func provideVLANs(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.HostModule, error) {

@@ -144,6 +144,33 @@ func TestLoadRejects(t *testing.T) {
 	}
 }
 
+func TestLoadLink(t *testing.T) {
+	const lab = "hosts: pi03: {platform: schema.#Ubuntu & {arch: \"arm64\"}, ssh: host: \"pi03\", link: %q}"
+	load := func(t *testing.T, link string) (*Spec, error) {
+		return loadLabWith(t, "import \"github.com/pdeslaur/hl/schema\"\n"+fmt.Sprintf(lab, link))
+	}
+	for _, link := range []string{"eth0", "enp1s0", "bond0.20", "abcdefghijklmno"} {
+		t.Run(link, func(t *testing.T) {
+			t.Parallel()
+			s, err := load(t, link)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.Hosts["pi03"].Link; got != link {
+				t.Errorf("link = %q, want %q", got, link)
+			}
+		})
+	}
+	for _, link := range []string{"eth0;id>/tmp/pwn;", "../../cron.d/x", "eth0\nmethod=auto", "eth0\n", "-eth0", "", "abcdefghijklmnop"} {
+		t.Run(fmt.Sprintf("rejects %q", link), func(t *testing.T) {
+			t.Parallel()
+			if _, err := load(t, link); err == nil || !strings.Contains(err.Error(), "hosts.pi03.link") {
+				t.Errorf("err = %v, want one naming hosts.pi03.link", err)
+			}
+		})
+	}
+}
+
 func TestLoadDevIDs(t *testing.T) {
 	dir := filepath.Join("testdata", "devids")
 	s, err := Load(context.Background(), dir, t.TempDir())
