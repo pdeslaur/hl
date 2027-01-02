@@ -64,7 +64,8 @@ func TestHealWithoutMounts(t *testing.T) {
 // stubs are the commands nfs-heal runs. A share named down isn't mounted.
 // stat fails as a share named stale or hung would: ESTALE at once, or killed
 // by timeout with no output. umount and systemctl, but for is-active, record
-// their arguments in $CALLS; systemctl fails when $SYSTEMCTL_FAILS is set.
+// their arguments in $CALLS; systemctl fails when $SYSTEMCTL_FAILS is set, or
+// when its arguments contain $SYSTEMCTL_FAIL_MATCH.
 var stubs = map[string]string{
 	"timeout": `shift 3; exec "$@"`,
 	"stat": `case "$4" in
@@ -75,7 +76,9 @@ echo "$4"`,
 	"systemd-escape": `echo "$(echo "${3#/}" | tr / -).mount"`,
 	"umount":         `echo "umount $*" >> "$CALLS"`,
 	"systemctl": `if [ "$1" = is-active ]; then case "$3" in *down*) exit 3 ;; esac; exit 0; fi
-echo "systemctl $*" >> "$CALLS"; [ -z "${SYSTEMCTL_FAILS:-}" ]`,
+echo "systemctl $*" >> "$CALLS"
+if [ -n "${SYSTEMCTL_FAIL_MATCH:-}" ]; then case "$*" in *"$SYSTEMCTL_FAIL_MATCH"*) exit 1 ;; esac; fi
+[ -z "${SYSTEMCTL_FAILS:-}" ]`,
 }
 
 // runHeal runs the rendered script on args with the stubs first on PATH,
@@ -168,5 +171,42 @@ func TestHealFails(t *testing.T) {
 		if strings.Contains(calls, "try-restart") {
 			t.Errorf("%s: calls = %q, want no pod restarted", tc.share, calls)
 		}
+	}
+}
+
+// A pod that fails to restart is reported and fails the unit, and the share's
+// other pods still restart.
+func TestHealPodRestartFails(t *testing.T) {
+	out, calls, err := runHeal(t, []string{"SYSTEMCTL_FAIL_MATCH=a-pod.service"}, "/mnt/nas/stale=a,b")
+	if err == nil {
+		t.Error("err = nil, want the failure to fail the unit")
+	}
+	want := "<4>nfs-heal: remounted /mnt/nas/stale\n" +
+		"<3>nfs-heal: restarting a's pod failed\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+	if want := "systemctl --user -M b@ try-restart b-pod.service\n"; !strings.Contains(calls, want) {
+		t.Errorf("calls = %q, want them to hold %q", calls, want)
+	}
+}
+
+// A share that fails to mount is reported and fails the unit, and the next
+// share is still healed.
+func TestHealContinuesAfterFailedShare(t *testing.T) {
+	out, calls, err := runHeal(t, []string{"SYSTEMCTL_FAIL_MATCH=mnt-nas-down.mount"}, "/mnt/nas/down=a", "/mnt/nas/stale=b")
+	if err == nil {
+		t.Error("err = nil, want the failure to fail the unit")
+	}
+	want := "<3>nfs-heal: mounting /mnt/nas/down failed\n" +
+		"<4>nfs-heal: remounted /mnt/nas/stale\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+	if want := "systemctl --user -M b@ try-restart b-pod.service\n"; !strings.Contains(calls, want) {
+		t.Errorf("calls = %q, want them to hold %q", calls, want)
+	}
+	if strings.Contains(calls, "a-pod.service") {
+		t.Errorf("calls = %q, want a's pod left alone", calls)
 	}
 }

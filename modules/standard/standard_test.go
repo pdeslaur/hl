@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,7 +94,7 @@ func TestOptionsMatch(t *testing.T) {
 			typ := reflect.TypeOf(m).Elem()
 			// The root is always a struct: compared field by field even when it
 			// decodes itself, as a service does to find its facets.
-			for _, problem := range compareStruct("", def, typ, map[string]bool{"module": true}) {
+			for _, problem := range compareStruct("", []cue.Value{def}, typ, map[string]bool{"module": true}) {
 				t.Error(problem)
 			}
 		})
@@ -126,9 +126,9 @@ func TestFacetOptionsMatch(t *testing.T) {
 			}
 			// An extension's field may be a map, as credentials is.
 			typ := reflect.TypeOf(f).Elem()
-			problems := compare("", def, typ, impls)
+			problems := compare("", []cue.Value{def}, typ, impls)
 			if typ.Kind() == reflect.Struct {
-				problems = compareStruct("", def, typ, impls)
+				problems = compareStruct("", []cue.Value{def}, typ, impls)
 			}
 			for _, problem := range problems {
 				t.Error(problem)
@@ -140,7 +140,7 @@ func TestFacetOptionsMatch(t *testing.T) {
 					continue
 				}
 				impl, _ := modules.NewImplementation(name, key)
-				for _, problem := range compareStruct("."+key, v, reflect.TypeOf(impl).Elem(), nil) {
+				for _, problem := range compareStruct("."+key, []cue.Value{v}, reflect.TypeOf(impl).Elem(), nil) {
 					t.Error(problem)
 				}
 			}
@@ -148,27 +148,35 @@ func TestFacetOptionsMatch(t *testing.T) {
 	}
 }
 
-// compare returns the differences between a CUE value and a Go type.
-func compare(path string, v cue.Value, typ reflect.Type, skip map[string]bool) []string {
+// compare returns the differences between a CUE value and a Go type. The value
+// may be declared several times, by the disjuncts and conjuncts of the struct
+// holding it: each declaration in vs must fit the type, and together they hold
+// its fields.
+func compare(path string, vs []cue.Value, typ reflect.Type, skip map[string]bool) []string {
 	for typ.Kind() == reflect.Pointer {
 		typ = typ.Elem()
 	}
-	kind := v.IncompleteKind()
+	// A declaration that accepts anything, as a default's *_key | _ does, says
+	// nothing next to one with a type.
+	typed := slices.DeleteFunc(slices.Clone(vs), func(v cue.Value) bool {
+		return v.IncompleteKind() == cue.TopKind
+	})
+	if len(typed) > 0 {
+		vs = typed
+	}
+
+	var problems []string
 	// A type with its own decoding (e.g. an object kept in key order, or a
 	// string or a list of them) is checked by decoding the spec, not here: a
 	// CUE struct fits it, or a value of its own kind.
 	if reflect.PointerTo(typ).Implements(reflect.TypeFor[json.Unmarshaler]()) {
-		if kind&cue.StructKind == 0 && !(typ.Kind() == reflect.Slice && kind&cue.ListKind != 0) {
-			return []string{fmt.Sprintf("%s: Go %s decodes an object, CUE %s", label(path), typ, kind)}
+		for _, v := range vs {
+			kind := v.IncompleteKind()
+			if kind&cue.StructKind == 0 && !(typ.Kind() == reflect.Slice && kind&cue.ListKind != 0) {
+				problems = append(problems, fmt.Sprintf("%s: Go %s decodes an object, CUE %s", label(path), typ, kind))
+			}
 		}
-		return nil
-	}
-	// encoding/json decodes []byte from base64, as CUE exports bytes.
-	if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
-		if kind&cue.BytesKind == 0 {
-			return []string{fmt.Sprintf("%s: Go %s, CUE %s", label(path), typ, kind)}
-		}
-		return nil
+		return problems
 	}
 	want := map[reflect.Kind]cue.Kind{
 		reflect.String: cue.StringKind,
@@ -178,22 +186,37 @@ func compare(path string, v cue.Value, typ reflect.Type, skip map[string]bool) [
 		reflect.Struct: cue.StructKind,
 		reflect.Map:    cue.StructKind,
 	}[typ.Kind()]
-	if want == 0 || kind&want == 0 {
-		return []string{fmt.Sprintf("%s: Go %s, CUE %s", label(path), typ, kind)}
+	// encoding/json decodes []byte from base64, as CUE exports bytes.
+	isBytes := typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8
+	if isBytes {
+		want = cue.BytesKind
+	}
+	var fit []cue.Value
+	for _, v := range vs {
+		if kind := v.IncompleteKind(); kind&want == 0 {
+			problems = append(problems, fmt.Sprintf("%s: Go %s, CUE %s", label(path), typ, kind))
+			continue
+		}
+		fit = append(fit, v)
+	}
+	if len(fit) == 0 || isBytes {
+		return problems
 	}
 
 	switch typ.Kind() {
 	case reflect.Slice:
-		return compare(path+"[]", element(v, cue.AnyIndex), typ.Elem(), nil)
+		return append(problems, compare(path+"[]", elements(fit, cue.AnyIndex), typ.Elem(), nil)...)
 	case reflect.Map:
-		return compare(path+"[*]", element(v, cue.AnyString), typ.Elem(), nil)
+		return append(problems, compare(path+"[*]", elements(fit, cue.AnyString), typ.Elem(), nil)...)
 	case reflect.Struct:
-		return compareStruct(path, v, typ, skip)
+		return append(problems, compareStruct(path, fit, typ, skip)...)
 	}
-	return nil
+	return problems
 }
 
-func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]bool) []string {
+// compareStruct compares the fields of every declaration in vs, together, with
+// a Go struct's.
+func compareStruct(path string, vs []cue.Value, typ reflect.Type, skip map[string]bool) []string {
 	goFields := map[string]reflect.Type{}
 	for f := range typ.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -211,43 +234,47 @@ func compareStruct(path string, v cue.Value, typ reflect.Type, skip map[string]b
 	// with a struct of other fields, as #Auth embeds its client's
 	// authentication among its options, or of hidden fields, as secrets are
 	// with their _key, which aren't options.
-	cueFields := map[string]cue.Value{}
-	for _, d := range disjuncts(v) {
-		// A disjunct that isn't a struct, as backup: false is, has no options:
-		// the Go type decodes it itself.
-		if d.IncompleteKind()&cue.StructKind == 0 {
-			continue
-		}
-		it, err := d.Fields(cue.Optional(true))
-		if err != nil {
-			return []string{fmt.Sprintf("%s: %v", label(path), err)}
-		}
-		for it.Next() {
-			// A field that is _|_ excludes another disjunct's, as #Network's
-			// kinds do: it isn't an option.
-			if it.Value().IncompleteKind() == cue.BottomKind {
+	cueFields := map[string][]cue.Value{}
+	for _, v := range vs {
+		for _, d := range disjuncts(v) {
+			// A disjunct that isn't a struct, as backup: false is, has no
+			// options: the Go type decodes it itself.
+			if d.IncompleteKind()&cue.StructKind == 0 {
 				continue
 			}
-			cueFields[it.Selector().Unquoted()] = it.Value()
+			it, err := d.Fields(cue.Optional(true))
+			if err != nil {
+				return []string{fmt.Sprintf("%s: %v", label(path), err)}
+			}
+			for it.Next() {
+				// A field that is _|_ excludes another disjunct's, as
+				// #Network's kinds do: it isn't an option.
+				if it.Value().IncompleteKind() == cue.BottomKind {
+					continue
+				}
+				name := it.Selector().Unquoted()
+				cueFields[name] = append(cueFields[name], it.Value())
+			}
 		}
 	}
 
 	var problems []string
 	for name, ft := range goFields {
-		cv, ok := cueFields[name]
+		cvs, ok := cueFields[name]
 		if !ok {
 			problems = append(problems, fmt.Sprintf("%s: in Go, not in CUE", path+"."+name))
 			continue
 		}
-		problems = append(problems, compare(path+"."+name, cv, ft, nil)...)
+		problems = append(problems, compare(path+"."+name, cvs, ft, nil)...)
 	}
 	for name := range cueFields {
 		if _, ok := goFields[name]; !ok && !skip[name] {
 			problems = append(problems, fmt.Sprintf("%s: in CUE, not in Go", path+"."+name))
 		}
 	}
-	sort.Strings(problems)
-	return problems
+	// Two declarations of an option can have the same problem.
+	slices.Sort(problems)
+	return slices.Compact(problems)
 }
 
 func label(path string) string {
@@ -278,7 +305,7 @@ func TestCompareFindsDrift(t *testing.T) {
 		} `json:"items"`
 		Keyed map[string]string `json:"keyed"`
 	}
-	got := compare("", v, reflect.TypeFor[opts](), map[string]bool{"module": true})
+	got := compare("", []cue.Value{v}, reflect.TypeFor[opts](), map[string]bool{"module": true})
 	want := []string{
 		".extra: in CUE, not in Go",
 		".items[*].b: in CUE, not in Go",
@@ -292,6 +319,126 @@ func TestCompareFindsDrift(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("compare:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// An option declared in several disjuncts or conjuncts is checked against each
+// declaration, and its own options against all of them.
+func TestCompareChecksEveryDeclaration(t *testing.T) {
+	type nested struct {
+		N struct {
+			A string `json:"a"`
+			B int    `json:"b"`
+		} `json:"n"`
+	}
+	type drifted struct {
+		N struct {
+			A int    `json:"a"`
+			B string `json:"b"`
+		} `json:"n"`
+	}
+	type collections struct {
+		L []struct {
+			A string `json:"a"`
+			B int    `json:"b"`
+		} `json:"l"`
+		M map[string]struct {
+			A string `json:"a"`
+			B int    `json:"b"`
+		} `json:"m"`
+	}
+	drift := []string{".n.a: Go int, CUE string", ".n.b: Go string, CUE int"}
+	for _, tc := range []struct {
+		name string
+		cue  string
+		typ  reflect.Type
+		want []string
+	}{
+		{
+			name: "default that accepts anything",
+			cue:  `{name: string} & {name: *"k" | _}`,
+			typ: reflect.TypeFor[struct {
+				Name int `json:"name"`
+			}](),
+			want: []string{".name: Go int, CUE string"},
+		},
+		{
+			name: "derived secret's name",
+			cue: `{
+				#Derive: {name: string}
+				derive: #Derive
+				_key:   string
+				derive: name: *_key | _
+			}`,
+			typ: reflect.TypeFor[struct {
+				Derive struct {
+					Name int `json:"name"`
+				} `json:"derive"`
+			}](),
+			want: []string{".derive.name: Go int, CUE string"},
+		},
+		{
+			name: "same problem in two disjuncts",
+			cue:  `{name: string, a: int} | {name: string, a: int}`,
+			typ: reflect.TypeFor[struct {
+				Name int `json:"name"`
+				A    int `json:"a"`
+			}](),
+			want: []string{".name: Go int, CUE string"},
+		},
+		{
+			name: "nested in disjuncts",
+			cue:  `{n: {a: string}} | {n: {b: int}}`,
+			typ:  reflect.TypeFor[nested](),
+		},
+		{
+			name: "drift nested in each disjunct",
+			cue:  `{n: {a: string}} | {n: {b: int}}`,
+			typ:  reflect.TypeFor[drifted](),
+			want: drift,
+		},
+		{
+			name: "nested in conjuncts",
+			cue:  `{n: {a: string, b: int}} & {n: {b: 1}}`,
+			typ:  reflect.TypeFor[nested](),
+		},
+		{
+			name: "drift nested in the earlier conjunct",
+			cue:  `{n: {a: string, b: int}} & {n: {b: 1}}`,
+			typ:  reflect.TypeFor[drifted](),
+			want: drift,
+		},
+		{
+			name: "missing from Go in the earlier disjunct",
+			cue:  `{n: {a: string, c: int}} | {n: {b: int}}`,
+			typ:  reflect.TypeFor[nested](),
+			want: []string{".n.c: in CUE, not in Go"},
+		},
+		{
+			name: "elements in disjuncts",
+			cue: `{l: [...{a: string}], m: [string]: {a: string}} |
+				{l: [...{b: int}], m: [string]: {b: int}}`,
+			typ: reflect.TypeFor[collections](),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := cuecontext.New().CompileString(tc.cue)
+			if err := v.Err(); err != nil {
+				t.Fatal(err)
+			}
+			if got := compare("", []cue.Value{v}, tc.typ, nil); !slices.Equal(got, tc.want) {
+				t.Errorf("compare:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}
+
+// elements returns the type of each value's elements.
+func elements(vs []cue.Value, sel cue.Selector) []cue.Value {
+	var es []cue.Value
+	for _, v := range vs {
+		es = append(es, element(v, sel))
+	}
+	return es
 }
 
 // element returns the type of v's elements. In a disjunction with a default,
