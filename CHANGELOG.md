@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.13.0](https://github.com/pdeslaur/hl/compare/v0.12.0...v0.13.0) (2027-01-02)
+
+
+### Features
+
+* **dashboard:** restart a single container from its service's page ([#507](https://github.com/pdeslaur/hl/issues/507)) ([b0afd31](https://github.com/pdeslaur/hl/commit/b0afd31a1eedc521780808cfbb55b3973ceed184))
+* **hlet:** restart a single container when an admin asks ([#458](https://github.com/pdeslaur/hl/issues/458)) ([db68671](https://github.com/pdeslaur/hl/commit/db68671460a1376ba44ae8149efa17c6087f0f4e))
+
+
+### Bug Fixes
+
+* **agent:** remember the restarts an interrupted apply still owes ([#512](https://github.com/pdeslaur/hl/issues/512)) ([4b33f42](https://github.com/pdeslaur/hl/commit/4b33f42ab5f628531b88f1620f9650294d0fce5b))
+* **chrony:** refuse an empty list or malformed time servers ([#548](https://github.com/pdeslaur/hl/issues/548)) ([4827b78](https://github.com/pdeslaur/hl/commit/4827b78e7f403401967affb56ee5f9ae18295651))
+* **cli:** point hl apply to hl host apply for a host's name ([#553](https://github.com/pdeslaur/hl/issues/553)) ([e1552a7](https://github.com/pdeslaur/hl/commit/e1552a75a118855c1061a0a9f13fdb3b7ed48957))
+* **cli:** print a workload's warnings when applying it ([#550](https://github.com/pdeslaur/hl/issues/550)) ([e7aee9f](https://github.com/pdeslaur/hl/commit/e7aee9f805b16756674e367c10a676a5ce96e052))
+* **mtls:** accept a host's hlet as an mTLS caller ([#468](https://github.com/pdeslaur/hl/issues/468)) ([40ce142](https://github.com/pdeslaur/hl/commit/40ce142b225a6136852edea552f037fa264fbae8)), refs [#454](https://github.com/pdeslaur/hl/issues/454)
+* **mtls:** name socket and requests where mtls.port isn't needed ([#472](https://github.com/pdeslaur/hl/issues/472)) ([f6747aa](https://github.com/pdeslaur/hl/commit/f6747aa9fe645016e38312781ed72e2d05c687a7))
+* **mtls:** refuse mtls.port on a limited caller's target ([#471](https://github.com/pdeslaur/hl/issues/471)) ([5ae4d84](https://github.com/pdeslaur/hl/commit/5ae4d8442df25a86fd5b8a9c76e60733f1ba1e7a)), refs [#456](https://github.com/pdeslaur/hl/issues/456)
+* **network:** keep the host off its services' VLANs ([#474](https://github.com/pdeslaur/hl/issues/474)) ([348fe65](https://github.com/pdeslaur/hl/commit/348fe651a049c7e86e48cd224356a86eba909095)), refs [#460](https://github.com/pdeslaur/hl/issues/460)
+* **network:** refuse a host link that isn't an interface name ([#473](https://github.com/pdeslaur/hl/issues/473)) ([912fe92](https://github.com/pdeslaur/hl/commit/912fe920d1227217f015b1aeb39d3ff3a9b876c9))
+* **network:** remove the interfaces of VLANs a host no longer has ([#500](https://github.com/pdeslaur/hl/issues/500)) ([c0712f7](https://github.com/pdeslaur/hl/commit/c0712f7dde6bb65dbb98102b948c735c7604430e))
+* **nfs:** always mount NAS shares nosuid and nodev ([#546](https://github.com/pdeslaur/hl/issues/546)) ([ddbbdde](https://github.com/pdeslaur/hl/commit/ddbbddec9aa797a86ad9cff2381a887209f64bc2))
+* **nfs:** keep a stuck pod or unmount from blocking share recovery ([#547](https://github.com/pdeslaur/hl/issues/547)) ([715b197](https://github.com/pdeslaur/hl/commit/715b19723479ae911d6a7ab8e1e206ac9a69bbb5))
+* **nfs:** refuse NAS settings that add lines to mount units ([#545](https://github.com/pdeslaur/hl/issues/545)) ([cc8921d](https://github.com/pdeslaur/hl/commit/cc8921d963f40b0d6822d2657859fb67f1897a66))
+* **service:** refuse . and .. segments in the names of files ([#477](https://github.com/pdeslaur/hl/issues/477)) ([9d5e56b](https://github.com/pdeslaur/hl/commit/9d5e56bf402815b715f39423fae4a39c897570ad))
+* **service:** refuse a derived secret with an invalid variable name ([#478](https://github.com/pdeslaur/hl/issues/478)) ([466ccf8](https://github.com/pdeslaur/hl/commit/466ccf8edd737720119f2ed9244623172372f392))
+* **service:** refuse names and paths that aren't plain ([#488](https://github.com/pdeslaur/hl/issues/488)) ([36191b1](https://github.com/pdeslaur/hl/commit/36191b1bb6c1f9b193f5f0b26d94b38e31e10d81))
+* **service:** refuse unknown fields on files entries ([#496](https://github.com/pdeslaur/hl/issues/496)) ([9086a43](https://github.com/pdeslaur/hl/commit/9086a43223fc9af8f38f737c637585e6347f190d))
+* **spire:** install the socket's SELinux rules with the agent ([#495](https://github.com/pdeslaur/hl/issues/495)) ([40a14c1](https://github.com/pdeslaur/hl/commit/40a14c1161490563cc98b51de66720f7d69db254))
+* **ssh:** restart the SSH server when ssh.sshd is removed ([#513](https://github.com/pdeslaur/hl/issues/513)) ([5d8548e](https://github.com/pdeslaur/hl/commit/5d8548e005d8cf42e0d3964ab202d4ea5cfe9f21))
+
 ## [0.12.0](https://github.com/pdeslaur/hl/compare/v0.11.0...v0.12.0) (2027-01-01)
 
 
