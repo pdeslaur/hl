@@ -29,6 +29,7 @@ func newSSHDFixture(t *testing.T, packages bundle.PackageManager) (*fixture, *fa
 	s := spec{scope: wire.ScopeHost, files: map[string]file{sshdConf: {data: "PasswordAuthentication no\n", mode: 0o644}}}
 	res := s.resolved()
 	res.Files[0].Unit = b.Files[0].Unit
+	res.Files[0].Reloads = b.Files[0].Reloads
 	res.Units = b.Units
 	if _, err := fx.reconcile(res, s.blobs(), false); err != nil {
 		t.Fatal(err)
