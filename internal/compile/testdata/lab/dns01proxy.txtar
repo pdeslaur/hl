@@ -142,33 +142,6 @@ BROKER_ID=spiffe://example.com/svc/spire-server
 DIR=/secrets
 FILES=[{"name":"CACHE_KEY.env","variable":"CACHE_KEY","parts":[{"derive":{"name":"CACHE_KEY","version":1,"bytes":32,"encoding":"hex"}}]}]
 
--- /etc/systemd/system/hl-restart@dns01proxy.service (0644 root:root reloads=systemd) --
-[Unit]
-Description=hl restart dns01proxy, for hlet
-
-[Service]
-Type=oneshot
-ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope dns01proxy
-# The snapshot below shows the containers up, unless one fails or takes over 3
-# minutes. Neither makes the restart fail, and other hl commands can run.
-ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope dns01proxy
-# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
-# the agent another for a restart that failed at first to come up.
-TimeoutStartSec=20min
-# Whether it worked or not, the dashboard shows the new state at once.
-ExecStopPost=-systemctl start --no-block hl-snapshot.service
-
--- /etc/polkit-1/rules.d/50-hl-restart@dns01proxy.rules (0644 root:root) --
-// Lets hlet start this unit, and do nothing else to it.
-polkit.addRule(function(action, subject) {
-	if (action.id == "org.freedesktop.systemd1.manage-units" &&
-		subject.user == "hlet" &&
-		action.lookup("verb") == "start" &&
-		action.lookup("unit") == "hl-restart@dns01proxy.service") {
-		return polkit.Result.YES;
-	}
-});
-
 -- /etc/restic-dns01proxy.env (0600 root:root) --
 RESTIC_REPOSITORY=/mnt/nas/backups/services/dns01proxy
 RESTIC_PASSWORD=«op op://Lab/Secrets/RESTIC_PASSWORD hmac:dns01proxy»
@@ -248,6 +221,33 @@ ExecStart=podman unshare restic restore %i:/home/dns01proxy/.local/share/contain
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=dns01proxy-restore
+
+-- /etc/systemd/system/hl-restart@dns01proxy.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart dns01proxy, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope dns01proxy
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope dns01proxy
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@dns01proxy.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@dns01proxy.service") {
+		return polkit.Result.YES;
+	}
+});
 
 -- /etc/systemd/system/hl-restart@dns01proxy:dns01proxy-app.service (0644 root:root reloads=systemd) --
 [Unit]

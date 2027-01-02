@@ -26,18 +26,11 @@ func (a *Agent) Restart(ctx context.Context, scopes []string) error {
 // and its other containers keep running, but those that require the container or
 // are bound to it, which systemd restarts too.
 func (a *Agent) RestartContainer(ctx context.Context, scope, container string) error {
-	unlock, err := a.lock()
+	m, unlock, err := a.lockManifest()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	m, err := a.Manifest()
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		m = &wire.Manifest{}
-	}
 
 	name := container + ".service"
 	i := slices.IndexFunc(m.Units, func(u wire.ManifestUnit) bool {
@@ -47,15 +40,7 @@ func (a *Agent) RestartContainer(ctx context.Context, scope, container string) e
 	if i < 0 {
 		return fmt.Errorf("%s has no container %s to restart: hl apply it first", scope, container)
 	}
-	u := m.Units[i].Unit
-	d, err := a.driver(u.Manager.Init)
-	if err == nil {
-		err = a.runSettled(ctx, d, u, "restart")
-	}
-	if err != nil {
-		return fmt.Errorf("%s restart: %w", u.Name, err)
-	}
-	return nil
+	return a.runUnit(ctx, m.Units[i].Unit, "restart")
 }
 
 // Stop stops the main units each scope last applied, as Restart restarts
@@ -66,18 +51,11 @@ func (a *Agent) Stop(ctx context.Context, scopes []string) error {
 }
 
 func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) error {
-	unlock, err := a.lock()
+	m, unlock, err := a.lockManifest()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	m, err := a.Manifest()
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		m = &wire.Manifest{}
-	}
 
 	mains := make([][]bundle.Unit, len(scopes))
 	for i, scope := range scopes {
@@ -99,18 +77,43 @@ func (a *Agent) runMains(ctx context.Context, scopes []string, verb string) erro
 	for i := range scopes {
 		wg.Go(func() {
 			for _, u := range mains[i] {
-				d, err := a.driver(u.Manager.Init)
-				if err == nil {
-					err = a.runSettled(ctx, d, u, verb)
-				}
-				if err != nil {
-					errs[i] = errors.Join(errs[i], fmt.Errorf("%s %s: %w", u.Name, verb, err))
-				}
+				errs[i] = errors.Join(errs[i], a.runUnit(ctx, u, verb))
 			}
 		})
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// lockManifest takes the lock and returns the last applied manifest, an empty
+// one before the first apply, and what releases the lock.
+func (a *Agent) lockManifest() (*wire.Manifest, func(), error) {
+	unlock, err := a.lock()
+	if err != nil {
+		return nil, nil, err
+	}
+	m, err := a.Manifest()
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	if m == nil {
+		m = &wire.Manifest{}
+	}
+	return m, unlock, nil
+}
+
+// runUnit runs verb on the unit through its manager's driver, as runSettled
+// does, and names both in its error.
+func (a *Agent) runUnit(ctx context.Context, u bundle.Unit, verb string) error {
+	d, err := a.driver(u.Manager.Init)
+	if err == nil {
+		err = a.runSettled(ctx, d, u, verb)
+	}
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", u.Name, verb, err)
+	}
+	return nil
 }
 
 // waitLimit bounds Wait. A restart that worked would count as failed if it
@@ -189,18 +192,11 @@ func (a *Agent) starting(ctx context.Context, containers map[bundle.Manager][]st
 // unit fails, the main units stay stopped: the scope's data may be half
 // restored.
 func (a *Agent) RunStopped(ctx context.Context, r wire.StoppedRun) error {
-	unlock, err := a.lock()
+	m, unlock, err := a.lockManifest()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	m, err := a.Manifest()
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		m = &wire.Manifest{}
-	}
 
 	var mains []bundle.Unit
 	for _, u := range m.Units {

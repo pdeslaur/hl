@@ -26,22 +26,21 @@ type HLet struct {
 	Host *Host `json:"host,omitempty"`
 }
 
-// Extend adds, for each of the service's actions, a root unit running it,
-// hl-<action>@<service>.service, and the rule letting hlet start it.
-func (h *HLet) Extend(s modules.Service, _ *pod.Pod, b *modules.Builder) error {
+// Extend adds nothing: the actions read the finished pod.
+func (h *HLet) Extend(modules.Service, *pod.Pod, *modules.Builder) error { return nil }
+
+// Finish adds, for each of the service's actions, a root unit running it,
+// hl-<action>@<service>.service, and the rule letting hlet start it. If the
+// service allows restart, it adds the same for restarting each of the pod's
+// long-running containers, sidecars included:
+// hl-restart@<service>:<container>.service. A one-shot has none: restarting the
+// key broker's fetch, which the pod requires, would restart the whole pod.
+func (h *HLet) Finish(s modules.Service, p *pod.Pod, b *modules.Builder) error {
 	for _, action := range slices.Compact(slices.Sorted(slices.Values(h.Actions))) {
 		if err := addAction(s, b, action, ""); err != nil {
 			return err
 		}
 	}
-	return nil
-}
-
-// Finish adds the same for restarting each of the pod's long-running
-// containers, sidecars included, if the service allows restart:
-// hl-restart@<service>:<container>.service. A one-shot has none: restarting the
-// key broker's fetch, which the pod requires, would restart the whole pod.
-func (h *HLet) Finish(s modules.Service, p *pod.Pod, b *modules.Builder) error {
 	if !slices.Contains(h.Actions, "restart") {
 		return nil
 	}

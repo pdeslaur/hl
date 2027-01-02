@@ -113,9 +113,6 @@ func actionUnits(t *testing.T) string {
 		b := &bundle.Bundle{}
 		mb := modules.NewBuilder(b, service, map[string]string{})
 		h := &modhlet.HLet{Actions: actions}
-		if err := h.Extend(modules.Service{Name: service}, nil, mb); err != nil {
-			t.Fatal(err)
-		}
 		p := &pod.Pod{Name: service}
 		p.Add(&pod.Container{Name: service + "-app"})
 		p.Add(&pod.Container{Name: service + "-init", Oneshot: true})
@@ -151,6 +148,8 @@ func post(t *testing.T, a *Actions, url, token string) (*httptest.ResponseRecord
 	return w, log.String()
 }
 
+// TestActions checks that an action starts its own unit, and that the log names
+// who asked for it and what it acts on.
 func TestActions(t *testing.T) {
 	key := newKey(t)
 	token := sign(t, key, nil)
@@ -163,6 +162,7 @@ func TestActions(t *testing.T) {
 	}{
 		{"restart", "/services/radarr/restart", nil, "hl-restart@radarr.service", http.StatusNoContent, "action done"},
 		{"stop", "/services/sonarr/stop", nil, "hl-stop@sonarr.service", http.StatusNoContent, "action done"},
+		{"restart a container", "/services/radarr/containers/radarr-app/restart", nil, "hl-restart@radarr:radarr-app.service", http.StatusNoContent, "action done"},
 		{"busy", "/services/radarr/restart", ErrBusy, "hl-restart@radarr.service", http.StatusConflict, "the host is busy"},
 		{"failed", "/services/radarr/restart", errors.New("it broke"), "hl-restart@radarr.service", http.StatusInternalServerError, "it broke"},
 	} {
@@ -190,48 +190,19 @@ func TestActions(t *testing.T) {
 			if len(lines) != 2 || !strings.Contains(lines[0], "action started") || !strings.Contains(lines[1], tc.wantLog) {
 				t.Fatalf("log = %s, want the start, then %q", log, tc.wantLog)
 			}
-			service, action := path.Base(path.Dir(tc.url)), path.Base(tc.url)
+			parts := strings.Split(tc.url, "/")
+			wants := []string{`"user":"alice"`, `"subject":"alice-id"`, `"service":"` + parts[2] + `"`, `"action":"` + path.Base(tc.url) + `"`}
+			if parts[3] == "containers" {
+				wants = append(wants, `"container":"`+parts[4]+`"`)
+			}
 			for _, line := range lines {
-				for _, want := range []string{`"user":"alice"`, `"subject":"alice-id"`, `"service":"` + service + `"`, `"action":"` + action + `"`} {
+				for _, want := range wants {
 					if !strings.Contains(line, want) {
 						t.Errorf("log line %s lacks %s", line, want)
 					}
 				}
 			}
 		})
-	}
-}
-
-// TestContainerRestart checks that a container's restart starts its own unit,
-// and that the log names the container.
-func TestContainerRestart(t *testing.T) {
-	key := newKey(t)
-	var started []string
-	a := &Actions{
-		Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Claims: map[string]string{"groups": "admins"},
-		Client: &http.Client{Transport: &fakeIssuer{key: key}},
-		Start: func(_ context.Context, unit string) error {
-			started = append(started, unit)
-			return nil
-		},
-	}
-	w, log := post(t, a, "/services/radarr/containers/radarr-app/restart", sign(t, key, nil))
-	if w.Code != http.StatusNoContent {
-		t.Errorf("status = %d, want 204: %s", w.Code, w.Body)
-	}
-	if want := []string{"hl-restart@radarr:radarr-app.service"}; !slices.Equal(started, want) {
-		t.Errorf("started %v, want %v", started, want)
-	}
-	lines := strings.Split(strings.TrimSpace(log), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "action started") || !strings.Contains(lines[1], "action done") {
-		t.Fatalf("log = %s, want the start and the end", log)
-	}
-	for _, line := range lines {
-		for _, want := range []string{`"user":"alice"`, `"service":"radarr"`, `"container":"radarr-app"`, `"action":"restart"`} {
-			if !strings.Contains(line, want) {
-				t.Errorf("log line %s lacks %s", line, want)
-			}
-		}
 	}
 }
 

@@ -59,9 +59,6 @@ func TestActionRulesMatchModule(t *testing.T) {
 	b := &bundle.Bundle{}
 	h := &hlet.HLet{Actions: []string{"restart", "stop"}}
 	mb := modules.NewBuilder(b, "svc", map[string]string{})
-	if err := h.Extend(modules.Service{Name: "svc"}, nil, mb); err != nil {
-		t.Fatal(err)
-	}
 	p := &pod.Pod{Name: "svc"}
 	p.Add(&pod.Container{Name: "svc-vpn"})
 	if err := h.Finish(modules.Service{Name: "svc"}, p, mb); err != nil {

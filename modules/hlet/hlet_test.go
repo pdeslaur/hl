@@ -11,13 +11,22 @@ import (
 	"github.com/pdeslaur/hl/pod"
 )
 
-// extend returns the text of the files that radarr's actions add, by path.
-func extend(t *testing.T, actions ...string) map[string]string {
+// finish returns the text of the files that the actions of a service and its
+// containers add, by path, to those owners has.
+func finish(t *testing.T, service string, owners map[string]string, actions []string, containers ...*pod.Container) map[string]string {
 	t.Helper()
 	b := &bundle.Bundle{}
-	s := modules.Service{Name: "radarr", Host: modules.Host{Platform: bundle.Platform{Init: bundle.Systemd, StateDir: "/var/lib/hl"}}}
-	if err := (&HLet{Actions: actions}).Extend(s, nil, modules.NewBuilder(b, "radarr", map[string]string{})); err != nil {
+	mb := modules.NewBuilder(b, service, owners)
+	s := modules.Service{Name: service, Host: modules.Host{Platform: bundle.Platform{Init: bundle.Systemd, StateDir: "/var/lib/hl"}}}
+	p := &pod.Pod{Name: service}
+	for _, c := range containers {
+		p.Add(c)
+	}
+	if err := (&HLet{Actions: actions}).Finish(s, p, mb); err != nil {
 		t.Fatal(err)
+	}
+	if err := mb.Err(); err != nil {
+		t.Error(err)
 	}
 	files := map[string]string{}
 	for _, f := range b.Files {
@@ -48,7 +57,7 @@ func TestActions(t *testing.T) {
 		{"none", []string{}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			files := extend(t, tc.actions...)
+			files := finish(t, "radarr", map[string]string{}, tc.actions)
 			if len(files) != 2*len(tc.want) {
 				t.Errorf("%d files, want a unit and a rule for each of %v", len(files), tc.want)
 			}
@@ -77,33 +86,6 @@ func TestActions(t *testing.T) {
 	}
 }
 
-// finish returns the text of the files that the containers of a service's pod
-// add, by path, to those owners has.
-func finish(t *testing.T, service string, owners map[string]string, actions []string, containers ...*pod.Container) map[string]string {
-	t.Helper()
-	b := &bundle.Bundle{}
-	mb := modules.NewBuilder(b, service, owners)
-	s := modules.Service{Name: service, Host: modules.Host{Platform: bundle.Platform{Init: bundle.Systemd, StateDir: "/var/lib/hl"}}}
-	p := &pod.Pod{Name: service}
-	for _, c := range containers {
-		p.Add(c)
-	}
-	if err := (&HLet{Actions: actions}).Finish(s, p, mb); err != nil {
-		t.Fatal(err)
-	}
-	if err := mb.Err(); err != nil {
-		t.Error(err)
-	}
-	if len(b.Units) != 0 {
-		t.Errorf("units = %v, want none", b.Units)
-	}
-	files := map[string]string{}
-	for _, f := range b.Files {
-		files[f.Path] = f.Parts[0].Text
-	}
-	return files
-}
-
 func TestContainers(t *testing.T) {
 	containers := []*pod.Container{{Name: "media-app"}, {Name: "media-vpn"}, {Name: "media-init", Oneshot: true}, {Name: "media-secrets", Oneshot: true, Detached: true}}
 	for _, tc := range []struct {
@@ -118,8 +100,8 @@ func TestContainers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := finish(t, "media", map[string]string{}, tc.actions, containers...)
-			if len(files) != 2*len(tc.want) {
-				t.Errorf("files = %v, want a unit and a rule for each of %v", slices.Sorted(maps.Keys(files)), tc.want)
+			if len(files) != 2*(len(tc.actions)+len(tc.want)) {
+				t.Errorf("files = %v, want a unit and a rule for each of the service's %v and the containers %v", slices.Sorted(maps.Keys(files)), tc.actions, tc.want)
 			}
 			for _, c := range tc.want {
 				unit := files["/etc/systemd/system/hl-restart@media:"+c+".service"]
@@ -164,7 +146,7 @@ polkit.addRule(function(action, subject) {
 	}
 });
 `
-	if got := extend(t, "restart")["/etc/polkit-1/rules.d/50-hl-restart@radarr.rules"]; got != want {
+	if got := finish(t, "radarr", map[string]string{}, []string{"restart"})["/etc/polkit-1/rules.d/50-hl-restart@radarr.rules"]; got != want {
 		t.Errorf("rule = %s, want %s", got, want)
 	}
 }

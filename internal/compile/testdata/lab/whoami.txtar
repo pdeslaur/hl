@@ -17,6 +17,24 @@ unit: systemd(whoami) podman-auto-update.timer onChange=restart enable=true
 unit: systemd(whoami) whoami-app.service onChange=restart partOf=whoami-pod.service
 unit: systemd(whoami) whoami-tailscale.service onChange=restart partOf=whoami-pod.service
 
+-- /home/whoami/.config/tailscale-serve.json (0644 whoami:whoami unit=whoami-tailscale.service) --
+{
+  "TCP": {
+    "443": {
+      "HTTPS": true
+    }
+  },
+  "Web": {
+    "${TS_CERT_DOMAIN}:443": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://127.0.0.1:8080"
+        }
+      }
+    }
+  }
+}
+
 -- /etc/systemd/system/hl-restart@whoami.service (0644 root:root reloads=systemd) --
 [Unit]
 Description=hl restart whoami, for hlet
@@ -67,24 +85,6 @@ polkit.addRule(function(action, subject) {
 		return polkit.Result.YES;
 	}
 });
-
--- /home/whoami/.config/tailscale-serve.json (0644 whoami:whoami unit=whoami-tailscale.service) --
-{
-  "TCP": {
-    "443": {
-      "HTTPS": true
-    }
-  },
-  "Web": {
-    "${TS_CERT_DOMAIN}:443": {
-      "Handlers": {
-        "/": {
-          "Proxy": "http://127.0.0.1:8080"
-        }
-      }
-    }
-  }
-}
 
 -- /etc/systemd/system/hl-restart@whoami:whoami-app.service (0644 root:root reloads=systemd) --
 [Unit]

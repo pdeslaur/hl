@@ -160,33 +160,6 @@ BROKER_ID=spiffe://example.com/svc/spire-server
 DIR=/secrets
 FILES=[{"name":"DATABASE_URL.env","variable":"DATABASE_URL","parts":[{"text":"postgres://site:"},{"derive":{"name":"DB_PASSWORD","version":1,"bytes":24,"encoding":"base64"}},{"text":"@127.0.0.1:5432/site"}]},{"name":"PEPPER-API_PEPPER.env","variable":"API_PEPPER","parts":[{"derive":{"name":"OLD_PEPPER","version":1,"bytes":32,"encoding":"hex"}}]},{"name":"SESSION_KEY.env","variable":"SESSION_KEY","parts":[{"derive":{"name":"SESSION_KEY","version":1,"bytes":32,"encoding":"hex"}}]}]
 
--- /etc/systemd/system/hl-restart@site.service (0644 root:root reloads=systemd) --
-[Unit]
-Description=hl restart site, for hlet
-
-[Service]
-Type=oneshot
-ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope site
-# The snapshot below shows the containers up, unless one fails or takes over 3
-# minutes. Neither makes the restart fail, and other hl commands can run.
-ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope site
-# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
-# the agent another for a restart that failed at first to come up.
-TimeoutStartSec=20min
-# Whether it worked or not, the dashboard shows the new state at once.
-ExecStopPost=-systemctl start --no-block hl-snapshot.service
-
--- /etc/polkit-1/rules.d/50-hl-restart@site.rules (0644 root:root) --
-// Lets hlet start this unit, and do nothing else to it.
-polkit.addRule(function(action, subject) {
-	if (action.id == "org.freedesktop.systemd1.manage-units" &&
-		subject.user == "hlet" &&
-		action.lookup("verb") == "start" &&
-		action.lookup("unit") == "hl-restart@site.service") {
-		return polkit.Result.YES;
-	}
-});
-
 -- /home/site/.config/Caddyfile.proxy (0644 site:site unit=site-proxy.service) --
 {
     # No admin API: the pod shares localhost.
@@ -527,6 +500,33 @@ Persistent=true
 
 [Install]
 WantedBy=timers.target
+
+-- /etc/systemd/system/hl-restart@site.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart site, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope site
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope site
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@site.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@site.service") {
+		return polkit.Result.YES;
+	}
+});
 
 -- /etc/systemd/system/hl-restart@site:site-api.service (0644 root:root reloads=systemd) --
 [Unit]
