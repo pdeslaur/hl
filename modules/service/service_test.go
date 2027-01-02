@@ -32,6 +32,9 @@ import (
 // stsACME answers DNS-01 challenges through cloudflare-sts.
 var stsACME = caddy.ACME{DNS: &certs.ACMEDNS{CloudflareSTS: &struct{}{}}}
 
+// testHost is the host the tests' services are on.
+var testHost = modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+
 func renderService(t *testing.T, s *Service) error {
 	t.Helper()
 	_, err := renderOn(t, s, "eth0")
@@ -43,12 +46,29 @@ func renderService(t *testing.T, s *Service) error {
 func renderOn(t *testing.T, s *Service, link string) (*bundle.Bundle, error) {
 	t.Helper()
 	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: link}
+	h := testHost
+	h.Link = link
 	mb := modules.NewBuilder(b, s.Name, map[string]string{})
 	if err := s.Render(h, mb); err != nil {
 		return b, err
 	}
 	return b, mb.Err()
+}
+
+// fileText returns the text of the file at path in b.
+func fileText(t *testing.T, b *bundle.Bundle, path string) string {
+	t.Helper()
+	for _, f := range b.Files {
+		if f.Path == path {
+			var text strings.Builder
+			for _, p := range f.Parts {
+				text.WriteString(p.Text)
+			}
+			return text.String()
+		}
+	}
+	t.Fatalf("no file %s in the bundle", path)
+	return ""
 }
 
 // lab is the identity of the lab the tests' services are in.
@@ -459,10 +479,8 @@ func TestLinkIsUnusedOffMacvlan(t *testing.T) {
 // none of a macvlan's units, and publishes its ports.
 func TestDefaultNetwork(t *testing.T) {
 	s := &Service{Name: "svc", UID: 2099, Ports: []int{8080, 9090}, Containers: map[string]Container{"app": {Image: "x.io/a"}}}
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	mb := modules.NewBuilder(b, s.Name, map[string]string{})
-	if err := s.Render(h, mb); err != nil {
+	b, err := renderOn(t, s, "eth0")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, u := range b.Units {
@@ -475,14 +493,7 @@ func TestDefaultNetwork(t *testing.T) {
 			t.Error("isc-dhcp-client on the default network")
 		}
 	}
-	var pod string
-	for _, f := range b.Files {
-		if strings.HasSuffix(f.Path, "/svc.pod") {
-			for _, p := range f.Parts {
-				pod += p.Text
-			}
-		}
-	}
+	pod := fileText(t, b, "/home/svc/.config/containers/systemd/svc.pod")
 	for _, want := range []string{"PublishPort=8080:8080\n", "PublishPort=9090:9090\n"} {
 		if !strings.Contains(pod, want) {
 			t.Errorf("pod doesn't hold %q:\n%s", want, pod)
@@ -502,17 +513,9 @@ func TestDefaultNetwork(t *testing.T) {
 // late starts the pod.
 func TestLateNetworkRecovers(t *testing.T) {
 	s := &Service{Name: "svc", UID: 2099, Network: "lan", Net: Network{Macvlan: &Macvlan{}}, Containers: map[string]Container{"app": {Image: "x.io/a"}}}
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	mb := modules.NewBuilder(b, s.Name, map[string]string{})
-	if err := s.Render(h, mb); err != nil {
+	b, err := renderOn(t, s, "eth0")
+	if err != nil {
 		t.Fatal(err)
-	}
-	files := map[string]string{}
-	for _, f := range b.Files {
-		for _, p := range f.Parts {
-			files[f.Path] += p.Text
-		}
 	}
 	for path, wants := range map[string][]string{
 		"/etc/systemd/system/network-svc-lan.service": {
@@ -527,19 +530,17 @@ func TestLateNetworkRecovers(t *testing.T) {
 			"Wants=svc-pod.service\n",
 		},
 	} {
-		got, ok := files[path]
-		if !ok {
-			t.Errorf("no %s", path)
-			continue
-		}
-		for _, want := range wants {
-			if !strings.Contains(got, want) {
-				t.Errorf("%s doesn't hold %q:\n%s", path, want, got)
+		t.Run(path, func(t *testing.T) {
+			got := fileText(t, b, path)
+			for _, want := range wants {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s doesn't hold %q:\n%s", path, want, got)
+				}
 			}
-		}
-		if strings.Contains(got, "timeout 30") {
-			t.Errorf("%s gives up after 30s:\n%s", path, got)
-		}
+			if strings.Contains(got, "timeout 30") {
+				t.Errorf("%s gives up after 30s:\n%s", path, got)
+			}
+		})
 	}
 }
 
@@ -551,9 +552,8 @@ func TestHostNetwork(t *testing.T) {
 		return &Service{Name: "svc", UID: 2099, Network: "hostnet", Net: Network{Host: &struct{}{}},
 			Containers: map[string]Container{"app": {Image: "x.io/a"}}}
 	}
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	if err := host().Render(h, modules.NewBuilder(b, "svc", map[string]string{})); err != nil {
+	b, err := renderOn(t, host(), "eth0")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, u := range b.Units {
@@ -561,14 +561,7 @@ func TestHostNetwork(t *testing.T) {
 			t.Errorf("unit %s on the host's network", u.Name)
 		}
 	}
-	var pod string
-	for _, f := range b.Files {
-		if strings.HasSuffix(f.Path, "/svc.pod") {
-			for _, p := range f.Parts {
-				pod += p.Text
-			}
-		}
-	}
+	pod := fileText(t, b, "/home/svc/.config/containers/systemd/svc.pod")
 	if !strings.Contains(pod, "Network=host\n") || strings.Contains(pod, "network-ready") {
 		t.Errorf("pod isn't on the host's network alone:\n%s", pod)
 	}
@@ -599,13 +592,7 @@ func TestFileNames(t *testing.T) {
 	render := func(name string) (*bundle.Bundle, error) {
 		s := &Service{Name: "svc", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a"}},
 			Files: map[string]File{"-first/ok": {Text: "x"}, name: {Text: "x"}}}
-		b := &bundle.Bundle{}
-		h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-		mb := modules.NewBuilder(b, s.Name, map[string]string{})
-		if err := s.Render(h, mb); err != nil {
-			return b, err
-		}
-		return b, mb.Err()
+		return renderOn(t, s, "eth0")
 	}
 	for _, name := range []string{"app.conf", "dir/app.conf", ".hidden", "..foo", "dir/...", ".dir/foo"} {
 		t.Run(name, func(t *testing.T) {
@@ -642,26 +629,12 @@ func TestHTTPSWithoutWorkloadIdentity(t *testing.T) {
 		Facets:     []modules.Facet{&https.HTTPS{Port: 8080, Domains: []string{"svc.example"}, HTTP3: true, Impl: &caddy.Caddy{Image: "x.io/caddy", ACME: caddy.ACME{Email: "admin@example.com", DNS: &certs.ACMEDNS{Cloudflare: &certs.Cloudflare{Token: modules.Secret{Env: "CF_TOKEN"}}}}}}},
 		Containers: map[string]Container{"app": {Image: "x.io/a"}},
 	}
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	mb := modules.NewBuilder(b, s.Name, map[string]string{})
-	if err := s.Render(h, mb); err != nil {
+	b, err := renderOn(t, s, "eth0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mb.Err(); err != nil {
-		t.Fatal(err)
-	}
-	var proxy, caddyfile string
-	for _, f := range b.Files {
-		for _, p := range f.Parts {
-			switch {
-			case strings.HasSuffix(f.Path, "/svc-proxy.container"):
-				proxy += p.Text
-			case strings.HasSuffix(f.Path, "/Caddyfile.proxy"):
-				caddyfile += p.Text
-			}
-		}
-	}
+	proxy := fileText(t, b, "/home/svc/.config/containers/systemd/svc-proxy.container")
+	caddyfile := fileText(t, b, "/home/svc/.config/Caddyfile.proxy")
 	if strings.Contains(proxy, "spire") || strings.Contains(proxy, "SPIFFE_ENDPOINT_SOCKET") {
 		t.Errorf("proxy reaches the Workload API without workloadidentity:\n%s", proxy)
 	}
@@ -711,23 +684,12 @@ func TestFacet(t *testing.T) {
 		Facets:     []modules.Facet{&sidecar{Image: "x.io/s"}, &backup.Backup{Impl: &restic.Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/p"}}}},
 		Containers: map[string]Container{"app": {Image: "x.io/a", Volumes: Volumes{{Key: "/data", Value: "data"}}}},
 	}
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	mb := modules.NewBuilder(b, s.Name, map[string]string{})
-	if err := s.Render(h, mb); err != nil {
+	b, err := renderOn(t, &s, "eth0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	var restore string
-	containers := map[string]bool{}
-	for _, f := range b.Files {
-		if f.Path == backup.RestoreUnitFile("svc") {
-			restore = f.Parts[0].Text
-		}
-		containers[f.Path] = true
-	}
-	if !containers["/home/svc/.config/containers/systemd/svc-side.container"] {
-		t.Error("no svc-side.container")
-	}
+	fileText(t, b, "/home/svc/.config/containers/systemd/svc-side.container") // fails if there is none
+	restore := fileText(t, b, backup.RestoreUnitFile("svc"))
 	if !strings.Contains(restore, "svc-data") || !strings.Contains(restore, "svc-side") {
 		t.Errorf("restore unit doesn't carry the volumes:\n%s", restore)
 	}
@@ -749,9 +711,8 @@ func TestBackupDecision(t *testing.T) {
 	}
 
 	s := svc()
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	if err := s.Render(h, modules.NewBuilder(b, s.Name, map[string]string{})); err != nil {
+	b, err := renderOn(t, s, "eth0")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range b.Files {
@@ -762,18 +723,18 @@ func TestBackupDecision(t *testing.T) {
 	if slices.Contains(b.Packages, "restic") || len(s.Needs().Modules) != 0 {
 		t.Error("restic without a backup")
 	}
-	if got := unbacked(t, s, h); strings.Join(got, ",") != "data,cache" {
+	if got := unbacked(t, s); strings.Join(got, ",") != "data,cache" {
 		t.Errorf("unbacked = %v, want data, cache", got)
 	}
-	if w := warnings(t, s, h); len(w) != 1 || !strings.Contains(w[0], "[data cache]") {
+	if w := warnings(t, s); len(w) != 1 || !strings.Contains(w[0], "[data cache]") {
 		t.Errorf("warnings = %v, want one naming data and cache", w)
 	}
 
 	s = svc(&backup.Backup{Declined: true})
-	if w := warnings(t, s, h); len(w) != 0 {
+	if w := warnings(t, s); len(w) != 0 {
 		t.Errorf("backup: false: warnings = %v, want none", w)
 	}
-	if got := unbacked(t, s, h); len(got) != 2 {
+	if got := unbacked(t, s); len(got) != 2 {
 		t.Errorf("backup: false: unbacked = %v, want both volumes", got)
 	}
 	if len(s.Needs().Modules) != 0 {
@@ -781,7 +742,7 @@ func TestBackupDecision(t *testing.T) {
 	}
 
 	s = svc(&backup.Backup{Impl: &restic.Backup{Repository: nfs.Path{Dir: "/srv/backups"}, Password: modules.Secret{Op: "op://v/i/f"}}})
-	if u, w := unbacked(t, s, h), warnings(t, s, h); len(s.Needs().Modules) != 1 || len(u) != 0 || len(w) != 0 {
+	if u, w := unbacked(t, s), warnings(t, s); len(s.Needs().Modules) != 1 || len(u) != 0 || len(w) != 0 {
 		t.Errorf("with a backup: needs %+v, unbacked %v, warnings %v", s.Needs(), u, w)
 	}
 }
@@ -806,15 +767,14 @@ func TestFileUnknownField(t *testing.T) {
 // tailscale's node state, count as the service's: a backup holds them, so a
 // move without one must not leave them behind unremarked.
 func TestFacetVolumesAreUnbacked(t *testing.T) {
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
 	svc := func(facets ...modules.Facet) *Service {
 		ts := &mesh.Mesh{Port: 8080, Impl: &tailscale.Tailscale{AuthKey: modules.Secret{Op: "op://v/i/k"}, Image: "x.io/tailscale"}}
 		return &Service{Name: "svc", UID: 2099, Facets: append(facets, ts), Containers: map[string]Container{"app": {Image: "x.io/a"}}}
 	}
-	if w := warnings(t, svc(), h); len(w) != 1 || !strings.Contains(w[0], "[tailscale]") {
+	if w := warnings(t, svc()); len(w) != 1 || !strings.Contains(w[0], "[tailscale]") {
 		t.Errorf("warnings = %v, want one naming tailscale", w)
 	}
-	if got := unbacked(t, svc(&backup.Backup{Declined: true}), h); !slices.Equal(got, []string{"tailscale"}) {
+	if got := unbacked(t, svc(&backup.Backup{Declined: true})); !slices.Equal(got, []string{"tailscale"}) {
 		t.Errorf("backup: false: unbacked = %v, want tailscale", got)
 	}
 }
@@ -824,7 +784,6 @@ func TestFacetVolumesAreUnbacked(t *testing.T) {
 // service, naming all it reaches, whatever the backup decision, and not for
 // a single app on a network of its own.
 func TestExposedLocalhostIsWarnedOf(t *testing.T) {
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
 	const (
 		pod  = "service svc: mesh.tailscale exposes every localhost port of the pod to the tailnet"
 		fix  = "; limit the node to tcp:443 in your tailnet policy"
@@ -874,7 +833,7 @@ func TestExposedLocalhostIsWarnedOf(t *testing.T) {
 				if backedUp {
 					s.Facets = append(s.Facets, &backup.Backup{Declined: true})
 				}
-				got := warnings(t, s, h)
+				got := warnings(t, s)
 				if !backedUp {
 					// The volume warning comes first, and stays.
 					if len(got) == 0 || !strings.Contains(got[0], "no backup holds volumes") {
@@ -898,23 +857,23 @@ func TestExposedLocalhostIsWarnedOf(t *testing.T) {
 
 	// Without a mesh, nothing exposes localhost.
 	s := &Service{Name: "svc", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a"}, "db": {Image: "x.io/d"}}}
-	if w := warnings(t, s, h); len(w) != 0 {
+	if w := warnings(t, s); len(w) != 0 {
 		t.Errorf("without a mesh: warnings = %q, want none", w)
 	}
 }
 
-func unbacked(t *testing.T, s *Service, h modules.Host) []string {
+func unbacked(t *testing.T, s *Service) []string {
 	t.Helper()
-	v, err := s.Unbacked(h)
+	v, err := s.Unbacked(testHost)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return v
 }
 
-func warnings(t *testing.T, s *Service, h modules.Host) []string {
+func warnings(t *testing.T, s *Service) []string {
 	t.Helper()
-	w, err := s.Warnings(h)
+	w, err := s.Warnings(testHost)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -946,20 +905,12 @@ func TestNASShares(t *testing.T) {
 		t.Errorf("pods = %v, want %v", n.Pods, want)
 	}
 
-	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
-	if err := s.Render(h, modules.NewBuilder(b, s.Name, map[string]string{})); err != nil {
+	b, err := renderOn(t, &s, "eth0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	var app, env string
-	for _, f := range b.Files {
-		switch f.Path {
-		case "/home/svc/.config/containers/systemd/svc-app.container":
-			app = f.Parts[0].Text
-		case "/etc/restic-svc.env":
-			env = f.Parts[0].Text
-		}
-	}
+	app := fileText(t, b, "/home/svc/.config/containers/systemd/svc-app.container")
+	env := fileText(t, b, "/etc/restic-svc.env")
 	if !strings.Contains(app, "Volume=/mnt/nas/family/Media:/data:ro,z\n") {
 		t.Errorf("app doesn't mount the share:\n%s", app)
 	}
