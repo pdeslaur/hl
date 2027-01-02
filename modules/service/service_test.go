@@ -786,6 +786,22 @@ func TestBackupDecision(t *testing.T) {
 	}
 }
 
+// TestFileUnknownField checks that a field the code doesn't know is refused on
+// a files entry and on one of its parts.
+func TestFileUnknownField(t *testing.T) {
+	for _, file := range []string{
+		`{"text": "x", "mode": "0600"}`,
+		`{"parts": [{"text": "x"}], "mode": "0600"}`,
+		`{"parts": [{"text": "x", "mode": "0600"}]}`,
+	} {
+		var s Service
+		err := json.Unmarshal([]byte(`{"name": "svc", "files": {"app.conf": `+file+`}}`), &s)
+		if err == nil || !strings.Contains(err.Error(), `unknown field "mode"`) {
+			t.Errorf("%s: err = %v, want the unknown field named", file, err)
+		}
+	}
+}
+
 // TestFacetVolumesAreUnbacked checks that the volumes a facet adds, such as
 // tailscale's node state, count as the service's: a backup holds them, so a
 // move without one must not leave them behind unremarked.
