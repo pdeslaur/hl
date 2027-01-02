@@ -266,6 +266,27 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: "joins a derived secret with the secret Svc/USER",
 	}, {
+		name: "derived secret joined with text holding a newline",
+		edit: func(s *Service) {
+			derive(s, "URL", PodmanSecret{Parts: []SecretPart{{Text: "a\nOTHER=b"}, {Derive: &Derive{Name: "PASSWORD"}}}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"URL,type=env"}}
+		},
+		want: `text "a\nOTHER=b" spans lines, which an env file can't hold`,
+	}, {
+		name: "derived secret joined with text holding a carriage return",
+		edit: func(s *Service) {
+			derive(s, "URL", PodmanSecret{Parts: []SecretPart{{Text: "a\rOTHER=b"}, {Derive: &Derive{Name: "PASSWORD"}}}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"URL,type=env"}}
+		},
+		want: `text "a\rOTHER=b" spans lines, which an env file can't hold`,
+	}, {
+		name: "derived secret joined with text holding a NUL",
+		edit: func(s *Service) {
+			derive(s, "URL", PodmanSecret{Parts: []SecretPart{{Text: "a\x00OTHER=b"}, {Derive: &Derive{Name: "PASSWORD"}}}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"URL,type=env"}}
+		},
+		want: `text "a\x00OTHER=b" spans lines, which an env file can't hold`,
+	}, {
 		name: "derived secret in a file",
 		edit: func(s *Service) {
 			s.Files = map[string]File{"config": {Parts: []SecretPart{{Derive: &Derive{Name: "KEY"}}}}}
