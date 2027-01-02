@@ -60,8 +60,12 @@ package schema
 	// services on that network, which the link itself can't. It takes its own
 	// addresses, by DHCP and SLAAC, without a default route, and the dhclient
 	// script of each service on the network routes the service's addresses
-	// through it. The link's netplan id must be its name: the shim attaches
-	// through a drop-in for netplan's file.
+	// through it: an IPv4 address on the shim's subnet other than the host's
+	// gateway, so only while the host has an IPv4 default route, and the IPv6
+	// address derived from the service's MAC on the shim's /64. A service can
+	// still claim the IPv4 address of another machine on that subnet. The
+	// link's netplan id must be its name: the shim attaches through a drop-in
+	// for netplan's file.
 	shims: *[] | [...string]
 
 	// Tagged macvlan networks of the lab the host has a VLAN interface for

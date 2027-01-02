@@ -102,7 +102,7 @@ PartOf=network-notes-lan.service
 [Service]
 Type=simple
 ExecStart=/bin/bash -ec '\
-  exec nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- dhclient -d -4 -e SHIM=shim-eth0 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-notes.pid -lf /var/lib/dhcp/dhclient-notes.leases eth0; \
+  exec nsenter --net=/run/hl/notes/net --uts=/run/hl/notes/uts -- dhclient -d -4 -e SHIM=shim-eth0 -e RUN_DIR=/run/hl/notes -e MAC=b2:3f:d8:00:20:08 -sf /usr/local/sbin/netns-dhclient-script -pf /run/dhclient-notes.pid -lf /var/lib/dhcp/dhclient-notes.leases eth0; \
 '
 # Holds the netns-bind unit back until there is a lease; the DHCP server can be minutes late after an outage.
 TimeoutStartSec=15min
