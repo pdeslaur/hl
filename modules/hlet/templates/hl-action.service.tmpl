@@ -1,9 +1,9 @@
 [Unit]
-Description=hl {{.Action}} {{.Service}}, for hlet
+Description=hl {{.Action}} {{with .Container}}{{.}} of {{end}}{{.Service}}, for hlet
 
 [Service]
 Type=oneshot
-ExecStart={{.Agent}} {{.Action}} --state {{.State}} --scope {{.Service}}
+ExecStart={{.Agent}} {{.Action}} --state {{.State}} --scope {{.Service}}{{with .Container}} --container {{.}}{{end}}
 {{- if eq .Action "restart"}}
 # The snapshot below shows the containers up, unless one fails or takes over 3
 # minutes. Neither makes the restart fail, and other hl commands can run.

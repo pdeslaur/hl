@@ -13,6 +13,10 @@ import (
 	services: [string]: _
 	identity?: _
 
+	// Each host's units with SPIFFE IDs of their own, by workload name, which
+	// hl.#Lab passes in.
+	#hostWorkloads: [string]: [string]: string
+
 	let _hosts = hosts
 	let _identity = identity
 
@@ -49,18 +53,15 @@ import (
 		}}}
 	}}}
 
-	// Each host's units with SPIFFE IDs of their own, by workload name.
-	_hostWorkloads: {for n, h in hosts {(n): {for _, m in h.modules for k, u in *m.#exports.spiffe.workloads | {} {(k): u}}}}
-
 	// Both ends declare each mTLS edge: the callee's mtls.callers and the
 	// caller's mtls.calls. A caller that isn't a service is a host, or a
-	// host's unit, which that host's modules register.
+	// host's unit with a SPIFFE ID of its own.
 	_callers: {for n, s in services if s.mtls.callers != _|_ {
 		(n): [for c, _ in s.mtls.callers {c}]
 	}}
 	_mtlsCallers: {for n, cs in _callers for c in cs if services[c] != _|_ {"\(c)->\(n)": services[c].mtls.calls[n]}}
 	_mtlsHostCallers: {for n, s in services if s.mtls.callers != _|_ for c, v in s.mtls.callers if services[c] == _|_ if v.host == _|_ {"\(c)->\(n)": hosts[c]}}
 	// A host's unit calling is a workload of that host.
-	_mtlsHostUnits: {for n, s in services if s.mtls.callers != _|_ for c, v in s.mtls.callers if v.host != _|_ {"\(c)->\(n)": _hostWorkloads[v.host.name][v.host.unit]}}
+	_mtlsHostUnits: {for n, s in services if s.mtls.callers != _|_ for c, v in s.mtls.callers if v.host != _|_ {"\(c)->\(n)": #hostWorkloads[v.host.name][v.host.unit]}}
 	_mtlsCalls: {for n, s in services if s.mtls.calls != _|_ for c, _ in s.mtls.calls {"\(n)->\(c)": list.Contains(_callers[c], n) & true}}
 }

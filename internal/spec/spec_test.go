@@ -302,6 +302,36 @@ func TestLoadMTLSCalls(t *testing.T) {
 	}
 }
 
+// TestLoadMTLSHletCaller checks that a service's mTLS callers can name hlet,
+// which hl rather than a host module runs, and still not a unit its host
+// doesn't have.
+func TestLoadMTLSHletCaller(t *testing.T) {
+	const caller = `services: site: mtls: callers: "pi01-hlet": {host: {name: "pi01", unit: %q}, port: 9448}`
+
+	s, err := loadLabWith(t, fmt.Sprintf(caller, "hlet"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var site struct {
+		MTLS struct {
+			Callers map[string]struct {
+				ID string `json:"id"`
+			} `json:"callers"`
+		} `json:"mtls"`
+	}
+	if err := json.Unmarshal(s.Services["site"], &site); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := site.MTLS.Callers["pi01-hlet"].ID, "spiffe://example.com/host/pi01/hlet"; got != want {
+		t.Errorf("site's caller pi01-hlet has ID %q, want %q", got, want)
+	}
+
+	want := `_mtlsHostUnits."pi01-hlet->site"`
+	if _, err := loadLabWith(t, fmt.Sprintf(caller, "nope")); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("unknown unit err = %v, want %s", err, want)
+	}
+}
+
 // Files in subdirectories join the package at the top, with their own
 // imports and their embeds relative to themselves.
 //

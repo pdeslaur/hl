@@ -213,33 +213,6 @@ ExecStop=-/bin/bash -c '\
 [Install]
 WantedBy=multi-user.target
 
--- /etc/systemd/system/hl-restart@media.service (0644 root:root reloads=systemd) --
-[Unit]
-Description=hl restart media, for hlet
-
-[Service]
-Type=oneshot
-ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media
-# The snapshot below shows the containers up, unless one fails or takes over 3
-# minutes. Neither makes the restart fail, and other hl commands can run.
-ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
-# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
-# the agent another for a restart that failed at first to come up.
-TimeoutStartSec=20min
-# Whether it worked or not, the dashboard shows the new state at once.
-ExecStopPost=-systemctl start --no-block hl-snapshot.service
-
--- /etc/polkit-1/rules.d/50-hl-restart@media.rules (0644 root:root) --
-// Lets hlet start this unit, and do nothing else to it.
-polkit.addRule(function(action, subject) {
-	if (action.id == "org.freedesktop.systemd1.manage-units" &&
-		subject.user == "hlet" &&
-		action.lookup("verb") == "start" &&
-		action.lookup("unit") == "hl-restart@media.service") {
-		return polkit.Result.YES;
-	}
-});
-
 -- /home/media/.config/Caddyfile.proxy (0644 media:media unit=media-proxy.service) --
 {
     # No admin API: the pod shares localhost.
@@ -466,6 +439,195 @@ ExecStart=podman unshare restic restore %i:/home/media/.local/share/containers/s
   --delete
 TimeoutStartSec=3h
 SyslogIdentifier=media-restore
+
+-- /etc/systemd/system/hl-restart@media.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@media:media-app.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media-app of media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media --container media-app
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media:media-app.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media:media-app.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@media:media-vpn.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media-vpn of media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media --container media-vpn
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media:media-vpn.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media:media-vpn.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@media:media-proxy.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media-proxy of media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media --container media-proxy
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media:media-proxy.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media:media-proxy.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@media:media-mtls-exitnode.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media-mtls-exitnode of media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media --container media-mtls-exitnode
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media:media-mtls-exitnode.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media:media-mtls-exitnode.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@media:media-mtls-library.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media-mtls-library of media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media --container media-mtls-library
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media:media-mtls-library.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media:media-mtls-library.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@media:media-mtls-site.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart media-mtls-site of media, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope media --container media-mtls-site
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope media
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@media:media-mtls-site.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@media:media-mtls-site.service") {
+		return polkit.Result.YES;
+	}
+});
 
 -- /home/media/.config/init/downloads.sh (0755 media:media unit=media-pod.service) --
 #!/bin/sh

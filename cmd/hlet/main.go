@@ -1,10 +1,10 @@
 // Command hlet serves its host's snapshot and live samples to the lab's
-// dashboard, and restarts and stops the host's services when an admin asks
-// through it, over mTLS with the SVID its unit fetched from the host's SPIRE
-// agent before it started, accepting the dashboard's SPIFFE ID alone. It
-// reads the SVID once: its unit restarts it before the SVID expires. It runs unprivileged, as the
-// hlet system user: to act on a service, it has systemd start the root unit the
-// spec allows for it.
+// dashboard, and restarts and stops the host's services, and restarts their
+// containers, when an admin asks through it, over mTLS with the SVID its unit
+// fetched from the host's SPIRE agent before it started, accepting the
+// dashboard's SPIFFE ID alone. It reads the SVID once: its unit restarts it
+// before the SVID expires. It runs unprivileged, as the hlet system user: to
+// act on a service, it has systemd start the root unit the spec allows for it.
 package main
 
 import (

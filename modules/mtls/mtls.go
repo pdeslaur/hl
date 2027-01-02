@@ -82,18 +82,10 @@ type Call struct {
 // 127.0.0.1:Listen, which sends Target the requests they're allowed.
 // Callers setting the same port share its listener, limited alike.
 type Limited struct {
-	// Callers are the callers' names, sorted, and IDs their SPIFFE IDs.
-	Callers        []string
-	IDs            []string
-	Port           int
-	Listen, Target int
-	// Get are the paths they may GET; Requests, the requests they may make.
-	Get      []string
-	Requests []Request
-	// Query replaces each request's query string, unless nil: an empty one
-	// removes it.
-	Query       map[string]string
-	DropHeaders []string
+	https.LimitedListener
+	// IDs are the callers' SPIFFE IDs, in the order of Callers.
+	IDs  []string
+	Port int
 }
 
 // Implementation carries a service's mTLS calls.
@@ -192,15 +184,7 @@ func (m *MTLS) LimitedListeners() []https.LimitedListener {
 	limited := m.Limited()
 	out := make([]https.LimitedListener, len(limited))
 	for i, l := range limited {
-		out[i] = https.LimitedListener{
-			Callers:     l.Callers,
-			Listen:      l.Listen,
-			Target:      l.Target,
-			Get:         l.Get,
-			Requests:    l.Requests,
-			Query:       l.Query,
-			DropHeaders: l.DropHeaders,
-		}
+		out[i] = l.LimitedListener
 	}
 	return out
 }

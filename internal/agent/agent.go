@@ -523,7 +523,8 @@ var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm tri
 
 // actionRules and actionUnits start the paths of the polkit rules letting hlet
 // start a unit, and of those units, which modules/hlet writes: the rest of
-// both names is <action>@<service>, then an extension.
+// both names is <action>@<service>, or restart@<service>:<container>, then an
+// extension.
 const (
 	actionRules = "/etc/polkit-1/rules.d/50-hl-"
 	actionUnits = "/etc/systemd/system/hl-"

@@ -4,6 +4,7 @@
 //	hl-agent apply --state DIR [--dry-run]  stdin: tar of bundles; stdout: JSON list of wire.Report
 //	hl-agent status --state DIR     stdin: JSON list of scopes; stdout: JSON list of wire.Status
 //	hl-agent restart --state DIR [--scope SCOPE]  stdin, without --scope: JSON list of scopes
+//	hl-agent restart --state DIR --scope SCOPE --container CONTAINER  that container alone
 //	hl-agent stop --state DIR [--scope SCOPE]     stdin, without --scope: JSON list of scopes
 //	hl-agent wait --state DIR --scope SCOPE       until its containers are up
 //	hl-agent run-stopped --state DIR  stdin: wire.StoppedRun

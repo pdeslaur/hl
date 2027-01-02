@@ -21,9 +21,10 @@ import (
 // touches the host.
 func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 	const (
-		noDryRun = "flag provided but not defined: -dry-run"
-		noOut    = "flag provided but not defined: -out"
-		noScope  = "flag provided but not defined: -scope"
+		noDryRun    = "flag provided but not defined: -dry-run"
+		noOut       = "flag provided but not defined: -out"
+		noScope     = "flag provided but not defined: -scope"
+		noContainer = "flag provided but not defined: -container"
 	)
 	for _, tc := range []struct {
 		cmd  string
@@ -52,6 +53,12 @@ func TestRunRefusesOptionsWithoutEffect(t *testing.T) {
 		{"devid", []string{"--scope", "svc"}, noScope},
 		{"snapshot", []string{"--scope", "svc"}, noScope},
 		{"apply", []string{"--scope", "svc"}, noScope},
+		{"stop", []string{"--scope", "svc", "--container", "svc-app"}, noContainer},
+		{"wait", []string{"--scope", "svc", "--container", "svc-app"}, noContainer},
+		// Without a scope, stdin's scopes would be restarted whole, and without
+		// a name, --scope's.
+		{"restart", []string{"--container", "svc-app"}, "usage: "},
+		{"restart", []string{"--scope", "svc", "--container", ""}, `invalid value "" for flag -container`},
 		// Options after a positional argument aren't parsed.
 		{"stop", []string{"svc", "--dry-run"}, "usage: "},
 		{"apply", []string{"svc", "--dry-run"}, "usage: "},
@@ -210,20 +217,23 @@ func TestFailedApplyPrintsReports(t *testing.T) {
 	}
 }
 
-// newScopeHost is a host whose manifest gives svc one main unit, an init script
-// logging its verbs to the returned file.
+// newScopeHost is a host whose manifest gives svc one main unit and a container,
+// init scripts logging their verbs to the returned file, the container's after
+// its name.
 func newScopeHost(t *testing.T) (root, log string) {
 	t.Helper()
 	root = t.TempDir()
 	log = filepath.Join(root, "log")
 	script := "#!/bin/sh\necho $1 >> " + log + "\n"
-	manifest := `{"version": 1, "units": [{"manager": {"init": "initd"}, "name": "S50svc", "main": true, "scope": "svc"}]}`
+	manifest := `{"version": 1, "units": [{"manager": {"init": "initd"}, "name": "S50svc", "main": true, "scope": "svc"},
+		{"manager": {"init": "initd"}, "name": "svc-app.service", "partOf": "S50svc", "scope": "svc"}]}`
 	for p, f := range map[string]struct {
 		data string
 		mode os.FileMode
 	}{
-		"etc/init.d/S50svc":   {script, 0o755},
-		"state/manifest.json": {manifest, 0o600},
+		"etc/init.d/S50svc":          {script, 0o755},
+		"etc/init.d/svc-app.service": {"#!/bin/sh\necho svc-app $1 >> " + log + "\n", 0o755},
+		"state/manifest.json":        {manifest, 0o600},
 	} {
 		p = filepath.Join(root, p)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -277,14 +287,29 @@ func TestScope(t *testing.T) {
 	}
 }
 
+// --container restarts that container, and not the scope's main unit.
+func TestRestartTakesContainer(t *testing.T) {
+	root, log := newScopeHost(t)
+	in := strings.NewReader("unread")
+	if err := Run(t.Context(), []string{"restart", "--state", "/state", "--root", root, "--scope", "svc", "--container", "svc-app"}, in, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if in.Len() != len("unread") {
+		t.Error("it read its input")
+	}
+	if ran, err := os.ReadFile(log); err != nil || string(ran) != "svc-app restart\n" {
+		t.Errorf("ran %q, %v, want the container's restart alone", ran, err)
+	}
+}
+
 func TestWaitTakesScope(t *testing.T) {
 	root, log := newScopeHost(t)
 	args := []string{"wait", "--state", "/state", "--root", root}
 	if err := Run(t.Context(), args, strings.NewReader(""), io.Discard); err == nil || !strings.HasPrefix(err.Error(), "usage: ") {
 		t.Errorf("without --scope: %v, want the usage", err)
 	}
-	// svc has no containers to wait for.
-	if err := Run(t.Context(), append(args, "--scope", "svc"), strings.NewReader(""), io.Discard); err != nil {
+	// other has no containers to wait for.
+	if err := Run(t.Context(), append(args, "--scope", "other"), strings.NewReader(""), io.Discard); err != nil {
 		t.Error(err)
 	}
 	if ran, err := os.ReadFile(log); err == nil {
