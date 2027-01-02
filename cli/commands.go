@@ -149,8 +149,8 @@ then: what changed on a host since the plan is reconciled too.`,
 				args = serviceNames(s)
 			}
 			for _, a := range args {
-				if _, ok := s.Services[a]; !ok {
-					return fmt.Errorf("%q is not a service in the spec", a)
+				if _, ok := s.Hosts[a]; ok {
+					return fmt.Errorf("%q is a host: use hl host apply", a)
 				}
 			}
 			targets, err := resolve(s, args)

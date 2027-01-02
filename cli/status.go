@@ -90,23 +90,12 @@ func printStatus(ctx context.Context, cfg *config, s *spec.Spec, targets map[str
 
 // serviceScopes groups the services args name by the host each runs on.
 func serviceScopes(s *spec.Spec, args []string) (map[string][]string, error) {
-	targets := map[string][]string{}
 	for _, a := range args {
 		if _, ok := s.Hosts[a]; ok {
 			return nil, fmt.Errorf("%q is a host: use hl host status", a)
 		}
-		if _, ok := s.Services[a]; !ok {
-			return nil, fmt.Errorf("%q is not a service in the spec", a)
-		}
-		host, err := serviceHost(s, a)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.Contains(targets[host], a) {
-			targets[host] = append(targets[host], a)
-		}
 	}
-	return targets, nil
+	return serviceTargets(s, args)
 }
 
 // hostScopes returns, for each host args name, its own layer and every
