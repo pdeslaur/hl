@@ -162,8 +162,8 @@ func (m *MTLS) Sockets() []SocketListener {
 // Limited returns the listeners of the callers limited to get or requests,
 // one for each port they set, in the order of their first caller's name,
 // which the https proxy serves: the i-th on listenPort+i. A listener's
-// limits are its first caller's; check refuses callers sharing a port but
-// not their limits.
+// limits are its first caller's; checkOptions refuses callers sharing a port
+// but not their limits.
 func (m *MTLS) Limited() []Limited {
 	var out []Limited
 	byPort := map[int]int{}
@@ -219,7 +219,10 @@ func (m *MTLS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
 	if _, err := s.RequireNamespace("mtls"); err != nil {
 		return err
 	}
-	if err := m.check(s); err != nil {
+	if err := m.checkOptions(s); err != nil {
+		return err
+	}
+	if err := m.checkPorts(s); err != nil {
 		return err
 	}
 	for _, callee := range slices.Sorted(maps.Keys(m.Calls)) {
@@ -228,78 +231,39 @@ func (m *MTLS) Extend(s modules.Service, p *pod.Pod, b *modules.Builder) error {
 	return m.Impl.Extend(s, m, p, b)
 }
 
-// check checks the callers' options, and that the listeners have ports of
-// their own: the pod's containers share its network namespace.
-func (m *MTLS) check(s modules.Service) error {
-	if len(m.Callers) == 0 && len(m.Calls) == 0 {
-		return fmt.Errorf("mtls sets neither callers nor calls")
-	}
-	taken := map[int]string{}
-	proxy, hasProxy := modules.Find[https.Proxy](s.Facets)
-	if hasProxy {
-		maps.Copy(taken, proxy.Ports())
-	}
-	claim := func(port int, what string) error {
-		if other, ok := taken[port]; ok {
-			return fmt.Errorf("%s is port %d, which %s uses", what, port, other)
+// checkOptions checks the options, apart from whether their ports collide.
+func (m *MTLS) checkOptions(s modules.Service) error {
+	if len(m.Callers) == 0 {
+		if len(m.Calls) == 0 {
+			return fmt.Errorf("mtls sets neither callers nor calls")
 		}
-		taken[port] = what
+		if m.Port != 0 || m.Target != 0 {
+			return fmt.Errorf("mtls sets a port or target without callers")
+		}
 		return nil
 	}
-
-	if len(m.Callers) > 0 {
-		if m.Target == 0 && len(m.Sockets()) < len(m.Callers) {
-			return fmt.Errorf("mtls.target is unset, which callers without socket need")
-		}
-		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-			caller := m.Callers[c]
-			if caller.Socket != nil {
-				if err := checkSocket(c, caller, s.Volumes); err != nil {
-					return err
-				}
-				continue
-			}
-			if caller.Port != 0 && caller.limit() == "" {
-				return fmt.Errorf("mtls.callers.%s sets a port without get or requests", c)
-			}
-			if caller.Target != 0 && caller.limit() == "" {
-				return fmt.Errorf("mtls.callers.%s sets a target without get or requests", c)
-			}
-			if (caller.Query != nil || len(caller.DropHeaders) > 0) && len(caller.Requests) == 0 {
-				return fmt.Errorf("mtls.callers.%s sets query or dropHeaders without requests", c)
-			}
-		}
-		if len(m.Allowed()) > 0 {
-			if m.Port == 0 {
-				return fmt.Errorf("mtls.port is unset, which callers without get or requests need")
-			}
-			if m.Target == m.Port {
-				return fmt.Errorf("mtls forwards port %d to itself", m.Port)
-			}
-			if err := claim(m.Port, "mtls.port"); err != nil {
-				return err
-			}
-		} else if m.Port != 0 {
-			return fmt.Errorf("mtls.port is set, but every caller sets get, requests or socket")
-		}
-		// The app listens on target, often https.port too.
-		if _, ok := taken[m.Target]; !ok && m.Target != 0 {
-			taken[m.Target] = "mtls.target"
-		}
-		for _, c := range slices.Sorted(maps.Keys(m.Callers)) {
-			if t := m.Callers[c].Target; t != 0 {
-				if _, ok := taken[t]; !ok {
-					taken[t] = "mtls.callers." + c + ".target"
-				}
-			}
-		}
-	} else if m.Port != 0 || m.Target != 0 {
-		return fmt.Errorf("mtls sets a port or target without callers")
+	if m.Target == 0 && len(m.Sockets()) < len(m.Callers) {
+		return fmt.Errorf("mtls.target is unset, which callers without socket need")
 	}
-
+	_, hasProxy := modules.Find[https.Proxy](s.Facets)
 	for _, name := range slices.Sorted(maps.Keys(m.Callers)) {
 		c := m.Callers[name]
+		if c.Socket != nil {
+			if err := checkSocket(name, c, s.Volumes); err != nil {
+				return err
+			}
+			continue
+		}
 		limit := c.limit()
+		if c.Port != 0 && limit == "" {
+			return fmt.Errorf("mtls.callers.%s sets a port without get or requests", name)
+		}
+		if c.Target != 0 && limit == "" {
+			return fmt.Errorf("mtls.callers.%s sets a target without get or requests", name)
+		}
+		if (c.Query != nil || len(c.DropHeaders) > 0) && len(c.Requests) == 0 {
+			return fmt.Errorf("mtls.callers.%s sets query or dropHeaders without requests", name)
+		}
 		if limit == "" {
 			continue
 		}
@@ -323,6 +287,57 @@ func (m *MTLS) check(s modules.Service) error {
 				return fmt.Errorf("mtls.callers.%s and %s share port %d, but not what they're allowed", first, name, l.Port)
 			}
 		}
+	}
+	if len(m.Allowed()) == 0 {
+		if m.Port != 0 {
+			return fmt.Errorf("mtls.port is set, but every caller sets get, requests or socket")
+		}
+		return nil
+	}
+	if m.Port == 0 {
+		return fmt.Errorf("mtls.port is unset, which callers without get or requests need")
+	}
+	if m.Target == m.Port {
+		return fmt.Errorf("mtls forwards port %d to itself", m.Port)
+	}
+	return nil
+}
+
+// checkPorts checks that the listeners have ports of their own: the pod's
+// containers share its network namespace. The options have passed
+// checkOptions.
+func (m *MTLS) checkPorts(s modules.Service) error {
+	taken := map[int]string{}
+	if proxy, ok := modules.Find[https.Proxy](s.Facets); ok {
+		maps.Copy(taken, proxy.Ports())
+	}
+
+	// The app listens on the targets, often https.port too, so they may be
+	// taken already. Record them all before claiming any listener's port.
+	record := func(target int, what string) {
+		if _, ok := taken[target]; !ok && target != 0 {
+			taken[target] = what
+		}
+	}
+	record(m.Target, "mtls.target")
+	for _, name := range slices.Sorted(maps.Keys(m.Callers)) {
+		record(m.Callers[name].Target, "mtls.callers."+name+".target")
+	}
+
+	claim := func(port int, what string) error {
+		if other, ok := taken[port]; ok {
+			return fmt.Errorf("%s is port %d, which %s uses", what, port, other)
+		}
+		taken[port] = what
+		return nil
+	}
+	if m.Port != 0 {
+		if err := claim(m.Port, "mtls.port"); err != nil {
+			return err
+		}
+	}
+	for _, l := range m.Limited() {
+		first := l.Callers[0]
 		if err := claim(l.Port, "mtls.callers."+first+".port"); err != nil {
 			return err
 		}
