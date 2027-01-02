@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/https"
 	"github.com/pdeslaur/hl/modules/mtls"
+	"github.com/pdeslaur/hl/modules/network"
 	"github.com/pdeslaur/hl/modules/service/netns"
 	"github.com/pdeslaur/hl/modules/service/podman"
 	"github.com/pdeslaur/hl/modules/workloadidentity"
@@ -301,6 +303,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("services run under systemd; %s uses %s", h.Name, h.Platform.Init)
 	}
+	if err := s.checkNames(h); err != nil {
+		return err
+	}
 	if err := s.checkNetwork(); err != nil {
 		return err
 	}
@@ -459,6 +464,45 @@ func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Ma
 		return
 	}
 	r.file(path, owner, text, unit, reloads)
+}
+
+// These match what #Service accepts. nameRE is a service's name, and wordRE,
+// without dotsRE, a network's or a container's.
+var (
+	nameRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
+	wordRE     = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	dotsRE     = regexp.MustCompile(`^\.\.?$`)
+	svidPathRE = regexp.MustCompile(`^/[^:\pZ\p{Cc}]*$`)
+)
+
+// checkNames checks the names and paths that Render puts in paths, units and
+// commands the host uses as root, h's link included on a macvlan.
+func (s *Service) checkNames(h modules.Host) error {
+	validWord := func(w string) bool { return wordRE.MatchString(w) && !dotsRE.MatchString(w) }
+	if !nameRE.MatchString(s.Name) {
+		return fmt.Errorf("service name %q isn't up to 32 letters, digits, \"_\", \".\" and \"-\", starting with a letter or digit", s.Name)
+	}
+	if s.Network != "" && !validWord(s.Network) {
+		return fmt.Errorf("%s: network %q isn't a name of letters, digits, \"_\", \".\" and \"-\", other than \".\" and \"..\"", s.Name, s.Network)
+	}
+	for _, n := range s.containerNames() {
+		if !validWord(n) {
+			return fmt.Errorf("%s: container %q isn't a name of letters, digits, \"_\", \".\" and \"-\", other than \".\" and \"..\"", s.Name, n)
+		}
+		if j := s.Containers[n].JWTSVID; j != nil && !svidPathRE.MatchString(j.Path) {
+			return fmt.Errorf("%s: container %s: jwtSVID.path %q isn't an absolute path without \":\", whitespace or control characters", s.Name, n, j.Path)
+		}
+	}
+	if m := s.Net.Macvlan; m != nil {
+		var vlans []modules.VLAN
+		if m.VLAN != 0 {
+			vlans = []modules.VLAN{{ID: m.VLAN, MTU: m.MTU}}
+		}
+		if err := network.Check(h, vlans); err != nil {
+			return fmt.Errorf("%s: %w", s.Name, err)
+		}
+	}
+	return nil
 }
 
 // checkNetwork checks that the service's ports suit its network. On a

@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -33,13 +34,21 @@ var stsACME = caddy.ACME{DNS: &certs.ACMEDNS{CloudflareSTS: &struct{}{}}}
 
 func renderService(t *testing.T, s *Service) error {
 	t.Helper()
+	_, err := renderOn(t, s, "eth0")
+	return err
+}
+
+// renderOn renders s on a host with link, and returns the bundle, holding what
+// it added before any error.
+func renderOn(t *testing.T, s *Service, link string) (*bundle.Bundle, error) {
+	t.Helper()
 	b := &bundle.Bundle{}
-	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+	h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: link}
 	mb := modules.NewBuilder(b, s.Name, map[string]string{})
 	if err := s.Render(h, mb); err != nil {
-		return err
+		return b, err
 	}
-	return mb.Err()
+	return b, mb.Err()
 }
 
 // lab is the identity of the lab the tests' services are in.
@@ -359,6 +368,90 @@ func TestNetworkFitsOptions(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// namedService returns a service on a macvlan, with a container that has a JWT-SVID
+// at path.
+func namedService(name, network, container, path string) *Service {
+	s := &Service{Name: name, UID: 2099, Network: network, Net: Network{Macvlan: &Macvlan{}},
+		Containers: map[string]Container{container: {Image: "x.io/a", JWTSVID: &JWTSVID{Audience: "aud", Path: path}}}}
+	identity(s)
+	return s
+}
+
+func TestNamesAreAccepted(t *testing.T) {
+	for _, tc := range []struct{ name, network, container, path string }{
+		{"web", "lan", "app", "/token"},
+		{"2fauth", "2", "_init", "/"},
+		{"my_App.x", "Lan_1.x", "App_1.x", "/run/My_token/id.jwt"},
+		{strings.Repeat("a", 32), "...", "-a", "/a%b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := renderService(t, namedService(tc.name, tc.network, tc.container, tc.path)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// TestNamesAreRefused checks that values which would change the units, paths
+// and commands holding them are refused before anything is added to the bundle.
+func TestNamesAreRefused(t *testing.T) {
+	refused := func(t *testing.T, s *Service, link string, want ...string) {
+		t.Helper()
+		b, err := renderOn(t, s, link)
+		if err == nil {
+			t.Fatal("Render succeeded, want an error")
+		}
+		for _, w := range want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("err = %v, want it to mention %s", err, w)
+			}
+		}
+		if !reflect.DeepEqual(b, &bundle.Bundle{}) {
+			t.Errorf("bundle = %+v, want it empty", b)
+		}
+	}
+	words := []string{".", "..", "../../cron.d/x", "a/b", "a b", "a\n", "a\nb", "a\x00", "a%h", "a;id", "a$b", "a'b", `a"b`, "é"}
+	for _, v := range append(words, "", "web';id;'", "_a", ".a", "-a", strings.Repeat("a", 33)) {
+		t.Run(fmt.Sprintf("name %q", v), func(t *testing.T) {
+			refused(t, namedService(v, "lan", "app", "/token"), "eth0", fmt.Sprintf("service name %q", v))
+		})
+	}
+	for _, v := range words {
+		t.Run(fmt.Sprintf("network %q", v), func(t *testing.T) {
+			refused(t, namedService("web", v, "app", "/token"), "eth0", fmt.Sprintf("web: network %q", v))
+		})
+	}
+	for _, v := range append(words, "") {
+		t.Run(fmt.Sprintf("container %q", v), func(t *testing.T) {
+			refused(t, namedService("web", "lan", v, "/token"), "eth0", fmt.Sprintf("web: container %q", v))
+		})
+	}
+	for _, v := range []string{"", "token", "/token:rw", "/a b", "/a\tb", "/a\n", "/a\u0085", "/a\u00a0b", "/a\x7f"} {
+		t.Run(fmt.Sprintf("path %q", v), func(t *testing.T) {
+			refused(t, namedService("web", "lan", "app", v), "eth0", fmt.Sprintf("web: container app: jwtSVID.path %q", v))
+		})
+	}
+	for _, v := range []string{"", "eth0;id;", "../../cron.d/x"} {
+		t.Run(fmt.Sprintf("link %q", v), func(t *testing.T) {
+			refused(t, namedService("web", "lan", "app", "/token"), v, fmt.Sprintf("web: link %q", v))
+		})
+	}
+	t.Run("link too long for the VLAN", func(t *testing.T) {
+		s := namedService("web", "lan", "app", "/token")
+		s.Net.Macvlan.VLAN = 20
+		refused(t, s, "abcdefghijklm", "web: link", "VLAN 20")
+	})
+}
+
+// TestLinkIsUnusedOffMacvlan checks that a service that doesn't use the
+// host's link renders whatever it is.
+func TestLinkIsUnusedOffMacvlan(t *testing.T) {
+	s := &Service{Name: "web", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a"}}}
+	if _, err := renderOn(t, s, ""); err != nil {
+		t.Error(err)
 	}
 }
 

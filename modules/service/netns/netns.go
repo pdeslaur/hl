@@ -9,6 +9,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/network"
 )
 
 func init() {
@@ -80,6 +81,11 @@ type Netns struct {
 // /sbin/dhclient-script), a policy module on a host enforcing SELinux, the
 // shims.
 func (n *Netns) Render(h modules.Host, b *modules.Builder) error {
+	for _, link := range n.Shims {
+		if err := network.Check(modules.Host{Link: link}, nil); err != nil {
+			return err
+		}
+	}
 	b.Package("isc-dhcp-client")
 	b.File(bundle.File{Path: DHCPScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(dhcpScript)}})
 	b.File(bundle.File{Path: PinScript, Owner: modules.RootOwner, Mode: 0o755, Parts: []bundle.Part{bundle.Text(pinScript)}})

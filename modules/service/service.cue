@@ -13,8 +13,10 @@ import (
 // volumes and ~/.config every 6 hours, and podman auto-updates its images.
 #Service: {
 	module: "service"
-	// The service's key in services; also its user and group.
-	name: string
+	// The service's key in services; also its user and group, which Linux
+	// limits to 32 characters: a letter or a digit, then letters, digits, "_",
+	// "." and "-".
+	name: =~"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$"
 	// The host it runs on.
 	host: string
 	// The images of the containers hl adds to its pod.
@@ -24,8 +26,9 @@ import (
 	// Name of the network, and its definition. Without one, the pod is on
 	// podman's default network, in a namespace of its own, reaching out
 	// through the host and reached on the host's address at its ports.
-	// https, mtls, wireguard and credentials need a macvlan network.
-	network?: string
+	// https, mtls, wireguard and credentials need a macvlan network. Its name
+	// is letters, digits, "_", "." and "-", other than "." and "..".
+	network?: _word
 	net?:     schema.#Network
 	// Ports published on the host's address, on podman's default network:
 	// the same port in the pod. Rootless podman can't publish ports below
@@ -53,10 +56,14 @@ import (
 	// Containers don't set TZ themselves.
 	timeZone?: string
 	if timeZone != _|_ {
-		containers: [string]: env: TZ?: _|_
+		containers: [_word]: env: TZ?: _|_
 	}
-	containers: [string]: #Container
+	// By name: letters, digits, "_", "." and "-", other than "." and "..".
+	containers: [_word]: #Container
 }
+
+// _word is the name of a network or a container, which units and paths hold.
+_word: =~"^[A-Za-z0-9_.-]+$" & !~"^\\.\\.?$"
 
 // #PodmanSecret is a 1Password field, a value joining fields and text, e.g.
 // parts: [{op: "op://Lab/Secrets/X/KEY"}, {text: ": "}, {op: "op://Lab/Secrets/X/SECRET"}], or a secret the key
@@ -179,7 +186,9 @@ import (
 	// from a file at start, which can't fetch it itself. Needs workloadidentity.
 	jwtSVID?: {
 		audience: =~"^[A-Za-z0-9._:/-]+$"
-		path:     =~"^/"
+		// Without ":", which would start the mount's options, whitespace or
+		// control characters.
+		path: =~"^/[^:\\pZ\\p{Cc}]*$"
 	}
 	// systemd's TimeoutStartSec, e.g. "5min".
 	startTimeout?: string
