@@ -457,6 +457,7 @@ lab.cue               hl.#Lab
 facets.cue            hl.#Service: service.#Service plus facets and extensions
 pod/                  a service's pod, rendered as quadlets
 cli/                  CLI (cobra), which custom hl binaries also call; registers the built-in bastions
+cli/testing/          fakes a lab's hosts for tests of the CLI's commands
 cmd/hl/               thin entrypoint: imports the standard modules, calls cli.Main
 cmd/hl-agent/         on-host agent's thin entrypoint: calls command.Run
 cmd/hlet/             serves its host's snapshot and live samples to the dashboard, and acts on services for it

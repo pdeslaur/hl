@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/pdeslaur/hl/internal/console"
+	"github.com/pdeslaur/hl/internal/transport"
 	"github.com/pdeslaur/hl/modules"
 )
 
@@ -28,6 +29,9 @@ type config struct {
 	// Cache holds downloaded artifacts; by default hl in the user's cache
 	// directory, e.g. ~/Library/Caches/hl.
 	Cache string `env:"HL_CACHE"`
+
+	// dial replaces dialHost's SSH connection to the host name in tests.
+	dial func(name string) (transport.Conn, error)
 }
 
 // Main runs the hl CLI. Custom hl binaries can blank-import third-party
