@@ -409,7 +409,7 @@ After=rpc-statd.service
 What=nas.example.com:/export/backups
 Where=/mnt/nas/backups
 Type=nfs
-Options=soft,timeo=30,_netdev,nolock
+Options=soft,timeo=30,_netdev,nolock,nosuid,nodev
 
 [Install]
 WantedBy=multi-user.target
@@ -426,7 +426,7 @@ After=rpc-statd.service
 What=nas.example.com:/export/media
 Where=/mnt/nas/media
 Type=nfs
-Options=hard,_netdev
+Options=hard,_netdev,nosuid,nodev
 
 [Install]
 WantedBy=multi-user.target

@@ -5,7 +5,9 @@ package nfs
 // mount options: the share's own, else the host's (#Host.nas), else the NAS's.
 #NAS: {
 	server: string
-	// Mount options of every share without options of its own.
+	// Mount options of every share without options of its own. hl always adds
+	// nosuid and nodev to a share's options, wherever they're set, and refuses
+	// suid and dev.
 	options: *"soft,timeo=30,_netdev,nosuid,nodev" | string
 	// Shares by name, which names their mount point and its unit.
 	shares: [=~"^[a-z0-9_]+$"]: {

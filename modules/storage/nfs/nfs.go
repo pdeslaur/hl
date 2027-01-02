@@ -38,7 +38,8 @@ type NFS struct {
 type Mount struct {
 	Description string `json:"description"`
 	Export      string `json:"export"`
-	// Options replaces the module's Options when set.
+	// Options replaces the module's Options when set. Render adds nosuid and
+	// nodev to either.
 	Options string `json:"options,omitempty"`
 	// Pods are the services whose pods mount the share, restarted once it's
 	// mounted again: their containers hold the old mount.
@@ -68,6 +69,10 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 		if m.Options != "" {
 			options = m.Options
 		}
+		options, err := protect(options)
+		if err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
 		f := bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: &system}
 		if err := b.Template(f, tmpl, "mount.tmpl", map[string]string{
 			"Description": m.Description,
@@ -83,6 +88,28 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 		return n.renderHeal(b, system)
 	}
 	return nil
+}
+
+// protect returns mount options with nosuid and nodev, so the host ignores the
+// setuid programs and device files the server serves. They go last, as a later
+// option overrides an earlier one. It refuses suid, dev and empty entries.
+func protect(options string) (string, error) {
+	var kept []string
+	if options != "" {
+		for option := range strings.SplitSeq(options, ",") {
+			name, _, _ := strings.Cut(option, "=")
+			switch name = strings.TrimSpace(name); name {
+			case "":
+				return "", fmt.Errorf("mount options %q have an empty entry", options)
+			case "suid", "dev":
+				return "", fmt.Errorf("mount options %q allow %s", options, name)
+			case "nosuid", "nodev":
+			default:
+				kept = append(kept, option)
+			}
+		}
+	}
+	return strings.Join(append(kept, "nosuid", "nodev"), ","), nil
 }
 
 // Heal mounts the shares it is given that aren't mounted, remounts those
