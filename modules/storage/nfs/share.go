@@ -90,7 +90,7 @@ func (r Ref) Dir() string {
 	return dir
 }
 
-// Host mirrors #Host.nas: a host's own options for the shares it mounts.
+// Host mirrors #Host: a host's own options for the shares it mounts.
 type Host struct {
 	// Options replaces the lab's mount options, for shares without their
 	// own.

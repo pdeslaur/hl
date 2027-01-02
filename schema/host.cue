@@ -70,15 +70,9 @@ package schema
 	// them, with netplan or NetworkManager.
 	vlans: *[] | [...string]
 
-	// The host's own options for the NAS shares its services use: mount
-	// options replacing the lab's, for shares without their own, and a
-	// directory of a read-only root, such as MicroOS's /mnt, to mount a
-	// tmpfs on first so systemd can create the mount points under it. hl always
-	// adds nosuid and nodev to the options, and refuses suid and dev.
-	nas?: {
-		options?: =~"^[^\\pZ\\p{Cc}]*$"
-		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
-	}
+	// The host's own options for the NAS shares its services use; hl.#Lab
+	// constrains this with nfs.#Host.
+	nas?: {...}
 
 	// How the host's workload-identity agent attests; hl.#Lab constrains this
 	// with spire.#HostIdentity.

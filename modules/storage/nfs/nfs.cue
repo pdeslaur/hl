@@ -2,7 +2,7 @@ package nfs
 
 // #NAS is the lab's NFS server and the shares it exports, by name. A host
 // mounts each share its services use at /mnt/nas/<share>, with the NAS's
-// mount options: the share's own, else the host's (#Host.nas), else the NAS's.
+// mount options: the share's own, else the host's (#Host), else the NAS's.
 #NAS: {
 	// A hostname, an IPv4 address or a bracketed IPv6 address. systemd expands
 	// % in it, so a zone such as %br0 is written %%br0.
@@ -21,6 +21,16 @@ package nfs
 		// share whose writer should wait out the server rather than fail.
 		options?: =~"^[^\\pZ\\p{Cc}]*$"
 	}
+}
+
+// #Host is a host's own options for the NAS shares its services use: mount
+// options replacing the lab's, for shares without their own, and a directory
+// of a read-only root, such as MicroOS's /mnt, to mount a tmpfs on first so
+// systemd can create the mount points under it. hl always adds nosuid and nodev
+// to the options, and refuses suid and dev.
+#Host: {
+	options?: =~"^[^\\pZ\\p{Cc}]*$"
+	tmpfs?:   =~"^(/[a-z0-9_]+)+$"
 }
 
 // #NFSPath is a directory of one of the lab's NAS shares: the share itself,

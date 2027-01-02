@@ -267,7 +267,7 @@ services: %[1]q: {
 // TestLoadNAS checks that the schema accepts and refuses NAS settings as the
 // NFS module's Render does.
 func TestLoadNAS(t *testing.T) {
-	type settings struct{ server, options, export, shareOptions, hostOptions string }
+	type settings struct{ server, options, export, shareOptions, hostOptions, hostTmpfs string }
 	load := func(t *testing.T, s settings) error {
 		dir := t.TempDir()
 		lab := fmt.Sprintf(`package homelab
@@ -282,11 +282,11 @@ hl.#Lab
 hosts: pi01: {
 	platform: schema.#Ubuntu & {arch: "arm64"}
 	ssh: host: "pi01.example.com"
-	nas: options: %[5]q
+	nas: {options: %[5]q, tmpfs: %[6]q}
 }
 
 nas: {server: %[1]q, options: %[2]q, shares: media: {export: %[3]q, options: %[4]q}}
-`, s.server, s.options, s.export, s.shareOptions, s.hostOptions)
+`, s.server, s.options, s.export, s.shareOptions, s.hostOptions, cmp.Or(s.hostTmpfs, "/mnt"))
 		if err := os.WriteFile(filepath.Join(dir, "lab.cue"), []byte(lab), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -295,7 +295,7 @@ nas: {server: %[1]q, options: %[2]q, shares: media: {export: %[3]q, options: %[4
 	}
 	for _, s := range []settings{
 		{server: "nas.example.com", export: "/"},
-		{"192.0.2.1", "soft,_netdev", "/TV Shows", "hard", "soft,nolock"},
+		{"192.0.2.1", "soft,_netdev", "/TV Shows", "hard", "soft,nolock", "/var/mnt"},
 		{server: "[2001:db8::1]", export: `/a\b`},
 		{server: "[fe80::1%eth0]", export: "/a"},
 		{server: "[fe80::1%%br0]", export: "/a"},
@@ -328,6 +328,7 @@ nas: {server: %[1]q, options: %[2]q, shares: media: {export: %[3]q, options: %[4
 		{settings{shareOptions: "hard x"}, "nas.shares.media.options: invalid value"},
 		{settings{hostOptions: "soft\nType=x"}, "hosts.pi01.nas.options: invalid value"},
 		{settings{hostOptions: "soft x"}, "hosts.pi01.nas.options: invalid value"},
+		{settings{hostTmpfs: "/mnt-x"}, "hosts.pi01.nas.tmpfs: invalid value"},
 	} {
 		s := tc.settings
 		s.server = cmp.Or(s.server, "nas")

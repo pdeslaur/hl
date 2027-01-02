@@ -114,7 +114,7 @@ Core framework definitions live in `schema/` (`host.cue`, `types.cue`, `exports.
 	link: *"eth0" | =~"^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$"
 	shims: [...string]         // untagged networks the host reaches its own services on
 	vlans: [...string]         // tagged networks with a VLAN interface beyond its services'
-	nas?: {options?: string, tmpfs?: string} // for the NAS shares its services use
+	nas?: {...}                // constrained by nfs.#Host in hl.#Lab
 	identity?: {...}           // constrained by spire.#HostIdentity in hl.#Lab
 	modules: [string]: #Module // instances by name; `module` names the Go module
 }

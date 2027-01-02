@@ -48,13 +48,13 @@ type Mount struct {
 }
 
 // mountUnit returns the name of the mount unit for a mount point without
-// characters systemd escapes, as #NAS.shares and #Host.nas.tmpfs require.
+// characters systemd escapes, as #NAS.shares and #Host.tmpfs require.
 func mountUnit(where string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(where, "/"), "/", "-") + ".mount"
 }
 
 // serverRE, exportRE and optionsRE match what #NAS accepts, dirRE what
-// #Host.nas.tmpfs does, and podRE what #Service accepts as a name. A trailing \
+// #Host.tmpfs does, and podRE what #Service accepts as a name. A trailing \
 // would join the unit's next line to an export or a description.
 var (
 	serverRE      = regexp.MustCompile(`^([A-Za-z0-9_][A-Za-z0-9._-]*|\[[0-9A-Fa-f:.]+(%{1,2}[A-Za-z0-9_.-]+)?\])$`)
