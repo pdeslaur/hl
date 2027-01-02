@@ -57,16 +57,35 @@ func TestExtend(t *testing.T) {
 	}
 }
 
-// TestExtendRefusesAClash checks that a container of the service can't take
-// a sidecar's name.
-func TestExtendRefusesAClash(t *testing.T) {
-	m := &mtls.MTLS{Calls: map[string]mtls.Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}}
-	p := &pod.Pod{Name: "svc"}
-	p.Add(&pod.Container{Name: "svc-mtls-b", Image: "x.io/a"})
-	b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
-	err := (&Ghostunnel{}).Extend(modules.Service{Name: "svc", Facets: identity}, m, p, b)
-	if err == nil || !strings.Contains(err.Error(), "container mtls-b has the name of a ghostunnel sidecar") {
-		t.Errorf("err = %v", err)
+// TestExtendRefuses checks that a service needs a workload identity, and that
+// its containers can't take a sidecar's name.
+func TestExtendRefuses(t *testing.T) {
+	call := &mtls.MTLS{Calls: map[string]mtls.Call{"b": {LocalPort: 19000, Address: "b:9443", SPIFFEID: "spiffe://td/svc/b"}}}
+	socket := &mtls.MTLS{Callers: map[string]mtls.Caller{
+		"k": {ID: "spiffe://td/svc/k", Port: 9446, Socket: &mtls.Socket{Volume: "run", Path: "internal.sock"}},
+	}}
+	for _, tt := range []struct {
+		name      string
+		m         *mtls.MTLS
+		facets    []modules.Facet
+		container string // already in the pod, if set
+		want      string
+	}{
+		{"no workloadidentity", call, nil, "", "mtls.ghostunnel needs workloadidentity"},
+		{"client sidecar's name", call, identity, "svc-mtls-b", "container mtls-b has the name of a ghostunnel sidecar"},
+		{"socket sidecar's name", socket, identity, "svc-mtls-k", "container mtls-k has the name of a ghostunnel sidecar"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &pod.Pod{Name: "svc"}
+			if tt.container != "" {
+				p.Add(&pod.Container{Name: tt.container, Image: "x.io/a"})
+			}
+			b := modules.NewBuilder(&bundle.Bundle{}, "svc", map[string]string{})
+			err := (&Ghostunnel{}).Extend(modules.Service{Name: "svc", Volumes: []string{"run"}, Facets: tt.facets}, tt.m, p, b)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("err = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }
 
