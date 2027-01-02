@@ -315,12 +315,14 @@ func TestHostErrors(t *testing.T) {
 			"a": `{"module": "devices.jetkvm.blockHTTP", "initScript": "S15x"}`,
 			"b": `{"module": "devices.jetkvm.blockHTTP", "initScript": "S15x"}`,
 		}),
+		"unknown-nas-option": {Platform: jetkvm, NAS: json.RawMessage(`{"server": "nas"}`)},
 	}}
 	for name, want := range map[string]string{
-		"nope":           `no host "nope"`,
-		"unknown-module": `unknown module "nope"`,
-		"unknown-option": `unknown field "port"`,
-		"conflict":       "/etc/init.d/S15x is added by both a and b",
+		"nope":               `no host "nope"`,
+		"unknown-module":     `unknown module "nope"`,
+		"unknown-option":     `unknown field "port"`,
+		"unknown-nas-option": `host nas: json: unknown field "server"`,
+		"conflict":           "/etc/init.d/S15x is added by both a and b",
 	} {
 		if _, err := Host(s, name); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Host(%s) = %v, want an error containing %q", name, err, want)

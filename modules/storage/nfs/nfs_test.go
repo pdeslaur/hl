@@ -47,7 +47,7 @@ func TestMountAfterStatd(t *testing.T) {
 	t.Fatal("no mount unit rendered")
 }
 
-// Render accepts what #NAS and #Host.nas accept, as TestLoadNAS in
+// Render accepts what #NAS and #Host accept, as TestLoadNAS in
 // internal/spec checks for the schema.
 func TestRenderAccepts(t *testing.T) {
 	const where = "/mnt/nas/media"

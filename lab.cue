@@ -39,6 +39,8 @@ import (
 	wg.#LabWiring
 
 	hosts: [string]: schema.#Host & {
+		// The host's own options for the NAS shares its services use.
+		nas?: nfs.#Host
 		// How the host's SPIRE agent attests, for a host whose services or host
 		// modules use a SPIFFE ID (spire.#SPIRE).
 		identity?: spire.#HostIdentity
