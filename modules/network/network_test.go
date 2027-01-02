@@ -7,6 +7,7 @@ import (
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
+	"github.com/pdeslaur/hl/modules/network"
 	"github.com/pdeslaur/hl/modules/network/netplan"
 	"github.com/pdeslaur/hl/modules/network/networkmanager"
 )
@@ -50,8 +51,8 @@ func TestRender(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(files) != 1 || files[0].Path != r.path(tc.name) {
-					t.Fatalf("files = %+v, want %s", files, r.path(tc.name))
+				if len(files) != 2 || files[0].Path != network.SysctlPath || files[1].Path != r.path(tc.name) {
+					t.Fatalf("files = %+v, want %s and %s", files, network.SysctlPath, r.path(tc.name))
 				}
 			})
 		}
@@ -98,7 +99,7 @@ func TestNetworkManagerTrigger(t *testing.T) {
 	}
 	want := []string{"sh", "-c", `nmcli connection load "$1" && nmcli connection up id "$2"`, "_",
 		"/etc/NetworkManager/system-connections/eth0.10.nmconnection", "eth0.10"}
-	if got := files[0].Trigger; !slices.Equal(got, want) {
+	if got := files[1].Trigger; !slices.Equal(got, want) {
 		t.Errorf("trigger = %q, want %q", got, want)
 	}
 }
