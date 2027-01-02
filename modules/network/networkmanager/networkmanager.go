@@ -25,14 +25,17 @@ var tmpl = modules.Templates(files)
 const Dir = "/etc/NetworkManager/system-connections"
 
 // NetworkManager adds a VLAN interface on the host's link for each of
-// VLANs, without an address of its own.
+// VLANs, without an address of its own, and network.AddSysctls keeps the
+// host's other addresses off them too.
 type NetworkManager struct {
 	VLANs []modules.VLAN
 }
 
-// Render adds a connection file per VLAN, loaded and brought up when it
-// changes. NetworkManager ignores connection files others can read.
+// Render adds the VLANs' kernel settings and a connection file per VLAN,
+// loaded and brought up when it changes. NetworkManager ignores connection
+// files others can read.
 func (n *NetworkManager) Render(h modules.Host, b *modules.Builder) error {
+	network.AddSysctls(h, b, n.VLANs)
 	for _, v := range n.VLANs {
 		// The interface, and its connection's id.
 		name := fmt.Sprintf("%s.%d", h.Link, v.ID)

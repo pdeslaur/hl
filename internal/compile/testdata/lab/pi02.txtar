@@ -192,6 +192,18 @@ MemoryAccounting=yes
 -- /etc/modules-load.d/hl-macvlan.conf (0644 root:root trigger=modprobe macvlan) --
 macvlan
 
+-- /etc/sysctl.d/60-vlans.conf (0644 root:root trigger=sysctl -e -p /etc/sysctl.d/60-vlans.conf) --
+# The host answers no ARP and accepts no IPv4 or IPv6 on its services' VLANs.
+net/ipv4/conf/end0.10/arp_ignore = 8
+net/ipv4/conf/end0.10/rp_filter = 1
+net/ipv6/conf/end0.10/disable_ipv6 = 1
+net/ipv4/conf/end0.20/arp_ignore = 8
+net/ipv4/conf/end0.20/rp_filter = 1
+net/ipv6/conf/end0.20/disable_ipv6 = 1
+net/ipv4/conf/end0.30/arp_ignore = 8
+net/ipv4/conf/end0.30/rp_filter = 1
+net/ipv6/conf/end0.30/disable_ipv6 = 1
+
 -- /etc/NetworkManager/system-connections/end0.10.nmconnection (0600 root:root trigger=sh -c nmcli connection load /etc/NetworkManager/system-connections/end0.10.nmconnection && nmcli connection up end0.10) --
 # VLAN 10 for the services' macvlans, with no host address, not even link-local.
 [connection]

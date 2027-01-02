@@ -28,14 +28,16 @@ const Path = "/etc/netplan/60-vlans.yaml"
 // link's address, and the SSH connection, alone. The VLANs carry the
 // services' macvlans and take no address themselves, not even link-local or
 // SLAAC: the host would otherwise sit on every VLAN, its SSH reachable from
-// each one's services without crossing the firewall.
+// each one's services without crossing the firewall. network.AddSysctls
+// keeps the host's other addresses off them too.
 type Netplan struct {
 	VLANs []modules.VLAN
 }
 
-// Render adds the netplan file, applied when it changes. netplan rejects
-// files others can read.
+// Render adds the VLANs' kernel settings and the netplan file, applied when
+// it changes. netplan rejects files others can read.
 func (n *Netplan) Render(h modules.Host, b *modules.Builder) error {
+	network.AddSysctls(h, b, n.VLANs)
 	f := bundle.File{Path: Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
 	return b.Template(f, tmpl, "vlans.yaml.tmpl", map[string]any{"Link": h.Link, "VLANs": n.VLANs})
 }

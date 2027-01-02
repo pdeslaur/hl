@@ -212,6 +212,18 @@ RouteMetric=2048
 [Network]
 MACVLAN=shim-eth0
 
+-- /etc/sysctl.d/60-vlans.conf (0644 root:root trigger=sysctl -e -p /etc/sysctl.d/60-vlans.conf) --
+# The host answers no ARP and accepts no IPv4 or IPv6 on its services' VLANs.
+net/ipv4/conf/eth0.10/arp_ignore = 8
+net/ipv4/conf/eth0.10/rp_filter = 1
+net/ipv6/conf/eth0.10/disable_ipv6 = 1
+net/ipv4/conf/eth0.20/arp_ignore = 8
+net/ipv4/conf/eth0.20/rp_filter = 1
+net/ipv6/conf/eth0.20/disable_ipv6 = 1
+net/ipv4/conf/eth0.30/arp_ignore = 8
+net/ipv4/conf/eth0.30/rp_filter = 1
+net/ipv6/conf/eth0.30/disable_ipv6 = 1
+
 -- /etc/netplan/60-vlans.yaml (0600 root:root trigger=netplan apply) --
 network:
   version: 2
