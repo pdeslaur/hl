@@ -227,7 +227,7 @@ func (f File) parts() ([]bundle.Part, error) {
 
 // paths are the names and locations derived from the service's name and uid.
 type paths struct {
-	Name, Host                   string
+	Name                         string
 	UID                          int
 	Home, Config                 string
 	SystemdDir, QuadletDir       string
@@ -246,7 +246,6 @@ func (s *Service) paths(h modules.Host) paths {
 	dir := "/run/hl/" + s.Name
 	p := paths{
 		Name:           s.Name,
-		Host:           h.Name,
 		UID:            s.UID,
 		Home:           "/home/" + s.Name,
 		Config:         "/home/" + s.Name + "/.config",
@@ -451,11 +450,8 @@ func (r *renderer) fail(err error) {
 	}
 }
 
-func (r *renderer) file(path, owner, text, unit string, reloads *bundle.Manager, parts ...bundle.Part) {
-	if len(parts) == 0 {
-		parts = []bundle.Part{bundle.Text(text)}
-	}
-	r.b.File(bundle.File{Path: path, Owner: owner, Mode: 0o644, Unit: unit, Reloads: reloads, Parts: parts})
+func (r *renderer) file(path, owner, text, unit string, reloads *bundle.Manager) {
+	r.b.File(bundle.File{Path: path, Owner: owner, Mode: 0o644, Unit: unit, Reloads: reloads, Parts: []bundle.Part{bundle.Text(text)}})
 }
 
 func (r *renderer) template(path, name, unit string, reloads *bundle.Manager) {
@@ -467,12 +463,10 @@ func (r *renderer) system(path, name, unit string, reloads *bundle.Manager) {
 }
 
 func (r *renderer) templateAs(path, name, owner, unit string, reloads *bundle.Manager) {
-	text, err := modules.Render(tmpl, name, r.p)
-	if err != nil {
+	f := bundle.File{Path: path, Owner: owner, Mode: 0o644, Unit: unit, Reloads: reloads}
+	if err := r.b.Template(f, tmpl, name, r.p); err != nil {
 		r.fail(err)
-		return
 	}
-	r.file(path, owner, text, unit, reloads)
 }
 
 // These match what #Service accepts. nameRE is a service's name, and wordRE,
