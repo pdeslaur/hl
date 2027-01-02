@@ -109,7 +109,7 @@ The agent is installed or upgraded first, since it isn't managed state.`,
 			if err != nil {
 				return err
 			}
-			if err := printWarnings(cmd.OutOrStdout(), s, args); err != nil {
+			if err := printWarnings(cmd.OutOrStdout(), s, args, compile.Warnings); err != nil {
 				return err
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
@@ -149,15 +149,15 @@ then: what changed on a host since the plan is reconciled too.`,
 				args = serviceNames(s)
 			}
 			for _, a := range args {
-				if _, ok := s.Services[a]; !ok {
-					return fmt.Errorf("%q is not a service in the spec", a)
+				if _, ok := s.Hosts[a]; ok {
+					return fmt.Errorf("%q is a host: use hl host apply", a)
 				}
 			}
 			targets, err := resolve(s, args)
 			if err != nil {
 				return err
 			}
-			if err := printWarnings(cmd.OutOrStdout(), s, args); err != nil {
+			if err := printWarnings(cmd.OutOrStdout(), s, args, compile.Warnings); err != nil {
 				return err
 			}
 			d := deployer(cfg)
@@ -192,14 +192,7 @@ then: what changed on a host since the plan is reconciled too.`,
 						return err
 					}
 				}
-				ms := byHost[h]
-				obs, err := sess.Observe(ctx, ms)
-				if err != nil {
-					return err
-				}
-				reps, err := sess.Apply(ctx, ms, obs)
-				printReports(out, ms, reps)
-				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
+				return applyBundles(ctx, cfg, s, sess, byHost[h], out)
 			}
 			return planAndApply(ctx, cmd.OutOrStdout(), hosts, yes, askApply, plan, apply)
 		},
@@ -319,7 +312,7 @@ func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, 
 		if err != nil {
 			return err
 		}
-		err = applyHostLayer(ctx, cfg, s, sess, byHost[name], out)
+		err = applyBundles(ctx, cfg, s, sess, byHost[name], out)
 		if errors.Is(err, deploy.ErrReboot) {
 			mu.Lock()
 			needsReboot = append(needsReboot, name)
@@ -351,7 +344,7 @@ func rebootAndReapply(ctx context.Context, cfg *config, d *deploy.Deployer, s *s
 			return err
 		}
 		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
-			return applyHostLayer(ctx, cfg, s, sess, ms, os.Stdout)
+			return applyBundles(ctx, cfg, s, sess, ms, os.Stdout)
 		})
 		if !errors.Is(err, deploy.ErrReboot) {
 			return err
@@ -359,8 +352,9 @@ func rebootAndReapply(ctx context.Context, cfg *config, d *deploy.Deployer, s *s
 	}
 }
 
-// applyHostLayer observes and applies the host's layer.
-func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+// applyBundles observes and applies ms, prints the reports, and saves the
+// public keys they carry, even when the apply fails.
+func applyBundles(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 	obs, err := sess.Observe(ctx, ms)
 	if err != nil {
 		return err
@@ -372,17 +366,30 @@ func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy
 
 // resolve compiles the services named by args, grouped by host.
 func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
+	check := func(name string) error {
+		if s.Services[name] == nil {
+			return fmt.Errorf("%q is not a service in the spec", name)
+		}
+		return nil
+	}
+	return resolveTargets(s, args, check, compile.Service)
+}
+
+// resolveTargets compiles the services or workloads named by args, once each,
+// grouped by host. It calls check on each name before compiling it.
+func resolveTargets(s *spec.Spec, args []string, check func(name string) error,
+	compileScope func(*spec.Spec, string) (*bundle.Bundle, error)) (map[string][]*bundle.Bundle, error) {
 	targets := map[string][]*bundle.Bundle{}
 	seen := map[string]bool{}
 	for _, a := range args {
-		if s.Services[a] == nil {
-			return nil, fmt.Errorf("%q is not a service in the spec", a)
+		if err := check(a); err != nil {
+			return nil, err
 		}
 		if seen[a] {
 			continue
 		}
 		seen[a] = true
-		b, err := compile.Service(s, a)
+		b, err := compileScope(s, a)
 		if err != nil {
 			return nil, err
 		}
@@ -394,9 +401,10 @@ func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
 	return targets, nil
 }
 
-// printWarnings prints the warnings of the named services.
-func printWarnings(out io.Writer, s *spec.Spec, services []string) error {
-	warnings, err := compile.Warnings(s, services)
+// printWarnings prints the warnings of the named services or workloads, which
+// warningsOf returns.
+func printWarnings(out io.Writer, s *spec.Spec, names []string, warningsOf func(*spec.Spec, []string) ([]string, error)) error {
+	warnings, err := warningsOf(s, names)
 	if err != nil {
 		return err
 	}

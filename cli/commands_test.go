@@ -118,3 +118,34 @@ services: whoami: {
 		})
 	}
 }
+
+// TestServiceCommandsRefuseOtherNames runs service commands with a host's name,
+// which must point to the host's command, and with a name the spec lacks. Each
+// must fail before connecting to the host, which doesn't exist.
+func TestServiceCommandsRefuseOtherNames(t *testing.T) {
+	cfg := &config{Spec: filepath.Join("..", "examples", "01-one-service"), Cache: t.TempDir()}
+	for _, tt := range []struct {
+		name string
+		cmd  func(*config) *cobra.Command
+		args []string
+	}{
+		{"plan", planCmd, nil},
+		{"apply", applyCmd, []string{"--yes"}},
+		{"status", statusCmd, nil},
+	} {
+		for arg, want := range map[string]string{
+			"pi":   `"pi" is a host: use hl host ` + tt.name,
+			"nope": `"nope" is not a service in the spec`,
+		} {
+			t.Run(tt.name+" "+arg, func(t *testing.T) {
+				cmd := tt.cmd(cfg)
+				cmd.SetArgs(append([]string{arg}, tt.args...))
+				cmd.SetOut(io.Discard)
+				cmd.SetErr(io.Discard)
+				if err := cmd.ExecuteContext(t.Context()); err == nil || err.Error() != want {
+					t.Errorf("error = %v, want %s", err, want)
+				}
+			})
+		}
+	}
+}

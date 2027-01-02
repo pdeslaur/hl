@@ -5,8 +5,8 @@ import (
 	"fmt"
 )
 
-// KeybrokerPort is the port of the key broker in the server's pod.
-const KeybrokerPort = 8443
+// keybrokerPort is the port of the key broker in the server's pod.
+const keybrokerPort = 8443
 
 // Lab mirrors #SPIRE: the lab's SPIRE server, and what its agents
 // share.
@@ -39,12 +39,12 @@ func (l *Lab) ServiceID(name string) string {
 	return "spiffe://" + l.TrustDomain + "/svc/" + name
 }
 
-// Address returns a service's DNS name: <name>.<domain>.
-func (l *Lab) Address(name string) string {
+// address returns a service's DNS name: <name>.<domain>.
+func (l *Lab) address(name string) string {
 	return name + "." + l.Domain
 }
 
-// KeybrokerURL returns the URL of the key broker in the server's pod.
-func (l *Lab) KeybrokerURL() string {
-	return fmt.Sprintf("https://%s:%d", l.Address(l.Server.Service), KeybrokerPort)
+// keybrokerURL returns the URL of the key broker in the server's pod.
+func (l *Lab) keybrokerURL() string {
+	return fmt.Sprintf("https://%s:%d", l.address(l.Server.Service), keybrokerPort)
 }

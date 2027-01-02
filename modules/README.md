@@ -70,6 +70,9 @@ Every module adds to the bundle through a `*modules.Builder`:
   unit is an error.
 - **Order matters.** The agent runs a bundle's units in the order they were
   added.
+- **A removed unit stops**, unless it's the distribution's: a system unit your
+  module neither enables nor adds a unit file for, with `Reloads`. It restarts
+  instead, without your module's files, as `ssh.sshd`'s does.
 - Files the host itself owns use `modules.RootOwner`.
 
 ## Host modules

@@ -54,9 +54,9 @@ func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.Ho
 	return []modules.HostModule{{Name: "nas", Module: nas.Mounts(slices.Sorted(maps.Keys(shares)), sharePods, host)}}, nil
 }
 
-// Root holds the mount point of each share a host's services use, named
+// root holds the mount point of each share a host's services use, named
 // after it: /mnt/nas/<share>.
-const Root = "/mnt/nas"
+const root = "/mnt/nas"
 
 // NAS mirrors #NAS: the lab's NFS server and the shares it exports,
 // by name.
@@ -83,7 +83,7 @@ type Ref struct {
 
 // Dir returns where the directory is on a host mounting the share.
 func (r Ref) Dir() string {
-	dir := Root + "/" + r.Share
+	dir := root + "/" + r.Share
 	if r.Path != "" {
 		dir += "/" + r.Path
 	}
@@ -100,7 +100,7 @@ type Host struct {
 }
 
 // Mounts returns the host module mounting shares, the NAS's by name, under
-// Root, as h says. pods names, by share, the services whose pods mount it.
+// root, as h says. pods names, by share, the services whose pods mount it.
 func (n *NAS) Mounts(shares []string, pods map[string][]string, h Host) *NFS {
 	m := &NFS{Server: n.Server, Options: n.Options, Tmpfs: h.Tmpfs, Mounts: map[string]Mount{}}
 	if h.Options != "" {
@@ -108,7 +108,7 @@ func (n *NAS) Mounts(shares []string, pods map[string][]string, h Host) *NFS {
 	}
 	for _, name := range shares {
 		s := n.Shares[name]
-		m.Mounts[Root+"/"+name] = Mount{Description: "NAS " + name + " share", Export: s.Export, Options: s.Options, Pods: pods[name]}
+		m.Mounts[root+"/"+name] = Mount{Description: "NAS " + name + " share", Export: s.Export, Options: s.Options, Pods: pods[name]}
 	}
 	return m
 }
@@ -126,9 +126,7 @@ func (p *Path) UnmarshalJSON(b []byte) error {
 		var v struct {
 			NFS Ref `json:"nfs"`
 		}
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&v); err != nil {
+		if err := modules.Strict(b, &v); err != nil {
 			return err
 		}
 		*p = Path{Dir: v.NFS.Dir(), NFS: &v.NFS}

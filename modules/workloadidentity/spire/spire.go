@@ -1,7 +1,7 @@
 // Package spire gives workloads their SPIFFE IDs with SPIRE: an
 // implementation of the workloadidentity concept, workloadidentity.spire,
 // and the SPIRE agent, which hl adds to hosts whose services or host modules
-// use a SPIFFE ID, from the lab's identity (schema.#SPIRE).
+// use a SPIFFE ID, from the lab's identity (#SPIRE).
 package spire
 
 import (
@@ -75,18 +75,18 @@ const (
 	user = "spire-agent"
 	data = "/var/lib/spire-agent"
 	conf = "/etc/spire-agent"
-	// Bin is the agent's binary, also its CLI for fetching SVIDs.
-	Bin = "/usr/local/bin/spire-agent"
-	// SocketDir holds the Workload API socket; sidecars mount it.
-	SocketDir = "/run/spire/agent/public"
-	// Socket is the Workload API socket.
-	Socket = SocketDir + "/api.sock"
-	// GCPSVID prints a JWT-SVID for the audience it is given, as Google's
+	// bin is the agent's binary, also its CLI for fetching SVIDs.
+	bin = "/usr/local/bin/spire-agent"
+	// socketDir holds the Workload API socket; sidecars mount it.
+	socketDir = "/run/spire/agent/public"
+	// socket is the Workload API socket.
+	socket = socketDir + "/api.sock"
+	// gcpSVID prints a JWT-SVID for the audience it is given, as Google's
 	// executable-sourced credentials expect.
-	GCPSVID = "/usr/local/libexec/spire/gcp-svid"
-	// JWTSVID writes a JWT-SVID for the audience it is given to a file.
-	JWTSVID = "/usr/local/libexec/spire/jwt-svid"
-	// selinuxModule lets containers reach Socket on a host enforcing SELinux;
+	gcpSVID = "/usr/local/libexec/spire/gcp-svid"
+	// jwtSVID writes a JWT-SVID for the audience it is given to a file.
+	jwtSVID = "/usr/local/libexec/spire/jwt-svid"
+	// selinuxModule lets containers reach socket on a host enforcing SELinux;
 	// semodule names the module after the file.
 	selinuxModule = "/usr/local/share/spire/hl-spire.cil"
 )
@@ -95,7 +95,7 @@ const (
 // the host with the DevID `hl host devid` made in its TPM, or, on a host
 // without one, with x509pop: a key `hl host devid` made on its disk and a
 // certificate it signed for itself. It serves the Workload API to every
-// service at Socket, attesting workloads by their systemd unit and unix
+// service at socket, attesting workloads by their systemd unit and unix
 // user.
 type Agent struct {
 	Lab   Lab
@@ -104,7 +104,7 @@ type Agent struct {
 	X509Pop string
 }
 
-// DevID mirrors schema.#HostIdentity.devid: a DevID certificate and the
+// DevID mirrors #HostIdentity.devid: a DevID certificate and the
 // blobs of its key, which only the host's TPM can load.
 type DevID struct {
 	Certificate string `json:"certificate"`
@@ -166,12 +166,12 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 
 	b.User(bundle.User{Name: user, UID: a.Lab.Agent.UID, GID: a.Lab.Agent.UID, Home: data, Shell: "/usr/sbin/nologin"})
 
-	b.File(bundle.File{Path: Bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
+	b.File(bundle.File{Path: bin, Owner: modules.RootOwner, Mode: 0o755, Unit: unit, Artifact: &release})
 
 	b.Dir(bundle.Dir{Path: conf, Owner: modules.RootOwner, Mode: 0o755})
 	c := agentConf{
 		TrustDomain:        a.Lab.TrustDomain,
-		ServerAddress:      a.Lab.Address(a.Lab.Server.Service),
+		ServerAddress:      a.Lab.address(a.Lab.Server.Service),
 		ServerPort:         a.Lab.Server.Port,
 		TrustBundleURL:     a.Lab.Agent.TrustBundleURL,
 		AvailabilityTarget: a.Lab.Agent.AvailabilityTarget,
@@ -221,10 +221,10 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	// backups, and containers reading their JWT-SVIDs from files.
 	b.Package("jq")
 	b.Dir(bundle.Dir{Path: "/usr/local/libexec/spire", Owner: modules.RootOwner, Mode: 0o755})
-	args := map[string]string{"Bin": Bin, "Socket": Socket}
+	args := map[string]string{"Bin": bin, "Socket": socket}
 	for _, f := range []struct{ path, tmpl string }{
-		{GCPSVID, "gcp-svid.tmpl"},
-		{JWTSVID, "jwt-svid.tmpl"},
+		{gcpSVID, "gcp-svid.tmpl"},
+		{jwtSVID, "jwt-svid.tmpl"},
 	} {
 		if err := b.Template(bundle.File{Path: f.path, Owner: modules.RootOwner, Mode: 0o755}, tmpl, f.tmpl, args); err != nil {
 			return err

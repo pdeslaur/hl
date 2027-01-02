@@ -22,7 +22,7 @@ type plain struct{ Option string }
 
 func (*plain) Render(modules.Host, *modules.Builder) error { return nil }
 
-func rawJSON(t *testing.T, v any) json.RawMessage {
+func rawJSON[T any](t *testing.T, v *T) json.RawMessage {
 	t.Helper()
 	if v == nil {
 		return nil
@@ -218,6 +218,30 @@ func TestProvide(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("instances:\n got %+v\nwant %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestProvideNullLab checks that a lab setting of null counts as not set, as
+// one the lab leaves out does in TestProvide.
+func TestProvideNullLab(t *testing.T) {
+	hs := modules.HostSpec{Lab: map[string]json.RawMessage{
+		"nas":      json.RawMessage("null"),
+		"identity": json.RawMessage("null"),
+	}}
+	for _, tc := range []struct {
+		name    string
+		needs   modules.Needs
+		wantErr string
+	}{
+		{"nas", modules.Needs{Shares: []string{"backups"}}, "a uses NAS share backups, but the lab sets no nas"},
+		{"identity", modules.Needs{SPIFFE: true}, "a uses a SPIFFE ID, but the lab sets no identity"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := modules.Provide(hs, []modules.CapabilityRequest{{From: "a", Needs: tc.needs}})
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
 			}
 		})
 	}

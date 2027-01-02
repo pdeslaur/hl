@@ -251,11 +251,16 @@ type plan struct {
 	removals       []removal
 	vlanRemovals   []vlanRemoval
 	stops          []bundle.Unit
+	reverts        []bundle.Unit // the distribution's, restarted once their files are removed
 	reloads        map[bundle.Manager]bool
 	actions        []unitAction
 	secrets        []secretOp
 	secretRemovals []secretOp
 	triggers       [][]string
+
+	// restarts are the units the apply owes a restart, those restarted along
+	// with the unit they're part of included.
+	restarts []bundle.Unit
 }
 
 // plan compares one bundle with the host. claimed holds what every bundle of
@@ -433,6 +438,11 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 	if m != nil {
 		for _, u := range m.Units {
 			if u.Scope == res.Scope && !claimed.units[unitKey(u.Unit)] {
+				if foreignUnit(u.Unit, m) {
+					p.reverts = append(p.reverts, u.Unit)
+					p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "restart"})
+					continue
+				}
 				p.stops = append(p.stops, u.Unit)
 				p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "stop"})
 				if u.Enable {
@@ -506,6 +516,16 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 	for _, t := range p.triggers {
 		p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(t, " "), Verb: "run"})
 	}
+	// An earlier apply may have ended before its restarts, or even before the
+	// reloads they need.
+	if m != nil {
+		for _, u := range res.Units {
+			if _, owed := m.Restarts[unitKey(u)]; owed && u.OnChange == bundle.Restart {
+				changedUnits[u.Name] = true
+				p.reloads[u.Manager] = true
+			}
+		}
+	}
 	for _, u := range res.Units {
 		if (u.Main || u.PartOf != "") && res.HoldMain {
 			continue
@@ -513,6 +533,7 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 		verb := "start"
 		if changedUnits[u.Name] && u.OnChange == bundle.Restart {
 			verb = "restart"
+			p.restarts = append(p.restarts, u)
 		}
 		// Starting or restarting PartOf does this unit's too.
 		if u.PartOf != "" && (verb != "restart" || changedUnits[u.PartOf]) {
@@ -552,6 +573,24 @@ const renderRule = "/etc/udev/rules.d/70-hl-render.rules"
 // renderReload is gpu.udev's trigger. Run once renderRule is deleted, it has
 // udev give the render nodes present the distribution's mode again.
 var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"}
+
+// foreignUnit reports whether u, a unit of m, belongs to the distribution, which
+// ran it before hl: a system unit hl neither enabled nor wrote a unit file for.
+// Once no bundle declares it, it keeps running, without hl's settings. Every
+// version's manifest tells, as it records both.
+func foreignUnit(u bundle.Unit, m *wire.Manifest) bool {
+	if u.Manager != (bundle.Manager{Init: bundle.Systemd}) || u.Enable {
+		return false
+	}
+	// Only files systemd reads have it reload. Not all name their unit, and a
+	// quadlet's path differs from its unit's name.
+	for p, mf := range m.Files {
+		if mf.Reloads != nil && *mf.Reloads == u.Manager && (mf.Unit == u.Name || path.Base(p) == u.Name) {
+			return false
+		}
+	}
+	return true
+}
 
 // actionRules and actionUnits start the paths of the polkit rules letting hlet
 // start a unit, and of those units, which modules/hlet writes: the rest of
@@ -845,6 +884,11 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	if err != nil {
 		return nil, err
 	}
+	// Once the files are replaced, a later plan no longer sees which units
+	// they change, so those are recorded first.
+	if m, err = a.oweRestarts(m, plans); err != nil {
+		return nil, err
+	}
 	for _, op := range files {
 		if err := a.at(op.file.Path, false, func(d dirFS, target string) error {
 			src := target
@@ -885,6 +929,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 				}
 			}
 		}
+		undeleted := map[string]bool{} // units a file of which couldn't be deleted
 		for _, r := range p.removals {
 			if kept[r.rule] {
 				kept[r.path] = true
@@ -900,6 +945,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 				if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					errs = append(errs, err)
 					kept[r.path] = isActionRule(r.path)
+					undeleted[m.Files[r.path].Unit] = true
 					continue
 				}
 				log.Info("removed", "path", r.path)
@@ -911,6 +957,16 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 					errs = append(errs, err)
 					kept[r.path] = isActionRule(r.path)
 				}
+			}
+		}
+		// Here for the same reason. Restarting with the file still there
+		// wouldn't bring the distribution's settings back.
+		for _, u := range p.reverts {
+			if undeleted[u.Name] {
+				continue
+			}
+			if err := a.run(ctx, u, "restart"); err != nil {
+				errs = append(errs, err)
 			}
 		}
 		// Here for the same reason, and once every file is gone.
@@ -977,6 +1033,10 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	}
 	reloading.Wait()
 	errs = append(errs, reloadErrs...)
+	notReloaded := map[bundle.Manager]bool{}
+	for i, mgr := range mgrs {
+		notReloaded[mgr] = reloadErrs[i] != nil
+	}
 
 	// The host's own quadlet generator checks the bundles' users' units
 	// before any of them starts, every apply: units it failed on stay
@@ -1017,19 +1077,30 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 		}
 	}
 
+	var clearing sync.Mutex
+	restarted := func(u bundle.Unit) error {
+		// It may have restarted from its old unit file.
+		if notReloaded[u.Manager] {
+			return nil
+		}
+		clearing.Lock()
+		defer clearing.Unlock()
+		return a.clearRestart(next, u)
+	}
+
 	// The host layer's units run first, so they're up before any service's.
 	// Services don't depend on each other: their units run concurrently, each
 	// service's in order.
 	unitErrs := make([]error, len(plans))
 	for i, p := range plans {
 		if p.report.Scope == wire.ScopeHost {
-			unitErrs[i] = a.runUnits(ctx, p)
+			unitErrs[i] = a.runUnits(ctx, p, restarted)
 		}
 	}
 	var wg sync.WaitGroup
 	for i, p := range plans {
 		if p.report.Scope != wire.ScopeHost {
-			wg.Go(func() { unitErrs[i] = a.runUnits(ctx, p) })
+			wg.Go(func() { unitErrs[i] = a.runUnits(ctx, p, restarted) })
 		}
 	}
 	wg.Wait()
@@ -1049,8 +1120,45 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 	return reports, errors.Join(append(errs, unitErrs...)...)
 }
 
-// runUnits runs the plan's unit actions in order.
-func (a *Agent) runUnits(ctx context.Context, p *plan) error {
+// oweRestarts adds the units the plans restart to the manifest on disk, and
+// returns it. Before the first apply, that's a manifest with nothing else.
+func (a *Agent) oweRestarts(m *wire.Manifest, plans []*plan) (*wire.Manifest, error) {
+	next := wire.Manifest{Version: wire.ManifestVersion, Files: map[string]wire.ManifestFile{}}
+	if m != nil {
+		next = *m
+	}
+	owed := map[string]string{}
+	maps.Copy(owed, next.Restarts)
+	for _, p := range plans {
+		for _, u := range p.restarts {
+			owed[unitKey(u)] = p.report.Scope
+		}
+	}
+	if maps.Equal(owed, next.Restarts) {
+		return m, nil
+	}
+	next.Restarts = owed
+	return &next, a.writeManifest(&next)
+}
+
+// clearRestart records that u restarted, and with it the units part of it.
+func (a *Agent) clearRestart(m *wire.Manifest, u bundle.Unit) error {
+	owed := len(m.Restarts)
+	delete(m.Restarts, unitKey(u))
+	for _, o := range m.Units {
+		if o.PartOf == u.Name && o.Manager == u.Manager {
+			delete(m.Restarts, unitKey(o.Unit))
+		}
+	}
+	if len(m.Restarts) == owed {
+		return nil
+	}
+	return a.writeManifest(m)
+}
+
+// runUnits runs the plan's unit actions in order, calling restarted after each
+// restart that succeeds.
+func (a *Agent) runUnits(ctx context.Context, p *plan, restarted func(bundle.Unit) error) error {
 	var errs []error
 	for _, act := range p.actions {
 		u := act.unit
@@ -1058,6 +1166,9 @@ func (a *Agent) runUnits(ctx context.Context, p *plan) error {
 		if err != nil && u.IgnoreFailure {
 			clog.FromContext(ctx).Warn("ignoring failure", "unit", u.Name, "error", err)
 			continue
+		}
+		if err == nil && act.verb == "restart" {
+			err = restarted(u)
 		}
 		if err != nil {
 			errs = append(errs, err)
@@ -1094,7 +1205,8 @@ func (a *Agent) run(ctx context.Context, u bundle.Unit, verb string) error {
 
 // nextManifest replaces the entries of each bundle's scope with the bundle's
 // and keeps every other scope's. An empty bundle's scope is forgotten, but
-// not its users: they're recorded until they're removed.
+// not its users: they're recorded until they're removed. A restart owed stays
+// until its unit restarts or leaves its bundle.
 func (a *Agent) nextManifest(prev *wire.Manifest, bundles []*wire.Resolved) *wire.Manifest {
 	m := &wire.Manifest{
 		Version:     wire.ManifestVersion,
@@ -1103,6 +1215,7 @@ func (a *Agent) nextManifest(prev *wire.Manifest, bundles []*wire.Resolved) *wir
 		Files:       map[string]wire.ManifestFile{},
 		Scopes:      map[string]time.Time{},
 		Users:       map[string]string{},
+		Restarts:    map[string]string{},
 	}
 	sent := map[string]bool{}
 	for _, res := range bundles {
@@ -1121,6 +1234,11 @@ func (a *Agent) nextManifest(prev *wire.Manifest, bundles []*wire.Resolved) *wir
 				m.Units = append(m.Units, u)
 			}
 		}
+		for key, scope := range prev.Restarts {
+			if !sent[scope] {
+				m.Restarts[key] = scope
+			}
+		}
 	}
 	for _, res := range bundles {
 		for _, f := range res.Files {
@@ -1128,6 +1246,11 @@ func (a *Agent) nextManifest(prev *wire.Manifest, bundles []*wire.Resolved) *wir
 		}
 		for _, u := range res.Units {
 			m.Units = append(m.Units, wire.ManifestUnit{Unit: u, Scope: res.Scope})
+			if prev != nil {
+				if _, owed := prev.Restarts[unitKey(u)]; owed {
+					m.Restarts[unitKey(u)] = res.Scope
+				}
+			}
 		}
 		for _, u := range res.Users {
 			m.Users[u.Name] = res.Scope
