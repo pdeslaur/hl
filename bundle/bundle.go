@@ -73,7 +73,7 @@ func (p Platform) AgentLink() string { return path.Join(p.StateDir, "bin", "hl-a
 // files as references. The compiler produces it without any I/O.
 type Bundle struct {
 	Host string `json:"host"`
-	// Scope is ScopeHost for the host layer, or a service's name.
+	// Scope is "host" for the host layer, or the name of a service or workload.
 	Scope    string   `json:"scope"`
 	Platform Platform `json:"platform"`
 	// Packages are named for the platform's package manager, which the agent
@@ -127,8 +127,8 @@ type PodmanSecret struct {
 }
 
 // User is a Linux user with a group of the same name. The agent creates it
-// when missing, and removes it only when an empty bundle of its scope lists it
-// in RemoveUsers.
+// when missing, and removes it only when its scope is purged, as hl remove
+// --purge does.
 type User struct {
 	Name  string `json:"name"`
 	UID   int    `json:"uid"`
@@ -217,7 +217,8 @@ type Secret struct {
 	// HMAC, when set, replaces the secret with hex(HMAC-SHA256(secret, HMAC)).
 	HMAC string `json:"hmac,omitempty"`
 	// Bcrypt, with HMAC, replaces the derived password with its bcrypt hash,
-	// salted so that it stays the same; see secrets.Bcrypt.
+	// salted from the value of the HMAC field, not from the secret, so that the
+	// same secret and HMAC always give the same hash.
 	Bcrypt bool `json:"bcrypt,omitempty"`
 	// Dotenv quotes the value, once derived, for lego's env file, and refuses
 	// one the file can't hold, such as one with a line break.
