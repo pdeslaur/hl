@@ -109,7 +109,7 @@ The agent is installed or upgraded first, since it isn't managed state.`,
 			if err != nil {
 				return err
 			}
-			if err := printWarnings(cmd.OutOrStdout(), s, args); err != nil {
+			if err := printWarnings(cmd.OutOrStdout(), s, args, compile.Warnings); err != nil {
 				return err
 			}
 			return forEachHost(ctx, cfg, s, targets, func(sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
@@ -157,7 +157,7 @@ then: what changed on a host since the plan is reconciled too.`,
 			if err != nil {
 				return err
 			}
-			if err := printWarnings(cmd.OutOrStdout(), s, args); err != nil {
+			if err := printWarnings(cmd.OutOrStdout(), s, args, compile.Warnings); err != nil {
 				return err
 			}
 			d := deployer(cfg)
@@ -388,9 +388,10 @@ func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
 	return targets, nil
 }
 
-// printWarnings prints the warnings of the named services.
-func printWarnings(out io.Writer, s *spec.Spec, services []string) error {
-	warnings, err := compile.Warnings(s, services)
+// printWarnings prints the warnings of the named services or workloads, which
+// warningsOf returns.
+func printWarnings(out io.Writer, s *spec.Spec, names []string, warningsOf func(*spec.Spec, []string) ([]string, error)) error {
+	warnings, err := warningsOf(s, names)
 	if err != nil {
 		return err
 	}
