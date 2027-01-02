@@ -7,6 +7,7 @@ package spire
 import (
 	"embed"
 	"fmt"
+	"path"
 
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/internal/devid"
@@ -60,8 +61,12 @@ func provide(h modules.HostSpec, reqs []modules.CapabilityRequest) ([]modules.Ho
 	return []modules.HostModule{{Name: "spire", Module: agent}}, nil
 }
 
-//go:embed templates/*.tmpl
-var files embed.FS
+var (
+	//go:embed hl-spire.cil
+	selinuxPolicy string
+	//go:embed templates/*.tmpl
+	files embed.FS
+)
 
 var tmpl = modules.Templates(files)
 
@@ -81,6 +86,9 @@ const (
 	GCPSVID = "/usr/local/libexec/spire/gcp-svid"
 	// JWTSVID writes a JWT-SVID for the audience it is given to a file.
 	JWTSVID = "/usr/local/libexec/spire/jwt-svid"
+	// selinuxModule lets containers reach Socket on a host enforcing SELinux;
+	// semodule names the module after the file.
+	selinuxModule = "/usr/local/share/spire/hl-spire.cil"
 )
 
 // Agent runs the SPIRE agent of a host, from the lab's identity. It attests
@@ -128,6 +136,8 @@ type agentConf struct {
 // agent as a credential.
 // It also installs gcp-svid, for units fetching GCP credentials with their
 // SVIDs, and jwt-svid, for containers reading their JWT-SVIDs from files.
+// On a host enforcing SELinux, it also installs a policy module letting
+// containers reach the socket.
 func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 	if h.Platform.Init != bundle.Systemd {
 		return fmt.Errorf("the SPIRE agent doesn't support %s's init, %s", h.Name, h.Platform.Init)
@@ -146,6 +156,13 @@ func (a *Agent) Render(h modules.Host, b *modules.Builder) error {
 		Extract: "spire-" + v + "/bin/spire-agent",
 	}
 	system := bundle.Manager{Init: bundle.Systemd}
+
+	if h.Platform.LSM == bundle.SELinux {
+		b.Dir(bundle.Dir{Path: path.Dir(selinuxModule), Owner: modules.RootOwner, Mode: 0o755})
+		b.File(bundle.File{Path: selinuxModule, Owner: modules.RootOwner, Mode: 0o644,
+			Trigger: []string{"semodule", "-i", selinuxModule},
+			Parts:   []bundle.Part{bundle.Text(selinuxPolicy)}})
+	}
 
 	b.User(bundle.User{Name: user, UID: a.Lab.Agent.UID, GID: a.Lab.Agent.UID, Home: data, Shell: "/usr/sbin/nologin"})
 

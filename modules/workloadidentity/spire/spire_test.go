@@ -2,6 +2,7 @@ package spire
 
 import (
 	"encoding/pem"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,6 +58,49 @@ func TestAgent(t *testing.T) {
 			conf := files[conf+"/agent.conf"]
 			if len(conf.Parts) == 0 || !strings.Contains(conf.Parts[0].Text, `server_address = "spire-server.example.com"`) {
 				t.Errorf("agent.conf = %+v, want the server's address from the lab's domain", conf.Parts)
+			}
+		})
+	}
+}
+
+// TestAgentSELinux checks that the agent's host gets the rules letting
+// containers reach the socket if it enforces SELinux, and only then.
+func TestAgentSELinux(t *testing.T) {
+	lab := Lab{TrustDomain: "example.com", Domain: "example.com", Version: "1.16.0"}
+	lab.Agent.SHA256 = map[string]string{"arm64": strings.Repeat("3", 64)}
+	agent := &Agent{Lab: lab, DevID: &DevID{Certificate: "cert", Public: []byte{1}, Private: []byte{2}}}
+
+	for _, tc := range []struct {
+		lsm  bundle.LSM
+		want bool
+	}{
+		{bundle.SELinux, true},
+		{bundle.AppArmor, false},
+	} {
+		t.Run(string(tc.lsm), func(t *testing.T) {
+			b := &bundle.Bundle{}
+			h := modules.Host{Name: "pi01", Platform: bundle.Platform{Arch: "arm64", Init: bundle.Systemd, LSM: tc.lsm}}
+			if err := agent.Render(h, modules.NewBuilder(b, "spire", map[string]string{})); err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(b.Files, func(f bundle.File) bool { return f.Path == selinuxModule })
+			if got := i >= 0; got != tc.want {
+				t.Fatalf("policy module rendered = %t, want %t", got, tc.want)
+			}
+			if !tc.want {
+				return
+			}
+			f := b.Files[i]
+			if want := []string{"semodule", "-i", selinuxModule}; !slices.Equal(f.Trigger, want) {
+				t.Errorf("trigger = %q, want %q", f.Trigger, want)
+			}
+			for _, rule := range []string{
+				"(allow container_t var_run_t (sock_file (write)))",
+				"(allow container_t unconfined_service_t (unix_stream_socket (connectto)))",
+			} {
+				if len(f.Parts) != 1 || !strings.Contains(f.Parts[0].Text, rule) {
+					t.Errorf("the policy module lacks %s", rule)
+				}
 			}
 		})
 	}

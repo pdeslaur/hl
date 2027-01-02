@@ -45,7 +45,7 @@ const DHCPScript = "/usr/local/sbin/netns-dhclient-script"
 // units then enter the namespaces by those paths and never trust the PID.
 const PinScript = "/usr/local/sbin/netns-pin"
 
-// SELinuxModule holds the rules hl's services need on a host enforcing
+// SELinuxModule holds the rules hl's netns tools need on a host enforcing
 // SELinux; semodule names the module after the file.
 const SELinuxModule = "/usr/local/share/selinux/hl-netns.cil"
 
