@@ -438,7 +438,7 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 	if m != nil {
 		for _, u := range m.Units {
 			if u.Scope == res.Scope && !claimed.units[unitKey(u.Unit)] {
-				if isSSHServer(u.Unit) {
+				if foreignUnit(u.Unit, m) {
 					p.reverts = append(p.reverts, u.Unit)
 					p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "restart"})
 					continue
@@ -574,11 +574,22 @@ const renderRule = "/etc/udev/rules.d/70-hl-render.rules"
 // udev give the render nodes present the distribution's mode again.
 var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"}
 
-// isSSHServer reports whether u is the distribution's SSH server, which
-// ssh.sshd configures. Stopping it would lock the operator, and hl, out. It's
-// recognized by its name, which manifests of every version record.
-func isSSHServer(u bundle.Unit) bool {
-	return u.Manager == bundle.Manager{Init: bundle.Systemd} && (u.Name == "ssh.service" || u.Name == "sshd.service")
+// foreignUnit reports whether u, a unit of m, belongs to the distribution, which
+// ran it before hl: a system unit hl neither enabled nor wrote a unit file for.
+// Once no bundle declares it, it keeps running, without hl's settings. Every
+// version's manifest tells, as it records both.
+func foreignUnit(u bundle.Unit, m *wire.Manifest) bool {
+	if u.Manager != (bundle.Manager{Init: bundle.Systemd}) || u.Enable {
+		return false
+	}
+	// Only files systemd reads have it reload. Not all name their unit, and a
+	// quadlet's path differs from its unit's name.
+	for p, mf := range m.Files {
+		if mf.Reloads != nil && *mf.Reloads == u.Manager && (mf.Unit == u.Name || path.Base(p) == u.Name) {
+			return false
+		}
+	}
+	return true
 }
 
 // actionRules and actionUnits start the paths of the polkit rules letting hlet

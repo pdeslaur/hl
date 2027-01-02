@@ -14,8 +14,7 @@ import (
 const sshdConf = "/etc/ssh/sshd_config.d/00-hl.conf"
 
 // newSSHDFixture is a host where ssh.sshd was applied, and the name of its SSH
-// server's unit. Its manifest is as earlier versions of hl wrote it: nothing in
-// it marks the unit as the distribution's.
+// server's unit.
 func newSSHDFixture(t *testing.T, packages bundle.PackageManager) (*fixture, *fakeSystem, string) {
 	t.Helper()
 	b := &bundle.Bundle{}
@@ -86,4 +85,32 @@ func TestFailedSSHDRemovalLeavesServerAlone(t *testing.T) {
 		t.Error("a failed removal wasn't reported")
 	}
 	assertEqual(t, "commands", len(sys.take()), 0)
+}
+
+// Only a system unit that hl neither enabled nor wrote is the distribution's.
+func TestForeignUnit(t *testing.T) {
+	system := bundle.Manager{Init: bundle.Systemd}
+	user := bundle.Manager{Init: bundle.Systemd, User: "svc"}
+	m := &wire.Manifest{Files: map[string]wire.ManifestFile{
+		"/etc/foreign.conf":                         {Unit: "foreign.service"},
+		"/etc/systemd/system/unnamed.service":       {Reloads: &system},
+		"/etc/containers/systemd/quadlet.container": {Unit: "quadlet.service", Reloads: &system},
+		"/home/svc/units/foreign.service":           {Unit: "foreign.service", Reloads: &user},
+	}}
+	for _, tt := range []struct {
+		name string
+		unit bundle.Unit
+		want bool
+	}{
+		{"configured only", bundle.Unit{Manager: system, Name: "foreign.service"}, true},
+		{"enabled", bundle.Unit{Manager: system, Name: "foreign.service", Enable: true}, false},
+		{"unit file", bundle.Unit{Manager: system, Name: "unnamed.service"}, false},
+		{"quadlet", bundle.Unit{Manager: system, Name: "quadlet.service"}, false},
+		{"user unit", bundle.Unit{Manager: user, Name: "other.service"}, false},
+		{"init script", bundle.Unit{Manager: bundle.Manager{Init: bundle.InitD}, Name: "S50svc"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assertEqual(t, "foreign", foreignUnit(tt.unit, m), tt.want)
+		})
+	}
 }
