@@ -921,8 +921,13 @@ func TestNASShares(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Needs().Shares; !slices.Equal(got, []string{"family", "backups"}) {
-		t.Errorf("shares = %v, want family and backups", got)
+	n := s.Needs()
+	if !slices.Equal(n.Shares, []string{"backups", "family"}) {
+		t.Errorf("shares = %v, want backups and family", n.Shares)
+	}
+	// The pod never mounts the repository's share.
+	if want := []modules.SharePod{{Share: "family", Service: "svc"}}; !slices.Equal(n.Pods, want) {
+		t.Errorf("pods = %v, want %v", n.Pods, want)
 	}
 
 	b := &bundle.Bundle{}

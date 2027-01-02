@@ -343,6 +343,28 @@ func TestNeedsWhatItExports(t *testing.T) {
 	}
 }
 
+// TestNeedsShare checks that restic asks for the share holding its
+// repository, and for none when the repository is at a path.
+func TestNeedsShare(t *testing.T) {
+	for _, tt := range []struct {
+		name, repository string
+		want             []string
+	}{
+		{"path", `"/srv/backups"`, nil},
+		{"share", `{"nfs": {"share": "backups", "path": "services"}}`, []string{"backups"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var b Backup
+			if err := json.Unmarshal([]byte(tt.repository), &b.Repository); err != nil {
+				t.Fatal(err)
+			}
+			if got := b.Needs().Shares; !slices.Equal(got, tt.want) {
+				t.Errorf("shares = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestValues checks which repository paths, audiences and report URLs
 // #Restic accepts: they're written to files the host's units read.
 func TestValues(t *testing.T) {
