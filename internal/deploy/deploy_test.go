@@ -1154,6 +1154,21 @@ func TestApplySendsPodmanSecrets(t *testing.T) {
 	}
 }
 
+// The agent deletes the VLAN interfaces a file no longer defines, so it has to
+// be told which ones it does.
+func TestMaterializeKeepsInterfaces(t *testing.T) {
+	want := []string{"eth0.10", "eth0.20"}
+	ms, err := new(Deployer).Materialize(t.Context(), []*bundle.Bundle{{Scope: wire.ScopeHost, Files: []bundle.File{
+		{Path: "/etc/netplan/60-vlans.yaml", Interfaces: want, Parts: []bundle.Part{bundle.Text("network:\n")}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ms[0].Resolved.Files[0].Interfaces; !slices.Equal(got, want) {
+		t.Errorf("interfaces = %q, want %q", got, want)
+	}
+}
+
 // A podman secret that can't be materialized is an error that shows no value,
 // neither its own nor another's. One its provider doesn't resolve names only
 // the provider's reference, as for a file.

@@ -42,5 +42,8 @@ func (n *Netplan) Render(h modules.Host, b *modules.Builder) error {
 	}
 	network.AddSysctls(h, b, n.VLANs)
 	f := bundle.File{Path: Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
+	for _, v := range n.VLANs {
+		f.Interfaces = append(f.Interfaces, network.Interface(h.Link, v.ID))
+	}
 	return b.Template(f, tmpl, "vlans.yaml.tmpl", map[string]any{"Link": h.Link, "VLANs": n.VLANs})
 }

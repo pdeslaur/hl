@@ -249,6 +249,7 @@ type plan struct {
 	dirs           []dirOp
 	files          []fileOp
 	removals       []removal
+	vlanRemovals   []vlanRemoval
 	stops          []bundle.Unit
 	reloads        map[bundle.Manager]bool
 	actions        []unitAction
@@ -312,6 +313,12 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 		p.dirs = append(p.dirs, op)
 	}
 
+	interfaces := map[string]bool{}
+	for _, f := range res.Files {
+		for _, name := range f.Interfaces {
+			interfaces[name] = true
+		}
+	}
 	changedUnits := map[string]bool{}
 	for _, f := range res.Files {
 		uid, gid, err := owners(f.Owner)
@@ -365,6 +372,17 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 		}
 		if op.write && f.Reloads != nil {
 			p.reloads[*f.Reloads] = true
+		}
+		if op.write && managed {
+			r, err := a.staleVLANs(f.Path, interfaces)
+			if err != nil {
+				return nil, err
+			}
+			if r != nil {
+				// Its reload is the file's trigger.
+				p.addVLANRemoval(*r)
+				continue
+			}
 		}
 		if op.write && len(f.Trigger) > 0 && !slices.ContainsFunc(p.triggers, func(t []string) bool { return slices.Equal(t, f.Trigger) }) {
 			p.triggers = append(p.triggers, f.Trigger)
@@ -443,6 +461,13 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 				r.reload = polkitReload
 			}
 			p.removals = append(p.removals, r)
+			vlans, err := a.staleVLANs(path, interfaces)
+			if err != nil {
+				return nil, err
+			}
+			if vlans != nil {
+				p.addVLANRemoval(*vlans)
+			}
 			c := wire.Change{Kind: wire.Remove, Path: path}
 			if r.empty {
 				c.Reason = "emptied"
@@ -457,6 +482,13 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 			if mf.Reloads != nil {
 				p.reloads[*mf.Reloads] = true
 			}
+		}
+	}
+
+	for _, r := range p.vlanRemovals {
+		p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(r.reload, " "), Verb: "run"})
+		for _, name := range r.interfaces {
+			p.report.Actions = append(p.report.Actions, wire.Action{Unit: strings.Join(deleteInterface(name), " "), Verb: "run"})
 		}
 	}
 
@@ -879,6 +911,12 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 					errs = append(errs, err)
 					kept[r.path] = isActionRule(r.path)
 				}
+			}
+		}
+		// Here for the same reason, and once every file is gone.
+		for _, r := range p.vlanRemovals {
+			if err := a.removeVLANs(ctx, r); err != nil {
+				errs = append(errs, err)
 			}
 		}
 		for _, op := range p.secrets {

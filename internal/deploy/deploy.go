@@ -99,7 +99,7 @@ func (d *Deployer) materialize(ctx context.Context, b *bundle.Bundle, values map
 		text:  map[string][]byte{},
 	}
 	for _, f := range b.Files {
-		rf := wire.ResolvedFile{Path: f.Path, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Trigger: f.Trigger, Sensitive: f.Sensitive()}
+		rf := wire.ResolvedFile{Path: f.Path, Owner: f.Owner, Mode: f.Mode, Unit: f.Unit, Reloads: f.Reloads, Trigger: f.Trigger, Interfaces: f.Interfaces, Sensitive: f.Sensitive()}
 		var blob wire.Blob
 		if f.Artifact != nil {
 			local, err := artifact.Fetch(ctx, d.HTTP, d.CacheDir, *f.Artifact)

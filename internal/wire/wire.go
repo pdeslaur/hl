@@ -63,14 +63,16 @@ func (r *Resolved) Empty() bool {
 
 // ResolvedFile is a file of a Resolved bundle.
 type ResolvedFile struct {
-	Path      string          `json:"path"`
-	Owner     string          `json:"owner"`
-	Mode      bundle.Mode     `json:"mode"`
-	Unit      string          `json:"unit,omitempty"`
-	Reloads   *bundle.Manager `json:"reloads,omitempty"`
-	Trigger   []string        `json:"trigger,omitempty"`
-	SHA256    string          `json:"sha256"`
-	Sensitive bool            `json:"sensitive,omitempty"`
+	Path    string          `json:"path"`
+	Owner   string          `json:"owner"`
+	Mode    bundle.Mode     `json:"mode"`
+	Unit    string          `json:"unit,omitempty"`
+	Reloads *bundle.Manager `json:"reloads,omitempty"`
+	Trigger []string        `json:"trigger,omitempty"`
+	// Interfaces are the VLAN interfaces the file defines.
+	Interfaces []string `json:"interfaces,omitempty"`
+	SHA256     string   `json:"sha256"`
+	Sensitive  bool     `json:"sensitive,omitempty"`
 	// Redacted is a sensitive file's contents with its secrets replaced, for
 	// diffs: the agent keeps it in its manifest.
 	Redacted string `json:"redacted,omitempty"`
@@ -180,7 +182,8 @@ func (c Change) Writes() bool { return c.Kind != Adopt && c.Kind != Record }
 type Action struct {
 	Unit string `json:"unit"`
 	// Verb is "start", "restart", "stop" or "disable"; or "run" for a file's
-	// trigger or an AppArmor profile's reload, whose command line is in Unit.
+	// trigger, or a command that removing a file or a VLAN needs, whose
+	// command line is in Unit.
 	Verb string `json:"verb"`
 	// Reason says why a start does something: "failed" for a failed unit.
 	// Without one, a start leaves a running unit as it is and isn't a change.

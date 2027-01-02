@@ -25,7 +25,7 @@ func AddSysctls(h modules.Host, b *modules.Builder, vlans []modules.VLAN) {
 	conf.WriteString("# The host answers no ARP and accepts no IPv4 or IPv6 on its services' VLANs.\n")
 	for _, v := range vlans {
 		// Separated by slashes, as the interface's name has a dot.
-		name := fmt.Sprintf("%s.%d", h.Link, v.ID)
+		name := Interface(h.Link, v.ID)
 		fmt.Fprintf(&conf, "net/ipv4/conf/%s/arp_ignore = 8\n", name)
 		fmt.Fprintf(&conf, "net/ipv4/conf/%s/rp_filter = 1\n", name)
 		fmt.Fprintf(&conf, "net/ipv6/conf/%s/disable_ipv6 = 1\n", name)
