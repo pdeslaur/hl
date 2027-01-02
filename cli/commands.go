@@ -520,7 +520,10 @@ func openSession(ctx context.Context, cfg *config, d *deploy.Deployer, s *spec.S
 // dialHost connects to the host name over SSH, through its bastion if it has
 // one. What the connection logs, such as asking to touch a security key,
 // names the host.
-func dialHost(ctx context.Context, cfg *config, h spec.Host, name string) (*transport.SSH, error) {
+func dialHost(ctx context.Context, cfg *config, h spec.Host, name string) (transport.Conn, error) {
+	if cfg.dial != nil {
+		return cfg.dial(name)
+	}
 	b, err := bastions.Decode(h.SSH.Bastion)
 	if err != nil {
 		return nil, err
