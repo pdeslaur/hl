@@ -45,6 +45,10 @@ func TestHealUnits(t *testing.T) {
 	if want := "After=mnt-nas-backups.mount mnt-nas-media.mount\n"; !strings.Contains(service, want) {
 		t.Errorf("service = %q, want it to hold %q", service, want)
 	}
+	// 10 minutes for each of the 2 shares, and 10 seconds for each of the 2 pods.
+	if want := "\nTimeoutStartSec=1220\n"; !strings.Contains(service, want) {
+		t.Errorf("service = %q, want it to hold %q", service, want)
+	}
 	if f, ok := files["/etc/systemd/system/nfs-heal.timer"]; !ok || f.Unit != "nfs-heal.timer" {
 		t.Errorf("timer = %+v, want it to start nfs-heal.timer", f)
 	}
@@ -64,18 +68,22 @@ func TestHealWithoutMounts(t *testing.T) {
 // stubs are the commands nfs-heal runs. A share named down isn't mounted.
 // stat fails as a share named stale or hung would: ESTALE at once, or killed
 // by timeout with no output. umount and systemctl, but for is-active, record
-// their arguments in $CALLS; systemctl fails when $SYSTEMCTL_FAILS is set.
+// their arguments in $CALLS, after the timeout they run under, if any;
+// systemctl fails when $SYSTEMCTL_FAILS is set. timeout kills a command whose
+// line holds $HANGS.
 var stubs = map[string]string{
-	"timeout": `shift 3; exec "$@"`,
+	"timeout": `export LIMIT="timeout $1 $2 $3 "; shift 3
+case "$*" in *"${HANGS:-no command}"*) "$@"; exit 137 ;; esac
+exec "$@"`,
 	"stat": `case "$4" in
 *stale*) echo "stat: cannot read file system information for '$4': Stale file handle" >&2; exit 1 ;;
 *hung*) exit 137 ;;
 esac
 echo "$4"`,
 	"systemd-escape": `echo "$(echo "${3#/}" | tr / -).mount"`,
-	"umount":         `echo "umount $*" >> "$CALLS"`,
+	"umount":         `echo "${LIMIT:-}umount $*" >> "$CALLS"`,
 	"systemctl": `if [ "$1" = is-active ]; then case "$3" in *down*) exit 3 ;; esac; exit 0; fi
-echo "systemctl $*" >> "$CALLS"; [ -z "${SYSTEMCTL_FAILS:-}" ]`,
+echo "${LIMIT:-}systemctl $*" >> "$CALLS"; [ -z "${SYSTEMCTL_FAILS:-}" ]`,
 }
 
 // runHeal runs the rendered script on args with the stubs first on PATH,
@@ -112,10 +120,10 @@ func TestHealRemountsStale(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err = %v, output %q", err, out)
 	}
-	want := "umount -l /mnt/nas/stale\n" +
+	want := "timeout -s KILL 10 umount -l -c -- /mnt/nas/stale\n" +
 		"systemctl restart mnt-nas-stale.mount\n" +
-		"systemctl --user -M a@ try-restart a-pod.service\n" +
-		"systemctl --user -M b@ try-restart b-pod.service\n"
+		"timeout -s KILL 10 systemctl --user -M a@ --no-block try-restart -- a-pod.service\n" +
+		"timeout -s KILL 10 systemctl --user -M b@ --no-block try-restart -- b-pod.service\n"
 	if calls != want {
 		t.Errorf("calls = %q, want %q", calls, want)
 	}
@@ -132,7 +140,7 @@ func TestHealMountsDown(t *testing.T) {
 		t.Fatalf("err = %v, output %q", err, out)
 	}
 	want := "systemctl start mnt-nas-down.mount\n" +
-		"systemctl --user -M a@ try-restart a-pod.service\n"
+		"timeout -s KILL 10 systemctl --user -M a@ --no-block try-restart -- a-pod.service\n"
 	if calls != want {
 		t.Errorf("calls = %q, want %q", calls, want)
 	}
@@ -168,5 +176,49 @@ func TestHealFails(t *testing.T) {
 		if strings.Contains(calls, "try-restart") {
 			t.Errorf("%s: calls = %q, want no pod restarted", tc.share, calls)
 		}
+	}
+}
+
+// A pod whose user manager doesn't take the restart in time fails the unit,
+// but the next pods and shares are still handled.
+func TestHealPodHangs(t *testing.T) {
+	out, calls, err := runHeal(t, []string{"HANGS=a-pod.service"}, "/mnt/nas/down=a,b", "/mnt/nas/stale=c")
+	if err == nil {
+		t.Error("err = nil, want the failure to fail the unit")
+	}
+	want := "systemctl start mnt-nas-down.mount\n" +
+		"timeout -s KILL 10 systemctl --user -M a@ --no-block try-restart -- a-pod.service\n" +
+		"timeout -s KILL 10 systemctl --user -M b@ --no-block try-restart -- b-pod.service\n" +
+		"timeout -s KILL 10 umount -l -c -- /mnt/nas/stale\n" +
+		"systemctl restart mnt-nas-stale.mount\n" +
+		"timeout -s KILL 10 systemctl --user -M c@ --no-block try-restart -- c-pod.service\n"
+	if calls != want {
+		t.Errorf("calls = %q, want %q", calls, want)
+	}
+	want = "<4>nfs-heal: mounted /mnt/nas/down\n" +
+		"<3>nfs-heal: restarting a's pod failed\n" +
+		"<4>nfs-heal: remounted /mnt/nas/stale\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
+// An unmount that hangs is given up on: its share is still remounted, and the
+// next one handled.
+func TestHealUnmountHangs(t *testing.T) {
+	out, calls, err := runHeal(t, []string{"HANGS=umount"}, "/mnt/nas/stale=a", "/mnt/nas/down=b")
+	if err != nil {
+		t.Fatalf("err = %v, output %q", err, out)
+	}
+	want := "timeout -s KILL 10 umount -l -c -- /mnt/nas/stale\n" +
+		"systemctl restart mnt-nas-stale.mount\n" +
+		"timeout -s KILL 10 systemctl --user -M a@ --no-block try-restart -- a-pod.service\n" +
+		"systemctl start mnt-nas-down.mount\n" +
+		"timeout -s KILL 10 systemctl --user -M b@ --no-block try-restart -- b-pod.service\n"
+	if calls != want {
+		t.Errorf("calls = %q, want %q", calls, want)
+	}
+	if want := "<4>nfs-heal: remounted /mnt/nas/stale\n<4>nfs-heal: mounted /mnt/nas/down\n"; out != want {
+		t.Errorf("output = %q, want %q", out, want)
 	}
 }
