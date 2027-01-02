@@ -37,6 +37,9 @@ type Netplan struct {
 // Render adds the VLANs' kernel settings and the netplan file, applied when
 // it changes. netplan rejects files others can read.
 func (n *Netplan) Render(h modules.Host, b *modules.Builder) error {
+	if err := network.Check(h, n.VLANs); err != nil {
+		return err
+	}
 	network.AddSysctls(h, b, n.VLANs)
 	f := bundle.File{Path: Path, Owner: modules.RootOwner, Mode: 0o600, Trigger: []string{"netplan", "apply"}}
 	return b.Template(f, tmpl, "vlans.yaml.tmpl", map[string]any{"Link": h.Link, "VLANs": n.VLANs})

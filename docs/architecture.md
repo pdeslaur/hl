@@ -110,7 +110,8 @@ Core framework definitions live in `schema/` (`host.cue`, `types.cue`, `exports.
 		user?:    string   // default: User in ~/.ssh/config, then the local user
 		bastion?: #Bastion // `provider` names the Go provider in bastions/
 	}
-	link: *"eth0" | string     // carries its services' networks: untagged, or <link>.<vlan>
+	// carries its services' networks: untagged, or <link>.<vlan>, each at most 15 characters
+	link: *"eth0" | =~"^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$"
 	shims: [...string]         // untagged networks the host reaches its own services on
 	vlans: [...string]         // tagged networks with a VLAN interface beyond its services'
 	nas?: {options?: string, tmpfs?: string} // for the NAS shares its services use

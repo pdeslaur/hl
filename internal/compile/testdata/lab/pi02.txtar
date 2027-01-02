@@ -204,7 +204,7 @@ net/ipv4/conf/end0.30/arp_ignore = 8
 net/ipv4/conf/end0.30/rp_filter = 1
 net/ipv6/conf/end0.30/disable_ipv6 = 1
 
--- /etc/NetworkManager/system-connections/end0.10.nmconnection (0600 root:root trigger=sh -c nmcli connection load /etc/NetworkManager/system-connections/end0.10.nmconnection && nmcli connection up end0.10) --
+-- /etc/NetworkManager/system-connections/end0.10.nmconnection (0600 root:root trigger=sh -c nmcli connection load "$1" && nmcli connection up id "$2" _ /etc/NetworkManager/system-connections/end0.10.nmconnection end0.10) --
 # VLAN 10 for the services' macvlans, with no host address, not even link-local.
 [connection]
 id=end0.10
@@ -221,7 +221,7 @@ method=disabled
 [ipv6]
 method=disabled
 
--- /etc/NetworkManager/system-connections/end0.20.nmconnection (0600 root:root trigger=sh -c nmcli connection load /etc/NetworkManager/system-connections/end0.20.nmconnection && nmcli connection up end0.20) --
+-- /etc/NetworkManager/system-connections/end0.20.nmconnection (0600 root:root trigger=sh -c nmcli connection load "$1" && nmcli connection up id "$2" _ /etc/NetworkManager/system-connections/end0.20.nmconnection end0.20) --
 # VLAN 20 for the services' macvlans, with no host address, not even link-local.
 [connection]
 id=end0.20
@@ -241,7 +241,7 @@ method=disabled
 [ipv6]
 method=disabled
 
--- /etc/NetworkManager/system-connections/end0.30.nmconnection (0600 root:root trigger=sh -c nmcli connection load /etc/NetworkManager/system-connections/end0.30.nmconnection && nmcli connection up end0.30) --
+-- /etc/NetworkManager/system-connections/end0.30.nmconnection (0600 root:root trigger=sh -c nmcli connection load "$1" && nmcli connection up id "$2" _ /etc/NetworkManager/system-connections/end0.30.nmconnection end0.30) --
 # VLAN 30 for the services' macvlans, with no host address, not even link-local.
 [connection]
 id=end0.30
