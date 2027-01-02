@@ -1,7 +1,7 @@
 // Package spire gives workloads their SPIFFE IDs with SPIRE: an
 // implementation of the workloadidentity concept, workloadidentity.spire,
 // and the SPIRE agent, which hl adds to hosts whose services or host modules
-// use a SPIFFE ID, from the lab's identity (schema.#SPIRE).
+// use a SPIFFE ID, from the lab's identity (#SPIRE).
 package spire
 
 import (
@@ -104,7 +104,7 @@ type Agent struct {
 	X509Pop string
 }
 
-// DevID mirrors schema.#HostIdentity.devid: a DevID certificate and the
+// DevID mirrors #HostIdentity.devid: a DevID certificate and the
 // blobs of its key, which only the host's TPM can load.
 type DevID struct {
 	Certificate string `json:"certificate"`
