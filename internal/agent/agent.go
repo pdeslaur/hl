@@ -251,6 +251,7 @@ type plan struct {
 	removals       []removal
 	vlanRemovals   []vlanRemoval
 	stops          []bundle.Unit
+	reverts        []bundle.Unit // the distribution's, restarted once their files are removed
 	reloads        map[bundle.Manager]bool
 	actions        []unitAction
 	secrets        []secretOp
@@ -437,6 +438,11 @@ func (a *Agent) plan(ctx context.Context, res *wire.Resolved, m *wire.Manifest, 
 	if m != nil {
 		for _, u := range m.Units {
 			if u.Scope == res.Scope && !claimed.units[unitKey(u.Unit)] {
+				if foreignUnit(u.Unit, m) {
+					p.reverts = append(p.reverts, u.Unit)
+					p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "restart"})
+					continue
+				}
 				p.stops = append(p.stops, u.Unit)
 				p.report.Actions = append(p.report.Actions, wire.Action{Unit: u.Name, Verb: "stop"})
 				if u.Enable {
@@ -567,6 +573,24 @@ const renderRule = "/etc/udev/rules.d/70-hl-render.rules"
 // renderReload is gpu.udev's trigger. Run once renderRule is deleted, it has
 // udev give the render nodes present the distribution's mode again.
 var renderReload = []string{"sh", "-c", "udevadm control --reload && udevadm trigger --subsystem-match=drm --action=change"}
+
+// foreignUnit reports whether u, a unit of m, belongs to the distribution, which
+// ran it before hl: a system unit hl neither enabled nor wrote a unit file for.
+// Once no bundle declares it, it keeps running, without hl's settings. Every
+// version's manifest tells, as it records both.
+func foreignUnit(u bundle.Unit, m *wire.Manifest) bool {
+	if u.Manager != (bundle.Manager{Init: bundle.Systemd}) || u.Enable {
+		return false
+	}
+	// Only files systemd reads have it reload. Not all name their unit, and a
+	// quadlet's path differs from its unit's name.
+	for p, mf := range m.Files {
+		if mf.Reloads != nil && *mf.Reloads == u.Manager && (mf.Unit == u.Name || path.Base(p) == u.Name) {
+			return false
+		}
+	}
+	return true
+}
 
 // actionRules and actionUnits start the paths of the polkit rules letting hlet
 // start a unit, and of those units, which modules/hlet writes: the rest of
@@ -905,6 +929,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 				}
 			}
 		}
+		undeleted := map[string]bool{} // units a file of which couldn't be deleted
 		for _, r := range p.removals {
 			if kept[r.rule] {
 				kept[r.path] = true
@@ -920,6 +945,7 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 				if err := a.at(r.path, false, func(d dirFS, rel string) error { return d.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					errs = append(errs, err)
 					kept[r.path] = isActionRule(r.path)
+					undeleted[m.Files[r.path].Unit] = true
 					continue
 				}
 				log.Info("removed", "path", r.path)
@@ -931,6 +957,16 @@ func (a *Agent) Reconcile(ctx context.Context, bundles []*wire.Resolved, blobs B
 					errs = append(errs, err)
 					kept[r.path] = isActionRule(r.path)
 				}
+			}
+		}
+		// Here for the same reason. Restarting with the file still there
+		// wouldn't bring the distribution's settings back.
+		for _, u := range p.reverts {
+			if undeleted[u.Name] {
+				continue
+			}
+			if err := a.run(ctx, u, "restart"); err != nil {
+				errs = append(errs, err)
 			}
 		}
 		// Here for the same reason, and once every file is gone.

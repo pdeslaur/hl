@@ -252,7 +252,10 @@ const (
 )
 
 // Unit is started on every apply, and restarted or started again when its
-// files changed.
+// files changed. Once it leaves the bundle, it's stopped, and disabled if
+// Enable is set. A system unit of systemd's that the bundle neither enables nor
+// has a unit file for, a File with Reloads, is the distribution's: it's
+// restarted instead, once its files are deleted.
 type Unit struct {
 	Manager Manager `json:"manager"`
 	// Name includes the type suffix for systemd, e.g. "seerr-pod.service".
