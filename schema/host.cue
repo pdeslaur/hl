@@ -73,7 +73,8 @@ package schema
 	// The host's own options for the NAS shares its services use: mount
 	// options replacing the lab's, for shares without their own, and a
 	// directory of a read-only root, such as MicroOS's /mnt, to mount a
-	// tmpfs on first so systemd can create the mount points under it.
+	// tmpfs on first so systemd can create the mount points under it. hl always
+	// adds nosuid and nodev to the options, and refuses suid and dev.
 	nas?: {
 		options?: =~"^[^\\pZ\\p{Cc}]*$"
 		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
