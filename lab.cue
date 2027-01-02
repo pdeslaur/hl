@@ -35,7 +35,7 @@ import (
 	// Extra facet field names added by #Extensions that emit schema.#Exports.
 	#ExtraFacetFields: *[] | [...string]
 
-	mtls.#LabWiring
+	mtls.#LabWiring & {#hostWorkloads: _hostWorkloads}
 	wg.#LabWiring
 
 	hosts: [string]: schema.#Host & {

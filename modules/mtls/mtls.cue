@@ -34,8 +34,8 @@ package mtls
 // localPort, which has no target to default to.
 //
 // A caller that is a host's unit rather than a service, a workload a host
-// module registers, names it by host: {name, unit}, and hl.#Lab derives its
-// id from it.
+// module registers or hl's own hlet, names it by host: {name, unit}, and
+// hl.#Lab derives its id from it.
 //
 // calls are the services this one calls, by name, each listing it in its
 // callers: a client for each listens on 127.0.0.1:localPort and connects to
@@ -54,8 +54,9 @@ package mtls
 		// host's unit.
 		id: =~"^spiffe://"
 		// A unit of a host's own rather than a service: a workload a host
-		// module registers, such as logs.journal's journal-upload, whose ID
-		// is spiffe://<trust domain>/host/<name>/<unit>.
+		// module registers, such as logs.journal's journal-upload, or hlet,
+		// on a host that runs it. Its ID is
+		// spiffe://<trust domain>/host/<name>/<unit>.
 		host?: {
 			name: string
 			unit: string
