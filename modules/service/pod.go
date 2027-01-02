@@ -13,15 +13,6 @@ import (
 	"github.com/pdeslaur/hl/pod"
 )
 
-// Health mirrors #Container.health.
-type Health = pod.Health
-
-// Ordered is modules.Ordered: an object decoded in its key order.
-type Ordered = modules.Ordered
-
-// Entry is one key and value of an Ordered.
-type Entry = modules.Entry
-
 // Container mirrors #Container.
 type Container struct {
 	Image      string `json:"image"`
@@ -35,12 +26,12 @@ type Container struct {
 	} `json:"caps"`
 	NoNewPrivileges bool                         `json:"noNewPrivileges"`
 	AutoUpdate      string                       `json:"autoUpdate"`
-	Env             Ordered                      `json:"env"`
+	Env             modules.Ordered              `json:"env"`
 	Mounts          []string                     `json:"mounts"`
 	Devices         []string                     `json:"devices"`
 	Secrets         []string                     `json:"secrets"`
 	Sysctls         []string                     `json:"sysctls"`
-	Health          *Health                      `json:"health,omitempty"`
+	Health          *pod.Health                  `json:"health,omitempty"`
 	Notify          string                       `json:"notify,omitempty"`
 	Oneshot         bool                         `json:"oneshot"`
 	Requires        []string                     `json:"requires"`
