@@ -1,7 +1,8 @@
 package sshd
 
 // #SSHD has the host's SSH server take keys alone: no password, no
-// keyboard-interactive login, and no root login.
+// keyboard-interactive login, and no root login. Removing it restarts the
+// server with the distribution's settings, which may allow passwords.
 #SSHD: {
 	module: "ssh.sshd"
 	// Offer the ssh-mldsa44-ed25519 host key, ahead of the others, whatever
