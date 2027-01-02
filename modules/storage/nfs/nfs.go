@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -51,9 +52,62 @@ func Unit(where string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(where, "/"), "/", "-") + ".mount"
 }
 
+// serverRE, exportRE and optionsRE match what #NAS accepts, dirRE what
+// #Host.nas.tmpfs does, and podRE what #Service accepts as a name. A trailing \
+// would join the unit's next line to an export or a description.
+var (
+	serverRE      = regexp.MustCompile(`^([A-Za-z0-9_][A-Za-z0-9._-]*|\[[0-9A-Fa-f:.]+(%{1,2}[A-Za-z0-9_.-]+)?\])$`)
+	exportRE      = regexp.MustCompile(`^/(\P{Cc}*[^\\\p{Cc}])?$`)
+	optionsRE     = regexp.MustCompile(`^[^\pZ\p{Cc}]*$`)
+	dirRE         = regexp.MustCompile(`^(/[a-z0-9_]+)+$`)
+	descriptionRE = regexp.MustCompile(`^(\P{Cc}*[^\\\p{Cc}])?$`)
+	podRE         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
+)
+
+// check checks the values that Render puts in units and commands the host
+// runs as root.
+func (n *NFS) check() error {
+	if !serverRE.MatchString(n.Server) {
+		return fmt.Errorf("server %q isn't a hostname, an IPv4 address or a bracketed IPv6 address", n.Server)
+	}
+	if !optionsRE.MatchString(n.Options) {
+		return fmt.Errorf("options %q hold whitespace or control characters", n.Options)
+	}
+	if n.Tmpfs != "" && !dirRE.MatchString(n.Tmpfs) {
+		return fmt.Errorf("tmpfs %q isn't an absolute path of lowercase letters, digits and \"_\"", n.Tmpfs)
+	}
+	for _, where := range slices.Sorted(maps.Keys(n.Mounts)) {
+		m := n.Mounts[where]
+		if !dirRE.MatchString(where) {
+			return fmt.Errorf("mount point %q isn't an absolute path of lowercase letters, digits and \"_\"", where)
+		}
+		if n.Tmpfs != "" && !strings.HasPrefix(where, n.Tmpfs+"/") {
+			return fmt.Errorf("%s isn't under the tmpfs %s", where, n.Tmpfs)
+		}
+		if !descriptionRE.MatchString(m.Description) {
+			return fmt.Errorf("%s: description %q holds control characters or ends in \"\\\"", where, m.Description)
+		}
+		if !exportRE.MatchString(m.Export) {
+			return fmt.Errorf("%s: export %q isn't an absolute path without control characters or a trailing \"\\\"", where, m.Export)
+		}
+		if !optionsRE.MatchString(m.Options) {
+			return fmt.Errorf("%s: options %q hold whitespace or control characters", where, m.Options)
+		}
+		for _, pod := range m.Pods {
+			if !podRE.MatchString(pod) {
+				return fmt.Errorf("%s: pod %q isn't up to 32 letters, digits, \"_\", \".\" and \"-\", starting with a letter or digit", where, pod)
+			}
+		}
+	}
+	return nil
+}
+
 // Render adds a mount unit per share, in the order of mount points. A changed
 // unit is started, never restarted: unmounting a share in use fails.
 func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
+	if err := n.check(); err != nil {
+		return err
+	}
 	b.Package("nfs-common")
 	system := bundle.Manager{Init: bundle.Systemd}
 	if n.Tmpfs != "" {
@@ -125,11 +179,6 @@ func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
 
 // renderTmpfs adds the tmpfs mount every share's mount point is under.
 func (n *NFS) renderTmpfs(b *modules.Builder, system bundle.Manager) error {
-	for where := range n.Mounts {
-		if !strings.HasPrefix(where, n.Tmpfs+"/") {
-			return fmt.Errorf("%s isn't under the tmpfs %s", where, n.Tmpfs)
-		}
-	}
 	unit := Unit(n.Tmpfs)
 	f := bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: &system}
 	if err := b.Template(f, tmpl, "tmpfs.tmpl", map[string]string{"Where": n.Tmpfs}); err != nil {

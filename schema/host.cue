@@ -75,7 +75,7 @@ package schema
 	// directory of a read-only root, such as MicroOS's /mnt, to mount a
 	// tmpfs on first so systemd can create the mount points under it.
 	nas?: {
-		options?: string
+		options?: =~"^[^\\pZ\\p{Cc}]*$"
 		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
 	}
 
