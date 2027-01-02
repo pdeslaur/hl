@@ -192,14 +192,7 @@ then: what changed on a host since the plan is reconciled too.`,
 						return err
 					}
 				}
-				ms := byHost[h]
-				obs, err := sess.Observe(ctx, ms)
-				if err != nil {
-					return err
-				}
-				reps, err := sess.Apply(ctx, ms, obs)
-				printReports(out, ms, reps)
-				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
+				return applyBundles(ctx, cfg, s, sess, byHost[h], out)
 			}
 			return planAndApply(ctx, cmd.OutOrStdout(), hosts, yes, askApply, plan, apply)
 		},
@@ -319,7 +312,7 @@ func applyHosts(ctx context.Context, cfg *config, s *spec.Spec, names []string, 
 		if err != nil {
 			return err
 		}
-		err = applyHostLayer(ctx, cfg, s, sess, byHost[name], out)
+		err = applyBundles(ctx, cfg, s, sess, byHost[name], out)
 		if errors.Is(err, deploy.ErrReboot) {
 			mu.Lock()
 			needsReboot = append(needsReboot, name)
@@ -351,7 +344,7 @@ func rebootAndReapply(ctx context.Context, cfg *config, d *deploy.Deployer, s *s
 			return err
 		}
 		err := withSession(ctx, cfg, d, s, name, func(sess *deploy.Session) error {
-			return applyHostLayer(ctx, cfg, s, sess, ms, os.Stdout)
+			return applyBundles(ctx, cfg, s, sess, ms, os.Stdout)
 		})
 		if !errors.Is(err, deploy.ErrReboot) {
 			return err
@@ -359,8 +352,9 @@ func rebootAndReapply(ctx context.Context, cfg *config, d *deploy.Deployer, s *s
 	}
 }
 
-// applyHostLayer observes and applies the host's layer.
-func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
+// applyBundles observes and applies ms, prints the reports, and saves the
+// public keys they carry, even when the apply fails.
+func applyBundles(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Session, ms []*deploy.Materialized, out io.Writer) error {
 	obs, err := sess.Observe(ctx, ms)
 	if err != nil {
 		return err
