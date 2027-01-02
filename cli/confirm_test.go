@@ -5,10 +5,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/spf13/cobra"
+
+	"github.com/pdeslaur/hl/modules"
 )
 
 // fakeRun records which hosts were planned and applied, and whether the
@@ -116,5 +121,41 @@ func TestPlanAndApplyYes(t *testing.T) {
 	}
 	if want := []string{"pi01", "pi02"}; !slices.Equal(f.applied, want) {
 		t.Errorf("applied %v, want %v", f.applied, want)
+	}
+}
+
+// TestApplyRefusesWithoutTerminal runs each apply without --yes and with a pipe
+// as stdin. The spec's folder is empty, so an apply that loads the spec before
+// refusing fails with another error.
+func TestApplyRefusesWithoutTerminal(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	stdin := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() {
+		os.Stdin = stdin
+		r.Close()
+	})
+
+	cfg := &config{Spec: t.TempDir(), Cache: t.TempDir()}
+	for _, tt := range []struct {
+		name string
+		cmd  *cobra.Command
+	}{
+		{"apply", applyCmd(cfg)},
+		{"host apply", hostApplyCmd(cfg)},
+		{"workload apply", workloadApplyCmd(cfg, modules.WorkloadKind{Command: "agent"})},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.cmd.SetArgs([]string{})
+			tt.cmd.SetOut(io.Discard)
+			tt.cmd.SetErr(io.Discard)
+			if err := tt.cmd.ExecuteContext(t.Context()); !errors.Is(err, errNoTerminal) {
+				t.Errorf("error = %v, want %v", err, errNoTerminal)
+			}
+		})
 	}
 }
