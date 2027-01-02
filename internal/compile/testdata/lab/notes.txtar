@@ -250,6 +250,87 @@ notes-mcp.example.com {
     }
 }
 
+-- /etc/systemd/system/hl-restart@notes:notes-app.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart notes-app of notes, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope notes --container notes-app
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope notes
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@notes:notes-app.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@notes:notes-app.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@notes:notes-proxy.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart notes-proxy of notes, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope notes --container notes-proxy
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope notes
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@notes:notes-proxy.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@notes:notes-proxy.service") {
+		return polkit.Result.YES;
+	}
+});
+
+-- /etc/systemd/system/hl-restart@notes:notes-mtls-site.service (0644 root:root reloads=systemd) --
+[Unit]
+Description=hl restart notes-mtls-site of notes, for hlet
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/hl/bin/hl-agent restart --state /var/lib/hl --scope notes --container notes-mtls-site
+# The snapshot below shows the containers up, unless one fails or takes over 3
+# minutes. Neither makes the restart fail, and other hl commands can run.
+ExecStartPost=-/var/lib/hl/bin/hl-agent wait --state /var/lib/hl --scope notes
+# A backstop for a stuck unit. The pod may wait 15 minutes for its network, and
+# the agent another for a restart that failed at first to come up.
+TimeoutStartSec=20min
+# Whether it worked or not, the dashboard shows the new state at once.
+ExecStopPost=-systemctl start --no-block hl-snapshot.service
+
+-- /etc/polkit-1/rules.d/50-hl-restart@notes:notes-mtls-site.rules (0644 root:root) --
+// Lets hlet start this unit, and do nothing else to it.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" &&
+		subject.user == "hlet" &&
+		action.lookup("verb") == "start" &&
+		action.lookup("unit") == "hl-restart@notes:notes-mtls-site.service") {
+		return polkit.Result.YES;
+	}
+});
+
 -- /home/notes/.config/containers/systemd/notes.pod (0644 notes:notes unit=notes-pod.service reloads=systemd(notes)) --
 [Unit]
 Requires=notes-network-ready.service

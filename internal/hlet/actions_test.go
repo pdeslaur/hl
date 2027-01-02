@@ -25,6 +25,7 @@ import (
 	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	modhlet "github.com/pdeslaur/hl/modules/hlet"
+	"github.com/pdeslaur/hl/pod"
 )
 
 const (
@@ -103,13 +104,22 @@ func sign(t *testing.T, key *rsa.PrivateKey, change map[string]any) string {
 }
 
 // actionUnits is a directory with the units the module renders for radarr,
-// which may only be restarted, and sonarr, which may also be stopped.
+// which may only be restarted, sonarr, which may also be stopped, and lidarr,
+// which may only be stopped. Each has an app, and a one-shot, init.
 func actionUnits(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for service, actions := range map[string][]string{"radarr": {"restart"}, "sonarr": {"restart", "stop"}} {
+	for service, actions := range map[string][]string{"radarr": {"restart"}, "sonarr": {"restart", "stop"}, "lidarr": {"stop"}} {
 		b := &bundle.Bundle{}
-		if err := (&modhlet.HLet{Actions: actions}).Extend(modules.Service{Name: service}, nil, modules.NewBuilder(b, service, map[string]string{})); err != nil {
+		mb := modules.NewBuilder(b, service, map[string]string{})
+		h := &modhlet.HLet{Actions: actions}
+		if err := h.Extend(modules.Service{Name: service}, nil, mb); err != nil {
+			t.Fatal(err)
+		}
+		p := &pod.Pod{Name: service}
+		p.Add(&pod.Container{Name: service + "-app"})
+		p.Add(&pod.Container{Name: service + "-init", Oneshot: true})
+		if err := h.Finish(modules.Service{Name: service}, p, mb); err != nil {
 			t.Fatal(err)
 		}
 		for _, f := range b.Files {
@@ -192,6 +202,39 @@ func TestActions(t *testing.T) {
 	}
 }
 
+// TestContainerRestart checks that a container's restart starts its own unit,
+// and that the log names the container.
+func TestContainerRestart(t *testing.T) {
+	key := newKey(t)
+	var started []string
+	a := &Actions{
+		Units: actionUnits(t), Issuer: testIssuer, ClientID: testClientID, Claims: map[string]string{"groups": "admins"},
+		Client: &http.Client{Transport: &fakeIssuer{key: key}},
+		Start: func(_ context.Context, unit string) error {
+			started = append(started, unit)
+			return nil
+		},
+	}
+	w, log := post(t, a, "/services/radarr/containers/radarr-app/restart", sign(t, key, nil))
+	if w.Code != http.StatusNoContent {
+		t.Errorf("status = %d, want 204: %s", w.Code, w.Body)
+	}
+	if want := []string{"hl-restart@radarr:radarr-app.service"}; !slices.Equal(started, want) {
+		t.Errorf("started %v, want %v", started, want)
+	}
+	lines := strings.Split(strings.TrimSpace(log), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "action started") || !strings.Contains(lines[1], "action done") {
+		t.Fatalf("log = %s, want the start and the end", log)
+	}
+	for _, line := range lines {
+		for _, want := range []string{`"user":"alice"`, `"service":"radarr"`, `"container":"radarr-app"`, `"action":"restart"`} {
+			if !strings.Contains(line, want) {
+				t.Errorf("log line %s lacks %s", line, want)
+			}
+		}
+	}
+}
+
 // TestAdminClaims checks that any claim can tell an admin, as a value or as a
 // list with it, and that a token with every claim asked for is accepted.
 func TestAdminClaims(t *testing.T) {
@@ -229,13 +272,24 @@ func TestActionsRefused(t *testing.T) {
 		change           func(*Actions, *fakeIssuer)
 		want             string
 	}{
-		{name: "another service", url: "/services/lidarr/restart", token: valid, want: "the spec doesn't allow it"},
+		{name: "another service", url: "/services/readarr/restart", token: valid, want: "the spec doesn't allow it"},
 		{name: "an action the service doesn't allow", url: "/services/radarr/stop", token: valid, want: "the spec doesn't allow it"},
 		{name: "another verb", url: "/services/radarr/start", token: valid, want: "no such action"},
 		{name: "a path as name", url: "/services/..%2Fradarr/restart", token: valid, want: "no such action"},
 		{name: "a pattern as name", url: "/services/rad*/restart", token: valid, want: "no such action"},
 		{name: "an option as name", url: "/services/-radarr/restart", token: valid, want: "no such action"},
 		{name: "a newline in the name", url: "/services/radarr%0A/restart", token: valid, want: "no such action"},
+		{name: "a container of another service", url: "/services/radarr/containers/sonarr-app/restart", token: valid, want: "run hl apply radarr"},
+		{name: "a container the spec doesn't have", url: "/services/radarr/containers/radarr-gone/restart", token: valid, want: "the spec doesn't allow it"},
+		{name: "a one-shot container", url: "/services/radarr/containers/radarr-init/restart", token: valid, want: "the spec doesn't allow it"},
+		{name: "a container of a service without restart", url: "/services/lidarr/containers/lidarr-app/restart", token: valid, want: "the spec doesn't allow it"},
+		{name: "a container as the service", url: "/services/radarr:radarr-app/restart", token: valid, want: "no such action"},
+		{name: "a colon in the container's name", url: "/services/radarr/containers/radarr:radarr-app/restart", token: valid, want: "no such container"},
+		{name: "a path as the container's name", url: "/services/radarr/containers/..%2Fradarr-app/restart", token: valid, want: "no such container"},
+		{name: "a path as the container's service", url: "/services/..%2Fradarr/containers/radarr-app/restart", token: valid, want: "no such container"},
+		{name: "a pattern as the container's name", url: "/services/radarr/containers/radarr-*/restart", token: valid, want: "no such container"},
+		{name: "a container, without a token", url: "/services/radarr/containers/radarr-app/restart", want: "no token"},
+		{name: "a container, not an admin", url: "/services/radarr/containers/radarr-app/restart", token: sign(t, key, map[string]any{"groups": []string{"family"}}), want: "their token's groups claim isn't"},
 		{name: "no token", url: restart, want: "no token"},
 		{name: "not a token", url: restart, token: "secret", want: "isn't valid"},
 		{name: "expired", url: restart, token: sign(t, key, map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}), want: "expired"},

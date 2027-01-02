@@ -21,6 +21,43 @@ func (a *Agent) Restart(ctx context.Context, scopes []string) error {
 	return a.runMains(ctx, scopes, "restart")
 }
 
+// RestartContainer restarts one container of the scope's service, by podman's
+// name of it, such as media-vpn: its unit, as the manifest records it. The pod
+// and its other containers keep running, but those that require the container or
+// are bound to it, which systemd restarts too.
+func (a *Agent) RestartContainer(ctx context.Context, scope, container string) error {
+	unlock, err := a.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := a.Manifest()
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		m = &wire.Manifest{}
+	}
+
+	name := container + ".service"
+	i := slices.IndexFunc(m.Units, func(u wire.ManifestUnit) bool {
+		// A service's containers are the units its pod starts.
+		return u.Scope == scope && u.Name == name && u.PartOf != ""
+	})
+	if i < 0 {
+		return fmt.Errorf("%s has no container %s to restart: hl apply it first", scope, container)
+	}
+	u := m.Units[i].Unit
+	d, err := a.driver(u.Manager.Init)
+	if err == nil {
+		err = a.runSettled(ctx, d, u, "restart")
+	}
+	if err != nil {
+		return fmt.Errorf("%s restart: %w", u.Name, err)
+	}
+	return nil
+}
+
 // Stop stops the main units each scope last applied, as Restart restarts
 // them, each one's units in reverse order. They stay stopped until a restart,
 // an apply that restarts them, or a reboot.

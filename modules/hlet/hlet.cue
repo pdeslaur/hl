@@ -36,7 +36,8 @@ import (
 }
 
 // #Action is what the dashboard may do to a service, through hlet: restart
-// or stop its pod, as hl restart and hl stop do.
+// or stop its pod, as hl restart and hl stop do. restart also allows restarting
+// each of its long-running containers alone, sidecars included.
 #Action: "restart" | "stop"
 
 // #Extension extends a service with its hlet field.
