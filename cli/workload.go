@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -121,14 +120,7 @@ func workloadApplyCmd(cfg *config, k modules.WorkloadKind) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				ms := byHost[h]
-				obs, err := sess.Observe(ctx, ms)
-				if err != nil {
-					return err
-				}
-				reps, err := sess.Apply(ctx, ms, obs)
-				printReports(out, ms, reps)
-				return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
+				return applyBundles(ctx, cfg, s, sess, byHost[h], out)
 			}
 			return planAndApply(ctx, cmd.OutOrStdout(), hosts, yes, askApply, plan, apply)
 		},

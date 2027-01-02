@@ -322,13 +322,7 @@ func planOrApply(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy.Se
 		printReports(out, ms, reps)
 		return err
 	}
-	obs, err := sess.Observe(ctx, ms)
-	if err != nil {
-		return err
-	}
-	reps, err := sess.Apply(ctx, ms, obs)
-	printReports(out, ms, reps)
-	return errors.Join(err, savePublicKeys(cfg.Spec, s, out, ms, reps))
+	return applyBundles(ctx, cfg, s, sess, ms, out)
 }
 
 // checkNotElsewhere fails if a service never applied on host is applied on
