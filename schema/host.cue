@@ -51,8 +51,9 @@ package schema
 	}
 	// The interface carrying its services' networks: untagged ones directly,
 	// VLANs as <link>.<vlan>. Raspberry Pi OS names it eth0; distributions
-	// keeping systemd's predictable names, end0 on a Pi.
-	link: *"eth0" | string
+	// keeping systemd's predictable names, end0 on a Pi. Linux limits
+	// interface names, <link>.<vlan> included, to 15 characters.
+	link: *"eth0" | =~"^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$"
 
 	// Untagged macvlan networks of the lab the host has a shim on: a
 	// bridge-mode macvlan on the link, through which the host reaches its own
