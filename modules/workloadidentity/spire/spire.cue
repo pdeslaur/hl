@@ -53,7 +53,7 @@ import (
 	services: [string]: {
 		host: string
 		uid:  int
-		workloadidentity?: {dnsNames?: [...string], spire?: {}}
+		workloadidentity?: {dnsNames?: [...string]}
 		units?: [string]: {path: string, unit: string}
 	}
 	// The IDs each host's agent may hold, by host: none for a host without

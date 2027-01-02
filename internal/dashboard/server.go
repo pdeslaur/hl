@@ -23,8 +23,9 @@ var staticFiles embed.FS
 // Server serves the dashboard: the fleet's overview at /, a host's
 // overview at /hosts/<name>, a service's inspector at /services/<name>, all
 // fetched live from the hosts' hlets, and its static files. POST
-// /services/<name>/<action> alone acts on a host: it has the service's hlet
-// restart or stop it, for an admin.
+// /services/<name>/<action> and POST
+// /services/<name>/containers/<container>/restart alone act on a host: they have
+// the service's hlet restart or stop it, or restart one container, for an admin.
 type Server struct {
 	Spec     *Spec
 	Reporter Reporter
@@ -78,6 +79,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /hosts/{name}", s.host)
 	mux.HandleFunc("GET /services/{name}", s.service)
 	mux.HandleFunc("POST /services/{name}/{action}", s.act)
+	mux.HandleFunc("POST /services/{name}/containers/{container}/restart", s.restartContainer)
 	// Another site can neither send an action from an admin's browser nor get
 	// a click on a button by framing the page.
 	protected := http.NewCrossOriginProtection().Handler(mux)

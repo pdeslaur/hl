@@ -52,7 +52,7 @@ func TestAgent(t *testing.T) {
 				SHA256:  strings.Repeat("3", 64),
 				Extract: "spire-1.16.0/bin/spire-agent",
 			}
-			if a := files[Bin].Artifact; a == nil || *a != want {
+			if a := files[bin].Artifact; a == nil || *a != want {
 				t.Errorf("release = %+v, want %+v", a, want)
 			}
 			conf := files[conf+"/agent.conf"]

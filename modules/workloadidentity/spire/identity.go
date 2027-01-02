@@ -18,11 +18,11 @@ type hostAgent struct{}
 func (hostAgent) Unit() string { return unit }
 
 func (hostAgent) FetchX509(dir string) string {
-	return Bin + " api fetch x509 -socketPath " + Socket + " -write " + dir
+	return bin + " api fetch x509 -socketPath " + socket + " -write " + dir
 }
 
 func (hostAgent) GCPSVID(audience string) string {
-	return GCPSVID + " " + audience
+	return gcpSVID + " " + audience
 }
 
 // Identity mirrors #Identity, a service's workloadidentity.spire.
@@ -40,13 +40,13 @@ func (*Identity) Extend(modules.Service, *workloadidentity.WorkloadIdentity, *po
 // WorkloadAPI returns the host's agent's socket, through its directory
 // mounted read-only and not relabeled: the agent's, not the service's.
 func (*Identity) WorkloadAPI() workloadidentity.Endpoint {
-	return workloadidentity.Endpoint{Volume: SocketDir + ":" + SocketDir + ":ro", Address: "unix://" + Socket}
+	return workloadidentity.Endpoint{Volume: socketDir + ":" + socketDir + ":ro", Address: "unix://" + socket}
 }
 
 // JWTSVID returns the command the agent's helper runs, writing a JWT-SVID
 // for audience to path.
 func (*Identity) JWTSVID(audience, path string) string {
-	return JWTSVID + " " + audience + " " + path
+	return jwtSVID + " " + audience + " " + path
 }
 
 // ServiceID returns spiffe://<trust domain>/svc/<service>.
@@ -55,7 +55,7 @@ func (i *Identity) ServiceID(service string) string { return i.Lab.ServiceID(ser
 // Keybroker returns the key broker in the SPIRE server's pod, and the
 // server's service's SPIFFE ID, which it runs as.
 func (i *Identity) Keybroker() (url, id string) {
-	return i.Lab.KeybrokerURL(), i.Lab.ServiceID(i.Lab.Server.Service)
+	return i.Lab.keybrokerURL(), i.Lab.ServiceID(i.Lab.Server.Service)
 }
 
 // Check refuses a service in a lab without identity, whose SPIRE server

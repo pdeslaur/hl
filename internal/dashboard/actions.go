@@ -35,23 +35,28 @@ const (
 	failureKept = time.Hour
 )
 
-// Actor has a host's hlet act on a service, with the ID token of the user
-// asking. Once the action worked, it returns when, by the host's clock. Its
-// error says why the action wasn't done, for the user to read.
+// Actor has a host's hlet act on a service, or on one of its containers unless
+// container is "", with the ID token of the user asking. Once the action
+// worked, it returns when, by the host's clock. Its error says why the action
+// wasn't done, for the user to read.
 type Actor interface {
-	Act(ctx context.Context, host, service, action, token string) (time.Time, error)
+	Act(ctx context.Context, host, service, container, action, token string) (time.Time, error)
 }
 
 // Act implements Actor. It isn't bound by Timeout, as an action may take
 // minutes, but by ctx.
-func (h *Hlets) Act(ctx context.Context, host, service, action, token string) (time.Time, error) {
+func (h *Hlets) Act(ctx context.Context, host, service, container, action, token string) (time.Time, error) {
 	c, base, err := h.client(host)
 	if err != nil {
 		return time.Time{}, err
 	}
+	path, does := "/services/"+url.PathEscape(service), "act on services"
+	if container != "" {
+		path, does = path+"/containers/"+url.PathEscape(container), "restart single containers"
+	}
 	var sent atomic.Bool
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/services/"+url.PathEscape(service)+"/"+url.PathEscape(action), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path+"/"+url.PathEscape(action), nil)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -70,7 +75,7 @@ func (h *Hlets) Act(ctx context.Context, host, service, action, token string) (t
 		at, _ := http.ParseTime(resp.Header.Get("Date"))
 		return at, nil
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
-		return time.Time{}, fmt.Errorf("hlet on %s is too old to act on services: run hl host apply %s", host, host)
+		return time.Time{}, fmt.Errorf("hlet on %s is too old to %s: run hl host apply %s", host, does, host)
 	}
 	reason, err := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 	if text := strings.TrimSpace(string(reason)); err == nil && text != "" {
@@ -82,6 +87,8 @@ func (h *Hlets) Act(ctx context.Context, host, service, action, token string) (t
 // ActionStatus is a service's action: running, or failed with Err. One that
 // worked is forgotten, as the service's state shows it.
 type ActionStatus struct {
+	// Container is the one container it acts on; "" for the whole service.
+	Container string
 	// Label is the button's: Restart, Start or Stop.
 	Label string
 	// Err is why it wasn't done; "" while it runs.
@@ -112,8 +119,9 @@ type actionLog struct {
 	statuses map[string]ActionStatus
 }
 
-// start records that label runs on service, unless an action already does.
-func (l *actionLog) start(service, label string) bool {
+// start records that label runs on service, or on its container unless that's
+// "". It refuses while another action runs on the service or a container of it.
+func (l *actionLog) start(service, container, label string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if st, ok := l.statuses[service]; ok && st.Running() {
@@ -122,7 +130,7 @@ func (l *actionLog) start(service, label string) bool {
 	if l.statuses == nil {
 		l.statuses = map[string]ActionStatus{}
 	}
-	l.statuses[service] = ActionStatus{Label: label}
+	l.statuses[service] = ActionStatus{Container: container, Label: label}
 	return true
 }
 
@@ -151,8 +159,7 @@ func (l *actionLog) get(service string, now time.Time) *ActionStatus {
 	return &st
 }
 
-// act starts an action the spec allows, for an admin, and returns to the page
-// it was asked from, which follows it. hlet checks both again, and decides.
+// act starts an action on a service, if the spec allows it.
 func (s *Server) act(w http.ResponseWriter, r *http.Request) {
 	name, action := r.PathValue("name"), r.PathValue("action")
 	ss, ok := s.Spec.Services[name]
@@ -169,25 +176,54 @@ func (s *Server) act(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the spec doesn't allow it", http.StatusForbidden)
 		return
 	}
+	s.start(w, r, v, "", action, label)
+}
+
+// restartContainer restarts one container of a service, if the spec allows it.
+func (s *Server) restartContainer(w http.ResponseWriter, r *http.Request) {
+	name, container := r.PathValue("name"), r.PathValue("container")
+	ss := s.Spec.Services[name]
+	sc, ok := ss.Containers[container]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	v := service(s.Spec, name, s.Reporter.Report(r.Context(), ss.Host), s.Now())
+	switch {
+	case !v.CanRestart() || sc.Oneshot:
+		http.Error(w, "the spec doesn't allow it", http.StatusForbidden)
+		return
+	case v.State == Stopped:
+		// The container's unit would start the pod again.
+		http.Error(w, name+" is stopped: start it instead", http.StatusConflict)
+		return
+	}
+	s.start(w, r, v, container, "restart", "Restart")
+}
+
+// start starts an action for an admin, on v's container or on v itself if
+// that's "", and returns to the page it was asked from, which follows it. hlet
+// checks again that the spec allows it and who asks, and decides.
+func (s *Server) start(w http.ResponseWriter, r *http.Request, v ServiceView, container, action, label string) {
 	token, denied := s.admin(r)
 	if denied != "" {
 		http.Error(w, "View-only: "+denied, http.StatusForbidden)
 		return
 	}
-	if s.actions.start(name, label) {
+	if s.actions.start(v.Name, container, label) {
 		// Not the request's context: the action outlives it.
-		ctx := clog.WithValues(context.WithoutCancel(r.Context()), "service", name, "action", action)
-		go s.runAction(ctx, ss.Host, name, action, token)
+		ctx := clog.WithValues(context.WithoutCancel(r.Context()), "service", v.Name, "container", container, "action", action)
+		go s.runAction(ctx, v.Host, v.Name, container, action, token)
 	}
-	http.Redirect(w, r, returnPath(r, name), http.StatusSeeOther)
+	http.Redirect(w, r, returnPath(r, v.Name), http.StatusSeeOther)
 }
 
 // runAction runs an action to its end, and until its host reports the new
 // state when it worked.
-func (s *Server) runAction(ctx context.Context, host, name, action, token string) {
+func (s *Server) runAction(ctx context.Context, host, name, container, action, token string) {
 	actx, cancel := context.WithTimeout(ctx, actionTimeout)
 	defer cancel()
-	ended, err := s.Actor.Act(actx, host, name, action, token)
+	ended, err := s.Actor.Act(actx, host, name, container, action, token)
 	if err != nil {
 		clog.FromContext(ctx).Warn("action not done", "error", err)
 		s.actions.fail(name, err.Error(), s.Now())

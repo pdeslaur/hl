@@ -1,6 +1,7 @@
 package nfs
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -46,6 +47,80 @@ func TestMountAfterStatd(t *testing.T) {
 	t.Fatal("no mount unit rendered")
 }
 
+// Render accepts what #NAS and #Host.nas accept, as TestLoadNAS in
+// internal/spec checks for the schema.
+func TestRenderAccepts(t *testing.T) {
+	const where = "/mnt/nas/media"
+	for _, n := range []*NFS{
+		{Server: "nas.example.com", Mounts: map[string]Mount{where: {Description: "NAS media share", Export: "/"}}},
+		{Server: "192.0.2.1", Options: "soft,_netdev", Tmpfs: "/mnt", Mounts: map[string]Mount{where: {Export: "/TV Shows", Options: "hard"}}},
+		{Server: "[2001:db8::1]", Mounts: map[string]Mount{where: {Export: `/a\b`, Pods: []string{"2fauth", "my_App.x"}}}},
+		{Server: "[fe80::1%eth0]", Mounts: map[string]Mount{where: {Export: "/a"}}},
+		{Server: "[fe80::1%%br0]", Mounts: map[string]Mount{where: {Export: "/a"}}},
+	} {
+		t.Run(n.Server, func(t *testing.T) { render(t, n) })
+	}
+}
+
+// Render refuses values that would add lines to a unit or arguments to a
+// command, before it adds anything.
+func TestRenderRefuses(t *testing.T) {
+	const where = "/mnt/nas/media"
+	server := func(s string) NFS { return NFS{Server: s} }
+	mount := func(m Mount) NFS {
+		if m.Export == "" {
+			m.Export = "/media"
+		}
+		return NFS{Server: "nas", Mounts: map[string]Mount{where: m}}
+	}
+	at := func(where string) NFS {
+		return NFS{Server: "nas", Mounts: map[string]Mount{where: {Export: "/media"}}}
+	}
+	for _, tc := range []struct {
+		n    NFS
+		want string
+	}{
+		{server(""), "server"},
+		{server("nas\nType=x"), "server"},
+		{server("nas\n"), "server"},
+		{server("-nas"), "server"},
+		{server("nas x"), "server"},
+		{server("nas/x"), "server"},
+		{server("fe80::1"), "server"},
+		{NFS{Server: "nas", Options: "soft\nType=x"}, "options"},
+		{NFS{Server: "nas", Options: "soft, hard"}, "options"},
+		{NFS{Server: "nas", Options: "soft\u00a0"}, "options"},
+		{NFS{Server: "nas", Tmpfs: "/mnt\n"}, "tmpfs"},
+		{NFS{Server: "nas", Tmpfs: "mnt"}, "tmpfs"},
+		{at("/mnt/nas/a\nb"), "mount point"},
+		{at("/mnt/nas/a b"), "mount point"},
+		{at("/mnt/../etc"), "mount point"},
+		{at(""), "mount point"},
+		{mount(Mount{Description: "media\nAfter=x"}), where + ": description"},
+		{mount(Mount{Description: `media\`}), where + ": description"},
+		{mount(Mount{Export: "media"}), where + ": export"},
+		{mount(Mount{Export: "/media\nEnvironment=LD_PRELOAD=/tmp/x.so"}), where + ": export"},
+		{mount(Mount{Export: "/media\r"}), where + ": export"},
+		{mount(Mount{Export: `/a\`}), where + ": export"},
+		{mount(Mount{Options: "hard\n"}), where + ": options"},
+		{mount(Mount{Options: "hard x"}), where + ": options"},
+		{mount(Mount{Pods: []string{"jellyfin", "a\nb"}}), where + ": pod"},
+		{mount(Mount{Pods: []string{"a b"}}), where + ": pod"},
+		{mount(Mount{Pods: []string{""}}), where + ": pod"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			bun := &bundle.Bundle{}
+			err := tc.n.Render(modules.Host{Name: "test"}, modules.NewBuilder(bun, "nas", map[string]string{}))
+			if err == nil || !strings.HasPrefix(err.Error(), tc.want+" ") {
+				t.Errorf("Render(%+v) = %v, want an error naming the %s", tc.n, err, tc.want)
+			}
+			if !reflect.DeepEqual(bun, &bundle.Bundle{}) {
+				t.Errorf("Render(%+v) added %+v to the bundle", tc.n, bun)
+			}
+		})
+	}
+}
+
 // Every share is mounted nosuid and nodev, wherever its options are set.
 func TestMountOptions(t *testing.T) {
 	const where = "/mnt/nas/media"
@@ -80,7 +155,6 @@ func TestMountOptionsRefused(t *testing.T) {
 		{"hard,suid", "allow suid"},
 		{"dev,hard", "allow dev"},
 		{"suid=recursive", "allow suid"},
-		{"hard, dev", "allow dev"},
 		{"hard,,nolock", "have an empty entry"},
 		{"hard,", "have an empty entry"},
 	} {

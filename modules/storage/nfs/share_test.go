@@ -33,8 +33,8 @@ func TestPath(t *testing.T) {
 	}
 }
 
-// A host mounts each share once, with the share's options or the NAS's;
-// services asking for shares merge, unless they disagree. A share names the
+// A host mounts each share with the share's own options, else the host's,
+// else the NAS's. The module keeps the host's tmpfs, and a share names the
 // services whose pods mount it.
 func TestMounts(t *testing.T) {
 	nas := &NAS{Server: "nas", Options: "soft", Shares: map[string]Share{

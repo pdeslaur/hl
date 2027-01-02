@@ -76,7 +76,7 @@ package schema
 	// tmpfs on first so systemd can create the mount points under it. hl always
 	// adds nosuid and nodev to the options, and refuses suid and dev.
 	nas?: {
-		options?: string
+		options?: =~"^[^\\pZ\\p{Cc}]*$"
 		tmpfs?:   =~"^(/[a-z0-9_]+)+$"
 	}
 
