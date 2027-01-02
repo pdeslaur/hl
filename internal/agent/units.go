@@ -190,7 +190,7 @@ func (a *Agent) starting(ctx context.Context, containers map[bundle.Manager][]st
 // RunStopped stops the main units the scope last applied, runs the unit to
 // completion, and starts the main units again unless KeepStopped. When the
 // unit fails, the main units stay stopped: the scope's data may be half
-// restored.
+// restored. Starting a main unit again does the restart an apply owes it.
 func (a *Agent) RunStopped(ctx context.Context, r wire.StoppedRun) error {
 	m, unlock, err := a.lockManifest()
 	if err != nil {
@@ -218,6 +218,22 @@ func (a *Agent) RunStopped(ctx context.Context, r wire.StoppedRun) error {
 		}
 		return nil
 	}
+	// An apply that ended before restarting a unit may not have reloaded its
+	// manager either.
+	reloaded := map[bundle.Manager]bool{}
+	for _, u := range m.Units {
+		if _, owed := m.Restarts[unitKey(u.Unit)]; !owed || u.Scope != r.Scope || (!u.Main && u.PartOf == "") || reloaded[u.Manager] {
+			continue
+		}
+		d, err := a.driver(u.Manager.Init)
+		if err == nil {
+			err = d.Reload(ctx, u.Manager)
+		}
+		if err != nil {
+			return fmt.Errorf("reloading %s: %w", managerName(u.Manager), err)
+		}
+		reloaded[u.Manager] = true
+	}
 	for _, u := range slices.Backward(mains) {
 		if err := run(u, "stop"); err != nil {
 			return err
@@ -231,6 +247,9 @@ func (a *Agent) RunStopped(ctx context.Context, r wire.StoppedRun) error {
 	}
 	for _, u := range mains {
 		if err := run(u, "start"); err != nil {
+			return err
+		}
+		if err := a.clearRestart(m, u); err != nil {
 			return err
 		}
 	}

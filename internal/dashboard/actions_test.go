@@ -19,7 +19,7 @@ import (
 )
 
 // asked is an action an Actor was asked for.
-type asked struct{ host, service, action, token string }
+type asked struct{ host, service, container, action, token string }
 
 // fakeActor answers each action once finish is closed, or at once without it.
 type fakeActor struct {
@@ -31,9 +31,9 @@ type fakeActor struct {
 	asked []asked
 }
 
-func (f *fakeActor) Act(_ context.Context, host, service, action, token string) (time.Time, error) {
+func (f *fakeActor) Act(_ context.Context, host, service, container, action, token string) (time.Time, error) {
 	f.mu.Lock()
-	f.asked = append(f.asked, asked{host, service, action, token})
+	f.asked = append(f.asked, asked{host, service, container, action, token})
 	f.mu.Unlock()
 	if f.finish != nil {
 		<-f.finish
@@ -125,6 +125,10 @@ func checkPage(t *testing.T, h http.Handler, path, token string, want, unwanted 
 const (
 	restartForm = `action="/services/web/restart"`
 	stopForm    = `action="/services/web/stop"`
+	// containerForm starts the form of any of web's containers.
+	containerForm = `action="/services/web/containers/`
+	appForm       = containerForm + `web-app/restart"`
+	proxyForm     = containerForm + `web-proxy/restart"`
 )
 
 // TestActionSucceeds follows an admin's actions from the click to the new
@@ -172,7 +176,7 @@ func TestActionSucceeds(t *testing.T) {
 				time.Sleep(2 * time.Second)
 				synctest.Wait()
 				checkPage(t, h, "/services/web", token, []string{tc.after}, []string{tc.progress, "not done"})
-				if want := (asked{"pi01", "web", tc.action, token}); len(a.asked) != 1 || a.asked[0] != want {
+				if want := (asked{"pi01", "web", "", tc.action, token}); len(a.asked) != 1 || a.asked[0] != want {
 					t.Errorf("asked for %+v, want %+v alone", a.asked, want)
 				}
 			})
@@ -220,6 +224,116 @@ func TestActionFails(t *testing.T) {
 	})
 }
 
+// TestContainerRestarts follows the restart of one container: its row alone
+// shows progress, every other button of the service is disabled, and a second
+// action isn't started.
+func TestContainerRestarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		token := testToken(t, map[string]any{"groups": "admins"})
+		a := &fakeActor{finish: make(chan struct{}), ended: t0.Add(time.Minute)}
+		r := &stateReporter{taken: t0}
+		_, h := actionServer(t, a, r)
+		checkPage(t, h, "/services/web", token, []string{appForm, proxyForm, `aria-label="Restart web-app">Restart<`}, []string{"Restarting…", "web-migrate/restart"})
+
+		rec := send(h, http.MethodPost, "/services/web/containers/web-app/restart", token, "Sec-Fetch-Site", "same-origin")
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/services/web" {
+			t.Fatalf("POST = %d to %q, want 303 to the service's page", rec.Code, rec.Header().Get("Location"))
+		}
+		synctest.Wait()
+		send(h, http.MethodPost, "/services/web/containers/web-proxy/restart", token)
+		send(h, http.MethodPost, "/services/web/restart", token)
+		synctest.Wait()
+		checkPage(t, h, "/services/web", token,
+			[]string{
+				`disabled aria-busy="true" aria-label="Restarting… web-app">Restarting…<`,
+				`disabled aria-label="Restart web-proxy">Restart<`,
+				`class="btn" disabled>Restart<`, `class="btn btn-quiet" disabled>Stop<`, `up-interval="2000"`,
+			},
+			[]string{containerForm, restartForm, stopForm})
+		for _, page := range []string{"/", "/hosts/pi01"} {
+			checkPage(t, h, page, token, []string{`class="btn" disabled>Restart<`}, []string{"Restarting…", restartForm, stopForm})
+		}
+
+		// It ended, but the host's snapshot is still the old one.
+		close(a.finish)
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		checkPage(t, h, "/services/web", token, []string{"Restarting…"}, nil)
+
+		r.set(t0.Add(time.Minute), false)
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		checkPage(t, h, "/services/web", token, []string{appForm, proxyForm, restartForm}, []string{"Restarting…", "not done"})
+		if want := (asked{"pi01", "web", "web-app", "restart", token}); len(a.asked) != 1 || a.asked[0] != want {
+			t.Errorf("asked for %+v, want %+v alone", a.asked, want)
+		}
+	})
+}
+
+// A container's failed restart names it, and gives the buttons back.
+func TestContainerRestartFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		token := testToken(t, map[string]any{"groups": "admins"})
+		_, h := actionServer(t, &fakeActor{err: errors.New("the host is busy")}, &stateReporter{taken: t0})
+		send(h, http.MethodPost, "/services/web/containers/web-app/restart", token)
+		synctest.Wait()
+		for _, page := range []string{"/", "/hosts/pi01", "/services/web"} {
+			checkPage(t, h, page, token, []string{"Restart of web-app not done, just now: the host is busy", restartForm}, []string{"Restarting…"})
+		}
+		checkPage(t, h, "/services/web", token, []string{appForm}, nil)
+	})
+}
+
+// While the whole service restarts, its containers' buttons are disabled.
+func TestContainerButtonsWhileServiceRestarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		token := testToken(t, map[string]any{"groups": "admins"})
+		a := &fakeActor{finish: make(chan struct{})}
+		_, h := actionServer(t, a, &stateReporter{taken: t0})
+		send(h, http.MethodPost, "/services/web/restart", token)
+		synctest.Wait()
+		checkPage(t, h, "/services/web", token, []string{`disabled aria-label="Restart web-app">Restart<`}, []string{containerForm, `aria-label="Restarting…`})
+		close(a.finish)
+	})
+}
+
+// A stopped service's containers have no button, and asking anyway would start
+// the service, so it's refused.
+func TestContainerOfStoppedService(t *testing.T) {
+	token := testToken(t, map[string]any{"groups": "admins"})
+	a := &fakeActor{}
+	_, h := actionServer(t, a, &stateReporter{taken: t0, stopped: true})
+	checkPage(t, h, "/services/web", token, []string{"web-app"}, []string{`aria-label="Restart web-`})
+	if rec := send(h, http.MethodPost, "/services/web/containers/web-app/restart", token); rec.Code != http.StatusConflict {
+		t.Errorf("POST = %d, want 409", rec.Code)
+	}
+	if len(a.asked) != 0 {
+		t.Errorf("asked for %+v", a.asked)
+	}
+}
+
+func TestCanRestartContainer(t *testing.T) {
+	web := ServiceView{State: Degraded, Actions: []string{"restart"}}
+	app := ContainerView{Name: "web-app", Expected: true}
+	for _, tc := range []struct {
+		name string
+		v    ServiceView
+		c    ContainerView
+		want bool
+	}{
+		{"long-running", web, app, true},
+		{"one-shot", web, ContainerView{Expected: true, Oneshot: true}, false},
+		{"not in the spec", web, ContainerView{Found: true}, false},
+		{"stopped", ServiceView{State: Stopped, Actions: web.Actions}, app, false},
+		{"restart not allowed", ServiceView{State: Running, Actions: []string{"stop"}}, app, false},
+		{"read-only host", ServiceView{State: Running, Actions: web.Actions, ReadOnly: true}, app, false},
+	} {
+		if got := tc.v.CanRestartContainer(tc.c); got != tc.want {
+			t.Errorf("%s: %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A stop asks for a confirmation, and a restart doesn't.
 func TestStopConfirms(t *testing.T) {
 	_, h := actionServer(t, &fakeActor{}, &stateReporter{taken: t0})
@@ -257,10 +371,11 @@ func TestViewOnly(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(s)
 			}
+			checkPage(t, h, "/services/web", tc.token, []string{`disabled aria-label="Restart web-app" title="View-only: `}, []string{containerForm})
 			for _, page := range []string{"/", "/hosts/pi01", "/services/web"} {
 				checkPage(t, h, page, tc.token, []string{`<p class="view-only">View-only: `, tc.want, ">Restart</button>", ">Stop</button>"}, []string{restartForm, stopForm})
 			}
-			for _, action := range []string{"restart", "stop"} {
+			for _, action := range []string{"restart", "stop", "containers/web-app/restart"} {
 				if rec := send(h, http.MethodPost, "/services/web/"+action, tc.token); rec.Code != http.StatusForbidden {
 					t.Errorf("POST %s = %d, want 403", action, rec.Code)
 				}
@@ -286,6 +401,15 @@ func TestActionRefused(t *testing.T) {
 		{"a link", http.MethodGet, "/services/web/restart", nil, http.StatusMethodNotAllowed},
 		{"no actions", http.MethodPost, "/services/db/restart", nil, http.StatusForbidden},
 		{"read-only host", http.MethodPost, "/services/cache/restart", nil, http.StatusForbidden},
+		{"a container, from another site", http.MethodPost, "/services/web/containers/web-app/restart", []string{"Sec-Fetch-Site", "cross-site"}, http.StatusForbidden},
+		{"a container, by a link", http.MethodGet, "/services/web/containers/web-app/restart", nil, http.StatusMethodNotAllowed},
+		{"a container of a service without restart", http.MethodPost, "/services/db/containers/db-app/restart", nil, http.StatusForbidden},
+		{"a container on a read-only host", http.MethodPost, "/services/cache/containers/cache-app/restart", nil, http.StatusForbidden},
+		{"a one-shot container", http.MethodPost, "/services/web/containers/web-migrate/restart", nil, http.StatusForbidden},
+		{"unknown container", http.MethodPost, "/services/web/containers/web-debug/restart", nil, http.StatusNotFound},
+		{"a container of another service", http.MethodPost, "/services/web/containers/db-app/restart", nil, http.StatusNotFound},
+		{"a container of an unknown service", http.MethodPost, "/services/nope/containers/web-app/restart", nil, http.StatusNotFound},
+		{"stopping a container", http.MethodPost, "/services/web/containers/web-app/stop", nil, http.StatusNotFound},
 		{"unknown verb", http.MethodPost, "/services/web/start", nil, http.StatusNotFound},
 		{"unknown service", http.MethodPost, "/services/nope/restart", nil, http.StatusNotFound},
 	} {
@@ -359,7 +483,7 @@ func TestHletsAct(t *testing.T) {
 				w.WriteString(tc.body)
 				return w.Result(), nil
 			})
-			at, err := h.Act(t.Context(), "pi01", "web", "restart", "the-token")
+			at, err := h.Act(t.Context(), "pi01", "web", "", "restart", "the-token")
 			if got.Method != http.MethodPost || got.URL.String() != "https://192.0.2.1:9450/services/web/restart" || got.Header.Get("Authorization") != "Bearer the-token" {
 				t.Errorf("sent %s %s with Authorization %q", got.Method, got.URL, got.Header.Get("Authorization"))
 			}
@@ -374,8 +498,22 @@ func TestHletsAct(t *testing.T) {
 			}
 		})
 	}
-	h := actingHlets(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") })
-	if _, err := h.Act(t.Context(), "pi01", "web", "restart", "the-token"); err == nil || !strings.Contains(err.Error(), "hlet on pi01 can't be reached") {
+	var path string
+	h := actingHlets(func(r *http.Request) (*http.Response, error) {
+		path = r.URL.Path
+		w := httptest.NewRecorder()
+		w.WriteHeader(http.StatusNotFound)
+		return w.Result(), nil
+	})
+	_, err := h.Act(t.Context(), "pi01", "web", "web-app", "restart", "the-token")
+	if want := "/services/web/containers/web-app/restart"; path != want {
+		t.Errorf("a container: sent to %s, want %s", path, want)
+	}
+	if err == nil || !strings.Contains(err.Error(), "too old to restart single containers: run hl host apply pi01") {
+		t.Errorf("a container, older hlet: error = %v", err)
+	}
+	h = actingHlets(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") })
+	if _, err := h.Act(t.Context(), "pi01", "web", "", "restart", "the-token"); err == nil || !strings.Contains(err.Error(), "hlet on pi01 can't be reached") {
 		t.Errorf("unreachable: error = %v", err)
 	}
 	// The host may be acting on a request that was sent.
@@ -383,10 +521,10 @@ func TestHletsAct(t *testing.T) {
 		httptrace.ContextClientTrace(r.Context()).WroteHeaders()
 		return nil, errors.New("connection reset")
 	})
-	if _, err := h.Act(t.Context(), "pi01", "web", "restart", "the-token"); err == nil || !strings.Contains(err.Error(), "it may still be running") {
+	if _, err := h.Act(t.Context(), "pi01", "web", "", "restart", "the-token"); err == nil || !strings.Contains(err.Error(), "it may still be running") {
 		t.Errorf("connection lost: error = %v", err)
 	}
-	if _, err := h.Act(t.Context(), "pi03", "web", "restart", "the-token"); err == nil {
+	if _, err := h.Act(t.Context(), "pi03", "web", "", "restart", "the-token"); err == nil {
 		t.Error("acted on a host that isn't in the spec")
 	}
 }
