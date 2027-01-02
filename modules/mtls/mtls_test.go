@@ -154,6 +154,14 @@ func TestExtendRefuses(t *testing.T) {
 		https: web(8080),
 		want:  "mtls.callers.g.port is port 9443, which mtls.port uses",
 	}, {
+		name: "the mtls port on a limited caller's target",
+		m: &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{
+			"a": caller("a"),
+			"g": {ID: "spiffe://td/svc/g", Port: 9444, Target: 9443, Get: []string{"/ping"}},
+		}},
+		https: web(8080),
+		want:  "mtls.port is port 9443, which mtls.callers.g.target uses",
+	}, {
 		name:  "the app on the get listener",
 		m:     &MTLS{Target: 2020, Callers: map[string]Caller{"g": get("g", 9444)}},
 		https: web(2020),
