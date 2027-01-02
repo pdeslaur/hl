@@ -58,7 +58,7 @@ images: {
 
 ### hlet
 
-In `operations.cue`. A dashboard with a card per service, through a small unprivileged agent on each host. Members of PocketID's `admins` group, which `adminClaims` names, can restart any service from it, and anyone else who signs in only views; a service's `hlet.actions` changes that, and hosts in `readOnly` show their services without acting on them. The dashboard is a service hl fills in, like the SPIRE server. Its `https.auth` signs users in through Caddy, which passes it the user's name to show and their ID token, which the agent checks before acting. After you add `adminClaims`, or someone to the group, they have to sign out and in again. Its **Sign out** button uses `/logout`: add `https://dash.example.com/` to the logout callback URLs of its client in PocketID, or PocketID asks the user instead of returning them.
+In `operations.cue`. A dashboard with a card per service, through a small unprivileged agent on each host. Members of PocketID's `admins` group, which `adminClaims` names, can restart any service from it, or a single container from the service's page, and anyone else who signs in only views; a service's `hlet.actions` changes that, and hosts in `readOnly` show their services without acting on them. The dashboard is a service hl fills in, like the SPIRE server. Its `https.auth` signs users in through Caddy, which passes it the user's name to show and their ID token, which the agent checks before acting. After you add `adminClaims`, or someone to the group, they have to sign out and in again. Its **Sign out** button uses `/logout`: add `https://dash.example.com/` to the logout callback URLs of its client in PocketID, or PocketID asks the user instead of returning them.
 
 ```cue
 hlet: {

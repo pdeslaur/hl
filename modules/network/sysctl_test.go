@@ -5,11 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdeslaur/hl/bundle"
 	"github.com/pdeslaur/hl/modules"
 	"github.com/pdeslaur/hl/modules/network"
-	"github.com/pdeslaur/hl/modules/network/netplan"
-	"github.com/pdeslaur/hl/modules/network/networkmanager"
 )
 
 // TestSysctls checks that both renderers keep the host off each VLAN, and
@@ -24,25 +21,16 @@ func TestSysctls(t *testing.T) {
 		"net/ipv4/conf/enp1s0.20/rp_filter = 1",
 		"net/ipv6/conf/enp1s0.20/disable_ipv6 = 1",
 	}
-	for name, m := range map[string]modules.Module{
-		"netplan":        &netplan.Netplan{VLANs: vlans},
-		"networkmanager": &networkmanager.NetworkManager{VLANs: vlans},
-	} {
-		t.Run(name, func(t *testing.T) {
-			host := modules.Host{Name: "test", Link: "enp1s0", Platform: bundle.Platform{Init: bundle.Systemd}}
-			bun := &bundle.Bundle{}
-			b := modules.NewBuilder(bun, "vlans", map[string]string{})
-			if err := m.Render(host, b); err != nil {
+	for renderer, r := range renderers {
+		t.Run(renderer, func(t *testing.T) {
+			files, err := render(r.new(vlans), "enp1s0")
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.Err(); err != nil {
-				t.Fatal(err)
-			}
-			i := slices.IndexFunc(bun.Files, func(f bundle.File) bool { return f.Path == network.SysctlPath })
-			if i < 0 {
+			f, ok := files[network.SysctlPath]
+			if !ok {
 				t.Fatalf("no %s", network.SysctlPath)
 			}
-			f := bun.Files[i]
 			var text strings.Builder
 			for _, p := range f.Parts {
 				text.WriteString(p.Text)
