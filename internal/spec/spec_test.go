@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -192,6 +193,72 @@ func TestLoadLink(t *testing.T) {
 			t.Parallel()
 			if _, err := load(t, link); err == nil || !strings.Contains(err.Error(), "hosts.pi03.link") {
 				t.Errorf("err = %v, want one naming hosts.pi03.link", err)
+			}
+		})
+	}
+}
+
+// TestLoadNames checks that the schema accepts and refuses names and paths as
+// the service module's Render does.
+func TestLoadNames(t *testing.T) {
+	type names struct{ service, network, container, path, extra string }
+	load := func(t *testing.T, n names) (*Spec, error) {
+		return loadLabWith(t, fmt.Sprintf(`networks: %[2]q: macvlan: {}
+services: %[1]q: {
+	host: "pi01"
+	uid:  2999
+	network: %[2]q
+	workloadidentity: {}
+	containers: %[3]q: {image: "x.io/a", jwtSVID: {audience: "aud", path: %[4]q}}
+	%[5]s
+}
+`, n.service, n.network, n.container, n.path, n.extra))
+	}
+	for _, n := range []names{
+		{"2fauth", "2", "_init", "/", ""},
+		{"my_App.x", "Lan_1.x", "App_1.x", "/run/My_token/id.jwt", ""},
+		{strings.Repeat("a", 32), "...", "-a", "/a%b", `timeZone: "UTC"`},
+	} {
+		t.Run(n.service, func(t *testing.T) {
+			t.Parallel()
+			s, err := load(t, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := s.Services[n.service]; !ok {
+				t.Errorf("no service %s", n.service)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		names
+		want string
+	}{
+		{names{service: "web';id;'"}, `services."web';id;'".name: invalid value`},
+		{names{service: strings.Repeat("a", 33)}, ".name: invalid value"},
+		{names{service: "_web"}, `services."_web".name: invalid value`},
+		{names{network: "../../cron.d/x"}, `services.web.network: invalid value "../../cron.d/x"`},
+		{names{network: ".."}, `services.web.network: invalid value ".."`},
+		{names{network: "a\n"}, "services.web.network: invalid value"},
+		{names{container: "../../../x"}, `services.web.containers."../../../x": field not allowed`},
+		{names{container: ".."}, `services.web.containers."..": field not allowed`},
+		{names{container: "a\nb"}, `services.web.containers."a\nb": field not allowed`},
+		{names{container: "a b", extra: `timeZone: "UTC"`}, `services.web.containers."a b": field not allowed`},
+		{names{path: "token"}, "services.web.containers.app.jwtSVID.path: invalid value"},
+		{names{path: "/token:rw"}, `services.web.containers.app.jwtSVID.path: invalid value "/token:rw"`},
+		{names{path: "/a b"}, "services.web.containers.app.jwtSVID.path: invalid value"},
+		{names{path: "/a\n"}, "services.web.containers.app.jwtSVID.path: invalid value"},
+		{names{path: "/a\u00a0b"}, "services.web.containers.app.jwtSVID.path: invalid value"},
+	} {
+		n := tc.names
+		n.service = cmp.Or(n.service, "web")
+		n.network = cmp.Or(n.network, "test")
+		n.container = cmp.Or(n.container, "app")
+		n.path = cmp.Or(n.path, "/token")
+		t.Run(fmt.Sprintf("rejects %q", tc.names), func(t *testing.T) {
+			t.Parallel()
+			if _, err := load(t, n); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want one naming %s", err, tc.want)
 			}
 		})
 	}
