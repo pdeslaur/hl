@@ -196,6 +196,60 @@ func TestReferencesAreChecked(t *testing.T) {
 		},
 		want: `option "uid=1000"`,
 	}, {
+		name: "derived secret named as no variable",
+		edit: func(s *Service) {
+			derive(s, "API-KEY", PodmanSecret{Derive: &Derive{Name: "API-KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"API-KEY,type=env"}}
+		},
+		want: `container app: derived secret API-KEY: "API-KEY" isn't a valid variable name`,
+	}, {
+		name: "derived secret with a path as target",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env,target=/../OTHER"}}
+		},
+		want: `"/../OTHER" isn't a valid variable name`,
+	}, {
+		name: "derived secret with = in its target",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env,target=A=B"}}
+		},
+		want: `"A=B" isn't a valid variable name`,
+	}, {
+		name: "derived secret with a newline in its target",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env,target=X\nShmSize=1g"}}
+		},
+		want: `"X\nShmSize=1g" isn't a valid variable name`,
+	}, {
+		name: "derived secret with a newline ending its target",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env,target=X\n"}}
+		},
+		want: `"X\n" isn't a valid variable name`,
+	}, {
+		name: "derived secret with a digit starting its target",
+		edit: func(s *Service) {
+			derive(s, "KEY", PodmanSecret{Derive: &Derive{Name: "KEY"}})
+			s.Containers["app"] = Container{Image: "x.io/a", Secrets: []string{"KEY,type=env,target=1KEY"}}
+		},
+		want: `"1KEY" isn't a valid variable name`,
+	}, {
+		name: "derived secrets in the same file",
+		edit: func(s *Service) {
+			identity(s)
+			s.Secrets = map[string]PodmanSecret{
+				"API":     {Derive: &Derive{Name: "API"}},
+				"API-KEY": {Derive: &Derive{Name: "API-KEY"}},
+			}
+			s.Containers["a"] = Container{Image: "x.io/a", Secrets: []string{"API-KEY,type=env"}}
+			s.Containers["b"] = Container{Image: "x.io/b", Secrets: []string{"API,type=env,target=KEY"}}
+		},
+		want: `svc: container a: derived secret API-KEY: "API-KEY" isn't a valid variable name`,
+	}, {
 		name: "derived secret beside a 1Password field",
 		edit: func(s *Service) {
 			derive(s, "URL", PodmanSecret{Parts: []SecretPart{{Op: "Svc/USER"}, {Derive: &Derive{Name: "PASSWORD"}}}})
@@ -248,6 +302,27 @@ func TestReferencesAreChecked(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestDerivedEnvFile checks that a secret's name may hold hyphens when its
+// target is a valid variable.
+func TestDerivedEnvFile(t *testing.T) {
+	for line, want := range map[string]fetchFile{
+		"API_KEY,type=env":                {Name: "API_KEY.env", Variable: "API_KEY"},
+		"API-KEY,type=env,target=API_KEY": {Name: "API-KEY-API_KEY.env", Variable: "API_KEY"},
+	} {
+		s := &Service{Name: "svc", UID: 2099, Network: "internal", Net: Network{Macvlan: &Macvlan{}}, Sidecars: Sidecars{Keybroker: "x.io/keybroker"}}
+		name, _, _ := strings.Cut(line, ",")
+		derive(s, name, PodmanSecret{Derive: &Derive{Name: name}})
+		s.Containers = map[string]Container{"app": {Image: "x.io/a", Secrets: []string{line}}}
+		if err := renderService(t, s); err != nil {
+			t.Errorf("%s: %v", line, err)
+		}
+		f, err := derivedEnvFile(line)
+		if err != nil || f.Name != want.Name || f.Variable != want.Variable {
+			t.Errorf("%s: file %+v, err %v, want %+v", line, f, err, want)
+		}
 	}
 }
 

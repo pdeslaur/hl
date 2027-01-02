@@ -129,7 +129,8 @@ import (
 	mounts: *[] | [...string]
 	devices: *[] | [...string]
 	// Secret= lines, e.g. "TOKEN,type=env"; TOKEN must be one of the service's
-	// secrets.
+	// secrets. A derived secret's variable, its target or else its name, must
+	// be a valid name: letters, digits and _, not starting with a digit.
 	secrets: *[] | [...string]
 	// Kernel parameters for the pod's namespaces, e.g. "net.ipv4.ip_forward=1".
 	sysctls: *[] | [...string]

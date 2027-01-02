@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -126,9 +127,14 @@ func (s *Service) svidFile(container string) string {
 	return fmt.Sprintf("/run/user/%d/svids/%s.jwt", s.UID, container)
 }
 
+// variableRE matches the environment variable names keybroker fetch accepts.
+var variableRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 // derivedEnvFile returns the env file a container listing a derived secret
 // as line reads: <NAME>.env setting NAME, or, with target=TARGET,
 // <NAME>-<TARGET>.env setting TARGET. Its parts are left to fill.
+// A variable holds no hyphen, so two secrets never share a file, though their
+// names may hold some.
 func derivedEnvFile(line string) (fetchFile, error) {
 	name, opts, _ := strings.Cut(line, ",")
 	var typ, target string
@@ -148,10 +154,14 @@ func derivedEnvFile(line string) (fetchFile, error) {
 	if typ != "env" {
 		return fetchFile{}, fmt.Errorf("derived secret %s: list it with type=env, the only type it has", name)
 	}
-	if target == "" {
-		return fetchFile{Name: name + ".env", Variable: name}, nil
+	f := fetchFile{Name: name + ".env", Variable: name}
+	if target != "" {
+		f = fetchFile{Name: name + "-" + target + ".env", Variable: target}
 	}
-	return fetchFile{Name: name + "-" + target + ".env", Variable: target}, nil
+	if !variableRE.MatchString(f.Variable) {
+		return fetchFile{}, fmt.Errorf("derived secret %s: %q isn't a valid variable name: set target to one, of letters, digits and _, not starting with a digit", name, f.Variable)
+	}
+	return f, nil
 }
 
 // renderFetch renders the oneshot unit fetching the service's derived
