@@ -67,7 +67,11 @@ func TestExtendRefuses(t *testing.T) {
 		want: "mtls sets neither callers nor calls",
 	}, {
 		name: "a port without callers",
-		m:    &MTLS{Port: 9443, Target: 8080, Calls: map[string]Call{"b": call(19000)}},
+		m:    &MTLS{Port: 9443, Calls: map[string]Call{"b": call(19000)}},
+		want: "port or target without callers",
+	}, {
+		name: "a target without callers",
+		m:    &MTLS{Target: 8080, Calls: map[string]Call{"b": call(19000)}},
 		want: "port or target without callers",
 	}, {
 		name: "callers without a target",
@@ -95,6 +99,15 @@ func TestExtendRefuses(t *testing.T) {
 		name: "a call on the app's port",
 		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": caller("a")}, Calls: map[string]Call{"b": call(8080)}},
 		want: "mtls.calls.b.localPort is port 8080, which mtls.target uses",
+	}, {
+		name: "two calls on one port",
+		m:    &MTLS{Calls: map[string]Call{"b": call(8080), "c": call(8080)}},
+		want: "mtls.calls.c.localPort is port 8080, which mtls.calls.b.localPort uses",
+	}, {
+		name:  "a call on the https port, without callers",
+		m:     &MTLS{Calls: map[string]Call{"b": call(8080)}},
+		https: web(8080),
+		want:  "mtls.calls.b.localPort is port 8080, which https.port uses",
 	}, {
 		name: "get without https",
 		m:    &MTLS{Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}},
@@ -275,6 +288,33 @@ func TestExtend(t *testing.T) {
 	}
 	if len(p.Keys) != 1 || p.Keys[0] != (pod.Line{Key: "AddHost", Value: "b:127.0.0.1"}) {
 		t.Errorf("pod keys = %v", p.Keys)
+	}
+}
+
+// TestExtendCallsOnly checks a service that only calls others: no port or
+// target needed, the pod resolving each callee, and no callers to serve.
+func TestExtendCallsOnly(t *testing.T) {
+	i := &impl{}
+	m := &MTLS{Calls: map[string]Call{"b": call(19000), "c": call(19001)}, Impl: i}
+	p, err := extend(t, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.got != m {
+		t.Errorf("implementation given %+v", i.got)
+	}
+	want := []pod.Line{{Key: "AddHost", Value: "b:127.0.0.1"}, {Key: "AddHost", Value: "c:127.0.0.1"}}
+	if !slices.Equal(p.Keys, want) {
+		t.Errorf("pod keys = %v, want %v", p.Keys, want)
+	}
+	if got := m.Allowed(); len(got) != 0 {
+		t.Errorf("allowed = %v", got)
+	}
+	if got := m.Limited(); len(got) != 0 {
+		t.Errorf("limited = %+v", got)
+	}
+	if got := m.Sockets(); len(got) != 0 {
+		t.Errorf("sockets = %+v", got)
 	}
 }
 
