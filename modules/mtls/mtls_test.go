@@ -2,6 +2,7 @@ package mtls
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -209,6 +210,30 @@ func TestExtendRefuses(t *testing.T) {
 		https: web(8080),
 		want:  "mtls.callers.r and s share port 9444, but not what they're allowed",
 	}, {
+		name: "a shared port, allowed different requests",
+		m: &MTLS{Target: 8080, Callers: map[string]Caller{
+			"r": {ID: "spiffe://td/svc/r", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+			"s": {ID: "spiffe://td/svc/s", Port: 9444, Requests: []Request{{Method: "PUT", Path: "/up/*"}}},
+		}},
+		https: web(8080),
+		want:  "mtls.callers.r and s share port 9444, but not what they're allowed",
+	}, {
+		name: "a shared port, with different query values",
+		m: &MTLS{Target: 8080, Callers: map[string]Caller{
+			"r": {ID: "spiffe://td/svc/r", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}, Query: map[string]string{"a": "b"}},
+			"s": {ID: "spiffe://td/svc/s", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}, Query: map[string]string{"a": "c"}},
+		}},
+		https: web(8080),
+		want:  "mtls.callers.r and s share port 9444, but not what they're allowed",
+	}, {
+		name: "a shared port, one dropping headers",
+		m: &MTLS{Target: 8080, Callers: map[string]Caller{
+			"r": {ID: "spiffe://td/svc/r", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+			"s": {ID: "spiffe://td/svc/s", Port: 9444, Requests: []Request{{Method: "POST", Path: "/up/*"}}, DropHeaders: []string{"X-*"}},
+		}},
+		https: web(8080),
+		want:  "mtls.callers.r and s share port 9444, but not what they're allowed",
+	}, {
 		name: "a socket without a port",
 		m:    &MTLS{Callers: map[string]Caller{"k": sock("k", 0, "k.sock")}},
 		want: "mtls.callers.k sets socket without a port",
@@ -263,9 +288,15 @@ func TestExtend(t *testing.T) {
 		Callers: map[string]Caller{
 			"a": caller("a"),
 			"g": get("g", 9444),
-			"r": {ID: "spiffe://td/svc/r", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+			"r": {
+				ID: "spiffe://td/svc/r", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}},
+				Query: map[string]string{"a": "b"}, DropHeaders: []string{"X-*"},
+			},
 			// Shares r's listener, allowed the same requests.
-			"s": {ID: "spiffe://td/svc/s", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}}},
+			"s": {
+				ID: "spiffe://td/svc/s", Port: 9445, Target: 8081, Requests: []Request{{Method: "POST", Path: "/up/*"}},
+				Query: map[string]string{"a": "b"}, DropHeaders: []string{"X-*"},
+			},
 		},
 		Calls: map[string]Call{"b": call(19000)},
 		Impl:  i,
@@ -285,6 +316,12 @@ func TestExtend(t *testing.T) {
 		!slices.Equal(l[1].Callers, []string{"r", "s"}) || l[1].Listen != 2021 || l[1].Target != 8081 ||
 		!slices.Equal(l[1].IDs, []string{"spiffe://td/svc/r", "spiffe://td/svc/s"}) {
 		t.Errorf("limited = %+v", l)
+	}
+	proxied := m.LimitedListeners()
+	if len(proxied) != 2 || !slices.Equal(proxied[0].Get, []string{"/ping"}) ||
+		!slices.Equal(proxied[1].Requests, []Request{{Method: "POST", Path: "/up/*"}}) ||
+		!maps.Equal(proxied[1].Query, map[string]string{"a": "b"}) || !slices.Equal(proxied[1].DropHeaders, []string{"X-*"}) {
+		t.Errorf("proxied = %+v", proxied)
 	}
 	if len(p.Keys) != 1 || p.Keys[0] != (pod.Line{Key: "AddHost", Value: "b:127.0.0.1"}) {
 		t.Errorf("pod keys = %v", p.Keys)
