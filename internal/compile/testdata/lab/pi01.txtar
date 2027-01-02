@@ -384,7 +384,7 @@ After=rpc-statd.service
 What=nas.example.com:/export/media
 Where=/mnt/nas/media
 Type=nfs
-Options=hard,_netdev
+Options=hard,_netdev,nosuid,nodev
 
 [Install]
 WantedBy=multi-user.target

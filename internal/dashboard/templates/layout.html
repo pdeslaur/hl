@@ -87,7 +87,7 @@
   <span class="cap-note" title="No dashboard actions enabled in spec">Actions disabled by spec</span>
 {{- else -}}
   <div class="btn-group">
-    {{- if and .Busy (ne .Action.Label "Stop") -}}
+    {{- if and (.BusyWith "") (ne .Action.Label "Stop") -}}
       <button type="button" class="btn" disabled aria-busy="true">{{.Action.Progress}}</button>
     {{- else if .CanRestart -}}
       {{- if or .ViewOnly .Busy -}}
@@ -98,7 +98,7 @@
         </form>
       {{- end -}}
     {{- end -}}
-    {{- if and .Busy (eq .Action.Label "Stop") -}}
+    {{- if and (.BusyWith "") (eq .Action.Label "Stop") -}}
       <button type="button" class="btn btn-quiet" disabled aria-busy="true">{{.Action.Progress}}</button>
     {{- else if not .CanStop -}}
       <button type="button" class="btn btn-quiet" disabled title="Stop is disabled by spec">Stop</button>
@@ -113,7 +113,7 @@
 {{- end -}}
 {{end}}
 
-{{define "action-error"}}{{.Label}} not done, {{ago .Ended}}: {{.Err}}{{end}}
+{{define "action-error"}}{{.Label}}{{with .Container}} of {{.}}{{end}} not done, {{ago .Ended}}: {{.Err}}{{end}}
 
 {{define "service-table"}}
 <div class="svc-table-wrap">

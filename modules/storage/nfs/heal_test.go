@@ -37,7 +37,7 @@ func TestHealUnits(t *testing.T) {
 		"/mnt/nas/backups": {Export: "/backups"},
 	}})
 	service := files["/etc/systemd/system/nfs-heal.service"].Parts[0].Text
-	want := "ExecStart=" + Heal + " /mnt/nas/backups /mnt/nas/media=jellyfin,sonarr\n"
+	want := "ExecStart=" + healScript + " /mnt/nas/backups /mnt/nas/media=jellyfin,sonarr\n"
 	if !strings.Contains(service, want) {
 		t.Errorf("service = %q, want it to hold %q", service, want)
 	}
@@ -52,16 +52,16 @@ func TestHealUnits(t *testing.T) {
 	if f, ok := files["/etc/systemd/system/nfs-heal.timer"]; !ok || f.Unit != "nfs-heal.timer" {
 		t.Errorf("timer = %+v, want it to start nfs-heal.timer", f)
 	}
-	if f := files[Heal]; f.Mode != 0o755 {
-		t.Errorf("%s mode = %o, want 0755", Heal, f.Mode)
+	if f := files[healScript]; f.Mode != 0o755 {
+		t.Errorf("%s mode = %o, want 0755", healScript, f.Mode)
 	}
 }
 
 // A host without shares gets no healing.
 func TestHealWithoutMounts(t *testing.T) {
 	files := render(t, &NFS{Server: "nas"})
-	if _, ok := files[Heal]; ok {
-		t.Errorf("%s added without shares", Heal)
+	if _, ok := files[healScript]; ok {
+		t.Errorf("%s added without shares", healScript)
 	}
 }
 
@@ -69,8 +69,8 @@ func TestHealWithoutMounts(t *testing.T) {
 // stat fails as a share named stale or hung would: ESTALE at once, or killed
 // by timeout with no output. umount and systemctl, but for is-active, record
 // their arguments in $CALLS, after the timeout they run under, if any;
-// systemctl fails when $SYSTEMCTL_FAILS is set. timeout kills a command whose
-// line holds $HANGS.
+// systemctl fails when $SYSTEMCTL_FAILS is set, or when its arguments contain
+// $SYSTEMCTL_FAIL_MATCH. timeout kills a command whose line holds $HANGS.
 var stubs = map[string]string{
 	"timeout": `export LIMIT="timeout $1 $2 $3 "; shift 3
 case "$*" in *"${HANGS:-no command}"*) "$@"; exit 137 ;; esac
@@ -83,7 +83,9 @@ echo "$4"`,
 	"systemd-escape": `echo "$(echo "${3#/}" | tr / -).mount"`,
 	"umount":         `echo "${LIMIT:-}umount $*" >> "$CALLS"`,
 	"systemctl": `if [ "$1" = is-active ]; then case "$3" in *down*) exit 3 ;; esac; exit 0; fi
-echo "${LIMIT:-}systemctl $*" >> "$CALLS"; [ -z "${SYSTEMCTL_FAILS:-}" ]`,
+echo "${LIMIT:-}systemctl $*" >> "$CALLS"
+if [ -n "${SYSTEMCTL_FAIL_MATCH:-}" ]; then case "$*" in *"$SYSTEMCTL_FAIL_MATCH"*) exit 1 ;; esac; fi
+[ -z "${SYSTEMCTL_FAILS:-}" ]`,
 }
 
 // runHeal runs the rendered script on args with the stubs first on PATH,
@@ -101,7 +103,7 @@ func runHeal(t *testing.T, env []string, args ...string) (string, string, error)
 		}
 	}
 	script := filepath.Join(dir, "nfs-heal")
-	text := render(t, &NFS{Server: "nas", Mounts: map[string]Mount{"/mnt/a": {Export: "/a"}}})[Heal].Parts[0].Text
+	text := render(t, &NFS{Server: "nas", Mounts: map[string]Mount{"/mnt/a": {Export: "/a"}}})[healScript].Parts[0].Text
 	if err := os.WriteFile(script, []byte(text), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +178,43 @@ func TestHealFails(t *testing.T) {
 		if strings.Contains(calls, "try-restart") {
 			t.Errorf("%s: calls = %q, want no pod restarted", tc.share, calls)
 		}
+	}
+}
+
+// A pod that fails to restart is reported and fails the unit, and the share's
+// other pods still restart.
+func TestHealPodRestartFails(t *testing.T) {
+	out, calls, err := runHeal(t, []string{"SYSTEMCTL_FAIL_MATCH=a-pod.service"}, "/mnt/nas/stale=a,b")
+	if err == nil {
+		t.Error("err = nil, want the failure to fail the unit")
+	}
+	want := "<4>nfs-heal: remounted /mnt/nas/stale\n" +
+		"<3>nfs-heal: restarting a's pod failed\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+	if want := "systemctl --user -M b@ --no-block try-restart -- b-pod.service\n"; !strings.Contains(calls, want) {
+		t.Errorf("calls = %q, want them to hold %q", calls, want)
+	}
+}
+
+// A share that fails to mount is reported and fails the unit, and the next
+// share is still healed.
+func TestHealContinuesAfterFailedShare(t *testing.T) {
+	out, calls, err := runHeal(t, []string{"SYSTEMCTL_FAIL_MATCH=mnt-nas-down.mount"}, "/mnt/nas/down=a", "/mnt/nas/stale=b")
+	if err == nil {
+		t.Error("err = nil, want the failure to fail the unit")
+	}
+	want := "<3>nfs-heal: mounting /mnt/nas/down failed\n" +
+		"<4>nfs-heal: remounted /mnt/nas/stale\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+	if want := "systemctl --user -M b@ --no-block try-restart -- b-pod.service\n"; !strings.Contains(calls, want) {
+		t.Errorf("calls = %q, want them to hold %q", calls, want)
+	}
+	if strings.Contains(calls, "a-pod.service") {
+		t.Errorf("calls = %q, want a's pod left alone", calls)
 	}
 }
 

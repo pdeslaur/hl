@@ -99,6 +99,10 @@ type Manifest struct {
 	// removes users it created for that scope. A user stays until it's
 	// removed, even once its scope is.
 	Users map[string]string `json:"users,omitempty"`
+	// Restarts maps each unit still to restart, because something it reads
+	// changed, to its scope. The agent records a unit before it replaces
+	// files, and forgets it once it restarted. Keys tell managers apart.
+	Restarts map[string]string `json:"restarts,omitempty"`
 }
 
 // ManifestVersion is the current Manifest.Version.

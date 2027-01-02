@@ -171,7 +171,8 @@ type ServiceView struct {
 	Backup         string
 	// ViewOnly is why the user can't act on it, or "" when they can.
 	ViewOnly string
-	// Action is the action running on it, or that last failed, if any.
+	// Action is the action running on it or on one of its containers, or that
+	// last failed, if any.
 	Action *ActionStatus
 }
 
@@ -183,8 +184,15 @@ func (v ServiceView) RestartLabel() string {
 	return "Restart"
 }
 
-// Busy reports whether an action is running on the service.
+// Busy reports whether an action is running on the service, or on one of its
+// containers.
 func (v ServiceView) Busy() bool { return v.Action != nil && v.Action.Running() }
+
+// BusyWith reports whether the running action is on container, or on the whole
+// service if that's "".
+func (v ServiceView) BusyWith(container string) bool {
+	return v.Busy() && v.Action.Container == container
+}
 
 // CanRestart reports whether the spec allows restarting this service.
 func (v ServiceView) CanRestart() bool {
@@ -194,6 +202,12 @@ func (v ServiceView) CanRestart() bool {
 // CanStop reports whether the spec allows stopping this service.
 func (v ServiceView) CanStop() bool {
 	return !v.ReadOnly && slices.Contains(v.Actions, "stop")
+}
+
+// CanRestartContainer reports whether c can be restarted alone: the spec has
+// it, as long-running, and allows restarting the service, which isn't stopped.
+func (v ServiceView) CanRestartContainer(c ContainerView) bool {
+	return v.CanRestart() && v.State != Stopped && c.Expected && !c.Oneshot
 }
 
 // ContainerView is a row of a service's containers.
