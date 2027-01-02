@@ -33,19 +33,26 @@ func TestExtend(t *testing.T) {
 	if err := (&Ghostunnel{Image: "x.io/ghostunnel"}).Extend(modules.Service{Name: "svc", Facets: identity}, m, p, b); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{
-		"svc-mtls":      "server --listen 0.0.0.0:9443 --target 127.0.0.1:8080 --allow-uri spiffe://td/svc/a --use-workload-api-addr unix:///run/spire/agent/public/api.sock",
-		"svc-mtls-g":    "server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://td/svc/g ",
-		"svc-mtls-9445": "server --listen 0.0.0.0:9445 --target 127.0.0.1:2021 --allow-uri spiffe://td/host/r/up --allow-uri spiffe://td/host/s/up ",
-		"svc-mtls-b":    "client --listen 127.0.0.1:19000 --target b.example:9443 --verify-uri spiffe://td/svc/b ",
-	} {
+	sidecars := map[string]string{
+		"svc-mtls":      "server --listen 0.0.0.0:9443 --target 127.0.0.1:8080 --allow-uri spiffe://td/svc/a" + workloadAPI,
+		"svc-mtls-g":    "server --listen 0.0.0.0:9444 --target 127.0.0.1:2020 --allow-uri spiffe://td/svc/g" + workloadAPI,
+		"svc-mtls-9445": "server --listen 0.0.0.0:9445 --target 127.0.0.1:2021 --allow-uri spiffe://td/host/r/up --allow-uri spiffe://td/host/s/up" + workloadAPI,
+		"svc-mtls-b":    "client --listen 127.0.0.1:19000 --target b.example:9443 --verify-uri spiffe://td/svc/b" + workloadAPI,
+	}
+	if got := len(p.Containers()); got != len(sidecars) {
+		t.Errorf("%d containers, want %d", got, len(sidecars))
+	}
+	for name, want := range sidecars {
 		c := p.Container(name)
 		if c == nil {
 			t.Errorf("no container %s", name)
 			continue
 		}
-		if !strings.HasPrefix(c.Exec, want) || c.Image != "x.io/ghostunnel" {
-			t.Errorf("%s: image %s, exec %q, want %q...", name, c.Image, c.Exec, want)
+		if c.Exec != want || c.Image != "x.io/ghostunnel" {
+			t.Errorf("%s: image %s, exec %q, want %q", name, c.Image, c.Exec, want)
+		}
+		if want := []string{workloadAPIVolume}; !slices.Equal(c.Volume, want) {
+			t.Errorf("%s: volumes %v, want %v", name, c.Volume, want)
 		}
 	}
 }
@@ -78,16 +85,23 @@ func TestExtendSocket(t *testing.T) {
 	if c == nil {
 		t.Fatal("no container svc-mtls-k")
 	}
-	if want := "server --listen 0.0.0.0:9446 --target unix:/run/mtls/internal.sock --allow-uri spiffe://td/svc/k "; !strings.HasPrefix(c.Exec, want) {
-		t.Errorf("exec %q, want %q...", c.Exec, want)
+	if want := "server --listen 0.0.0.0:9446 --target unix:/run/mtls/internal.sock --allow-uri spiffe://td/svc/k" + workloadAPI; c.Exec != want {
+		t.Errorf("exec %q, want %q", c.Exec, want)
 	}
-	if !slices.Contains(c.Volume, "svc-run.volume:/run/mtls") {
-		t.Errorf("volumes %v, want svc-run.volume:/run/mtls", c.Volume)
+	if want := []string{workloadAPIVolume, "svc-run.volume:/run/mtls"}; !slices.Equal(c.Volume, want) {
+		t.Errorf("volumes %v, want %v", c.Volume, want)
 	}
-	if p.Container("svc-mtls") != nil {
-		t.Error("a server for callers allowed everything, with none")
+	if got := len(p.Containers()); got != 1 {
+		t.Errorf("%d containers, want only svc-mtls-k", got)
 	}
 }
+
+// Every sidecar's command line ends with workloadAPI, and it mounts
+// workloadAPIVolume, to reach SPIRE's Workload API.
+const (
+	workloadAPI       = " --use-workload-api-addr unix:///run/spire/agent/public/api.sock"
+	workloadAPIVolume = "/run/spire/agent/public:/run/spire/agent/public:ro"
+)
 
 // identity gives the service its SPIFFE ID through spire, which mTLS
 // implies.
