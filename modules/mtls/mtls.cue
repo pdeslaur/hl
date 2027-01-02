@@ -13,7 +13,8 @@ package mtls
 // on its port forwards to the service's https proxy, which sends
 // target that request alone, its path exactly one of get, without a query
 // or a body, and refuses anything else. Needs https, and the service can't
-// call that caller too. port is needed only for the callers without get.
+// call that caller too. port is needed only for the callers without get,
+// requests or socket.
 //
 // A caller setting requests instead is limited the same way, through the
 // listener on its port, to the requests matching one of them: its method,

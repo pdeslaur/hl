@@ -105,9 +105,9 @@ func TestExtendRefuses(t *testing.T) {
 		https: web(8080),
 		want:  "mtls.callers.g sets get without a port",
 	}, {
-		name: "a port without get or requests",
+		name: "a port without get, requests or socket",
 		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Port: 9444}}},
-		want: "mtls.callers.a sets a port without get or requests",
+		want: "mtls.callers.a sets a port without get, requests or socket",
 	}, {
 		name: "a target without get or requests",
 		m:    &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"a": {ID: "spiffe://td/svc/a", Target: 8081}}},
@@ -142,7 +142,7 @@ func TestExtendRefuses(t *testing.T) {
 	}, {
 		name: "callers allowed everything without a port",
 		m:    &MTLS{Target: 8080, Callers: map[string]Caller{"a": caller("a")}},
-		want: "mtls.port is unset",
+		want: "mtls.port is unset, which callers without get, requests or socket need",
 	}, {
 		name:  "a port without callers allowed everything",
 		m:     &MTLS{Port: 9443, Target: 8080, Callers: map[string]Caller{"g": get("g", 9444)}},

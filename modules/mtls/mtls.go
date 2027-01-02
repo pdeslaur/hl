@@ -244,7 +244,7 @@ func (m *MTLS) check(s modules.Service) error {
 				continue
 			}
 			if caller.Port != 0 && caller.limit() == "" {
-				return fmt.Errorf("mtls.callers.%s sets a port without get or requests", c)
+				return fmt.Errorf("mtls.callers.%s sets a port without get, requests or socket", c)
 			}
 			if caller.Target != 0 && caller.limit() == "" {
 				return fmt.Errorf("mtls.callers.%s sets a target without get or requests", c)
@@ -255,7 +255,7 @@ func (m *MTLS) check(s modules.Service) error {
 		}
 		if len(m.Allowed()) > 0 {
 			if m.Port == 0 {
-				return fmt.Errorf("mtls.port is unset, which callers without get or requests need")
+				return fmt.Errorf("mtls.port is unset, which callers without get, requests or socket need")
 			}
 			if m.Target == m.Port {
 				return fmt.Errorf("mtls forwards port %d to itself", m.Port)
