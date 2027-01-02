@@ -499,6 +499,45 @@ func TestHostNetwork(t *testing.T) {
 	}
 }
 
+// TestFileNames checks that files take the names service.cue does, as
+// TestLoadFileNames in internal/spec checks of the schema, and that a refused
+// name leaves the bundle empty.
+func TestFileNames(t *testing.T) {
+	render := func(name string) (*bundle.Bundle, error) {
+		s := &Service{Name: "svc", UID: 2099, Containers: map[string]Container{"app": {Image: "x.io/a"}},
+			Files: map[string]File{"-first/ok": {Text: "x"}, name: {Text: "x"}}}
+		b := &bundle.Bundle{}
+		h := modules.Host{Name: "test", Platform: bundle.Platform{Init: bundle.Systemd}, Link: "eth0"}
+		mb := modules.NewBuilder(b, s.Name, map[string]string{})
+		if err := s.Render(h, mb); err != nil {
+			return b, err
+		}
+		return b, mb.Err()
+	}
+	for _, name := range []string{"app.conf", "dir/app.conf", ".hidden", "..foo", "dir/...", ".dir/foo"} {
+		t.Run(name, func(t *testing.T) {
+			b, err := render(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(b.Files, func(f bundle.File) bool { return f.Path == "/home/svc/.config/"+name }) {
+				t.Errorf("no file ~/.config/%s", name)
+			}
+		})
+	}
+	for _, name := range []string{".", "..", "./foo", "../foo", "dir/.", "dir/..", "", "/foo", "a/b/c", "../../../etc/foo", "foo\n"} {
+		t.Run(fmt.Sprintf("rejects %q", name), func(t *testing.T) {
+			b, err := render(name)
+			if want := fmt.Sprintf("svc: file %q", name); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want %q", err, want)
+			}
+			if len(b.Dirs) > 0 || len(b.Files) > 0 {
+				t.Errorf("bundle has directories %v and files %v, want none", b.Dirs, b.Files)
+			}
+		})
+	}
+}
+
 // TestHTTPSWithoutWorkloadIdentity checks that a service answering
 // challenges with a Cloudflare token needs no SPIFFE: Caddy gets the token as
 // a podman secret and no Workload API.

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -29,6 +30,14 @@ func init() {
 var files embed.FS
 
 var tmpl = modules.Templates(files)
+
+// fileRE and dotsRE are service.cue's checks of the names in files, again: a
+// .. segment would place a file, or change a directory's mode, outside
+// ~/.config.
+var (
+	fileRE = regexp.MustCompile(`^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$`)
+	dotsRE = regexp.MustCompile(`(^|/)\.\.?(/|$)`)
+)
 
 // Service mirrors #Service.
 type Service struct {
@@ -304,6 +313,9 @@ func (s *Service) Render(h modules.Host, b *modules.Builder) error {
 	if err := s.checkNetwork(); err != nil {
 		return err
 	}
+	if err := s.checkFiles(); err != nil {
+		return err
+	}
 	macvlan := s.Net.Macvlan != nil
 	p := s.paths(h)
 	r := renderer{b: b, h: h, p: p, owner: s.Name + ":" + s.Name}
@@ -479,6 +491,16 @@ func (s *Service) checkNetwork() error {
 		}
 	default:
 		return fmt.Errorf("%s: network %s has no kind", s.Name, s.Network)
+	}
+	return nil
+}
+
+// checkFiles checks that the names in files stay in ~/.config.
+func (s *Service) checkFiles() error {
+	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
+		if !fileRE.MatchString(name) || dotsRE.MatchString(name) {
+			return fmt.Errorf("%s: file %q isn't named <file> or <dir>/<file>, without . or .. segments", s.Name, name)
+		}
 	}
 	return nil
 }

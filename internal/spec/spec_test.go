@@ -144,6 +144,32 @@ func TestLoadRejects(t *testing.T) {
 	}
 }
 
+// TestLoadFileNames checks the names a service's files take. TestFileNames in
+// modules/service checks that its Go code takes the same ones.
+func TestLoadFileNames(t *testing.T) {
+	load := func(t *testing.T, name string) error {
+		_, err := loadLabWith(t, fmt.Sprintf("services: notes: files: %q: \"x\"", name))
+		return err
+	}
+	for _, name := range []string{"app.conf", "dir/app.conf", ".hidden", "..foo", "dir/...", ".dir/foo"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if err := load(t, name); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	for _, name := range []string{".", "..", "./foo", "../foo", "dir/.", "dir/..", "", "/foo", "a/b/c", "../../../etc/foo", "foo\n"} {
+		t.Run(fmt.Sprintf("rejects %q", name), func(t *testing.T) {
+			t.Parallel()
+			want := fmt.Sprintf("services.notes.files.%q: field not allowed", name)
+			if err := load(t, name); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
 func TestLoadLink(t *testing.T) {
 	const lab = "hosts: pi03: {platform: schema.#Ubuntu & {arch: \"arm64\"}, ssh: host: \"pi03\", link: %q}"
 	load := func(t *testing.T, link string) (*Spec, error) {

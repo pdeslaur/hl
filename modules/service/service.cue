@@ -34,12 +34,12 @@ import (
 	// Files in ~/.config by name, e.g. an app's config for a container to
 	// mount as "~/.config/<name>": text, or parts joining text and secrets
 	// like a podman secret's. A name may be in a directory of ~/.config,
-	// "<dir>/<file>", which hl creates. A change restarts the pod, unless
-	// restart is false: for a file the app watches. It must then mount the
-	// directory, not the file: hl replaces a file, and a container that
-	// mounted it keeps the old one. executable makes it 0755, for a script the
-	// container runs, rather than 0644.
-	files: [=~"^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$"]: string | #File
+	// "<dir>/<file>", which hl creates, but can't have . or .. segments. A
+	// change restarts the pod, unless restart is false: for a file the app
+	// watches. It must then mount the directory, not the file: hl replaces a
+	// file, and a container that mounted it keeps the old one. executable makes
+	// it 0755, for a script the container runs, rather than 0644.
+	files: [=~"^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$" & !~"(^|/)\\.\\.?(/|$)"]: string | #File
 	// Podman secrets of the service's user by name, for containers to list in
 	// their secrets. A change restarts the pod.
 	secrets: [Name=(=~"^[A-Za-z0-9_-]+$")]: #PodmanSecret & {_key: Name}
