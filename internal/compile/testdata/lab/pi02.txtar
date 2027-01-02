@@ -14,6 +14,7 @@ dir: 0755 root:root /etc/systemd/system/user@.service.d
 dir: 0755 root:root /usr/local/share/selinux
 dir: 0755 root:root /usr/local/share/hlet
 dir: 0755 root:root /usr/local/libexec/nfs
+dir: 0755 root:root /usr/local/share/spire
 dir: 0755 root:root /etc/spire-agent
 dir: 0755 root:root /usr/local/libexec/spire
 unit: systemd systemd-journal-upload.service onChange=restart enable=true
@@ -520,6 +521,8 @@ Description=Report a failed restic run of %i
 Type=oneshot
 # Nowhere to report to.
 ExecStart=true
+
+-- /usr/local/share/spire/hl-spire.cil (0644 root:root trigger=semodule -i /usr/local/share/spire/hl-spire.cil static=modules/workloadidentity/spire/hl-spire.cil) --
 
 -- /usr/local/bin/spire-agent (0755 root:root unit=spire-agent.service artifact=https://github.com/spiffe/spire/releases/download/v1.16.0/spire-1.16.0-linux-arm64-musl.tar.gz sha256=3333333333333333333333333333333333333333333333333333333333333333 extract=spire-1.16.0/bin/spire-agent) --
 
