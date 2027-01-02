@@ -37,7 +37,7 @@ func TestHealUnits(t *testing.T) {
 		"/mnt/nas/backups": {Export: "/backups"},
 	}})
 	service := files["/etc/systemd/system/nfs-heal.service"].Parts[0].Text
-	want := "ExecStart=" + Heal + " /mnt/nas/backups /mnt/nas/media=jellyfin,sonarr\n"
+	want := "ExecStart=" + healScript + " /mnt/nas/backups /mnt/nas/media=jellyfin,sonarr\n"
 	if !strings.Contains(service, want) {
 		t.Errorf("service = %q, want it to hold %q", service, want)
 	}
@@ -48,16 +48,16 @@ func TestHealUnits(t *testing.T) {
 	if f, ok := files["/etc/systemd/system/nfs-heal.timer"]; !ok || f.Unit != "nfs-heal.timer" {
 		t.Errorf("timer = %+v, want it to start nfs-heal.timer", f)
 	}
-	if f := files[Heal]; f.Mode != 0o755 {
-		t.Errorf("%s mode = %o, want 0755", Heal, f.Mode)
+	if f := files[healScript]; f.Mode != 0o755 {
+		t.Errorf("%s mode = %o, want 0755", healScript, f.Mode)
 	}
 }
 
 // A host without shares gets no healing.
 func TestHealWithoutMounts(t *testing.T) {
 	files := render(t, &NFS{Server: "nas"})
-	if _, ok := files[Heal]; ok {
-		t.Errorf("%s added without shares", Heal)
+	if _, ok := files[healScript]; ok {
+		t.Errorf("%s added without shares", healScript)
 	}
 }
 
@@ -96,7 +96,7 @@ func runHeal(t *testing.T, env []string, args ...string) (string, string, error)
 		}
 	}
 	script := filepath.Join(dir, "nfs-heal")
-	text := render(t, &NFS{Server: "nas", Mounts: map[string]Mount{"/mnt/a": {Export: "/a"}}})[Heal].Parts[0].Text
+	text := render(t, &NFS{Server: "nas", Mounts: map[string]Mount{"/mnt/a": {Export: "/a"}}})[healScript].Parts[0].Text
 	if err := os.WriteFile(script, []byte(text), 0o755); err != nil {
 		t.Fatal(err)
 	}

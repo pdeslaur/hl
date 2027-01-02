@@ -47,9 +47,9 @@ type Mount struct {
 	Pods []string `json:"pods,omitempty"`
 }
 
-// Unit returns the name of the mount unit for a mount point without
+// mountUnit returns the name of the mount unit for a mount point without
 // characters systemd escapes, as #NAS.shares and #Host.tmpfs require.
-func Unit(where string) string {
+func mountUnit(where string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(where, "/"), "/", "-") + ".mount"
 }
 
@@ -118,7 +118,7 @@ func (n *NFS) Render(_ modules.Host, b *modules.Builder) error {
 	}
 	for _, where := range slices.Sorted(maps.Keys(n.Mounts)) {
 		m := n.Mounts[where]
-		unit := Unit(where)
+		unit := mountUnit(where)
 		options := n.Options
 		if m.Options != "" {
 			options = m.Options
@@ -166,18 +166,19 @@ func protect(options string) (string, error) {
 	return strings.Join(append(kept, "nosuid", "nodev"), ","), nil
 }
 
-// Heal mounts the shares it is given that aren't mounted, remounts those
+// healScript mounts the shares it is given that aren't mounted, remounts those
 // whose handles went stale, and restarts the pods mounting either.
-const Heal = "/usr/local/libexec/nfs/nfs-heal"
+const healScript = "/usr/local/libexec/nfs/nfs-heal"
 
-// healUnit is the oneshot running Heal on every share, and its timer's name.
+// healUnit is the oneshot running healScript on every share, and its timer's
+// name.
 const healUnit = "nfs-heal"
 
-// renderHeal adds Heal and a timer running it on every share every 2
+// renderHeal adds healScript and a timer running it on every share every 2
 // minutes. A changed oneshot is only reloaded: the timer runs it.
 func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
-	b.Dir(bundle.Dir{Path: path.Dir(Heal), Owner: modules.RootOwner, Mode: 0o755})
-	if err := b.Template(bundle.File{Path: Heal, Owner: modules.RootOwner, Mode: 0o755}, tmpl, "nfs-heal.tmpl", nil); err != nil {
+	b.Dir(bundle.Dir{Path: path.Dir(healScript), Owner: modules.RootOwner, Mode: 0o755})
+	if err := b.Template(bundle.File{Path: healScript, Owner: modules.RootOwner, Mode: 0o755}, tmpl, "nfs-heal.tmpl", nil); err != nil {
 		return err
 	}
 	// Each share's mount point, then the services whose pods mount it.
@@ -188,9 +189,9 @@ func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
 			arg += "=" + strings.Join(pods, ",")
 		}
 		args = append(args, arg)
-		units = append(units, Unit(where))
+		units = append(units, mountUnit(where))
 	}
-	data := map[string]any{"Script": Heal, "Args": args, "Units": units}
+	data := map[string]any{"Script": healScript, "Args": args, "Units": units}
 	for _, f := range []bundle.File{
 		{Path: "/etc/systemd/system/" + healUnit + ".service"},
 		{Path: "/etc/systemd/system/" + healUnit + ".timer", Unit: healUnit + ".timer"},
@@ -206,7 +207,7 @@ func (n *NFS) renderHeal(b *modules.Builder, system bundle.Manager) error {
 
 // renderTmpfs adds the tmpfs mount every share's mount point is under.
 func (n *NFS) renderTmpfs(b *modules.Builder, system bundle.Manager) error {
-	unit := Unit(n.Tmpfs)
+	unit := mountUnit(n.Tmpfs)
 	f := bundle.File{Path: "/etc/systemd/system/" + unit, Owner: modules.RootOwner, Mode: 0o644, Unit: unit, Reloads: &system}
 	if err := b.Template(f, tmpl, "tmpfs.tmpl", map[string]string{"Where": n.Tmpfs}); err != nil {
 		return err
