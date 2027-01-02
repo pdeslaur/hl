@@ -1,4 +1,5 @@
-package cli
+// Package testing fakes a lab's hosts, for tests of hl's commands.
+package testing
 
 import (
 	"bytes"
@@ -27,20 +28,10 @@ import (
 	"github.com/pdeslaur/hl/internal/wire"
 )
 
-// TestMain registers stand-ins for the hl-agent and hlet builds, so the tests
-// don't need generated ones.
-func TestMain(m *testing.M) {
-	hl.RegisterAgentBins(fstest.MapFS{
-		"hl-agent-linux-amd64": {Data: []byte("hl-agent for linux/amd64\n")},
-		"hlet-linux-amd64":     {Data: []byte("hlet for linux/amd64\n")},
-	})
-	os.Exit(m.Run())
-}
-
-// fakeLabSpec places site, whose volume is backed up, scratch, whose volume
+// labSpec places site, whose volume is backed up, scratch, whose volume
 // isn't, and plain, which has none, on new. The hosts old and spare have a
 // service each, so checkNotElsewhere asks them.
-const fakeLabSpec = `package lab
+const labSpec = `package lab
 
 import "github.com/pdeslaur/hl"
 
@@ -81,29 +72,32 @@ services: {
 }
 `
 
-// fakeLab is a lab whose hosts are fakes, connected to through cfg. It
-// records what hl asks of them.
-type fakeLab struct {
-	cfg *config
+// Lab is a lab whose hosts are fakes, connected to with Dial. It records what
+// hl asks of them.
+type Lab struct {
+	// Dir holds the lab's spec, and Cache is an empty directory for artifacts.
+	Dir, Cache string
+	// Hosts holds the hosts old, new and spare. Change them only while no
+	// command runs.
+	Hosts map[string]*Host
 
 	mu    sync.Mutex
-	hosts map[string]*fakeHost
 	calls []string
 	open  map[string]int // connections not closed yet, by host
 }
 
-// fakeHost is the state of a host, as its agent would report it.
-type fakeHost struct {
-	// has holds the services applied on the host.
-	has map[string]bool
-	// layer is the report of planning the host layer.
-	layer wire.Report
-	// missingPackages is whether services' packages are yet to install.
-	missingPackages bool
-	// unreachable fails connections.
-	unreachable bool
-	// fail holds the errors of calls, by what fakeLab.record names them.
-	fail map[string]error
+// Host is the state of a host, as its agent would report it.
+type Host struct {
+	// Has holds the services applied on the host.
+	Has map[string]bool
+	// Layer is the report of planning the host layer.
+	Layer wire.Report
+	// MissingPackages is whether services' packages are yet to install.
+	MissingPackages bool
+	// Unreachable fails connections.
+	Unreachable bool
+	// Fail holds the errors of calls, by what Asked names them after the host.
+	Fail map[string]error
 }
 
 // exitStatus is the error of a command that exited with a status over SSH.
@@ -112,57 +106,64 @@ type exitStatus int
 func (e exitStatus) Error() string   { return fmt.Sprintf("exit status %d", int(e)) }
 func (e exitStatus) ExitStatus() int { return int(e) }
 
-// newFakeLab returns a lab where old has every service the spec places on
-// new, and checks once the test ends that every connection was closed.
-func newFakeLab(t *testing.T) *fakeLab {
+// NewLab returns a lab where old has every service the spec places on new,
+// and checks once the test ends that every connection was closed. It registers
+// stand-ins for the hl-agent and hlet builds, so the tests don't need
+// generated ones.
+func NewLab(t *testing.T) *Lab {
 	t.Helper()
+	hl.RegisterAgentBins(fstest.MapFS{
+		"hl-agent-linux-amd64": {Data: []byte("hl-agent for linux/amd64\n")},
+		"hlet-linux-amd64":     {Data: []byte("hlet for linux/amd64\n")},
+	})
 	t.Setenv("HL_TEST_RESTIC_PASSWORD", "password")
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "lab.cue"), []byte(fakeLabSpec), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "lab.cue"), []byte(labSpec), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	l := &fakeLab{hosts: map[string]*fakeHost{}, open: map[string]int{}}
+	l := &Lab{Dir: dir, Cache: t.TempDir(), Hosts: map[string]*Host{}, open: map[string]int{}}
 	for _, h := range []string{"old", "new", "spare"} {
-		l.hosts[h] = &fakeHost{has: map[string]bool{}, fail: map[string]error{}}
+		l.Hosts[h] = &Host{Has: map[string]bool{}, Fail: map[string]error{}}
 	}
 	for _, name := range []string{"site", "scratch", "plain"} {
-		l.hosts["old"].has[name] = true
+		l.Hosts["old"].Has[name] = true
 	}
-	l.hosts["new"].missingPackages = true
-	l.cfg = &config{Spec: dir, Cache: t.TempDir(), dial: l.dial}
+	l.Hosts["new"].MissingPackages = true
 	t.Cleanup(func() {
-		if open := l.openHosts(); len(open) > 0 {
+		if open := l.OpenHosts(); len(open) > 0 {
 			t.Errorf("connections left open to %v", open)
 		}
 	})
 	return l
 }
 
-func (l *fakeLab) spec(t *testing.T) *spec.Spec {
+// Spec loads the lab's spec.
+func (l *Lab) Spec(t *testing.T) *spec.Spec {
 	t.Helper()
-	s, err := spec.Load(t.Context(), l.cfg.Spec, l.cfg.Cache)
+	s, err := spec.Load(t.Context(), l.Dir, l.Cache)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func (l *fakeLab) dial(name string) (transport.Conn, error) {
+// Dial connects to the host name.
+func (l *Lab) Dial(name string) (transport.Conn, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	h, ok := l.hosts[name]
+	h, ok := l.Hosts[name]
 	if !ok {
 		return nil, fmt.Errorf("no fake host %q", name)
 	}
-	if h.unreachable {
+	if h.Unreachable {
 		return nil, fmt.Errorf("%s is unreachable", name)
 	}
 	l.open[name]++
 	return &fakeConn{lab: l, name: name, host: h}, nil
 }
 
-// openHosts returns the hosts with a connection open.
-func (l *fakeLab) openHosts() []string {
+// OpenHosts returns the hosts with a connection open.
+func (l *Lab) OpenHosts() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var hosts []string
@@ -175,15 +176,16 @@ func (l *fakeLab) openHosts() []string {
 	return hosts
 }
 
-// asked returns every recorded call, sorted: hosts are asked concurrently.
-func (l *fakeLab) asked() []string {
+// Asked returns every recorded call, as its host, a colon and what hl asked,
+// sorted: hosts are asked concurrently.
+func (l *Lab) Asked() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return slices.Sorted(slices.Values(l.calls))
 }
 
-// changes returns the recorded calls that change a host, in order.
-func (l *fakeLab) changes() []string {
+// Changes returns the recorded calls that change a host, in order.
+func (l *Lab) Changes() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var changes []string
@@ -195,10 +197,10 @@ func (l *fakeLab) changes() []string {
 	return changes
 }
 
-// run runs a command on the lab, with no answer to what it asks on stdin. It
+// Run runs a command on the lab, with no answer to what it asks on stdin. It
 // returns what the command printed and logged: eachHost only logs the errors
 // of hosts.
-func (l *fakeLab) run(t *testing.T, cmd *cobra.Command, args ...string) (output, log string, err error) {
+func (l *Lab) Run(t *testing.T, cmd *cobra.Command, args ...string) (output, log string, err error) {
 	t.Helper()
 	// hl takes the null device for a terminal, whose answer is then empty. The
 	// question goes there too.
@@ -232,9 +234,9 @@ func (l *fakeLab) run(t *testing.T, cmd *cobra.Command, args ...string) (output,
 // fakeConn is a connection to a fake host. It answers the commands of
 // deploy.Session as hl-agent would.
 type fakeConn struct {
-	lab    *fakeLab
+	lab    *Lab
 	name   string
-	host   *fakeHost
+	host   *Host
 	closed bool
 }
 
@@ -281,7 +283,7 @@ func (c *fakeConn) Run(_ context.Context, cmd string, stdin io.Reader, stdout, _
 func (c *fakeConn) record(format string, args ...any) error {
 	call := fmt.Sprintf(format, args...)
 	c.lab.calls = append(c.lab.calls, c.name+": "+call)
-	return c.host.fail[call]
+	return c.host.Fail[call]
 }
 
 func (c *fakeConn) status(stdin io.Reader, stdout io.Writer) error {
@@ -295,7 +297,7 @@ func (c *fakeConn) status(stdin io.Reader, stdout io.Writer) error {
 	statuses := make([]wire.Status, len(scopes))
 	for i, scope := range scopes {
 		statuses[i].Scope = scope
-		if c.host.has[scope] {
+		if c.host.Has[scope] {
 			statuses[i].Applied = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 		}
 	}
@@ -329,15 +331,15 @@ func (c *fakeConn) apply(stdin io.Reader, stdout io.Writer, dryRun bool) error {
 		var call string
 		switch {
 		case b.Scope == wire.ScopeHost:
-			call, rep = "host layer", c.host.layer
+			call, rep = "host layer", c.host.Layer
 		case b.PackagesOnly:
 			call = "packages of " + b.Scope
-			if c.host.missingPackages {
+			if c.host.MissingPackages {
 				rep.Changes = []wire.Change{{Kind: wire.Create, Path: "package podman"}}
 			}
 		case b.Empty():
 			call = "removal of " + b.Scope
-			if c.host.has[b.Scope] {
+			if c.host.Has[b.Scope] {
 				rep.Changes = []wire.Change{{Kind: wire.Remove, Path: "/etc/" + b.Scope}}
 			}
 		default:
@@ -345,7 +347,7 @@ func (c *fakeConn) apply(stdin io.Reader, stdout io.Writer, dryRun bool) error {
 			if b.HoldMain {
 				call += ", pod stopped"
 			}
-			if !c.host.has[b.Scope] {
+			if !c.host.Has[b.Scope] {
 				rep.Changes = []wire.Change{{Kind: wire.Create, Path: "/etc/" + b.Scope}}
 			}
 		}
@@ -362,9 +364,9 @@ func (c *fakeConn) apply(stdin io.Reader, stdout io.Writer, dryRun bool) error {
 			continue
 		}
 		if b.PackagesOnly {
-			c.host.missingPackages = false
+			c.host.MissingPackages = false
 		} else {
-			c.host.has[b.Scope] = !b.Empty()
+			c.host.Has[b.Scope] = !b.Empty()
 		}
 	}
 	if len(reps) < len(bundles) {
@@ -373,6 +375,6 @@ func (c *fakeConn) apply(stdin io.Reader, stdout io.Writer, dryRun bool) error {
 	return errors.Join(json.NewEncoder(stdout).Encode(reps), failed)
 }
 
-// rebootNeeded is how hl-agent apply exits when the packages it installed
+// ErrRebootNeeded is how hl-agent apply exits when the packages it installed
 // wait for a reboot.
-const rebootNeeded = exitStatus(bundle.ExitReboot)
+var ErrRebootNeeded error = exitStatus(bundle.ExitReboot)

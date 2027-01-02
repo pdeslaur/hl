@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/pdeslaur/hl/bundle"
+	clitesting "github.com/pdeslaur/hl/cli/testing"
 	"github.com/pdeslaur/hl/internal/deploy"
 	"github.com/pdeslaur/hl/internal/spec"
 	"github.com/pdeslaur/hl/internal/wire"
@@ -103,6 +104,13 @@ func TestHostsHolding(t *testing.T) {
 	}
 }
 
+// newLab returns a lab of fake hosts, and the config that connects to them.
+func newLab(t *testing.T) (*clitesting.Lab, *config) {
+	t.Helper()
+	l := clitesting.NewLab(t)
+	return l, &config{Spec: l.Dir, Cache: l.Cache, dial: l.Dial}
+}
+
 // What moving site changes, in order.
 var (
 	installSite = "new: apply packages of site"
@@ -118,7 +126,7 @@ func TestMove(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		args  []string
-		setup func(l *fakeLab)
+		setup func(l *clitesting.Lab)
 		// want is every change to a host, in order.
 		want []string
 		// wantErr is in the error, or in what eachHost logs.
@@ -130,7 +138,7 @@ func TestMove(t *testing.T) {
 	}, {
 		name:  "packages installed",
 		args:  []string{"site"},
-		setup: func(l *fakeLab) { l.hosts["new"].missingPackages = false },
+		setup: func(l *clitesting.Lab) { l.Hosts["new"].MissingPackages = false },
 		want:  []string{backupSite, removeSite, applySite, restoreSite},
 	}, {
 		name: "without volumes",
@@ -147,92 +155,92 @@ func TestMove(t *testing.T) {
 	}, {
 		name:  "old host gone",
 		args:  []string{"site", "--old-host-gone"},
-		setup: func(l *fakeLab) { l.hosts["old"].unreachable = true },
+		setup: func(l *clitesting.Lab) { l.Hosts["old"].Unreachable = true },
 		want:  []string{installSite, applySite, restoreSite},
 	}, {
 		name:    "on no host",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["old"].has["site"] = false },
+		setup:   func(l *clitesting.Lab) { l.Hosts["old"].Has["site"] = false },
 		wantErr: "site is on no host but new",
 	}, {
 		name:    "on several hosts",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["spare"].has["site"] = true },
+		setup:   func(l *clitesting.Lab) { l.Hosts["spare"].Has["site"] = true },
 		wantErr: "site is on old, spare: hl remove it from all but one",
 	}, {
 		name:    "a host can't be asked",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["spare"].unreachable = true },
+		setup:   func(l *clitesting.Lab) { l.Hosts["spare"].Unreachable = true },
 		wantErr: "spare is unreachable",
 	}, {
 		name:    "new host unreachable",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["new"].unreachable = true },
+		setup:   func(l *clitesting.Lab) { l.Hosts["new"].Unreachable = true },
 		wantErr: "new is unreachable",
 	}, {
 		name: "host layer with a file to change",
 		args: []string{"site"},
-		setup: func(l *fakeLab) {
-			l.hosts["new"].layer.Changes = []wire.Change{{Kind: wire.Create, Path: "/etc/netplan/60-hl.yaml"}}
+		setup: func(l *clitesting.Lab) {
+			l.Hosts["new"].Layer.Changes = []wire.Change{{Kind: wire.Create, Path: "/etc/netplan/60-hl.yaml"}}
 		},
 		wantErr: "hl host apply new first",
 	}, {
 		name: "host layer with a package to install",
 		args: []string{"site"},
-		setup: func(l *fakeLab) {
-			l.hosts["new"].layer.Changes = []wire.Change{{Kind: wire.Create, Path: "package vlan"}}
+		setup: func(l *clitesting.Lab) {
+			l.Hosts["new"].Layer.Changes = []wire.Change{{Kind: wire.Create, Path: "package vlan"}}
 		},
 		wantErr: "hl host apply new first",
 	}, {
 		name:  "host layer with a failed unit",
 		args:  []string{"site"},
-		setup: func(l *fakeLab) { l.hosts["new"].layer.Actions = failed },
+		setup: func(l *clitesting.Lab) { l.Hosts["new"].Layer.Actions = failed },
 		want:  []string{installSite, backupSite, removeSite, applySite, restoreSite},
 	}, {
 		name:    "packages fail",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["new"].fail["apply packages of site"] = errFake },
+		setup:   func(l *clitesting.Lab) { l.Hosts["new"].Fail["apply packages of site"] = errFake },
 		want:    []string{installSite},
 		wantErr: errFake.Error(),
 	}, {
 		name:    "reboot declined",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["new"].fail["apply packages of site"] = rebootNeeded },
+		setup:   func(l *clitesting.Lab) { l.Hosts["new"].Fail["apply packages of site"] = clitesting.ErrRebootNeeded },
 		want:    []string{installSite},
 		wantErr: deploy.ErrReboot.Error(),
 	}, {
 		name:    "backup fails",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["old"].fail["run site-backup.service, then stay stopped"] = errFake },
+		setup:   func(l *clitesting.Lab) { l.Hosts["old"].Fail["run site-backup.service, then stay stopped"] = errFake },
 		want:    []string{installSite, backupSite},
 		wantErr: errFake.Error(),
 	}, {
 		name:    "removal fails",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["old"].fail["apply removal of site"] = errFake },
+		setup:   func(l *clitesting.Lab) { l.Hosts["old"].Fail["apply removal of site"] = errFake },
 		want:    []string{installSite, backupSite, removeSite},
 		wantErr: errFake.Error(),
 	}, {
 		name:    "apply fails",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["new"].fail["apply site, pod stopped"] = errFake },
+		setup:   func(l *clitesting.Lab) { l.Hosts["new"].Fail["apply site, pod stopped"] = errFake },
 		want:    []string{installSite, backupSite, removeSite, applySite},
 		wantErr: errFake.Error(),
 	}, {
 		name:    "restore fails",
 		args:    []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["new"].fail["run site-restore@latest.service, then start"] = errFake },
+		setup:   func(l *clitesting.Lab) { l.Hosts["new"].Fail["run site-restore@latest.service, then start"] = errFake },
 		want:    []string{installSite, backupSite, removeSite, applySite, restoreSite},
 		wantErr: errFake.Error(),
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := newFakeLab(t)
+			l, cfg := newLab(t)
 			if tc.setup != nil {
 				tc.setup(l)
 			}
-			_, log, err := l.run(t, moveCmd(l.cfg), tc.args...)
+			_, log, err := l.Run(t, moveCmd(cfg), tc.args...)
 			checkFailure(t, err, log, tc.wantErr)
-			if got := l.changes(); !slices.Equal(got, tc.want) {
+			if got := l.Changes(); !slices.Equal(got, tc.want) {
 				t.Errorf("changes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
 			}
 		})
@@ -257,13 +265,13 @@ func checkFailure(t *testing.T, err error, log, want string) {
 }
 
 func TestMoveDryRun(t *testing.T) {
-	l := newFakeLab(t)
-	out, log, err := l.run(t, moveCmd(l.cfg), "site", "--dry-run")
+	l, cfg := newLab(t)
+	out, log, err := l.Run(t, moveCmd(cfg), "site", "--dry-run")
 	checkFailure(t, err, log, "")
-	if got := l.changes(); len(got) > 0 {
+	if got := l.Changes(); len(got) > 0 {
 		t.Errorf("a dry run changed hosts: %q", got)
 	}
-	asked := l.asked()
+	asked := l.Asked()
 	for _, want := range []string{"new: plan host layer", "old: plan removal of site", "new: plan site, pod stopped"} {
 		if !slices.Contains(asked, want) {
 			t.Errorf("%q not in the calls %q", want, asked)
@@ -279,26 +287,26 @@ func TestMoveDryRun(t *testing.T) {
 func TestRunningHost(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		setup func(l *fakeLab)
+		setup func(l *clitesting.Lab)
 		want  string // the host found, whose session alone stays open
 	}{
-		{name: "one", setup: func(*fakeLab) {}, want: "old"},
-		{name: "none", setup: func(l *fakeLab) { l.hosts["old"].has["site"] = false }},
-		{name: "several", setup: func(l *fakeLab) { l.hosts["spare"].has["site"] = true }},
-		{name: "asking fails", setup: func(l *fakeLab) {
-			l.hosts["spare"].fail["plan removal of site"] = errors.New("fake failure")
+		{name: "one", setup: func(*clitesting.Lab) {}, want: "old"},
+		{name: "none", setup: func(l *clitesting.Lab) { l.Hosts["old"].Has["site"] = false }},
+		{name: "several", setup: func(l *clitesting.Lab) { l.Hosts["spare"].Has["site"] = true }},
+		{name: "asking fails", setup: func(l *clitesting.Lab) {
+			l.Hosts["spare"].Fail["plan removal of site"] = errors.New("fake failure")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := newFakeLab(t)
+			l, cfg := newLab(t)
 			tc.setup(l)
-			old, err := runningHost(t.Context(), l.cfg, deployer(l.cfg), l.spec(t), "site", "new", []string{"old", "spare"})
+			old, err := runningHost(t.Context(), cfg, deployer(cfg), l.Spec(t), "site", "new", []string{"old", "spare"})
 			if tc.want == "" {
 				if err == nil {
 					old.close()
 					t.Errorf("found %s, want an error", old.name)
 				}
-				if open := l.openHosts(); len(open) > 0 {
+				if open := l.OpenHosts(); len(open) > 0 {
 					t.Errorf("sessions open on %v, want none", open)
 				}
 				return
@@ -310,7 +318,7 @@ func TestRunningHost(t *testing.T) {
 			if old.name != tc.want {
 				t.Errorf("found %s, want %s", old.name, tc.want)
 			}
-			if open := l.openHosts(); !slices.Equal(open, []string{tc.want}) {
+			if open := l.OpenHosts(); !slices.Equal(open, []string{tc.want}) {
 				t.Errorf("sessions open on %v, want only %s", open, tc.want)
 			}
 			if _, err := old.sess.Status(t.Context(), []string{"site"}); err != nil {
@@ -324,7 +332,7 @@ func TestCheckNotElsewhere(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		scopes  []string
-		setup   func(l *fakeLab)
+		setup   func(l *clitesting.Lab)
 		asked   []string
 		wantErr string
 	}{{
@@ -333,34 +341,34 @@ func TestCheckNotElsewhere(t *testing.T) {
 	}, {
 		name:   "already on the host",
 		scopes: []string{"site"},
-		setup:  func(l *fakeLab) { l.hosts["new"].has["site"] = true },
+		setup:  func(l *clitesting.Lab) { l.Hosts["new"].Has["site"] = true },
 		asked:  []string{"new: status site"},
 	}, {
 		name:   "on no host",
 		scopes: []string{"site"},
-		setup:  func(l *fakeLab) { l.hosts["old"].has["site"] = false },
+		setup:  func(l *clitesting.Lab) { l.Hosts["old"].Has["site"] = false },
 		asked:  []string{"new: status site", "old: status site", "spare: status site"},
 	}, {
 		// Only the service new to the host is asked about.
 		name:    "on another host",
 		scopes:  []string{wire.ScopeHost, "plain", "site"},
-		setup:   func(l *fakeLab) { l.hosts["new"].has["plain"] = true },
+		setup:   func(l *clitesting.Lab) { l.Hosts["new"].Has["plain"] = true },
 		asked:   []string{"new: status plain site", "old: status site", "spare: status site"},
 		wantErr: "site is on old: move it with hl move site",
 	}, {
 		name:    "another host can't be asked",
 		scopes:  []string{"site"},
-		setup:   func(l *fakeLab) { l.hosts["old"].has["site"], l.hosts["spare"].unreachable = false, true },
+		setup:   func(l *clitesting.Lab) { l.Hosts["old"].Has["site"], l.Hosts["spare"].Unreachable = false, true },
 		asked:   []string{"new: status site", "old: status site"},
 		wantErr: "checking whether site already run on spare: spare is unreachable",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := newFakeLab(t)
+			l, cfg := newLab(t)
 			if tc.setup != nil {
 				tc.setup(l)
 			}
-			s := l.spec(t)
-			sess, closeSess, err := openSession(t.Context(), l.cfg, deployer(l.cfg), s, "new")
+			s := l.Spec(t)
+			sess, closeSess, err := openSession(t.Context(), cfg, deployer(cfg), s, "new")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -369,8 +377,8 @@ func TestCheckNotElsewhere(t *testing.T) {
 			for _, scope := range tc.scopes {
 				ms = append(ms, &deploy.Materialized{Resolved: &wire.Resolved{Host: "new", Scope: scope}})
 			}
-			checkFailure(t, checkNotElsewhere(t.Context(), l.cfg, s, sess, ms), "", tc.wantErr)
-			if got := l.asked(); !slices.Equal(got, tc.asked) {
+			checkFailure(t, checkNotElsewhere(t.Context(), cfg, s, sess, ms), "", tc.wantErr)
+			if got := l.Asked(); !slices.Equal(got, tc.asked) {
 				t.Errorf("asked %q, want %q", got, tc.asked)
 			}
 		})
@@ -397,30 +405,30 @@ func TestCommandsCheckNotElsewhere(t *testing.T) {
 		{name: "restore", cmd: restoreCmd, args: []string{"site"}, want: []string{"new: apply site", restoreSite}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := newFakeLab(t)
-			out, log, err := l.run(t, tc.cmd(l.cfg), tc.args...)
+			l, cfg := newLab(t)
+			out, log, err := l.Run(t, tc.cmd(cfg), tc.args...)
 			if tc.warns {
 				checkFailure(t, err, log, "")
 				if !strings.Contains(out, "warning: "+elsewhere) {
 					t.Errorf("no warning that %s in the output:\n%s", elsewhere, out)
 				}
-				if asked := l.asked(); !slices.Contains(asked, "new: plan site") {
+				if asked := l.Asked(); !slices.Contains(asked, "new: plan site") {
 					t.Errorf("the service wasn't planned: %q", asked)
 				}
 			} else {
 				checkFailure(t, err, log, elsewhere)
 			}
-			if got := l.changes(); len(got) > 0 {
+			if got := l.Changes(); len(got) > 0 {
 				t.Errorf("changed hosts while old runs the service: %q", got)
 			}
 
-			l.hosts["old"].has["site"] = false
-			out, log, err = l.run(t, tc.cmd(l.cfg), tc.args...)
+			l.Hosts["old"].Has["site"] = false
+			out, log, err = l.Run(t, tc.cmd(cfg), tc.args...)
 			checkFailure(t, err, log, "")
 			if strings.Contains(out, elsewhere) {
 				t.Errorf("warned about a service on no other host:\n%s", out)
 			}
-			if got := l.changes(); !slices.Equal(got, tc.want) {
+			if got := l.Changes(); !slices.Equal(got, tc.want) {
 				t.Errorf("changes = %q, want %q", got, tc.want)
 			}
 		})
