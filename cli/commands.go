@@ -372,17 +372,30 @@ func applyHostLayer(ctx context.Context, cfg *config, s *spec.Spec, sess *deploy
 
 // resolve compiles the services named by args, grouped by host.
 func resolve(s *spec.Spec, args []string) (map[string][]*bundle.Bundle, error) {
+	check := func(name string) error {
+		if s.Services[name] == nil {
+			return fmt.Errorf("%q is not a service in the spec", name)
+		}
+		return nil
+	}
+	return resolveTargets(s, args, check, compile.Service)
+}
+
+// resolveTargets compiles the services or workloads named by args, once each,
+// grouped by host. It calls check on each name before compiling it.
+func resolveTargets(s *spec.Spec, args []string, check func(name string) error,
+	compileScope func(*spec.Spec, string) (*bundle.Bundle, error)) (map[string][]*bundle.Bundle, error) {
 	targets := map[string][]*bundle.Bundle{}
 	seen := map[string]bool{}
 	for _, a := range args {
-		if s.Services[a] == nil {
-			return nil, fmt.Errorf("%q is not a service in the spec", a)
+		if err := check(a); err != nil {
+			return nil, err
 		}
 		if seen[a] {
 			continue
 		}
 		seen[a] = true
-		b, err := compile.Service(s, a)
+		b, err := compileScope(s, a)
 		if err != nil {
 			return nil, err
 		}

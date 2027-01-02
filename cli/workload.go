@@ -6,7 +6,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -183,48 +182,7 @@ func workloadRemoveCmd(cfg *config, k modules.WorkloadKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d := deployer(cfg)
-			var mu sync.Mutex
-			var found []string
-			err = eachHost(ctx, hosts, func(h string, out io.Writer) error {
-				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-					ms, err := removal(ctx, d, s, h, name, purge)
-					if err != nil {
-						return err
-					}
-					reps, err := sess.Plan(ctx, ms)
-					if err != nil {
-						printReports(out, ms, reps)
-						return err
-					}
-					if !deploy.Changed(reps[0]) {
-						return nil
-					}
-					mu.Lock()
-					found = append(found, h)
-					mu.Unlock()
-
-					if !dryRun {
-						var obs *wire.Observed
-						if obs, err = sess.Observe(ctx, ms); err != nil {
-							return err
-						}
-						reps, err = sess.Apply(ctx, ms, obs)
-					}
-					printReports(out, ms, reps)
-					return err
-				})
-			})
-			if err != nil {
-				return err
-			}
-			if len(found) == 0 {
-				if h := compile.WorkloadHostOf(s, name); h != "" {
-					return fmt.Errorf("%s is only on %s, where the spec places it", name, h)
-				}
-				return fmt.Errorf("%s is on no host", name)
-			}
-			return nil
+			return removeScope(ctx, cfg, s, name, hosts, compile.WorkloadHostOf(s, name), dryRun, purge)
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what removing would change, without changing anything")
@@ -273,26 +231,8 @@ func checkWorkloadKind(s *spec.Spec, k modules.WorkloadKind, name string) error 
 }
 
 func resolveWorkloads(s *spec.Spec, k modules.WorkloadKind, args []string) (map[string][]*bundle.Bundle, error) {
-	targets := map[string][]*bundle.Bundle{}
-	seen := map[string]bool{}
-	for _, a := range args {
-		if err := checkWorkloadKind(s, k, a); err != nil {
-			return nil, err
-		}
-		if seen[a] {
-			continue
-		}
-		seen[a] = true
-		b, err := compile.Workload(s, a)
-		if err != nil {
-			return nil, err
-		}
-		targets[b.Host] = append(targets[b.Host], b)
-	}
-	if err := checkHosts(s, slices.Sorted(maps.Keys(targets))); err != nil {
-		return nil, err
-	}
-	return targets, nil
+	check := func(name string) error { return checkWorkloadKind(s, k, name) }
+	return resolveTargets(s, args, check, compile.Workload)
 }
 
 func workloadScopes(s *spec.Spec, k modules.WorkloadKind, args []string) (map[string][]string, error) {
@@ -328,29 +268,6 @@ func candidateWorkloadHosts(s *spec.Spec, k modules.WorkloadKind, name string, f
 			return nil, fmt.Errorf("%q is a %s workload, not %s", name, id, k.Command)
 		}
 	}
-	keep := compile.WorkloadHostOf(s, name)
-	var hosts []string
-	for _, h := range s.HostNames() {
-		if h != keep {
-			hosts = append(hosts, h)
-		}
-	}
-	if len(from) > 0 {
-		for _, h := range from {
-			if _, ok := s.Hosts[h]; !ok {
-				return nil, fmt.Errorf("--from: no host %q (hosts: %v)", h, s.HostNames())
-			}
-			if !slices.Contains(hosts, h) {
-				return nil, fmt.Errorf("--from %s is the host the spec places %s on", h, name)
-			}
-		}
-		return from, nil
-	}
-	var candidates []string
-	for _, h := range hosts {
-		if s.Hosts[h].Platform.Init == bundle.Systemd {
-			candidates = append(candidates, h)
-		}
-	}
-	return candidates, nil
+	hosts := hostsExcept(s, compile.WorkloadHostOf(s, name))
+	return filterCandidateHosts(s, name, hosts, from)
 }

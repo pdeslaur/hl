@@ -51,56 +51,63 @@ hl asks each host that can run services whether it has the service, unless
 			if err != nil {
 				return err
 			}
-			d := deployer(cfg)
-			var mu sync.Mutex
-			var found []string
-			err = eachHost(ctx, hosts, func(h string, out io.Writer) error {
-				return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
-					ms, err := removal(ctx, d, s, h, name, purge)
-					if err != nil {
-						return err
-					}
-					// Planning first finds the hosts with something to remove,
-					// and leaves the others' manifests untouched.
-					reps, err := sess.Plan(ctx, ms)
-					if err != nil {
-						printReports(out, ms, reps)
-						return err
-					}
-					if !deploy.Changed(reps[0]) {
-						return nil
-					}
-					mu.Lock()
-					found = append(found, h)
-					mu.Unlock()
-
-					if !dryRun {
-						var obs *wire.Observed
-						if obs, err = sess.Observe(ctx, ms); err != nil {
-							return err
-						}
-						reps, err = sess.Apply(ctx, ms, obs)
-					}
-					printReports(out, ms, reps)
-					return err
-				})
-			})
-			if err != nil {
-				return err
-			}
-			if len(found) == 0 {
-				if h := compile.HostOf(s, name); h != "" {
-					return fmt.Errorf("%s is only on %s, where the spec places it", name, h)
-				}
-				return fmt.Errorf("%s is on no host", name)
-			}
-			return nil
+			return removeScope(ctx, cfg, s, name, hosts, compile.HostOf(s, name), dryRun, purge)
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what removing would change, without changing anything")
 	cmd.Flags().BoolVar(&purge, "purge", false, "also delete the service's user, home and volumes")
 	cmd.Flags().StringSliceVar(&from, "from", nil, "the hosts to remove it from, sparing asking the others")
 	return cmd
+}
+
+// removeScope removes a service or workload from each of the hosts that has
+// it, or with dryRun shows what that would change. It fails if none has it,
+// naming placed, the host the spec places it on, if any.
+func removeScope(ctx context.Context, cfg *config, s *spec.Spec, name string, hosts []string, placed string, dryRun, purge bool) error {
+	d := deployer(cfg)
+	var mu sync.Mutex
+	var found []string
+	err := eachHost(ctx, hosts, func(h string, out io.Writer) error {
+		return withSession(ctx, cfg, d, s, h, func(sess *deploy.Session) error {
+			ms, err := removal(ctx, d, s, h, name, purge)
+			if err != nil {
+				return err
+			}
+			// Planning first finds the hosts with something to remove,
+			// and leaves the others' manifests untouched.
+			reps, err := sess.Plan(ctx, ms)
+			if err != nil {
+				printReports(out, ms, reps)
+				return err
+			}
+			if !deploy.Changed(reps[0]) {
+				return nil
+			}
+			mu.Lock()
+			found = append(found, h)
+			mu.Unlock()
+
+			if !dryRun {
+				var obs *wire.Observed
+				if obs, err = sess.Observe(ctx, ms); err != nil {
+					return err
+				}
+				reps, err = sess.Apply(ctx, ms, obs)
+			}
+			printReports(out, ms, reps)
+			return err
+		})
+	})
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		if placed != "" {
+			return fmt.Errorf("%s is only on %s, where the spec places it", name, placed)
+		}
+		return fmt.Errorf("%s is on no host", name)
+	}
+	return nil
 }
 
 // removal returns the bundle removing a service from a host: one that
@@ -130,26 +137,37 @@ func removalHosts(s *spec.Spec, name string) ([]string, error) {
 	if _, ok := s.Hosts[name]; ok || name == wire.ScopeHost {
 		return nil, fmt.Errorf("%q is a host, not a service", name)
 	}
-	keep := compile.HostOf(s, name)
+	return hostsExcept(s, compile.HostOf(s, name)), nil
+}
+
+// hostsExcept returns every host but keep, which may be "".
+func hostsExcept(s *spec.Spec, keep string) []string {
 	var hosts []string
 	for _, h := range s.HostNames() {
 		if h != keep {
 			hosts = append(hosts, h)
 		}
 	}
-	return hosts, nil
+	return hosts
 }
 
 // candidateHosts returns the hosts asked whether they run the service, to
-// move or remove it: from alone when given, else removalHosts' whose
-// platform runs systemd, which services need: a JetKVM never runs one. A
-// host the spec gives no services is asked too: the service may have been
-// its last.
+// move or remove it: from alone when given, else removalHosts' that can run
+// it.
 func candidateHosts(s *spec.Spec, name string, from []string) ([]string, error) {
 	hosts, err := removalHosts(s, name)
 	if err != nil {
 		return nil, err
 	}
+	return filterCandidateHosts(s, name, hosts, from)
+}
+
+// filterCandidateHosts returns the hosts asked whether they have a service or
+// workload, of hosts, those the spec doesn't place it on: from alone when
+// given, else those whose platform runs systemd, which services and workloads
+// need: a JetKVM never runs one. A host the spec gives none is asked too: this
+// one may have been its last.
+func filterCandidateHosts(s *spec.Spec, name string, hosts, from []string) ([]string, error) {
 	if len(from) > 0 {
 		for _, h := range from {
 			if _, ok := s.Hosts[h]; !ok {

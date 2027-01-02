@@ -88,6 +88,19 @@ func TestWorkloadFilteringAndResolution(t *testing.T) {
 		t.Errorf("candidateWorkloadHosts = %v, want [rasp01]", hosts)
 	}
 
+	hosts, err = candidateWorkloadHosts(s, k, "issue-worker", []string{"rasp01"})
+	if err != nil || !slices.Equal(hosts, []string{"rasp01"}) {
+		t.Errorf("--from rasp01 = %v, %v; want [rasp01]", hosts, err)
+	}
+	for from, want := range map[string]string{
+		"mini01": "--from mini01 is the host the spec places issue-worker on",
+		"nope":   `--from: no host "nope" (hosts: [mini01 rasp01])`,
+	} {
+		if _, err := candidateWorkloadHosts(s, k, "issue-worker", []string{from}); err == nil || err.Error() != want {
+			t.Errorf("--from %s: err = %v, want %q", from, err, want)
+		}
+	}
+
 	cmd := workloadCmd(&config{}, k)
 	var subs []string
 	for _, c := range cmd.Commands() {
