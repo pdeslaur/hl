@@ -209,7 +209,7 @@ func (f *File) UnmarshalJSON(b []byte) error {
 		Restart    *bool        `json:"restart"`
 		Executable bool         `json:"executable"`
 	}{}
-	if err := json.Unmarshal(b, &v); err != nil {
+	if err := modules.Strict(b, &v); err != nil {
 		return err
 	}
 	f.Text, f.Parts = v.Text, v.Parts
