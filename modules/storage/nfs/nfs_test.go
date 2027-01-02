@@ -139,7 +139,7 @@ func TestMountOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			nas := &NAS{Server: "nas", Options: tc.nas, Shares: map[string]Share{"media": {Export: "/media", Options: tc.share}}}
 			files := render(t, nas.Mounts([]string{"media"}, nil, Host{Options: tc.host}))
-			text := files["/etc/systemd/system/"+Unit(where)].Parts[0].Text
+			text := files["/etc/systemd/system/"+mountUnit(where)].Parts[0].Text
 			if want := "\nOptions=" + tc.want + "\n"; !strings.Contains(text, want) {
 				t.Errorf("unit = %q, want it to hold %q", text, want)
 			}
